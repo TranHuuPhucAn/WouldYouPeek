@@ -7,7 +7,8 @@ import type {
 } from "@/contracts/video";
 import { VIDEO_STATES } from "@/contracts/video";
 import { invalidResponse, isRecord } from "./challenge-validation";
-import { isDate, isUuid } from "./session-api";
+import { isSessionDate } from "@/lib/session/read-session-snapshot";
+import { isUuid } from "@/lib/validation";
 
 const exact = (value: Record<string, unknown>, keys: string[]) =>
   Object.keys(value).length === keys.length &&
@@ -72,9 +73,9 @@ export function parseVideoAsset(
     !positive(value.byteSize, 2 * 1024 ** 3) ||
     (value.actualByteSize !== null &&
       !positive(value.actualByteSize, 2 * 1024 ** 3)) ||
-    !isDate(value.uploadExpiresAt) ||
-    !isDate(value.createdAt) ||
-    !isDate(value.updatedAt) ||
+    !isSessionDate(value.uploadExpiresAt) ||
+    !isSessionDate(value.createdAt) ||
+    !isSessionDate(value.updatedAt) ||
     typeof value.canDelete !== "boolean"
   )
     invalidResponse();
@@ -141,7 +142,10 @@ export function parseVideoList(value: unknown): VideoListResponse {
     !isRecord(value.validator) ||
     !exact(value.validator, ["online", "lastSeenAt"]) ||
     typeof value.validator.online !== "boolean" ||
-    !(value.validator.lastSeenAt === null || isDate(value.validator.lastSeenAt))
+    !(
+      value.validator.lastSeenAt === null ||
+      isSessionDate(value.validator.lastSeenAt)
+    )
   )
     invalidResponse();
   const videos = value.videos.map((item) => parseVideoAsset(item));
@@ -190,7 +194,7 @@ export function parseUploadSession(
     u.bucket !== "creator-vods" ||
     typeof u.objectPath !== "string" ||
     !new RegExp(`^[a-f0-9-]{36}/${id}/source\\.mp4$`).test(u.objectPath) ||
-    !isDate(u.expiresAt) ||
+    !isSessionDate(u.expiresAt) ||
     u.byteSize !== video.byteSize ||
     u.mimeType !== "video/mp4"
   )
@@ -215,7 +219,7 @@ export function parsePlaybackAccess(
     !exact(value, ["assetId", "url", "expiresAt"]) ||
     !isUuid(value.assetId) ||
     (assetId !== undefined && value.assetId !== assetId) ||
-    !isDate(value.expiresAt)
+    !isSessionDate(value.expiresAt)
   )
     invalidResponse();
   const url = storageUrl(value.url, "/storage/v1/object/sign/creator-vods/");
