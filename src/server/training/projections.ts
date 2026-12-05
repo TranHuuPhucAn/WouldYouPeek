@@ -18,7 +18,8 @@ import {
 } from "@/lib/client/challenge-validation";
 import { readSessionMetadata } from "@/lib/session/read-session-metadata";
 import { ApiError } from "@/server/http";
-import { UUID_PATTERN, parseSessionTarget } from "./validation";
+import { normalizeScenarioId } from "@/lib/scenario-id";
+import { UUID_PATTERN } from "./validation";
 
 function invalid(): never {
   throw new ApiError(
@@ -58,7 +59,13 @@ function boolean(value: unknown): boolean {
 }
 function sessionMetadata(input: Record<string, unknown>) {
   try {
-    return readSessionMetadata(input, parseSessionTarget(input.target), invalid);
+    const metadata = readSessionMetadata(input);
+    const { target } = metadata;
+    if (target.kind === "scenario")
+      target.scenarioId = normalizeScenarioId(target.scenarioId);
+    if (target.kind === "playlist")
+      target.playlistId = target.playlistId.toLowerCase();
+    return metadata;
   } catch {
     return invalid();
   }

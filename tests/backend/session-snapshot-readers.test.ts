@@ -30,6 +30,30 @@ function demo(size: number) {
   return saved;
 }
 
+it("normalizes stored playlist target IDs and preserves browser target IDs", () => {
+  const saved = {
+    ...snapshot(),
+    target: { kind: "playlist", playlistId: playlist.id.toUpperCase() },
+    playlist: {
+      publicationVersion: playlist.publicationVersion,
+      credit: playlist.credit,
+      players: [
+        { id: "11111111-1111-4111-8111-111111111111", displayName: "TenZ" },
+      ],
+    },
+  };
+  const history = {
+    ...saved,
+    answeredCount: 0,
+    totalCount: saved.items.length,
+  };
+  const storedTarget = { kind: "playlist", playlistId: playlist.id };
+  expect(toSessionSnapshot(saved).target).toEqual(storedTarget);
+  expect(toSessionSummary(history).target).toEqual(storedTarget);
+  expect(parseSessionSnapshot(saved).target).toEqual(saved.target);
+  expect(parseSessionSummary(history).target).toEqual(saved.target);
+});
+
 describe.each([
   {
     name: "server projection",
@@ -59,9 +83,10 @@ describe.each([
       },
     ],
   ] as const)("rejects %s on a single-scenario session", (_, change) => {
-    const [item] = snapshot().items;
+    const base = snapshot();
+    const [item] = base.items;
     const saved = {
-      ...snapshot(),
+      ...base,
       title: "x".repeat(300),
       target: { kind: "scenario", scenarioId: item.challenge.id },
       items: [item],
