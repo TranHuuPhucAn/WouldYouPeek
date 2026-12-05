@@ -7,6 +7,7 @@ import {
   toSessionSnapshot,
   toSessionSummary,
 } from "@/server/training/projections";
+import playlist from "../../supabase/fixtures/curated-playlist.json";
 import { reviewSnapshot, snapshot } from "./helpers/session";
 
 function completed() {
@@ -121,6 +122,39 @@ describe.each([
     expect(() => read({ ...saved, items: gap.items })).toThrow(
       expect.objectContaining({ code: error }),
     );
+  });
+  it("enforces scenario and player count limits on session summaries", () => {
+    const saved = snapshot();
+    const demo = { ...saved, answeredCount: 0, totalCount: 100 };
+    const single = {
+      ...demo,
+      target: { kind: "scenario", scenarioId: saved.items[0].challenge.id },
+      totalCount: 1,
+    };
+    const curated = {
+      ...demo,
+      target: { kind: "playlist", playlistId: playlist.id },
+      playlist: {
+        publicationVersion: playlist.publicationVersion,
+        credit: playlist.credit,
+        players: [
+          { id: "11111111-1111-4111-8111-111111111111", displayName: "TenZ" },
+          { id: "22222222-2222-4222-8222-222222222222", displayName: "Aspas" },
+        ],
+      },
+      totalCount: 20,
+    };
+    for (const valid of [demo, single, curated, { ...curated, totalCount: 2 }])
+      expect(summary(valid).totalCount).toBe(valid.totalCount);
+    for (const invalid of [
+      { ...demo, totalCount: 101 },
+      { ...single, totalCount: 2 },
+      { ...curated, totalCount: 21 },
+      { ...curated, totalCount: 1 },
+    ])
+      expect(() => summary(invalid)).toThrow(
+        expect.objectContaining({ code: error }),
+      );
   });
   it("accepts 100 demo scenarios and rejects 101", () => {
     const full = demo(100);
