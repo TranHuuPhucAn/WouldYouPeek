@@ -82,7 +82,7 @@ describe("durable command coordination", () => {
     );
     expect(result.current.state.phase).toBe("review");
   });
-  it("keeps an advance pending through a contradictory refresh and accepts later progress", async () => {
+  it("keeps an advance pending when a refresh changes a saved answer's identity and accepts later progress", async () => {
     const saved = snapshot("review");
     const next = snapshot("setup", 1);
     const later = snapshot("review", 1);
