@@ -126,6 +126,45 @@ describe("durable command coordination", () => {
     await act(async () => result.current.retrySave());
     expect(api.advanceSession).toHaveBeenCalledTimes(1);
   });
+  it("keeps the next answer pending when a confirmed advance fails during its save", async () => {
+    const advanceResponse =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.advanceSession>>>();
+    const answerResponse =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof api.answerSessionItem>>
+      >();
+    vi.mocked(api.advanceSession).mockReturnValueOnce(advanceResponse.promise);
+    vi.mocked(api.answerSessionItem).mockReturnValueOnce(
+      answerResponse.promise,
+    );
+    const { result, rerender, advance } = startAdvance();
+    rerender(snapshot("setup", 1));
+    act(() => result.current.completeSetup());
+    act(() => result.current.selectOption("hold"));
+    act(() => {
+      void result.current.submitSelection();
+    });
+    expect(result.current.state.phase).toBe("submitting");
+
+    await act(async () => {
+      advanceResponse.reject(new Error("Lost response"));
+      await advance;
+    });
+    expect(result.current.state.pending).toBe(true);
+    expect(result.current.pendingKind).toBe("answer");
+    expect(result.current.state.error).toBeNull();
+    expect(result.current.state.feedback).toBeNull();
+
+    const saved = snapshot("review", 1);
+    await act(async () =>
+      answerResponse.resolve({ session: saved, replayed: false }),
+    );
+    expect(result.current.state.feedback).toEqual(
+      saved.items[1].answer!.result,
+    );
+    expect(result.current.state.pending).toBe(false);
+    expect(result.current.pendingKind).toBeNull();
+  });
   it("preserves the next answer's feedback when the advance response arrives late", async () => {
     const response =
       Promise.withResolvers<Awaited<ReturnType<typeof api.advanceSession>>>();

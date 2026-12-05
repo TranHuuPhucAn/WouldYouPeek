@@ -180,6 +180,8 @@ Keep `--single-transaction`. The script checks the fixed target, original order,
 
 ## Verify
 
+During implementation and review, run the affected tests and typecheck. Once review is complete and any fixes are committed, run the full local CI suite once from the clean working tree. The runner copies the source at startup, so report the commit tested alongside the result.
+
 ```sh
 npm ci
 npm run test:ci
