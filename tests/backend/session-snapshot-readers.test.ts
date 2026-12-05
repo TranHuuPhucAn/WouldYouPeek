@@ -93,6 +93,21 @@ describe.each([
       expect.objectContaining({ code: error }),
     );
   });
+  it("rejects a summary completed one microsecond after its last update", () => {
+    const saved = completed();
+    const history = {
+      ...saved,
+      updatedAt: "2026-01-01T00:01:00.123456Z",
+      completedAt: "2026-01-01T00:01:00.123456Z",
+      answeredCount: saved.items.length,
+      totalCount: saved.items.length,
+    };
+    expect(summary(history).completedAt).toBe(history.completedAt);
+    history.completedAt = "2026-01-01T00:01:00.123457Z";
+    expect(() => summary(history)).toThrow(
+      expect.objectContaining({ code: error }),
+    );
+  });
   it.each([2, 3])("accepts a partial ending at revision %i", (revision) => {
     const saved = reviewSnapshot();
     saved.status = saved.phase = "ended";

@@ -13,3 +13,18 @@ export function compareSessionDates(left: string, right: string): number {
   if (leftFraction === rightFraction) return 0;
   return leftFraction < rightFraction ? -1 : 1;
 }
+
+export function hasValidSessionSummaryDates(
+  createdAt: string,
+  updatedAt: string,
+  completedAt: string | null,
+  endedAt: string | null,
+): boolean {
+  return (
+    compareSessionDates(createdAt, updatedAt) <= 0 &&
+    (endedAt === null || compareSessionDates(endedAt, updatedAt) === 0) &&
+    (completedAt === null ||
+      (compareSessionDates(createdAt, completedAt) <= 0 &&
+        compareSessionDates(completedAt, updatedAt) <= 0))
+  );
+}

@@ -1,4 +1,7 @@
-import { compareSessionDates } from "@/lib/session/compare-session-dates";
+import {
+  compareSessionDates,
+  hasValidSessionSummaryDates,
+} from "@/lib/session/compare-session-dates";
 import {
   readSessionSnapshot,
   isSessionDate,
@@ -177,24 +180,23 @@ export function parseSessionSummary(value: unknown): SessionSummary {
     value.answeredCount > value.totalCount ||
     !isDate(value.createdAt) ||
     !isDate(value.updatedAt) ||
-    compareSessionDates(value.updatedAt, value.createdAt) < 0 ||
+    (value.completedAt !== null && !isDate(value.completedAt)) ||
+    (value.endedAt !== null && !isDate(value.endedAt)) ||
+    !hasValidSessionSummaryDates(
+      value.createdAt,
+      value.updatedAt,
+      value.completedAt,
+      value.endedAt,
+    ) ||
     (value.status === "completed"
-      ? !isDate(value.completedAt) ||
+      ? value.completedAt === null ||
         value.answeredCount !== value.totalCount ||
         value.endedAt !== null
       : value.status === "ended"
-        ? !isDate(value.endedAt) ||
-          compareSessionDates(value.endedAt, value.updatedAt) !== 0 ||
+        ? value.endedAt === null ||
           value.completedAt !== null ||
           value.answeredCount >= value.totalCount
         : value.completedAt !== null || value.endedAt !== null)
-  )
-    invalidResponse();
-  const terminalAt = value.endedAt ?? value.completedAt;
-  if (
-    terminalAt !== null &&
-    (compareSessionDates(terminalAt as string, value.createdAt) < 0 ||
-      compareSessionDates(terminalAt as string, value.updatedAt) > 0)
   )
     invalidResponse();
   parseSessionTarget(value.target);

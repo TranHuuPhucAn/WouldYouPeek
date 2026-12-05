@@ -1,5 +1,5 @@
 import "server-only";
-import { compareSessionDates } from "@/lib/session/compare-session-dates";
+import { hasValidSessionSummaryDates } from "@/lib/session/compare-session-dates";
 import { readSessionSnapshot } from "@/lib/session/read-session-snapshot";
 import type { ChallengeDetail, ChallengePreview } from "@/contracts/challenge";
 import type {
@@ -255,8 +255,7 @@ export function toSessionSummary(value: unknown): SessionSummary {
   if (
     (input.status !== "completed" && input.completedAt !== null) ||
     (input.status !== "ended" && input.endedAt !== null) ||
-    compareSessionDates(updatedAt, createdAt) < 0 ||
-    (endedAt !== null && compareSessionDates(endedAt, updatedAt) !== 0)
+    !hasValidSessionSummaryDates(createdAt, updatedAt, completedAt, endedAt)
   )
     invalid();
   return {
