@@ -30,9 +30,25 @@ function confirms(snapshot: SessionSnapshot, command: PendingCommand) {
 }
 
 export class SessionCommands {
-  pending: PendingCommand | null = null;
+  private pendingCommand: PendingCommand | null = null;
 
-  constructor(public snapshot: SessionSnapshot) {}
+  constructor(private acceptedSnapshot: SessionSnapshot) {}
+
+  get snapshot() {
+    return this.acceptedSnapshot;
+  }
+
+  get pending() {
+    return this.pendingCommand;
+  }
+
+  start(command: PendingCommand) {
+    this.pendingCommand = command;
+  }
+
+  clearPending() {
+    this.pendingCommand = null;
+  }
 
   accept(snapshot: SessionSnapshot, conflict = false) {
     validateSessionContinuity(snapshot, this.snapshot);
@@ -40,8 +56,8 @@ export class SessionCommands {
     const endRevisionChanged =
       this.pending?.kind === "end" &&
       snapshot.revision !== this.pending.input.expectedRevision;
-    this.snapshot = snapshot;
-    if (confirmed || conflict || endRevisionChanged) this.pending = null;
+    this.acceptedSnapshot = snapshot;
+    if (confirmed || conflict || endRevisionChanged) this.clearPending();
     return confirmed;
   }
 }

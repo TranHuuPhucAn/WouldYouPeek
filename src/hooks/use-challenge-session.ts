@@ -15,7 +15,6 @@ import {
   sessionReducer,
 } from "@/lib/session/session-reducer";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
-
 import {
   SessionCommands,
   type PendingCommand,
@@ -41,7 +40,7 @@ export function useChallengeSession(
     valid.current = false;
     request.current?.abort();
     request.current = null;
-    session.pending = null;
+    session.clearPending();
     dispatch({ type: "AUTH_REQUIRED" });
   }
   useEffect(() => {
@@ -99,7 +98,7 @@ export function useChallengeSession(
   }
   async function execute(pending: PendingCommand) {
     if (request.current || !valid.current) return;
-    session.pending = pending;
+    session.start(pending);
     const controller = new AbortController();
     request.current = controller;
     dispatch({ type: "COMMAND_STARTED", kind: pending.kind });
@@ -164,7 +163,7 @@ export function useChallengeSession(
         )
           return;
       }
-      if (rejected) session.pending = null;
+      if (rejected) session.clearPending();
       dispatch({
         type: "COMMAND_FAILED",
         message: rejected

@@ -36,6 +36,33 @@ function ready() {
   act(() => view.result.current.selectOption("hold"));
   return view;
 }
+function startAdvance() {
+  const { result, rerender } = renderHook(
+    (session) => useChallengeSession(session, viewer.id),
+    { initialProps: snapshot("review") },
+  );
+  let advance!: Promise<void>;
+  act(() => {
+    advance = result.current.advance();
+  });
+  return { result, rerender, advance };
+}
+async function saveNextAnswer({
+  result,
+  rerender,
+}: ReturnType<typeof startAdvance>) {
+  const next = snapshot("setup", 1);
+  rerender(next);
+  act(() => result.current.completeSetup());
+  act(() => result.current.selectOption("hold"));
+  const saved = snapshot("review", 1);
+  vi.mocked(api.answerSessionItem).mockResolvedValueOnce({
+    session: saved,
+    replayed: false,
+  });
+  await act(() => result.current.submitSelection());
+  expect(result.current.state.feedback).toEqual(saved.items[1].answer!.result);
+}
 describe("durable command coordination", () => {
   it("suppresses duplicate clicks and reveals only after save confirmation", async () => {
     let resolve!: (
@@ -86,14 +113,7 @@ describe("durable command coordination", () => {
     const response =
       Promise.withResolvers<Awaited<ReturnType<typeof api.advanceSession>>>();
     vi.mocked(api.advanceSession).mockReturnValueOnce(response.promise);
-    const { result, rerender } = renderHook(
-      (session) => useChallengeSession(session, viewer.id),
-      { initialProps: snapshot("review") },
-    );
-    let advance!: Promise<void>;
-    act(() => {
-      advance = result.current.advance();
-    });
+    const { result, rerender, advance } = startAdvance();
     rerender(snapshot("setup", 1));
     await act(async () => {
       response.reject(new Error("Lost response"));
@@ -106,60 +126,35 @@ describe("durable command coordination", () => {
     await act(async () => result.current.retrySave());
     expect(api.advanceSession).toHaveBeenCalledTimes(1);
   });
-  it.each(["response", "recovery"])(
-    "preserves the next answer's feedback when an earlier advance %s finishes late",
-    async (source) => {
-      const advanceResponse =
-        Promise.withResolvers<Awaited<ReturnType<typeof api.advanceSession>>>();
-      const recovery = Promise.withResolvers<ReturnType<typeof snapshot>>();
-      if (source === "response") {
-        vi.mocked(api.advanceSession).mockReturnValueOnce(
-          advanceResponse.promise,
-        );
-      } else {
-        vi.mocked(api.advanceSession).mockRejectedValueOnce(
-          new Error("Lost response"),
-        );
-        vi.mocked(api.getSession).mockReturnValueOnce(recovery.promise);
-      }
-      const { result, rerender } = renderHook(
-        (session) => useChallengeSession(session, viewer.id),
-        { initialProps: snapshot("review") },
-      );
-      let advance!: Promise<void>;
-      act(() => {
-        advance = result.current.advance();
-      });
-      if (source === "recovery")
-        await waitFor(() => expect(api.getSession).toHaveBeenCalled());
-      const next = snapshot("setup", 1);
-      rerender(next);
-      act(() => result.current.completeSetup());
-      act(() =>
-        result.current.selectOption(next.items[1].challenge.options[0].id),
-      );
-      const saved = snapshot("review", 1);
-      vi.mocked(api.answerSessionItem).mockResolvedValueOnce({
-        session: saved,
-        replayed: false,
-      });
-      await act(() => result.current.submitSelection());
-      expect(result.current.state.feedback).toEqual(
-        saved.items[1].answer!.result,
-      );
-      await act(async () => {
-        if (source === "response")
-          advanceResponse.resolve({ session: next, replayed: false });
-        else recovery.reject(new Error("Offline"));
-        await advance;
-      });
-      expect(result.current.state.feedback).toEqual(
-        saved.items[1].answer!.result,
-      );
-      expect(result.current.state.error).toBeNull();
-      expect(result.current.state.unresolved).toBe(false);
-    },
-  );
+  it("preserves the next answer's feedback when the advance response arrives late", async () => {
+    const response =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.advanceSession>>>();
+    vi.mocked(api.advanceSession).mockReturnValueOnce(response.promise);
+    const play = startAdvance();
+    await saveNextAnswer(play);
+    const before = play.result.current.state;
+    await act(async () => {
+      response.resolve({ session: snapshot("setup", 1), replayed: false });
+      await play.advance;
+    });
+    expect(play.result.current.state).toEqual(before);
+  });
+  it("preserves the next answer's feedback when the advance recovery fails late", async () => {
+    const recovery = Promise.withResolvers<ReturnType<typeof snapshot>>();
+    vi.mocked(api.advanceSession).mockRejectedValueOnce(
+      new Error("Lost response"),
+    );
+    vi.mocked(api.getSession).mockReturnValueOnce(recovery.promise);
+    const play = startAdvance();
+    await waitFor(() => expect(api.getSession).toHaveBeenCalled());
+    await saveNextAnswer(play);
+    const before = play.result.current.state;
+    await act(async () => {
+      recovery.reject(new Error("Offline"));
+      await play.advance;
+    });
+    expect(play.result.current.state).toEqual(before);
+  });
   it("keeps an advance pending when a refresh changes a saved answer's identity and accepts later progress", async () => {
     const saved = snapshot("review");
     const next = snapshot("setup", 1);
