@@ -1,5 +1,5 @@
 import type { ApiErrorResponse } from "@/contracts/challenge";
-import { parseSessionSummary } from "./session-api";
+import { parseSessionSummary } from "./session-validation";
 type SafeDetails = ApiErrorResponse["error"]["details"];
 export class ApiClientError extends Error {
   constructor(

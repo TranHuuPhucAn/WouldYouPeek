@@ -1,3 +1,4 @@
+import { hasValidScenarioCount } from "./scenario-count";
 import type { SessionSummary } from "@/contracts/session";
 import { isUuid, isOneOf } from "@/lib/validation";
 import { hasValidSessionSummaryDates } from "./compare-session-dates";
@@ -16,8 +17,7 @@ export function readSessionSummary(
     !isOneOf(value.status, ["in_progress", "completed", "ended"]) ||
     !isCount(value.answeredCount) ||
     !isCount(value.totalCount) ||
-    value.totalCount === 0 ||
-    value.totalCount > 100 ||
+    !hasValidScenarioCount(value.totalCount, metadata) ||
     value.answeredCount > value.totalCount ||
     !isSessionDate(value.createdAt) ||
     !isSessionDate(value.updatedAt) ||
@@ -38,14 +38,6 @@ export function readSessionSummary(
           value.completedAt !== null ||
           value.answeredCount >= value.totalCount
         : value.completedAt !== null || value.endedAt !== null)
-  )
-    return invalid();
-  if (
-    (metadata.target.kind === "scenario" && value.totalCount !== 1) ||
-    (metadata.target.kind === "playlist" &&
-      (!metadata.playlist ||
-        value.totalCount > 20 ||
-        metadata.playlist.players.length > value.totalCount))
   )
     return invalid();
   const {

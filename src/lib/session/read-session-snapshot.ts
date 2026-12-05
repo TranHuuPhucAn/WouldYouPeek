@@ -1,3 +1,4 @@
+import { hasValidScenarioCount } from "./scenario-count";
 import { compareSessionDates } from "@/lib/session/compare-session-dates";
 import type { SessionItem, SessionSnapshot } from "@/contracts/session";
 import { isOneOf, isUuid } from "@/lib/validation";
@@ -37,20 +38,12 @@ export function readSessionSnapshot(
     (currentIndex !== null &&
       (typeof currentIndex !== "number" ||
         !Number.isSafeInteger(currentIndex))) ||
-    !Array.isArray(input.items) ||
-    input.items.length < 1 ||
-    input.items.length > 100
+    !Array.isArray(input.items)
   )
     return invalid();
 
   const total = input.items.length;
-  if (
-    metadata.target.kind === "playlist" &&
-    (total > 20 ||
-      !metadata.playlist ||
-      metadata.playlist.players.length > total)
-  )
-    return invalid();
+  if (!hasValidScenarioCount(total, metadata)) return invalid();
 
   let lastAnswerAt = createdAt;
   if (compareSessionDates(updatedAt, lastAnswerAt) < 0) return invalid();
@@ -88,7 +81,7 @@ export function readSessionSnapshot(
   });
   if (
     metadata.target.kind === "scenario" &&
-    (total !== 1 || items[0].challenge.id !== metadata.target.scenarioId)
+    items[0].challenge.id !== metadata.target.scenarioId
   )
     return invalid();
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { parseSessionSummary } from "@/lib/client/session-api";
+import { parseSessionSummary } from "@/lib/client/session-validation";
 import type {
   ApiErrorCode,
   ApiErrorResponse,
