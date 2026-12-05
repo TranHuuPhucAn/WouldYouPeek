@@ -13,10 +13,13 @@ function literalPath(node: ESTree.Expression | ESTree.Argument | undefined) {
 it("keeps session HTTP requests out of server code and client validators", () => {
   const forbidden = resolve("src/lib/client/session-api");
   const violations: string[] = [];
-  for (const file of globSync([
-    "src/server/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
-    "src/lib/client/*-validation.ts",
-  ])) {
+  for (const file of globSync(
+    [
+      "src/server/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+      "src/lib/client/*-validation.ts",
+    ],
+    { exclude: ["**/*.d.{ts,cts,mts}"] },
+  )) {
     function check(specifier: string | null | undefined) {
       if (
         !specifier?.startsWith("@/") &&
@@ -43,6 +46,13 @@ it("keeps session HTTP requests out of server code and client validators", () =>
           )
         )
           check(node.source.value);
+      },
+      TSImportEqualsDeclaration(node) {
+        if (
+          node.importKind !== "type" &&
+          node.moduleReference.type === "TSExternalModuleReference"
+        )
+          check(node.moduleReference.expression.value);
       },
       ExportNamedDeclaration(node) {
         if (
