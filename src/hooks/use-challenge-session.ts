@@ -1,19 +1,13 @@
 "use client";
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type {
-  AdvanceSessionRequest,
-  AnswerSessionRequest,
-  EndSessionRequest,
-  SessionSnapshot,
-} from "@/contracts/session";
+import type { SessionSnapshot } from "@/contracts/session";
 import {
   advanceSession,
   answerSessionItem,
   createOrResumeSession,
   endSession,
   getSession,
-  validateSessionContinuity,
 } from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import {
@@ -22,10 +16,11 @@ import {
 } from "@/lib/session/session-reducer";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 
-type PendingCommand =
-  | { kind: "answer"; itemId: string; input: AnswerSessionRequest }
-  | { kind: "advance"; input: AdvanceSessionRequest }
-  | { kind: "end"; input: EndSessionRequest };
+import {
+  SessionCommands,
+  type PendingCommand,
+} from "@/lib/session/session-commands";
+
 export function useChallengeSession(
   initialSession: SessionSnapshot,
   viewerId: string,
@@ -37,7 +32,7 @@ export function useChallengeSession(
     createInitialSessionState,
   );
   const request = useRef<AbortController | null>(null);
-  const command = useRef<PendingCommand | null>(null);
+  const [session] = useState(() => new SessionCommands(initialSession));
   const startId = useRef<string | null>(null);
   const valid = useRef(true);
   const current = useRef(state);
@@ -46,7 +41,7 @@ export function useChallengeSession(
     valid.current = false;
     request.current?.abort();
     request.current = null;
-    command.current = null;
+    session.pending = null;
     dispatch({ type: "AUTH_REQUIRED" });
   }
   useEffect(() => {
@@ -59,24 +54,29 @@ export function useChallengeSession(
       window.removeEventListener("wyp:identity-invalidated", invalidate);
     };
   }, []);
-  const lastAcceptedSnapshot = useRef(initialSession);
-  function adoptSnapshot(snapshot: SessionSnapshot) {
-    validateSessionContinuity(snapshot, lastAcceptedSnapshot.current);
-    lastAcceptedSnapshot.current = snapshot;
-    command.current = null;
-    dispatch({ type: "HYDRATE", snapshot, viewerId });
+  function adoptSnapshot(snapshot: SessionSnapshot, conflict = false) {
+    const confirmed = session.accept(snapshot, conflict);
+    dispatch({
+      type: "HYDRATE",
+      snapshot,
+      viewerId,
+      preserveCommand: !!session.pending,
+    });
+    return confirmed;
   }
   useEffect(() => {
     if (viewerId !== current.current.viewerId) {
       invalidateIdentity();
       return;
     }
-    if (
-      valid.current &&
-      initialSession.revision > lastAcceptedSnapshot.current.revision
-    ) {
+    if (valid.current && initialSession.revision > session.snapshot.revision) {
       try {
+        const pending = session.pending;
         adoptSnapshot(initialSession);
+        if (pending && !session.pending) {
+          request.current?.abort();
+          request.current = null;
+        }
       } catch (error) {
         if (!(
           error instanceof ApiClientError && error.code === "INVALID_RESPONSE"
@@ -99,7 +99,7 @@ export function useChallengeSession(
   }
   async function execute(pending: PendingCommand) {
     if (request.current || !valid.current) return;
-    command.current = pending;
+    session.pending = pending;
     const controller = new AbortController();
     request.current = controller;
     dispatch({ type: "COMMAND_STARTED", kind: pending.kind });
@@ -107,19 +107,19 @@ export function useChallengeSession(
       const response =
         pending.kind === "answer"
           ? await answerSessionItem(
-              lastAcceptedSnapshot.current.id,
+              session.snapshot.id,
               pending.itemId,
               pending.input,
               controller.signal,
             )
           : pending.kind === "end"
             ? await endSession(
-                lastAcceptedSnapshot.current.id,
+                session.snapshot.id,
                 pending.input,
                 controller.signal,
               )
             : await advanceSession(
-                lastAcceptedSnapshot.current.id,
+                session.snapshot.id,
                 pending.input,
                 controller.signal,
               );
@@ -134,29 +134,14 @@ export function useChallengeSession(
       let rejected = error instanceof ApiClientError && error.status === 400;
       try {
         const snapshot = await getSession(
-          lastAcceptedSnapshot.current.id,
+          session.snapshot.id,
           controller.signal,
         );
         if (controller.signal.aborted || !valid.current) return;
-        const item =
-          pending.kind === "answer"
-            ? snapshot.items.find((item) => item.id === pending.itemId)
-            : pending.kind === "advance"
-              ? snapshot.items.find(
-                  (item) => item.id === pending.input.fromItemId,
-                )
-              : undefined;
-        const resolved =
-          snapshot.status !== "in_progress" ||
-          (pending.kind === "answer"
-            ? !!item?.answer
-            : pending.kind === "advance" &&
-              !!item &&
-              snapshot.currentIndex! > item.position);
-        if (resolved || conflict) {
-          adoptSnapshot(snapshot);
+        const confirmed = adoptSnapshot(snapshot, conflict);
+        if (!session.pending) {
           if (snapshot.status === "ended") router.refresh();
-          if (pending.kind === "end" && !resolved) {
+          if (pending.kind === "end" && !confirmed) {
             dispatch({
               type: "COMMAND_FAILED",
               unresolved: false,
@@ -166,8 +151,6 @@ export function useChallengeSession(
           }
           return;
         }
-        if (rejected)
-          validateSessionContinuity(snapshot, lastAcceptedSnapshot.current);
       } catch (reconcileError) {
         if (
           reconcileError instanceof ApiClientError &&
@@ -181,7 +164,7 @@ export function useChallengeSession(
         )
           return;
       }
-      if (rejected) command.current = null;
+      if (rejected) session.pending = null;
       dispatch({
         type: "COMMAND_FAILED",
         message: rejected
@@ -198,7 +181,7 @@ export function useChallengeSession(
     }
   }
   async function submitSelection() {
-    if (command.current) return execute(command.current);
+    if (session.pending) return execute(session.pending);
     if (state.phase !== "decision" || !state.selectedOptionId || !valid.current)
       return;
     return execute({
@@ -212,7 +195,7 @@ export function useChallengeSession(
     });
   }
   async function advance() {
-    if (command.current) return execute(command.current);
+    if (session.pending) return execute(session.pending);
     if (state.phase !== "review" || !valid.current) return;
     return execute({
       kind: "advance",
@@ -227,7 +210,7 @@ export function useChallengeSession(
     const latest = current.current;
     if (
       request.current ||
-      command.current ||
+      session.pending ||
       !valid.current ||
       latest.pending ||
       latest.unresolved ||
@@ -295,8 +278,8 @@ export function useChallengeSession(
     advance,
     nextChallenge: advance,
     endSessionEarly,
-    pendingKind: command.current?.kind ?? null,
-    retrySave: () => (command.current ? execute(command.current) : undefined),
+    pendingKind: session.pending?.kind ?? null,
+    retrySave: () => (session.pending ? execute(session.pending) : undefined),
     createNextSession,
     restart: createNextSession,
     invalidateIdentity,

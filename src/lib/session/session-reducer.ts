@@ -32,7 +32,12 @@ export type SessionState = {
   unresolved: boolean;
 };
 export type SessionAction =
-  | { type: "HYDRATE"; snapshot: SessionSnapshot; viewerId: string }
+  | {
+      type: "HYDRATE";
+      snapshot: SessionSnapshot;
+      viewerId: string;
+      preserveCommand?: boolean;
+    }
   | { type: "SETUP_FINISHED"; challengeId?: string }
   | { type: "SELECT_OPTION"; optionId: string }
   | { type: "REPLAY_SETUP" | "AUTH_REQUIRED" }
@@ -72,6 +77,8 @@ export function sessionReducer(
             action.snapshot.revision !== state.snapshot.revision))
       )
         return state;
+      if (action.preserveCommand)
+        return { ...state, snapshot: action.snapshot };
       return hydrateSessionSnapshot(action.snapshot, action.viewerId);
     case "SETUP_FINISHED":
       return state.phase === "setup" &&
