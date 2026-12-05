@@ -41,6 +41,14 @@ describe.each([
     saved.items[1].answer!.id = saved.items[0].answer!.id;
     expect(() => read(saved)).toThrow(expect.objectContaining({ code: error }));
   });
+  it("preserves a unique uppercase answer ID and rejects its lowercase duplicate", () => {
+    const saved = completed();
+    const uppercaseId = "ABCDEF12-3456-4789-ABCD-0123456789AB";
+    saved.items[0].answer!.id = uppercaseId;
+    expect(read(saved).items[0].answer?.id).toBe(uppercaseId);
+    saved.items[1].answer!.id = uppercaseId.toLowerCase();
+    expect(() => read(saved)).toThrow(expect.objectContaining({ code: error }));
+  });
   it("rejects answers saved in reverse chronological order", () => {
     const saved = completed();
     expect(read(saved)).toEqual(saved);

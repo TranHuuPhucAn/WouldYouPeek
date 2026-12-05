@@ -69,16 +69,17 @@ export function readSessionSnapshot(
     challengeIds.add(item.challenge.id);
     if (item.answer !== null) {
       const { id, answeredAt } = item.answer;
+      const answerId = id.toLowerCase();
       if (
         answerIds.size !== index ||
-        answerIds.has(id) ||
+        answerIds.has(answerId) ||
         !isSessionDate(answeredAt)
       )
         return invalid();
       const time = Date.parse(answeredAt);
       if (time < lastAnswerTime || time > updatedTime) return invalid();
       lastAnswerTime = time;
-      answerIds.add(id);
+      answerIds.add(answerId);
     }
     return item;
   });
