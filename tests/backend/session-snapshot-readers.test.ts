@@ -44,6 +44,41 @@ describe.each([
     error: "INVALID_RESPONSE",
   },
 ])("$name", ({ read, summary, error }) => {
+  it.each([
+    ["a 301-character title", { title: "x".repeat(301) }],
+    [
+      "playlist details",
+      {
+        playlist: {
+          publicationVersion: playlist.publicationVersion,
+          credit: playlist.credit,
+          players: [
+            { id: "11111111-1111-4111-8111-111111111111", displayName: "TenZ" },
+          ],
+        },
+      },
+    ],
+  ] as const)("rejects %s on a single-scenario session", (_, change) => {
+    const [item] = snapshot().items;
+    const saved = {
+      ...snapshot(),
+      title: "x".repeat(300),
+      target: { kind: "scenario", scenarioId: item.challenge.id },
+      items: [item],
+    };
+    const history = { ...saved, answeredCount: 0, totalCount: 1 };
+    expect(read(saved)).toEqual(saved);
+    expect(summary(history)).toMatchObject({
+      target: saved.target,
+      title: saved.title,
+    });
+    expect(() => read({ ...saved, ...change })).toThrow(
+      expect.objectContaining({ code: error }),
+    );
+    expect(() => summary({ ...history, ...change })).toThrow(
+      expect.objectContaining({ code: error }),
+    );
+  });
   it("rejects a completed session with two decisions sharing one answer ID", () => {
     const saved = completed();
     expect(read(saved)).toEqual(saved);

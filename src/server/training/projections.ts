@@ -16,7 +16,7 @@ import {
   parseAnswerResponse,
   validateAnswerForChallenge,
 } from "@/lib/client/challenge-validation";
-import { parsePlaylistSessionMetadata } from "@/lib/client/playlist-validation";
+import { readSessionMetadata } from "@/lib/session/read-session-metadata";
 import { ApiError } from "@/server/http";
 import { UUID_PATTERN, parseSessionTarget } from "./validation";
 
@@ -58,21 +58,7 @@ function boolean(value: unknown): boolean {
 }
 function sessionMetadata(input: Record<string, unknown>) {
   try {
-    const target = parseSessionTarget(input.target);
-    if (
-      typeof input.title !== "string" ||
-      !input.title.trim() ||
-      input.title.length > 300
-    )
-      invalid();
-    if (target.kind === "playlist")
-      return {
-        target,
-        title: input.title,
-        playlist: parsePlaylistSessionMetadata(input.playlist),
-      };
-    if (input.playlist !== undefined) invalid();
-    return { target, title: input.title };
+    return readSessionMetadata(input, parseSessionTarget(input.target), invalid);
   } catch {
     return invalid();
   }

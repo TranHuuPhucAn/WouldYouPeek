@@ -1,4 +1,4 @@
-import { parsePlaylistSessionMetadata } from "./playlist-validation";
+import { readSessionMetadata } from "@/lib/session/read-session-metadata";
 import { isScenarioId } from "@/lib/scenario-id";
 import { readSessionSummary } from "@/lib/session/read-session-summary";
 import { isUuid } from "@/lib/validation";
@@ -23,20 +23,12 @@ export function parseSessionTarget(value: unknown): SessionTarget {
     return { kind: "playlist", playlistId: value.playlistId };
   return invalidResponse();
 }
-function requireTitle(value: unknown): asserts value is string {
-  if (typeof value !== "string" || !value.trim() || value.length > 300)
-    invalidResponse();
-}
 export function sessionMetadata(value: Record<string, unknown>) {
-  const target = parseSessionTarget(value.target);
-  const title = value.title;
-  requireTitle(title);
-  const playlist =
-    target.kind === "playlist"
-      ? parsePlaylistSessionMetadata(value.playlist)
-      : undefined;
-  if (!playlist && value.playlist !== undefined) invalidResponse();
-  return { target, title, ...(playlist && { playlist }) };
+  return readSessionMetadata(
+    value,
+    parseSessionTarget(value.target),
+    invalidResponse,
+  );
 }
 
 export function parseSessionSummary(value: unknown): SessionSummary {
