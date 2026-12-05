@@ -82,6 +82,35 @@ describe("durable command coordination", () => {
     );
     expect(result.current.state.phase).toBe("review");
   });
+  it("keeps an advance pending through a contradictory refresh and accepts later progress", async () => {
+    const saved = snapshot("review");
+    const next = snapshot("setup", 1);
+    const later = snapshot("review", 1);
+    const contradictory = structuredClone(later);
+    contradictory.items[0].answer!.id = crypto.randomUUID();
+    const response =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.advanceSession>>>();
+    vi.mocked(api.advanceSession).mockReturnValueOnce(response.promise);
+    const { result, rerender } = renderHook(
+      (session) => useChallengeSession(session, viewer.id),
+      { initialProps: saved },
+    );
+    act(() => {
+      void result.current.advance();
+    });
+    const beforeRefresh = result.current.state;
+    expect(beforeRefresh.pending).toBe(true);
+    rerender(contradictory);
+    expect(result.current.state).toEqual(beforeRefresh);
+    expect(result.current.pendingKind).toBe("advance");
+
+    await act(async () => response.resolve({ session: next, replayed: false }));
+    expect(result.current.state.snapshot).toEqual(next);
+    expect(result.current.state.pending).toBe(false);
+    expect(result.current.pendingKind).toBeNull();
+    rerender(later);
+    expect(result.current.state.snapshot).toEqual(later);
+  });
   it.each(["player", "reconciliation"])(
     "keeps the saved answer and retries the original command after a contradictory %s refresh",
     async (source) => {
