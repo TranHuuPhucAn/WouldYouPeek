@@ -1,5 +1,4 @@
 import type { ApiErrorResponse } from "@/contracts/challenge";
-import type { SessionSummary } from "@/contracts/session";
 import { parseSessionSummary } from "./session-api";
 type SafeDetails = ApiErrorResponse["error"]["details"];
 export class ApiClientError extends Error {
@@ -36,35 +35,7 @@ export function parseApiError(body: unknown, status: number): ApiClientError {
       if (failure.code === "ACTIVE_SESSION_EXISTS" && "activeSession" in raw) {
         try {
           const item = parseSessionSummary(raw.activeSession);
-          if (item.status === "in_progress") {
-            const {
-              id,
-              target,
-              title,
-              status,
-              answeredCount,
-              totalCount,
-              createdAt,
-              updatedAt,
-              completedAt,
-              endedAt,
-            } = item;
-            details = {
-              activeSession: {
-                id,
-                target,
-                title,
-                status,
-                answeredCount,
-                totalCount,
-                createdAt,
-                updatedAt,
-                completedAt,
-                endedAt,
-                ...(item.playlist ? { playlist: item.playlist } : {}),
-              } satisfies SessionSummary,
-            };
-          }
+          if (item.status === "in_progress") details = { activeSession: item };
         } catch {
           /* Do not turn malformed diagnostics into a navigation target. */
         }

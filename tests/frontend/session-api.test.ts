@@ -96,6 +96,16 @@ describe("saved session API boundary", () => {
       }),
     );
   });
+  it("accepts 100 scenarios in a History summary and rejects 101", () => {
+    const history = (totalCount: number) =>
+      parseSessionHistory({
+        sessions: [{ ...sessionSummary(), totalCount }],
+        nextCursor: null,
+      });
+    expect(history(100).sessions[0].totalCount).toBe(100);
+    expect(() => history(101)).toThrow();
+  });
+
   it("validates paginated history counts and duplicate IDs", () => {
     expect(
       parseSessionHistory({ sessions: [sessionSummary()], nextCursor: null })

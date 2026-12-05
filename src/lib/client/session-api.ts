@@ -1,12 +1,10 @@
-import {
-  compareSessionDates,
-  hasValidSessionSummaryDates,
-} from "@/lib/session/compare-session-dates";
+import { compareSessionDates } from "@/lib/session/compare-session-dates";
 import {
   readSessionSnapshot,
   isSessionDate,
 } from "@/lib/session/read-session-snapshot";
-import { isOneOf, isUuid } from "@/lib/validation";
+import { readSessionSummary } from "@/lib/session/read-session-summary";
+import { isUuid } from "@/lib/validation";
 import type {
   AdvanceSessionRequest,
   AnswerSessionRequest,
@@ -57,12 +55,7 @@ function requireTitle(value: unknown): asserts value is string {
   if (typeof value !== "string" || !value.trim() || value.length > 300)
     invalidResponse();
 }
-export function parseSessionSnapshot(
-  value: unknown,
-  expectedId?: string,
-): SessionSnapshot {
-  if (!isRecord(value) || (expectedId && value.id !== expectedId))
-    invalidResponse();
+function sessionMetadata(value: Record<string, unknown>) {
   const target = parseSessionTarget(value.target);
   const title = value.title;
   requireTitle(title);
@@ -71,9 +64,17 @@ export function parseSessionSnapshot(
       ? parsePlaylistSessionMetadata(value.playlist)
       : undefined;
   if (!playlist && value.playlist !== undefined) invalidResponse();
+  return { target, title, ...(playlist && { playlist }) };
+}
+export function parseSessionSnapshot(
+  value: unknown,
+  expectedId?: string,
+): SessionSnapshot {
+  if (!isRecord(value) || (expectedId && value.id !== expectedId))
+    invalidResponse();
   return readSessionSnapshot(
     value,
-    { target, title, ...(playlist && { playlist }) },
+    sessionMetadata(value),
     (item) => {
       if (
         !isRecord(item) ||
@@ -170,49 +171,8 @@ export function validateSessionContinuity(
 }
 
 export function parseSessionSummary(value: unknown): SessionSummary {
-  if (
-    !isRecord(value) ||
-    !isUuid(value.id) ||
-    !isOneOf(value.status, ["in_progress", "completed", "ended"]) ||
-    !isCount(value.answeredCount) ||
-    !isCount(value.totalCount) ||
-    value.totalCount === 0 ||
-    value.answeredCount > value.totalCount ||
-    !isDate(value.createdAt) ||
-    !isDate(value.updatedAt) ||
-    (value.completedAt !== null && !isDate(value.completedAt)) ||
-    (value.endedAt !== null && !isDate(value.endedAt)) ||
-    !hasValidSessionSummaryDates(
-      value.createdAt,
-      value.updatedAt,
-      value.completedAt,
-      value.endedAt,
-    ) ||
-    (value.status === "completed"
-      ? value.completedAt === null ||
-        value.answeredCount !== value.totalCount ||
-        value.endedAt !== null
-      : value.status === "ended"
-        ? value.endedAt === null ||
-          value.completedAt !== null ||
-          value.answeredCount >= value.totalCount
-        : value.completedAt !== null || value.endedAt !== null)
-  )
-    invalidResponse();
-  parseSessionTarget(value.target);
-  requireTitle(value.title);
-  if ((value.target as SessionTarget).kind === "playlist") {
-    const playlist = parsePlaylistSessionMetadata(value.playlist);
-    value.playlist = playlist;
-    if (value.totalCount > 20 || playlist.players.length > value.totalCount)
-      invalidResponse();
-  } else if (value.playlist !== undefined) invalidResponse();
-  if (
-    (value.target as SessionTarget).kind === "scenario" &&
-    value.totalCount !== 1
-  )
-    invalidResponse();
-  return value as SessionSummary;
+  if (!isRecord(value)) invalidResponse();
+  return readSessionSummary(value, sessionMetadata(value), invalidResponse);
 }
 export function parseSessionHistory(value: unknown): SessionHistoryResponse {
   if (

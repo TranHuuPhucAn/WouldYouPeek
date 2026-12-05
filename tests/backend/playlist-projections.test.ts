@@ -120,6 +120,23 @@ describe("playlist projection boundaries", () => {
       completedAt: null,
       endedAt: null,
     };
+    const overcredited = {
+      ...summary,
+      totalCount: 1,
+      playlist: {
+        ...session.playlist,
+        players: [
+          player,
+          { id: "22222222-2222-4222-8222-222222222222", displayName: "Aspas" },
+        ],
+      },
+    };
+    expect(() => toSessionSummary(overcredited)).toThrow();
+    expect(
+      safeErrorDetails("ACTIVE_SESSION_EXISTS", {
+        activeSession: overcredited,
+      }),
+    ).toBeUndefined();
     expect(toSessionSummary(summary).playlist).toEqual(session.playlist);
     expect(
       safeErrorDetails("ACTIVE_SESSION_EXISTS", {

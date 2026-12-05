@@ -1,5 +1,5 @@
 import "server-only";
-import { hasValidSessionSummaryDates } from "@/lib/session/compare-session-dates";
+import { readSessionSummary } from "@/lib/session/read-session-summary";
 import { readSessionSnapshot } from "@/lib/session/read-session-snapshot";
 import type { ChallengeDetail, ChallengePreview } from "@/contracts/challenge";
 import type {
@@ -230,45 +230,8 @@ export function toSessionSnapshot(value: unknown): SessionSnapshot {
   );
 }
 export function toSessionSummary(value: unknown): SessionSummary {
-  const input = record(value),
-    answeredCount = integer(input.answeredCount),
-    totalCount = integer(input.totalCount);
-  if (
-    totalCount < 1 ||
-    totalCount > 100 ||
-    answeredCount > totalCount ||
-    (input.status !== "in_progress" &&
-      input.status !== "completed" &&
-      input.status !== "ended")
-  )
-    invalid();
-  if (input.status === "completed" && answeredCount !== totalCount) invalid();
-  if (input.status === "ended" && answeredCount >= totalCount) invalid();
-  const metadata = sessionMetadata(input);
-  if (metadata.target.kind === "playlist" && totalCount > 20) invalid();
-  if (metadata.target.kind === "scenario" && totalCount !== 1) invalid();
-  const createdAt = date(input.createdAt),
-    updatedAt = date(input.updatedAt);
-  const completedAt =
-    input.status === "completed" ? date(input.completedAt) : null;
-  const endedAt = input.status === "ended" ? date(input.endedAt) : null;
-  if (
-    (input.status !== "completed" && input.completedAt !== null) ||
-    (input.status !== "ended" && input.endedAt !== null) ||
-    !hasValidSessionSummaryDates(createdAt, updatedAt, completedAt, endedAt)
-  )
-    invalid();
-  return {
-    id: id(input.id),
-    ...metadata,
-    status: input.status as SessionSummary["status"],
-    answeredCount,
-    totalCount,
-    createdAt,
-    updatedAt,
-    completedAt,
-    endedAt,
-  };
+  const input = record(value);
+  return readSessionSummary(input, sessionMetadata(input), invalid);
 }
 export function toMutationResponse(value: unknown): SessionMutationResponse {
   const input = record(value);
