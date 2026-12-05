@@ -37,11 +37,13 @@ describe.each([
 ])("$name", ({ read, error }) => {
   it("rejects a completed session with two decisions sharing one answer ID", () => {
     const saved = completed();
+    expect(read(saved)).toEqual(saved);
     saved.items[1].answer!.id = saved.items[0].answer!.id;
     expect(() => read(saved)).toThrow(expect.objectContaining({ code: error }));
   });
   it("rejects answers saved in reverse chronological order", () => {
     const saved = completed();
+    expect(read(saved)).toEqual(saved);
     saved.items[1].answer!.answeredAt = saved.createdAt;
     expect(() => read(saved)).toThrow(expect.objectContaining({ code: error }));
   });
