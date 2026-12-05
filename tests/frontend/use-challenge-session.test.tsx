@@ -10,13 +10,13 @@ vi.mock("@/components/auth/AuthStateSync", () => ({
   invalidateAccountView: () =>
     window.dispatchEvent(new Event("wyp:identity-invalidated")),
 }));
-vi.mock("@/lib/client/session-api", () => ({
+vi.mock("@/lib/client/session-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof api>()),
   answerSessionItem: vi.fn(),
   advanceSession: vi.fn(),
   endSession: vi.fn(),
   getSession: vi.fn(),
   createOrResumeSession: vi.fn(),
-  validateSessionContinuity: vi.fn(),
 }));
 beforeEach(() => {
   vi.mocked(api.answerSessionItem)
@@ -82,6 +82,43 @@ describe("durable command coordination", () => {
     );
     expect(result.current.state.phase).toBe("review");
   });
+  it.each(["player", "reconciliation"])(
+    "keeps the saved answer and retries the original command after a contradictory %s refresh",
+    async (source) => {
+      const saved = snapshot("review");
+      const next = snapshot("setup", 1);
+      const contradictory = structuredClone(next);
+      contradictory.items[0].answer!.id = crypto.randomUUID();
+      if (source === "player") {
+        vi.mocked(api.advanceSession).mockRejectedValueOnce(
+          new Error("Offline"),
+        );
+        vi.mocked(api.getSession).mockRejectedValueOnce(new Error("Offline"));
+      } else {
+        vi.mocked(api.advanceSession).mockRejectedValueOnce(
+          new ApiClientError("INVALID_REQUEST", "Rejected", 400),
+        );
+        vi.mocked(api.getSession).mockResolvedValueOnce(contradictory);
+      }
+      const { result, rerender } = renderHook(
+        (session) => useChallengeSession(session, viewer.id),
+        { initialProps: saved },
+      );
+      await act(() => result.current.advance());
+      if (source === "player") {
+        const beforeRefresh = result.current.state;
+        rerender(contradictory);
+        expect(result.current.state).toEqual(beforeRefresh);
+      }
+      expect(result.current.state.unresolved).toBe(true);
+      expect(result.current.state.snapshot).toEqual(saved);
+      await act(() => result.current.retrySave());
+      const calls = vi.mocked(api.advanceSession).mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls[1].slice(0, 2)).toEqual(calls[0].slice(0, 2));
+      expect(result.current.state.snapshot).toEqual(next);
+    },
+  );
   it("uses canonical state after a stale revision from another tab", async () => {
     vi.mocked(api.answerSessionItem).mockRejectedValueOnce(
       new ApiClientError("SESSION_CONFLICT", "Changed", 409),

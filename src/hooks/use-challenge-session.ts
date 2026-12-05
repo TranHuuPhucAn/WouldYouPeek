@@ -59,10 +59,10 @@ export function useChallengeSession(
       window.removeEventListener("wyp:identity-invalidated", invalidate);
     };
   }, []);
-  const loaded = useRef(initialSession);
+  const lastAcceptedSnapshot = useRef(initialSession);
   function adoptSnapshot(snapshot: SessionSnapshot) {
-    validateSessionContinuity(snapshot, loaded.current);
-    loaded.current = snapshot;
+    validateSessionContinuity(snapshot, lastAcceptedSnapshot.current);
+    lastAcceptedSnapshot.current = snapshot;
     command.current = null;
     dispatch({ type: "HYDRATE", snapshot, viewerId });
   }
@@ -71,7 +71,10 @@ export function useChallengeSession(
       invalidateIdentity();
       return;
     }
-    if (valid.current && initialSession.revision > loaded.current.revision) {
+    if (
+      valid.current &&
+      initialSession.revision > lastAcceptedSnapshot.current.revision
+    ) {
       try {
         adoptSnapshot(initialSession);
       } catch (error) {
@@ -104,19 +107,19 @@ export function useChallengeSession(
       const response =
         pending.kind === "answer"
           ? await answerSessionItem(
-              loaded.current.id,
+              lastAcceptedSnapshot.current.id,
               pending.itemId,
               pending.input,
               controller.signal,
             )
           : pending.kind === "end"
             ? await endSession(
-                loaded.current.id,
+                lastAcceptedSnapshot.current.id,
                 pending.input,
                 controller.signal,
               )
             : await advanceSession(
-                loaded.current.id,
+                lastAcceptedSnapshot.current.id,
                 pending.input,
                 controller.signal,
               );
@@ -128,8 +131,12 @@ export function useChallengeSession(
       if (controller.signal.aborted || !valid.current || authFailure(error))
         return;
       const conflict = error instanceof ApiClientError && error.status === 409;
+      let rejected = error instanceof ApiClientError && error.status === 400;
       try {
-        const snapshot = await getSession(loaded.current.id, controller.signal);
+        const snapshot = await getSession(
+          lastAcceptedSnapshot.current.id,
+          controller.signal,
+        );
         if (controller.signal.aborted || !valid.current) return;
         const item =
           pending.kind === "answer"
@@ -159,7 +166,14 @@ export function useChallengeSession(
           }
           return;
         }
+        if (rejected)
+          validateSessionContinuity(snapshot, lastAcceptedSnapshot.current);
       } catch (reconcileError) {
+        if (
+          reconcileError instanceof ApiClientError &&
+          reconcileError.code === "INVALID_RESPONSE"
+        )
+          rejected = false;
         if (
           controller.signal.aborted ||
           !valid.current ||
@@ -167,7 +181,6 @@ export function useChallengeSession(
         )
           return;
       }
-      const rejected = error instanceof ApiClientError && error.status === 400;
       if (rejected) command.current = null;
       dispatch({
         type: "COMMAND_FAILED",
