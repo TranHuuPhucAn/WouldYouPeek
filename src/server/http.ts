@@ -1,4 +1,5 @@
 import "server-only";
+import { isUuid } from "@/lib/validation";
 import { parsePlaylistSessionMetadata } from "@/lib/client/playlist-validation";
 import { isScenarioId } from "@/lib/scenario-id";
 import type {
@@ -137,11 +138,9 @@ export function safeErrorDetails(
     if (!s || typeof s !== "object" || Array.isArray(s)) return;
     const v = s as Record<string, unknown>;
     const target = v.target as Record<string, unknown> | undefined;
-    const uuid =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
     if (
-      typeof v.id !== "string" ||
-      !uuid.test(v.id) ||
+      !isUuid(v.id) ||
       v.status !== "in_progress" ||
       typeof v.title !== "string" ||
       v.title.length > 300 ||
@@ -153,11 +152,7 @@ export function safeErrorDetails(
           typeof target.scenarioId === "string" &&
           isScenarioId(target.scenarioId)
         ) &&
-        !(
-          target.kind === "playlist" &&
-          typeof target.playlistId === "string" &&
-          uuid.test(target.playlistId)
-        ))
+        !(target.kind === "playlist" && isUuid(target.playlistId)))
     )
       return;
     if (

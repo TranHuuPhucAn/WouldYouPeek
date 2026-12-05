@@ -1,4 +1,5 @@
 import "server-only";
+import { isOneOf } from "@/lib/validation";
 import type { Assessment, OptionFeedback } from "@/contracts/challenge";
 import type {
   ReportReceipt,
@@ -188,7 +189,7 @@ export function toOperatorReportMedia(v: unknown): OperatorReportMedia {
       optionId = text(f.optionId, 100);
     if (
       !ids.includes(optionId) ||
-      !["recommended", "reasonable", "risky"].includes(String(f.assessment))
+      !isOneOf(f.assessment, ["recommended", "reasonable", "risky"])
     )
       invalid();
     return {
@@ -211,7 +212,7 @@ export function toOperatorReportMedia(v: unknown): OperatorReportMedia {
   }
   if (r.analysis !== undefined) {
     const a = record(r.analysis);
-    if (!["ai", "creator", "ai-assisted"].includes(String(a.author))) invalid();
+    if (!isOneOf(a.author, ["ai", "creator", "ai-assisted"])) invalid();
     analysis = {
       author: a.author as NonNullable<
         OperatorReportMedia["analysis"]

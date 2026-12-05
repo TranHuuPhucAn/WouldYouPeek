@@ -1,3 +1,8 @@
+import {
+  readSessionSnapshot,
+  isSessionDate,
+} from "@/lib/session/read-session-snapshot";
+import { isOneOf, isUuid } from "@/lib/validation";
 import type {
   AdvanceSessionRequest,
   AnswerSessionRequest,
@@ -21,15 +26,8 @@ import {
   validateAnswerForChallenge,
 } from "./challenge-validation";
 
-export const isUuid = (value: unknown): value is string =>
-  typeof value === "string" &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    value,
-  );
-export const isDate = (value: unknown): value is string =>
-  typeof value === "string" &&
-  /^\d{4}-\d\d-\d\dT/.test(value) &&
-  Number.isFinite(Date.parse(value));
+export { isUuid } from "@/lib/validation";
+export const isDate = isSessionDate;
 const isCount = (value: unknown): value is number =>
   Number.isSafeInteger(value) && Number(value) >= 0;
 
@@ -51,7 +49,7 @@ export function parseSessionTarget(value: unknown): SessionTarget {
     return { kind: "playlist", playlistId: value.playlistId };
   return invalidResponse();
 }
-function requireTitle(value: unknown) {
+function requireTitle(value: unknown): asserts value is string {
   if (typeof value !== "string" || !value.trim() || value.length > 300)
     invalidResponse();
 }
@@ -59,127 +57,46 @@ export function parseSessionSnapshot(
   value: unknown,
   expectedId?: string,
 ): SessionSnapshot {
-  if (
-    !isRecord(value) ||
-    !isUuid(value.id) ||
-    (expectedId && value.id !== expectedId) ||
-    !isCount(value.revision) ||
-    !isDate(value.createdAt) ||
-    !isDate(value.updatedAt) ||
-    !Array.isArray(value.items) ||
-    !value.items.length
-  )
+  if (!isRecord(value) || (expectedId && value.id !== expectedId))
     invalidResponse();
-  const body = value as SessionSnapshot;
-  parseSessionTarget(body.target);
-  requireTitle(body.title);
-  if (body.target.kind === "playlist") {
-    body.playlist = parsePlaylistSessionMetadata(body.playlist);
-    if (
-      body.items.length > 20 ||
-      body.playlist.players.length > body.items.length
-    )
-      invalidResponse();
-  } else if (body.playlist !== undefined) invalidResponse();
-  if (
-    body.target.kind === "scenario" &&
-    (body.items.length !== 1 ||
-      body.items[0].challenge.id !== body.target.scenarioId)
-  )
-    invalidResponse();
-  if (body.status === "completed") {
-    if (
-      body.phase !== "completed" ||
-      body.currentIndex !== null ||
-      !isDate(body.completedAt) ||
-      body.endedAt !== null
-    )
-      invalidResponse();
-  } else if (body.status === "ended") {
-    if (
-      body.phase !== "ended" ||
-      body.currentIndex !== null ||
-      body.completedAt !== null ||
-      !isDate(body.endedAt) ||
-      Date.parse(body.endedAt) !== Date.parse(body.updatedAt)
-    )
-      invalidResponse();
-  } else if (
-    body.status !== "in_progress" ||
-    !["setup", "review"].includes(body.phase) ||
-    !isCount(body.currentIndex) ||
-    body.currentIndex >= body.items.length ||
-    body.completedAt !== null ||
-    body.endedAt !== null
-  )
-    invalidResponse();
-  const ids = new Set<string>();
-  const answerIds = new Set<string>();
-  const challengeIds = new Set<string>();
-  let unansweredSeen = false;
-  let lastAnsweredAt = Date.parse(body.createdAt);
-  body.items.forEach((item, index) => {
-    if (
-      !isRecord(item) ||
-      !isUuid(item.id) ||
-      item.position !== index ||
-      ids.has(item.id)
-    )
-      invalidResponse();
-    ids.add(item.id);
-    const challenge = parseChallengeDetail(item.challenge);
-    if (challengeIds.has(challenge.id)) invalidResponse();
-    challengeIds.add(challenge.id);
-    const needsAnswer =
-      body.status === "completed" ||
-      (body.status === "ended" && item.answer !== null) ||
-      index < body.currentIndex! ||
-      (index === body.currentIndex && body.phase === "review");
-    if (!needsAnswer) {
-      if (item.answer !== null) invalidResponse();
-      unansweredSeen = true;
-      return;
-    }
-    if (
-      unansweredSeen ||
-      !isRecord(item.answer) ||
-      !isUuid(item.answer.id) ||
-      answerIds.has(item.answer.id) ||
-      !isDate(item.answer.answeredAt)
-    )
-      invalidResponse();
-    const answeredAt = Date.parse(item.answer.answeredAt);
-    if (answeredAt < lastAnsweredAt || answeredAt > Date.parse(body.updatedAt))
-      invalidResponse();
-    lastAnsweredAt = answeredAt;
-    answerIds.add(item.answer.id);
-    validateAnswerForChallenge(
-      parseAnswerResponse(item.answer.result),
-      challenge,
-    );
-  });
-  const answered = body.items.filter((item) => item.answer).length;
-  const expectedRevision =
-    body.status === "completed"
-      ? body.items.length * 2
-      : body.currentIndex! * 2 + (body.phase === "review" ? 1 : 0);
-  const revisionValid =
-    body.status === "ended"
-      ? answered < body.items.length &&
-        (body.revision === answered * 2 + 1 ||
-          (answered > 0 && body.revision === answered * 2))
-      : body.revision === expectedRevision;
-  const terminalAt = body.endedAt ?? body.completedAt;
-  if (
-    !revisionValid ||
-    answered > body.items.length ||
-    Date.parse(body.updatedAt) < Date.parse(body.createdAt) ||
-    (terminalAt !== null &&
-      (Date.parse(terminalAt) < lastAnsweredAt ||
-        Date.parse(terminalAt) > Date.parse(body.updatedAt)))
-  )
-    invalidResponse();
-  return body;
+  const target = parseSessionTarget(value.target);
+  const title = value.title;
+  requireTitle(title);
+  const playlist =
+    target.kind === "playlist"
+      ? parsePlaylistSessionMetadata(value.playlist)
+      : undefined;
+  if (!playlist && value.playlist !== undefined) invalidResponse();
+  return readSessionSnapshot(
+    value,
+    { target, title, ...(playlist && { playlist }) },
+    (item) => {
+      if (
+        !isRecord(item) ||
+        !isUuid(item.id) ||
+        typeof item.position !== "number"
+      )
+        invalidResponse();
+      const challenge = parseChallengeDetail(item.challenge);
+      const { id, position, answer } = item;
+      if (answer === null) return { id, position, challenge, answer };
+      if (
+        !isRecord(answer) ||
+        !isUuid(answer.id) ||
+        typeof answer.answeredAt !== "string"
+      )
+        invalidResponse();
+      const result = parseAnswerResponse(answer.result);
+      validateAnswerForChallenge(result, challenge);
+      return {
+        id,
+        position,
+        challenge,
+        answer: { id: answer.id, answeredAt: answer.answeredAt, result },
+      };
+    },
+    invalidResponse,
+  );
 }
 
 function sameJsonValue(left: unknown, right: unknown): boolean {
@@ -252,7 +169,7 @@ export function parseSessionSummary(value: unknown): SessionSummary {
   if (
     !isRecord(value) ||
     !isUuid(value.id) ||
-    !["in_progress", "completed", "ended"].includes(String(value.status)) ||
+    !isOneOf(value.status, ["in_progress", "completed", "ended"]) ||
     !isCount(value.answeredCount) ||
     !isCount(value.totalCount) ||
     value.totalCount === 0 ||

@@ -1,3 +1,4 @@
+import { isOneOf, isUuid } from "@/lib/validation";
 import type {
   AnswerResponse,
   Assessment,
@@ -43,10 +44,7 @@ export function isMedia(value: unknown): value is MediaAsset {
     );
   if (value.kind === "uploaded-video")
     return (
-      typeof value.assetId === "string" &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        value.assetId,
-      ) &&
+      isUuid(value.assetId) &&
       typeof value.startSeconds === "number" &&
       typeof value.endSeconds === "number" &&
       validateSegment({
@@ -84,12 +82,12 @@ function isDecision(value: unknown): value is DecisionAsset {
 function isSource(value: unknown): value is ChallengeSource {
   if (
     !isRecord(value) ||
-    !["youtube", "uploaded"].includes(String(value.kind)) ||
+    !isOneOf(value.kind, ["youtube", "uploaded"]) ||
     !["title", "uploader", "player", "map", "agent", "score"].every((key) =>
       isText(value[key]),
     ) ||
-    !["ranked", "tournament"].includes(String(value.matchType)) ||
-    !["attack", "defense"].includes(String(value.side)) ||
+    !isOneOf(value.matchType, ["ranked", "tournament"]) ||
+    !isOneOf(value.side, ["attack", "defense"]) ||
     typeof value.round !== "number" ||
     !Number.isInteger(value.round) ||
     value.round < 1 ||
@@ -99,10 +97,7 @@ function isSource(value: unknown): value is ChallengeSource {
     return false;
   if (value.kind === "uploaded")
     return (
-      typeof value.assetId === "string" &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        value.assetId,
-      ) &&
+      isUuid(value.assetId) &&
       typeof value.creditUrl === "string" &&
       (value.creditUrl === "" || isSafeCreditUrl(value.creditUrl)) &&
       Object.keys(value).every((key) =>
@@ -145,7 +140,7 @@ function isSource(value: unknown): value is ChallengeSource {
 export function isAnalysis(value: unknown): value is ScenarioAnalysis {
   return (
     isRecord(value) &&
-    ["ai", "creator", "ai-assisted"].includes(String(value.author)) &&
+    isOneOf(value.author, ["ai", "creator", "ai-assisted"]) &&
     isText(value.notice) &&
     isText(value.rationale) &&
     isTextList(value.limitations)

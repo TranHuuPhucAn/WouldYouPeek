@@ -1,3 +1,4 @@
+import { isOneOf } from "@/lib/validation";
 import type {
   CreatorPlaylistListResponse,
   CreatorPlaylistScenarioList,
@@ -52,7 +53,7 @@ export function parsePlaylistCredit(value: unknown): PlaylistCredit {
   if (
     !isRecord(value) ||
     !exact(value, ["kind", "displayName"]) ||
-    !["creator", "editorial"].includes(String(value.kind)) ||
+    !isOneOf(value.kind, ["creator", "editorial"]) ||
     !text(value.displayName, 50) ||
     [...value.displayName].length < 2 ||
     normalizeCreatorDisplayName(value.displayName) !== value.displayName
@@ -105,8 +106,8 @@ export function parsePlaylistItemPreview(value: unknown): PlaylistItemPreview {
     !text(value.topic, 100) ||
     !text(value.map, 300) ||
     !text(value.agent, 300) ||
-    !["youtube", "uploaded-video"].includes(String(value.sourceKind)) ||
-    !["ai", "creator", "ai-assisted"].includes(String(value.provenance))
+    !isOneOf(value.sourceKind, ["youtube", "uploaded-video"]) ||
+    !isOneOf(value.provenance, ["ai", "creator", "ai-assisted"])
   )
     invalidResponse();
   return {
@@ -207,9 +208,7 @@ function publication(value: unknown): PlaylistPublication {
       "availability",
       "issues",
     ]) ||
-    !["never_published", "published", "withdrawn"].includes(
-      String(value.state),
-    ) ||
+    !isOneOf(value.state, ["never_published", "published", "withdrawn"]) ||
     typeof value.hasUnpublishedChanges !== "boolean" ||
     ![null, "available", "blocked"].includes(
       value.availability as null | string,

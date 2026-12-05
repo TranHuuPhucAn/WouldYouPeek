@@ -1,3 +1,4 @@
+import { isOneOf } from "@/lib/validation";
 import type {
   CreatorListResponse,
   CreatorMutationResponse,
@@ -51,9 +52,7 @@ function parsePublication(value: unknown): CreatorPublication {
       "hasUnpublishedChanges",
       "operatorVisibility",
     ]) ||
-    !["never_published", "published", "withdrawn"].includes(
-      String(value.state),
-    ) ||
+    !isOneOf(value.state, ["never_published", "published", "withdrawn"]) ||
     !version(value.currentVersion) ||
     typeof value.hasUnpublishedChanges !== "boolean"
   )

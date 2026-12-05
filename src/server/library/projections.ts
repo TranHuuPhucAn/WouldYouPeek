@@ -1,4 +1,5 @@
 import "server-only";
+import { isOneOf } from "@/lib/validation";
 import type {
   LibraryListResponse,
   LibraryScenarioPreview,
@@ -23,7 +24,7 @@ export function toLibraryPreview(value: unknown): LibraryScenarioPreview {
     !isScenarioId(v.id) ||
     typeof v.contentVersion !== "string" ||
     !/^[\w.-]{1,80}$/.test(v.contentVersion) ||
-    !["ai", "creator", "ai-assisted"].includes(String(v.provenance)) ||
+    !isOneOf(v.provenance, ["ai", "creator", "ai-assisted"]) ||
     (v.editorialOrigin !== "curated" && v.editorialOrigin !== "creator") ||
     (v.editorialOrigin === "creator" && v.provenance === "ai") ||
     !(
