@@ -1,3 +1,4 @@
+import { compareSessionDates } from "@/lib/session/compare-session-dates";
 import type { SessionItem, SessionSnapshot } from "@/contracts/session";
 import { isOneOf, isUuid } from "@/lib/validation";
 
@@ -51,9 +52,8 @@ export function readSessionSnapshot(
   )
     return invalid();
 
-  const updatedTime = Date.parse(updatedAt);
-  let lastAnswerTime = Date.parse(createdAt);
-  if (updatedTime < lastAnswerTime) return invalid();
+  let lastAnswerAt = createdAt;
+  if (compareSessionDates(updatedAt, lastAnswerAt) < 0) return invalid();
   const itemIds = new Set<string>();
   const challengeIds = new Set<string>();
   const answerIds = new Set<string>();
@@ -76,9 +76,12 @@ export function readSessionSnapshot(
         !isSessionDate(answeredAt)
       )
         return invalid();
-      const time = Date.parse(answeredAt);
-      if (time < lastAnswerTime || time > updatedTime) return invalid();
-      lastAnswerTime = time;
+      if (
+        compareSessionDates(answeredAt, lastAnswerAt) < 0 ||
+        compareSessionDates(answeredAt, updatedAt) > 0
+      )
+        return invalid();
+      lastAnswerAt = answeredAt;
       answerIds.add(answerId);
     }
     return item;
@@ -97,8 +100,8 @@ export function readSessionSnapshot(
         currentIndex !== null ||
         endedAt !== null ||
         completedAt === null ||
-        Date.parse(completedAt) < lastAnswerTime ||
-        Date.parse(completedAt) > updatedTime ||
+        compareSessionDates(completedAt, lastAnswerAt) < 0 ||
+        compareSessionDates(completedAt, updatedAt) > 0 ||
         answered !== total ||
         revision !== total * 2
       )
@@ -110,7 +113,7 @@ export function readSessionSnapshot(
         currentIndex !== null ||
         completedAt !== null ||
         endedAt === null ||
-        Date.parse(endedAt) !== updatedTime ||
+        compareSessionDates(endedAt, updatedAt) !== 0 ||
         answered === total ||
         !(
           revision === answered * 2 + 1 ||

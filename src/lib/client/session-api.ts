@@ -1,3 +1,4 @@
+import { compareSessionDates } from "@/lib/session/compare-session-dates";
 import {
   readSessionSnapshot,
   isSessionDate,
@@ -128,7 +129,7 @@ export function validateSessionContinuity(
     next.id !== previous.id ||
     next.createdAt !== previous.createdAt ||
     next.revision < previous.revision ||
-    Date.parse(next.updatedAt) < Date.parse(previous.updatedAt) ||
+    compareSessionDates(next.updatedAt, previous.updatedAt) < 0 ||
     (next.revision === previous.revision &&
       (next.phase !== previous.phase ||
         next.currentIndex !== previous.currentIndex ||
@@ -176,14 +177,14 @@ export function parseSessionSummary(value: unknown): SessionSummary {
     value.answeredCount > value.totalCount ||
     !isDate(value.createdAt) ||
     !isDate(value.updatedAt) ||
-    Date.parse(value.updatedAt) < Date.parse(value.createdAt) ||
+    compareSessionDates(value.updatedAt, value.createdAt) < 0 ||
     (value.status === "completed"
       ? !isDate(value.completedAt) ||
         value.answeredCount !== value.totalCount ||
         value.endedAt !== null
       : value.status === "ended"
         ? !isDate(value.endedAt) ||
-          Date.parse(value.endedAt) !== Date.parse(value.updatedAt) ||
+          compareSessionDates(value.endedAt, value.updatedAt) !== 0 ||
           value.completedAt !== null ||
           value.answeredCount >= value.totalCount
         : value.completedAt !== null || value.endedAt !== null)
@@ -192,8 +193,8 @@ export function parseSessionSummary(value: unknown): SessionSummary {
   const terminalAt = value.endedAt ?? value.completedAt;
   if (
     terminalAt !== null &&
-    (Date.parse(terminalAt as string) < Date.parse(value.createdAt) ||
-      Date.parse(terminalAt as string) > Date.parse(value.updatedAt))
+    (compareSessionDates(terminalAt as string, value.createdAt) < 0 ||
+      compareSessionDates(terminalAt as string, value.updatedAt) > 0)
   )
     invalidResponse();
   parseSessionTarget(value.target);

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { parseSessionSnapshot } from "@/lib/client/session-api";
-import { toSessionSnapshot } from "@/server/training/projections";
+import {
+  parseSessionSnapshot,
+  parseSessionSummary,
+} from "@/lib/client/session-api";
+import {
+  toSessionSnapshot,
+  toSessionSummary,
+} from "@/server/training/projections";
 import { reviewSnapshot, snapshot } from "./helpers/session";
 
 function completed() {
@@ -27,14 +33,16 @@ describe.each([
   {
     name: "server projection",
     read: toSessionSnapshot,
+    summary: toSessionSummary,
     error: "STORAGE_UNAVAILABLE",
   },
   {
     name: "browser parser",
     read: parseSessionSnapshot,
+    summary: parseSessionSummary,
     error: "INVALID_RESPONSE",
   },
-])("$name", ({ read, error }) => {
+])("$name", ({ read, summary, error }) => {
   it("rejects a completed session with two decisions sharing one answer ID", () => {
     const saved = completed();
     expect(read(saved)).toEqual(saved);
@@ -54,6 +62,36 @@ describe.each([
     expect(read(saved)).toEqual(saved);
     saved.items[1].answer!.answeredAt = saved.createdAt;
     expect(() => read(saved)).toThrow(expect.objectContaining({ code: error }));
+  });
+  it("rejects saved answers reversed by one microsecond and accepts ties", () => {
+    const saved = completed();
+    saved.items[0].answer!.answeredAt = "2026-01-01T00:00:59.123457Z";
+    saved.items[1].answer!.answeredAt = "2026-01-01T01:00:59.123457+01:00";
+    expect(read(saved)).toEqual(saved);
+    saved.items[1].answer!.answeredAt = "2026-01-01T00:00:59.123456Z";
+    expect(() => read(saved)).toThrow(expect.objectContaining({ code: error }));
+  });
+  it("requires endedAt to match updatedAt to the microsecond", () => {
+    const saved = reviewSnapshot();
+    saved.status = saved.phase = "ended";
+    saved.currentIndex = null;
+    saved.revision = 2;
+    saved.updatedAt = "2026-01-01T00:01:00.123457Z";
+    saved.endedAt = "2026-01-01T01:01:00.123457+01:00";
+    const history = {
+      ...saved,
+      answeredCount: 1,
+      totalCount: saved.items.length,
+    };
+    expect(read(saved)).toEqual(saved);
+    expect(summary(history).endedAt).toBe(saved.endedAt);
+    const endedAt = "2026-01-01T00:01:00.123456Z";
+    expect(() => read({ ...saved, endedAt })).toThrow(
+      expect.objectContaining({ code: error }),
+    );
+    expect(() => summary({ ...history, endedAt })).toThrow(
+      expect.objectContaining({ code: error }),
+    );
   });
   it.each([2, 3])("accepts a partial ending at revision %i", (revision) => {
     const saved = reviewSnapshot();

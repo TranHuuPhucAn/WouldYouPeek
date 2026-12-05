@@ -132,6 +132,15 @@ it("rejects malformed commands before sending them", async () => {
   expect(fetcher).not.toHaveBeenCalled();
 });
 
+it("rejects a newer revision whose update is one microsecond earlier", () => {
+  const before = snapshot();
+  const after = snapshot("review");
+  before.updatedAt = after.updatedAt = "2026-11-18T00:00:00.123457Z";
+  expect(() => validateSessionContinuity(after, before)).not.toThrow();
+  after.updatedAt = "2026-11-18T00:00:00.123456Z";
+  expect(() => validateSessionContinuity(after, before)).toThrow();
+});
+
 it("rejects replacement content versions and changed already-saved choices", () => {
   const before = snapshot();
   const after = snapshot("review");
