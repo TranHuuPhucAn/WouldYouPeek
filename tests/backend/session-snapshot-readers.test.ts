@@ -30,6 +30,42 @@ function demo(size: number) {
   return saved;
 }
 
+function singleScenario() {
+  const base = snapshot();
+  const [item] = base.items;
+  return {
+    ...base,
+    title: "x".repeat(300),
+    target: { kind: "scenario", scenarioId: item.challenge.id },
+    items: [item],
+  };
+}
+
+function singleScenarioSummary() {
+  const {
+    id,
+    target,
+    title,
+    status,
+    createdAt,
+    updatedAt,
+    completedAt,
+    endedAt,
+  } = singleScenario();
+  return {
+    id,
+    target,
+    title,
+    status,
+    createdAt,
+    updatedAt,
+    completedAt,
+    endedAt,
+    answeredCount: 0,
+    totalCount: 1,
+  };
+}
+
 it("normalizes stored playlist target IDs and preserves browser target IDs", () => {
   const saved = {
     ...snapshot(),
@@ -68,41 +104,34 @@ describe.each([
     error: "INVALID_RESPONSE",
   },
 ])("$name", ({ read, summary, error }) => {
-  it.each([
-    ["a 301-character title", { title: "x".repeat(301) }],
-    [
-      "playlist details",
-      {
-        playlist: {
-          publicationVersion: playlist.publicationVersion,
-          credit: playlist.credit,
-          players: [
-            { id: "11111111-1111-4111-8111-111111111111", displayName: "TenZ" },
-          ],
+  describe.each([
+    { name: "snapshot", parse: read, baseline: singleScenario },
+    { name: "summary", parse: summary, baseline: singleScenarioSummary },
+  ])("$name", ({ parse, baseline }) => {
+    it.each([
+      ["a 301-character title", { title: "x".repeat(301) }],
+      [
+        "playlist details",
+        {
+          playlist: {
+            publicationVersion: playlist.publicationVersion,
+            credit: playlist.credit,
+            players: [
+              {
+                id: "11111111-1111-4111-8111-111111111111",
+                displayName: "TenZ",
+              },
+            ],
+          },
         },
-      },
-    ],
-  ] as const)("rejects %s on a single-scenario session", (_, change) => {
-    const base = snapshot();
-    const [item] = base.items;
-    const saved = {
-      ...base,
-      title: "x".repeat(300),
-      target: { kind: "scenario", scenarioId: item.challenge.id },
-      items: [item],
-    };
-    const history = { ...saved, answeredCount: 0, totalCount: 1 };
-    expect(read(saved)).toEqual(saved);
-    expect(summary(history)).toMatchObject({
-      target: saved.target,
-      title: saved.title,
+      ],
+    ] as const)("rejects %s on a single-scenario session", (_, change) => {
+      const input = baseline();
+      expect(parse(input)).toEqual(input);
+      expect(() => parse({ ...input, ...change })).toThrow(
+        expect.objectContaining({ code: error }),
+      );
     });
-    expect(() => read({ ...saved, ...change })).toThrow(
-      expect.objectContaining({ code: error }),
-    );
-    expect(() => summary({ ...history, ...change })).toThrow(
-      expect.objectContaining({ code: error }),
-    );
   });
   it("rejects a completed session with two decisions sharing one answer ID", () => {
     const saved = completed();

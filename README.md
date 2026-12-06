@@ -183,11 +183,10 @@ Keep `--single-transaction`. The script checks the fixed target, original order,
 During implementation and review, run the affected tests and typecheck. Once review is complete and any fixes are committed, run the full local CI suite once from the clean working tree. The runner copies the source at startup, so report the commit tested alongside the result.
 
 ```sh
-npm ci
 npm run test:ci
 ```
 
-Keep Docker running. The full command creates an ignored `.wyp-test-work/<run-id>/` source copy and a uniquely named disposable Supabase project. It uses API port 55321, database 55322, inbox 55324 and an app at `http://localhost:3100`. These ports must be free. The different app hostname also isolates browser auth cookies from your development app at `127.0.0.1:3000`.
+Keep Docker running. The full command creates an ignored `.wyp-test-work/<run-id>/` source copy, installs dependencies there, and starts a uniquely named disposable Supabase project. It uses API port 55321, database 55322, inbox 55324 and an app at `http://localhost:3100`. These ports must be free. The different app hostname also isolates browser auth cookies from your development app at `127.0.0.1:3000`.
 
 The runner first verifies additive upgrades from milestone three to four, four to five, five to six, and six to seven, preserving accounts, creator drafts, review digests, player mappings, immutable versions, uploaded bytes and references, saved sessions and command receipts. The M7 check also proves the curated playlist is added without reseeding existing data. Additional populated upgrades verify M9 → 9A session ending and 9A → 9B reports and visibility controls, including active, completed and ended history, command retries and real uploaded bytes. It then resets only its disposable database, generates small original video fixtures, starts its scoped media validator, and runs seed/type drift checks, unit/component tests, PostgreSQL pgTAP tests, real Auth/Data/Storage API integration tests, type checking, a production build and actual Next.js HTTP tests. It stops its own app/validator and removes only its owned test services, volumes and workspace, including on ordinary cancellation. Your development database, video library, `.env.local` and `.next` are untouched. Failure diagnostics are stored under ignored `test-results/` when available.
 
