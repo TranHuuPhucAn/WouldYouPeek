@@ -26,7 +26,7 @@ export type SessionState = {
   selectedOptionId: string | null;
   feedback: AnswerResponse | null;
   completed: CompletedChallenge[];
-  differentChoiceSaved: boolean;
+  competingAnswerItemId: string | null;
   reviewMedia: "setup" | "outcome";
   error: string | null;
   pending: boolean;
@@ -37,7 +37,7 @@ export type SessionAction =
       type: "HYDRATE";
       snapshot: SessionSnapshot;
       viewerId: string;
-      differentChoiceSaved?: boolean;
+      competingAnswerItemId?: string | null;
       preserveCommand?: boolean;
     }
   | { type: "SETUP_FINISHED"; challengeId?: string }
@@ -83,7 +83,7 @@ export function sessionReducer(
         return { ...state, snapshot: action.snapshot };
       return {
         ...hydrateSessionSnapshot(action.snapshot, action.viewerId),
-        differentChoiceSaved: !!action.differentChoiceSaved,
+        competingAnswerItemId: action.competingAnswerItemId ?? null,
       };
     case "SETUP_FINISHED":
       return state.phase === "setup" &&

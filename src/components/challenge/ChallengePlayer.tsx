@@ -39,6 +39,9 @@ export function ChallengePlayer({
   ).length;
   const challenge = state.challenge;
   const item = state.snapshot.items[state.currentIndex];
+  const competingItem = state.snapshot.items.find(
+    (entry) => entry.id === state.competingAnswerItemId,
+  );
   const isDecision = state.phase === "decision" || state.phase === "submitting";
   const identityChanged = viewer.id !== state.viewerId;
   const reviewing =
@@ -110,12 +113,24 @@ export function ChallengePlayer({
         onRetry={session.retrySave}
         ending={session.pendingKind === "end"}
       />
-      {state.differentChoiceSaved &&
+      {competingItem?.answer &&
         !identityChanged &&
         state.phase !== "auth-required" && (
-          <p className="quiet-note" role="status">
-            A different choice was already saved for the scenario you answered.
-          </p>
+          <div className="status-panel">
+            <p role="status">
+              A different choice was already saved for{" "}
+              {competingItem.challenge.title}.
+            </p>
+            {!terminal && competingItem.id !== item?.id && (
+              <details>
+                <summary>Review the saved choice</summary>
+                <FeedbackPanel
+                  challenge={competingItem.challenge}
+                  answer={competingItem.answer.result}
+                />
+              </details>
+            )}
+          </div>
         )}
       {terminal && !identityChanged ? (
         <>
@@ -213,13 +228,11 @@ export function ChallengePlayer({
               )}
               {reviewing && state.feedback && (
                 <>
-                  {!state.differentChoiceSaved && (
-                    <p className="sr-only" role="status">
-                      {presentation.analysisVisible
-                        ? "Analysis ready. Your choice is saved."
-                        : "Your choice is saved. Watch the continuation."}
-                    </p>
-                  )}
+                  <p className="sr-only" role="status">
+                    {presentation.analysisVisible
+                      ? "Analysis ready."
+                      : "Watch the continuation."}
+                  </p>
                   {presentation.analysisVisible && (
                     <FeedbackPanel
                       challenge={challenge}

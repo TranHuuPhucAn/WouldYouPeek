@@ -2,8 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
-import { snapshot, viewer } from "./session-fixtures";
-import { answerFor } from "./fixtures";
+import { reviewWithSavedPeek, snapshot, viewer } from "./session-fixtures";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
@@ -82,29 +81,37 @@ it("removes private media and rejects late save results on identity expiry", asy
   ).not.toBeInTheDocument();
 });
 
-it("explains when a different choice was already saved", async () => {
-  const response = Promise.withResolvers<Response>();
-  vi.stubGlobal("fetch", vi.fn().mockReturnValue(response.promise));
-  const user = userEvent.setup();
-  const view = render(
-    <ChallengePlayer initialSession={snapshot()} viewer={viewer} />,
-  );
-  await user.click(
-    screen.getByRole("button", { name: /Continue to decision/ }),
-  );
-  await user.click(screen.getByRole("radio", { name: "Hold the angle" }));
-  await user.click(screen.getByRole("button", { name: /Lock in your call/ }));
-  const saved = snapshot("review");
-  saved.items[0].answer!.result = answerFor(
-    saved.items[0].challenge.id,
-    "peek",
-  );
-  view.rerender(<ChallengePlayer initialSession={saved} viewer={viewer} />);
-  expect(
-    screen.getByText(/a different choice was already saved/i),
-  ).toBeVisible();
-  await act(async () => response.reject(new Error("Lost response")));
-  expect(
-    screen.getByText(/a different choice was already saved/i),
-  ).toBeVisible();
-});
+it.each([false, true])(
+  "explains the saved choice even if the other tab advanced (%s)",
+  async (advanced) => {
+    const response = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(response.promise));
+    const user = userEvent.setup();
+    const view = render(
+      <ChallengePlayer initialSession={snapshot()} viewer={viewer} />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Continue to decision/ }),
+    );
+    await user.click(screen.getByRole("radio", { name: "Hold the angle" }));
+    await user.click(screen.getByRole("button", { name: /Lock in your call/ }));
+    const saved = reviewWithSavedPeek(advanced);
+    view.rerender(<ChallengePlayer initialSession={saved} viewer={viewer} />);
+    expect(
+      screen.getByText(/a different choice was already saved/i),
+    ).toBeVisible();
+    expect(
+      screen.queryByText(/^your choice is saved$/i),
+    ).not.toBeInTheDocument();
+    await act(async () => response.reject(new Error("Lost response")));
+    expect(
+      screen.getByText(/a different choice was already saved/i),
+    ).toBeVisible();
+    if (advanced) {
+      await user.click(screen.getByText(/review the saved choice/i));
+    } else {
+      await user.click(screen.getByRole("button", { name: /Read analysis/ }));
+    }
+    expect(screen.getByText("Swinging exposes you to a duel.")).toBeVisible();
+  },
+);

@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useChallengeSession } from "@/hooks/use-challenge-session";
 import * as api from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
-import { snapshot, viewer } from "./session-fixtures";
-import { answerFor } from "./fixtures";
+import { reviewWithSavedPeek, snapshot, viewer } from "./session-fixtures";
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/auth/AuthStateSync", () => ({
@@ -100,15 +99,13 @@ describe("durable command coordination", () => {
     act(() => {
       submission = result.current.submitSelection();
     });
-    const saved = snapshot("review");
-    const peek = answerFor(saved.items[0].challenge.id, "peek");
-    saved.items[0].answer!.result = peek;
+    const saved = reviewWithSavedPeek();
     rerender(saved);
     expect(result.current.state).toMatchObject({
       phase: "review",
       selectedOptionId: "peek",
-      feedback: peek,
-      differentChoiceSaved: true,
+      feedback: saved.items[0].answer!.result,
+      competingAnswerItemId: saved.items[0].id,
       pending: false,
       unresolved: false,
     });

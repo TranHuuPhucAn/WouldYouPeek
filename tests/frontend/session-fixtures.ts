@@ -51,6 +51,14 @@ export function snapshot(
     })),
   };
 }
+export function reviewWithSavedPeek(advanced = false) {
+  const saved = advanced ? snapshot("setup", 1) : snapshot("review");
+  saved.items[0].answer!.result = answerFor(
+    saved.items[0].challenge.id,
+    "peek",
+  );
+  return saved;
+}
 export function sessionSummary(phase: SessionSnapshot["phase"] = "setup") {
   const value = snapshot(phase);
   return {

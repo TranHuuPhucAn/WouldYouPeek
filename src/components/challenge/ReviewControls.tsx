@@ -28,7 +28,7 @@ export function ReviewControls({
   if (!analysisVisible)
     return (
       <section className="continuation-status" aria-label="Continuation review">
-        <span className="eyebrow">YOUR CHOICE IS SAVED</span>
+        <span className="eyebrow">DECISION SAVED</span>
         <h2>Watch what happened next.</h2>
         <p>
           The analysis will appear after the continuation. Use the player’s Play

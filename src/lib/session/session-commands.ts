@@ -62,9 +62,13 @@ export class SessionCommands {
     const endRevisionChanged =
       this.pending?.kind === "end" &&
       snapshot.revision !== this.pending.input.expectedRevision;
+    const competingAnswerItemId =
+      outcome === "different-choice" && this.pending?.kind === "answer"
+        ? this.pending.itemId
+        : null;
     this.acceptedSnapshot = snapshot;
     if (outcome !== "pending" || conflict || endRevisionChanged)
       this.clearPending();
-    return outcome;
+    return { confirmed: outcome !== "pending", competingAnswerItemId };
   }
 }
