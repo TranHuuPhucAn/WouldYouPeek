@@ -437,56 +437,69 @@ describe("selected scenario replay", () => {
 });
 
 describe("ending durable sessions", () => {
-  it("requires fresh End confirmation at the refreshed saved count and ignores the old failure", async () => {
-    let failOriginal!: (reason: Error) => void;
-    let finish!: () => void;
-    vi.mocked(api.endSession)
-      .mockImplementationOnce(
-        () =>
-          new Promise((_, reject) => {
-            failOriginal = reject;
-          }),
-      )
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finish = () =>
-              resolve({ session: snapshot("ended", 1), replayed: false });
-          }),
+  it.each(["before", "after"] as const)(
+    "ignores the original End failure %s fresh confirmation at the refreshed saved count",
+    async (timing) => {
+      let failOriginal!: (reason: Error) => void;
+      let finish!: () => void;
+      vi.mocked(api.endSession)
+        .mockImplementationOnce(
+          () =>
+            new Promise((_, reject) => {
+              failOriginal = reject;
+            }),
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finish = () =>
+                resolve({ session: snapshot("ended", 1), replayed: false });
+            }),
+        );
+      const { result, rerender } = renderHook(
+        (session) => useChallengeSession(session, viewer.id),
+        { initialProps: snapshot() },
       );
-    const { result, rerender } = renderHook(
-      (session) => useChallengeSession(session, viewer.id),
-      { initialProps: snapshot() },
-    );
-    let original!: Promise<void>;
-    act(() => {
-      original = result.current.endSessionEarly(0);
-    });
-    rerender(snapshot("review"));
-    expect(result.current.state.completed).toHaveLength(1);
-    expect(result.current.state.error).toMatch(/confirm again/);
-    await act(() => result.current.retrySave());
-    await act(() => result.current.endSessionEarly(0));
-    expect(api.endSession).toHaveBeenCalledTimes(1);
+      let original!: Promise<void>;
+      act(() => {
+        original = result.current.endSessionEarly(0);
+      });
+      rerender(snapshot("review"));
+      expect(result.current.state.completed).toHaveLength(1);
+      const notice = result.current.state.error;
+      expect(notice).toMatch(/1 of 3 decisions saved.*confirm again/);
+      async function rejectOriginal() {
+        await act(async () => {
+          failOriginal(new Error("late failure"));
+          await original;
+        });
+      }
+      if (timing === "before") {
+        await rejectOriginal();
+        expect(result.current.state.error).toBe(notice);
+      }
+      await act(() => result.current.retrySave());
+      await act(() => result.current.endSessionEarly(0));
+      expect(api.endSession).toHaveBeenCalledTimes(1);
 
-    let fresh!: Promise<void>;
-    act(() => {
-      fresh = result.current.endSessionEarly(1);
-    });
-    expect(vi.mocked(api.endSession).mock.calls[1][1].expectedRevision).toBe(1);
-    await act(async () => {
-      failOriginal(new Error("late failure"));
-      await original;
-    });
-    expect(result.current.state.pending).toBe(true);
-    expect(result.current.state.error).toBeNull();
-    expect(result.current.pendingKind).toBe("end");
-    await act(async () => {
-      finish();
-      await fresh;
-    });
-    expect(result.current.state.phase).toBe("ended");
-  });
+      let fresh!: Promise<void>;
+      act(() => {
+        fresh = result.current.endSessionEarly(1);
+      });
+      expect(vi.mocked(api.endSession).mock.calls[1][1].expectedRevision).toBe(
+        1,
+      );
+      if (timing === "after") await rejectOriginal();
+      expect(result.current.state.pending).toBe(true);
+      expect(result.current.state.error).toBeNull();
+      expect(result.current.pendingKind).toBe("end");
+      await act(async () => {
+        finish();
+        await fresh;
+      });
+      expect(result.current.state.phase).toBe("ended");
+    },
+  );
   it("recovers a lost end response without repeating or fabricating the end", async () => {
     vi.mocked(api.endSession).mockRejectedValueOnce(new Error("lost"));
     vi.mocked(api.getSession).mockResolvedValueOnce(snapshot("ended"));
