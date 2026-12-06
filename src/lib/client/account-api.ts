@@ -1,3 +1,4 @@
+import { isOneOf } from "@/lib/validation";
 import type { AccountUser } from "@/contracts/auth";
 import { readApiResponse } from "./api-response";
 import { invalidResponse, isRecord, isText } from "./challenge-validation";
@@ -9,7 +10,7 @@ export function parseAccount(value: unknown): AccountUser {
     !isText(value.email) ||
     !value.email.includes("@") ||
     typeof value.emailVerified !== "boolean" ||
-    !["learner", "creator"].includes(String(value.role)) ||
+    !isOneOf(value.role, ["learner", "creator"]) ||
     !isDate(value.createdAt) ||
     !Array.isArray(value.capabilities) ||
     value.capabilities.length !== (value.role === "creator" ? 2 : 1) ||

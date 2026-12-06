@@ -1,3 +1,4 @@
+import { isOneOf } from "@/lib/validation";
 import type {
   LibraryListResponse,
   LibraryScenarioPreview,
@@ -23,8 +24,8 @@ export function parseLibraryEntry(
     typeof value.contentVersion !== "string" ||
     !value.contentVersion.trim() ||
     value.contentVersion.length > 100 ||
-    !["ai", "creator", "ai-assisted"].includes(String(value.provenance)) ||
-    !["curated", "creator"].includes(String(value.editorialOrigin)) ||
+    !isOneOf(value.provenance, ["ai", "creator", "ai-assisted"]) ||
+    !isOneOf(value.editorialOrigin, ["curated", "creator"]) ||
     (value.publishedAt !== null && !isDate(value.publishedAt))
   )
     invalidResponse();

@@ -1,3 +1,4 @@
+import { isOneOf } from "@/lib/validation";
 import {
   REPORT_CATEGORIES,
   type ReportTarget,
@@ -117,7 +118,7 @@ export function parseOperatorReport(
       : v.revision !== 1 ||
         !isDate(v.resolvedAt) ||
         Date.parse(v.resolvedAt) < Date.parse(v.createdAt) ||
-        !["dismissed", "addressed"].includes(String(v.resolution)) ||
+        !isOneOf(v.resolution, ["dismissed", "addressed"]) ||
         !text(v.operatorNote, 2000)
   )
     invalidResponse();

@@ -129,6 +129,7 @@ describe("safe canonical database projections", () => {
       currentIndex: null,
       revision: 6,
       completedAt: "2026-01-01T00:02:00Z",
+      updatedAt: "2026-01-01T00:02:00Z",
     });
     expect(toSessionSnapshot(input)).toEqual(input);
     input.items[2].answer = null;

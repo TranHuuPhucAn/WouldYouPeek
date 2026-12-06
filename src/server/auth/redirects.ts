@@ -1,9 +1,8 @@
 import "server-only";
+import { isUuid } from "@/lib/validation";
 import { getServerAppConfig } from "@/server/config";
 import { isScenarioId } from "@/lib/scenario-id";
 
-const uuid =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const entryPaths = new Set([
   "/",
   "/library",
@@ -22,9 +21,9 @@ function isReturnPath(value: unknown): value is string {
   if (entryPaths.has(value)) return true;
   const parts = value.split("/");
   if (parts[0] !== "") return false;
-  if (parts.length === 3 && parts[1] === "play") return uuid.test(parts[2]);
+  if (parts.length === 3 && parts[1] === "play") return isUuid(parts[2]);
   if (parts.length === 4 && parts[1] === "operator" && parts[2] === "reports")
-    return uuid.test(parts[3]);
+    return isUuid(parts[3]);
   if (parts.length === 3 && parts[1] === "library")
     return (
       !["players", "playlists"].includes(parts[2]) && isScenarioId(parts[2])
@@ -34,12 +33,12 @@ function isReturnPath(value: unknown): value is string {
     parts[1] === "library" &&
     ["players", "playlists"].includes(parts[2])
   )
-    return uuid.test(parts[3]);
+    return isUuid(parts[3]);
   return (
     (parts.length === 4 || (parts.length === 5 && parts[4] === "review")) &&
     parts[1] === "creator" &&
     ["scenarios", "playlists"].includes(parts[2]) &&
-    uuid.test(parts[3])
+    isUuid(parts[3])
   );
 }
 export function safeReturnTo(value: unknown, fallback = "/library"): string {

@@ -3,6 +3,7 @@ import { parseAccount, enableCreatorAccess } from "@/lib/client/account-api";
 import { viewer } from "./session-fixtures";
 it("rejects inconsistent role and capabilities", () => {
   expect(parseAccount(viewer)).toEqual(viewer);
+  expect(() => parseAccount({ ...viewer, role: ["learner"] })).toThrow();
   expect(() => parseAccount({ ...viewer, role: "creator" })).toThrow();
   expect(() => parseAccount({ ...viewer, capabilities: ["create"] })).toThrow();
   expect(() => parseAccount({ ...viewer, id: "bad" })).toThrow();

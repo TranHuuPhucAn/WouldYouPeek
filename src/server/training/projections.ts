@@ -1,4 +1,6 @@
 import "server-only";
+import { readSessionSummary } from "@/lib/session/read-session-summary";
+import { readSessionSnapshot } from "@/lib/session/read-session-snapshot";
 import type { ChallengeDetail, ChallengePreview } from "@/contracts/challenge";
 import type {
   SavedAnswer,
@@ -14,9 +16,10 @@ import {
   parseAnswerResponse,
   validateAnswerForChallenge,
 } from "@/lib/client/challenge-validation";
-import { parsePlaylistSessionMetadata } from "@/lib/client/playlist-validation";
+import { readSessionMetadata } from "@/lib/session/read-session-metadata";
 import { ApiError } from "@/server/http";
-import { UUID_PATTERN, parseSessionTarget } from "./validation";
+import { normalizeScenarioId } from "@/lib/scenario-id";
+import { UUID_PATTERN } from "./validation";
 
 function invalid(): never {
   throw new ApiError(
@@ -56,21 +59,13 @@ function boolean(value: unknown): boolean {
 }
 function sessionMetadata(input: Record<string, unknown>) {
   try {
-    const target = parseSessionTarget(input.target);
-    if (
-      typeof input.title !== "string" ||
-      !input.title.trim() ||
-      input.title.length > 300
-    )
-      invalid();
+    const metadata = readSessionMetadata(input);
+    const { target } = metadata;
+    if (target.kind === "scenario")
+      target.scenarioId = normalizeScenarioId(target.scenarioId);
     if (target.kind === "playlist")
-      return {
-        target,
-        title: input.title,
-        playlist: parsePlaylistSessionMetadata(input.playlist),
-      };
-    if (input.playlist !== undefined) invalid();
-    return { target, title: input.title };
+      target.playlistId = target.playlistId.toLowerCase();
+    return metadata;
   } catch {
     return invalid();
   }
@@ -210,150 +205,26 @@ export function toSavedAnswer(
 }
 export function toSessionSnapshot(value: unknown): SessionSnapshot {
   const input = record(value);
-  const metadata = sessionMetadata(input);
-  if (
-    !Array.isArray(input.items) ||
-    input.items.length === 0 ||
-    input.items.length > 100
-  )
-    invalid();
-  const items = input.items.map((value, index) => {
-    const item = record(value),
-      challenge = toChallengeDetail(item.challenge);
-    if (integer(item.position) !== index) invalid();
-    return {
-      id: id(item.id),
-      position: index,
-      challenge,
-      answer:
-        item.answer === null ? null : toSavedAnswer(item.answer, challenge),
-    };
-  });
-  if (new Set(items.map((item) => item.id)).size !== items.length) invalid();
-  if (
-    metadata.target.kind === "scenario" &&
-    (items.length !== 1 || items[0].challenge.id !== metadata.target.scenarioId)
-  )
-    invalid();
-  if (
-    metadata.target.kind === "playlist" &&
-    (items.length > 20 ||
-      new Set(items.map((item) => item.challenge.id)).size !== items.length)
-  )
-    invalid();
-  const phase = input.phase;
-  if (
-    phase !== "setup" &&
-    phase !== "review" &&
-    phase !== "completed" &&
-    phase !== "ended"
-  )
-    invalid();
-  const terminal = phase === "completed" || phase === "ended";
-  if (input.status !== (terminal ? phase : "in_progress")) invalid();
-  const currentIndex = terminal ? null : integer(input.currentIndex);
-  if (
-    (terminal && input.currentIndex !== null) ||
-    (currentIndex !== null && currentIndex >= items.length)
-  )
-    invalid();
-  const revision = integer(input.revision);
-  const answeredCount = items.filter((item) => item.answer !== null).length;
-  if (
-    phase === "ended"
-      ? answeredCount >= items.length ||
-        !(
-          revision === answeredCount * 2 + 1 ||
-          (answeredCount > 0 && revision === answeredCount * 2)
-        )
-      : revision !==
-        (phase === "completed"
-          ? items.length * 2
-          : currentIndex! * 2 + (phase === "review" ? 1 : 0))
-  )
-    invalid();
-  for (const item of items) {
-    const shouldHaveAnswer =
-      phase === "completed" ||
-      (phase === "ended"
-        ? item.position < answeredCount
-        : item.position < currentIndex! ||
-          (item.position === currentIndex && phase === "review"));
-    if (Boolean(item.answer) !== shouldHaveAnswer) invalid();
-  }
-  const completedAt = phase === "completed" ? date(input.completedAt) : null;
-  if (phase !== "completed" && input.completedAt !== null) invalid();
-  const endedAt = phase === "ended" ? date(input.endedAt) : null;
-  if (phase !== "ended" && input.endedAt !== null) invalid();
-  const createdAt = date(input.createdAt),
-    updatedAt = date(input.updatedAt);
-  if (Date.parse(updatedAt) < Date.parse(createdAt)) invalid();
-  if (
-    endedAt !== null &&
-    (Date.parse(endedAt) !== Date.parse(updatedAt) ||
-      items.some(
-        (item) =>
-          item.answer !== null &&
-          (Date.parse(item.answer.answeredAt) < Date.parse(createdAt) ||
-            Date.parse(item.answer.answeredAt) > Date.parse(endedAt)),
-      ))
-  )
-    invalid();
-  return {
-    id: id(input.id),
-    ...metadata,
-    status: terminal ? phase : "in_progress",
-    phase,
-    revision,
-    currentIndex,
-    createdAt,
-    updatedAt,
-    completedAt,
-    endedAt,
-    items,
-  };
+  return readSessionSnapshot(
+    input,
+    sessionMetadata(input),
+    (value) => {
+      const item = record(value);
+      const challenge = toChallengeDetail(item.challenge);
+      return {
+        id: id(item.id),
+        position: integer(item.position),
+        challenge,
+        answer:
+          item.answer === null ? null : toSavedAnswer(item.answer, challenge),
+      };
+    },
+    invalid,
+  );
 }
 export function toSessionSummary(value: unknown): SessionSummary {
-  const input = record(value),
-    answeredCount = integer(input.answeredCount),
-    totalCount = integer(input.totalCount);
-  if (
-    totalCount < 1 ||
-    totalCount > 100 ||
-    answeredCount > totalCount ||
-    (input.status !== "in_progress" &&
-      input.status !== "completed" &&
-      input.status !== "ended")
-  )
-    invalid();
-  if (input.status === "completed" && answeredCount !== totalCount) invalid();
-  if (input.status === "ended" && answeredCount >= totalCount) invalid();
-  const metadata = sessionMetadata(input);
-  if (metadata.target.kind === "playlist" && totalCount > 20) invalid();
-  if (metadata.target.kind === "scenario" && totalCount !== 1) invalid();
-  const createdAt = date(input.createdAt),
-    updatedAt = date(input.updatedAt);
-  const completedAt =
-    input.status === "completed" ? date(input.completedAt) : null;
-  const endedAt = input.status === "ended" ? date(input.endedAt) : null;
-  if (
-    (input.status !== "completed" && input.completedAt !== null) ||
-    (input.status !== "ended" && input.endedAt !== null) ||
-    Date.parse(updatedAt) < Date.parse(createdAt) ||
-    (endedAt !== null && Date.parse(endedAt) !== Date.parse(updatedAt))
-  )
-    invalid();
-  return {
-    id: id(input.id),
-    ...metadata,
-    status: input.status as SessionSummary["status"],
-    answeredCount,
-    totalCount,
-    createdAt,
-    updatedAt,
-    completedAt,
-    endedAt,
-  };
+  const input = record(value);
+  return readSessionSummary(input, sessionMetadata(input), invalid);
 }
 export function toMutationResponse(value: unknown): SessionMutationResponse {
   const input = record(value);

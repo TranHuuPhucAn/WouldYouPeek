@@ -14,13 +14,13 @@ beforeEach(() => {
   router.push.mockReset();
   router.refresh.mockReset();
 });
-const conflict = () =>
+const conflict = (activeSession = sessionSummary()) =>
   Response.json(
     {
       error: {
         code: "ACTIVE_SESSION_EXISTS",
         message: "Another session is active.",
-        details: { activeSession: sessionSummary() },
+        details: { activeSession },
       },
     },
     { status: 409 },
@@ -34,6 +34,20 @@ function view() {
     />,
   );
 }
+
+it("shows the conflict message without a resume link for an invalid session summary", async () => {
+  const response = conflict({ ...sessionSummary(), totalCount: 101 });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response));
+  const user = userEvent.setup();
+  view();
+  await user.click(screen.getByRole("button", { name: /Start scenario/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Resume or end your current session before starting this scenario.",
+  );
+  expect(
+    screen.queryByRole("link", { name: /Resume current session/ }),
+  ).toBeNull();
+});
 
 it("fetches a fresh revision, ends, then requires a separate explicit new start", async () => {
   const fetcher = vi

@@ -1,3 +1,4 @@
+import { isOneOf } from "@/lib/validation";
 import type {
   CreatorPlaylistListResponse,
   CreatorPlaylistScenarioList,
@@ -22,7 +23,8 @@ import { isScenarioId } from "@/lib/scenario-id";
 import { invalidResponse, isRecord } from "./challenge-validation";
 import { parseValidationIssues } from "./creator-validation";
 import { parsePlayerSummary } from "./player-validation";
-import { isDate, isUuid } from "./session-api";
+import { isSessionDate } from "@/lib/session/read-session-snapshot";
+import { isUuid } from "@/lib/validation";
 
 const exact = (value: Record<string, unknown>, keys: string[]) =>
   Object.keys(value).length === keys.length &&
@@ -52,7 +54,7 @@ export function parsePlaylistCredit(value: unknown): PlaylistCredit {
   if (
     !isRecord(value) ||
     !exact(value, ["kind", "displayName"]) ||
-    !["creator", "editorial"].includes(String(value.kind)) ||
+    !isOneOf(value.kind, ["creator", "editorial"]) ||
     !text(value.displayName, 50) ||
     [...value.displayName].length < 2 ||
     normalizeCreatorDisplayName(value.displayName) !== value.displayName
@@ -105,8 +107,8 @@ export function parsePlaylistItemPreview(value: unknown): PlaylistItemPreview {
     !text(value.topic, 100) ||
     !text(value.map, 300) ||
     !text(value.agent, 300) ||
-    !["youtube", "uploaded-video"].includes(String(value.sourceKind)) ||
-    !["ai", "creator", "ai-assisted"].includes(String(value.provenance))
+    !isOneOf(value.sourceKind, ["youtube", "uploaded-video"]) ||
+    !isOneOf(value.provenance, ["ai", "creator", "ai-assisted"])
   )
     invalidResponse();
   return {
@@ -142,7 +144,7 @@ function preview(value: unknown, detail: boolean): PlaylistPreview {
     !count(value.itemCount) ||
     Number(value.itemCount) < 1 ||
     Number(value.itemCount) > 20 ||
-    !isDate(value.publishedAt)
+    !isSessionDate(value.publishedAt)
   )
     invalidResponse();
   const included = players(value.players);
@@ -207,9 +209,7 @@ function publication(value: unknown): PlaylistPublication {
       "availability",
       "issues",
     ]) ||
-    !["never_published", "published", "withdrawn"].includes(
-      String(value.state),
-    ) ||
+    !isOneOf(value.state, ["never_published", "published", "withdrawn"]) ||
     typeof value.hasUnpublishedChanges !== "boolean" ||
     ![null, "available", "blocked"].includes(
       value.availability as null | string,
@@ -221,7 +221,7 @@ function publication(value: unknown): PlaylistPublication {
       ? value.currentVersion !== null ||
         value.publishedAt !== null ||
         value.availability !== null
-      : !isUuid(value.currentVersion) || !isDate(value.publishedAt)
+      : !isUuid(value.currentVersion) || !isSessionDate(value.publishedAt)
   )
     invalidResponse();
   const issues = parseValidationIssues(value.issues);
@@ -256,12 +256,12 @@ export function parseCreatorPlaylistSnapshot(
     !isUuid(value.id) ||
     (expectedId && value.id !== expectedId) ||
     !count(value.revision) ||
-    !isDate(value.updatedAt) ||
+    !isSessionDate(value.updatedAt) ||
     !isRecord(value.draft) ||
     !exact(value.draft, ["revision", "content", "savedAt"]) ||
     !count(value.draft.revision) ||
     Number(value.draft.revision) > Number(value.revision) ||
-    !isDate(value.draft.savedAt) ||
+    !isSessionDate(value.draft.savedAt) ||
     validatePlaylistDraft(value.draft.content).length
   )
     invalidResponse();
@@ -335,7 +335,7 @@ export function parseCreatorPlaylistSnapshot(
       review.draftRevision !== value.draft.revision ||
       !count(review.profileRevision) ||
       Number(review.profileRevision) < 1 ||
-      !isDate(review.reviewedAt) ||
+      !isSessionDate(review.reviewedAt) ||
       !isRecord(review.checklist) ||
       !exact(review.checklist, [...PLAYLIST_REVIEW_CHECKLIST_KEYS]) ||
       !PLAYLIST_REVIEW_CHECKLIST_KEYS.every(
@@ -386,8 +386,8 @@ export function parseCreatorPlaylistList(
       (item.reviewed && !item.canReview) ||
       (item.canReview &&
         (Number(item.itemCount) < 1 || !text(item.title, 120))) ||
-      !isDate(item.createdAt) ||
-      !isDate(item.updatedAt)
+      !isSessionDate(item.createdAt) ||
+      !isSessionDate(item.updatedAt)
     )
       invalidResponse();
     publication(item.publication);

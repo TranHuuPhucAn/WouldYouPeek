@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/validation";
 import { spawn } from "node:child_process";
 import type { MediaWorkerConfig } from "./config";
 
@@ -28,24 +29,21 @@ export class MediaProbeError extends Error {
   }
 }
 const MAX_BYTES = 2 * 1024 ** 3;
-const uuid =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
 export function validateStoredObject(value: unknown): VideoValidationClaim {
   if (
     !record(value) ||
-    typeof value.assetId !== "string" ||
-    !uuid.test(value.assetId) ||
-    typeof value.fence !== "string" ||
-    !uuid.test(value.fence) ||
+    !isUuid(value.assetId) ||
+    !isUuid(value.fence) ||
     value.bucket !== "creator-vods" ||
     typeof value.objectPath !== "string" ||
     !new RegExp(`^[0-9a-f-]{36}/${value.assetId}/source\\.mp4$`, "i").test(
       value.objectPath,
     ) ||
-    !uuid.test(value.objectPath.split("/")[0]) ||
+    !isUuid(value.objectPath.split("/")[0]) ||
     typeof value.objectVersion !== "string" ||
     !value.objectVersion ||
     value.objectVersion.length > 200 ||

@@ -96,6 +96,16 @@ describe("saved session API boundary", () => {
       }),
     );
   });
+  it("accepts 100 scenarios in a History summary and rejects 101", () => {
+    const history = (totalCount: number) =>
+      parseSessionHistory({
+        sessions: [{ ...sessionSummary(), totalCount }],
+        nextCursor: null,
+      });
+    expect(history(100).sessions[0].totalCount).toBe(100);
+    expect(() => history(101)).toThrow();
+  });
+
   it("validates paginated history counts and duplicate IDs", () => {
     expect(
       parseSessionHistory({ sessions: [sessionSummary()], nextCursor: null })
@@ -130,6 +140,15 @@ it("rejects malformed commands before sending them", async () => {
     }),
   ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("rejects a newer revision whose update is one microsecond earlier", () => {
+  const before = snapshot();
+  const after = snapshot("review");
+  before.updatedAt = after.updatedAt = "2026-11-18T00:00:00.123457Z";
+  expect(() => validateSessionContinuity(after, before)).not.toThrow();
+  after.updatedAt = "2026-11-18T00:00:00.123456Z";
+  expect(() => validateSessionContinuity(after, before)).toThrow();
 });
 
 it("rejects replacement content versions and changed already-saved choices", () => {

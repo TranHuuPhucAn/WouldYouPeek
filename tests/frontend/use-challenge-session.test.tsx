@@ -3,20 +3,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useChallengeSession } from "@/hooks/use-challenge-session";
 import * as api from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
-import { snapshot, viewer } from "./session-fixtures";
+import { reviewWithSavedPeek, snapshot, viewer } from "./session-fixtures";
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/auth/AuthStateSync", () => ({
   invalidateAccountView: () =>
     window.dispatchEvent(new Event("wyp:identity-invalidated")),
 }));
-vi.mock("@/lib/client/session-api", () => ({
+vi.mock("@/lib/client/session-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof api>()),
   answerSessionItem: vi.fn(),
   advanceSession: vi.fn(),
   endSession: vi.fn(),
   getSession: vi.fn(),
   createOrResumeSession: vi.fn(),
-  validateSessionContinuity: vi.fn(),
 }));
 beforeEach(() => {
   vi.mocked(api.answerSessionItem)
@@ -35,6 +35,33 @@ function ready() {
   act(() => view.result.current.completeSetup());
   act(() => view.result.current.selectOption("hold"));
   return view;
+}
+function startAdvance() {
+  const { result, rerender } = renderHook(
+    (session) => useChallengeSession(session, viewer.id),
+    { initialProps: snapshot("review") },
+  );
+  let advance!: Promise<void>;
+  act(() => {
+    advance = result.current.advance();
+  });
+  return { result, rerender, advance };
+}
+async function saveNextAnswer({
+  result,
+  rerender,
+}: ReturnType<typeof startAdvance>) {
+  const next = snapshot("setup", 1);
+  rerender(next);
+  act(() => result.current.completeSetup());
+  act(() => result.current.selectOption("hold"));
+  const saved = snapshot("review", 1);
+  vi.mocked(api.answerSessionItem).mockResolvedValueOnce({
+    session: saved,
+    replayed: false,
+  });
+  await act(() => result.current.submitSelection());
+  expect(result.current.state.feedback).toEqual(saved.items[1].answer!.result);
 }
 describe("durable command coordination", () => {
   it("suppresses duplicate clicks and reveals only after save confirmation", async () => {
@@ -55,6 +82,42 @@ describe("durable command coordination", () => {
       resolve({ session: snapshot("review"), replayed: false }),
     );
     expect(result.current.state.phase).toBe("review");
+  });
+  it("keeps the competing saved answer and notice after the submission fails late", async () => {
+    const response =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof api.answerSessionItem>>
+      >();
+    vi.mocked(api.answerSessionItem).mockReturnValueOnce(response.promise);
+    const { result, rerender } = renderHook(
+      (session) => useChallengeSession(session, viewer.id),
+      { initialProps: snapshot() },
+    );
+    act(() => result.current.completeSetup());
+    act(() => result.current.selectOption("hold"));
+    let submission!: Promise<void>;
+    act(() => {
+      submission = result.current.submitSelection();
+    });
+    const saved = reviewWithSavedPeek();
+    rerender(saved);
+    expect(result.current.state).toMatchObject({
+      phase: "review",
+      selectedOptionId: "peek",
+      feedback: saved.items[0].answer!.result,
+      competingAnswerItemId: saved.items[0].id,
+      pending: false,
+      unresolved: false,
+    });
+    const review = result.current.state;
+    await act(async () => {
+      response.reject(new Error("Lost response"));
+      await submission;
+    });
+    expect(result.current.state).toEqual(review);
+    expect(result.current.pendingKind).toBeNull();
+    await act(async () => result.current.retrySave());
+    expect(api.answerSessionItem).toHaveBeenCalledTimes(1);
   });
   it("reconciles a lost response before exposing the continuation", async () => {
     vi.mocked(api.answerSessionItem).mockRejectedValueOnce(
@@ -82,6 +145,157 @@ describe("durable command coordination", () => {
     );
     expect(result.current.state.phase).toBe("review");
   });
+  it("keeps the next scenario playable when the confirmed advance later fails", async () => {
+    const response =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.advanceSession>>>();
+    vi.mocked(api.advanceSession).mockReturnValueOnce(response.promise);
+    const { result, rerender, advance } = startAdvance();
+    rerender(snapshot("setup", 1));
+    await act(async () => {
+      response.reject(new Error("Lost response"));
+      await advance;
+    });
+    expect(result.current.state.currentIndex).toBe(1);
+    expect(result.current.state.error).toBeNull();
+    expect(result.current.state.unresolved).toBe(false);
+    expect(result.current.pendingKind).toBeNull();
+    await act(async () => result.current.retrySave());
+    expect(api.advanceSession).toHaveBeenCalledTimes(1);
+  });
+  it("keeps the next answer pending when a confirmed advance fails during its save", async () => {
+    const advanceResponse =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.advanceSession>>>();
+    const answerResponse =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof api.answerSessionItem>>
+      >();
+    vi.mocked(api.advanceSession).mockReturnValueOnce(advanceResponse.promise);
+    vi.mocked(api.answerSessionItem).mockReturnValueOnce(
+      answerResponse.promise,
+    );
+    const { result, rerender, advance } = startAdvance();
+    rerender(snapshot("setup", 1));
+    act(() => result.current.completeSetup());
+    act(() => result.current.selectOption("hold"));
+    act(() => {
+      void result.current.submitSelection();
+    });
+    expect(result.current.state.phase).toBe("submitting");
+
+    await act(async () => {
+      advanceResponse.reject(new Error("Lost response"));
+      await advance;
+    });
+    expect(result.current.state.pending).toBe(true);
+    expect(result.current.pendingKind).toBe("answer");
+    expect(result.current.state.error).toBeNull();
+    expect(result.current.state.feedback).toBeNull();
+
+    const saved = snapshot("review", 1);
+    await act(async () =>
+      answerResponse.resolve({ session: saved, replayed: false }),
+    );
+    expect(result.current.state.feedback).toEqual(
+      saved.items[1].answer!.result,
+    );
+    expect(result.current.state.pending).toBe(false);
+    expect(result.current.pendingKind).toBeNull();
+  });
+  it("preserves the next answer's feedback when the advance response arrives late", async () => {
+    const response =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.advanceSession>>>();
+    vi.mocked(api.advanceSession).mockReturnValueOnce(response.promise);
+    const play = startAdvance();
+    await saveNextAnswer(play);
+    const before = play.result.current.state;
+    await act(async () => {
+      response.resolve({ session: snapshot("setup", 1), replayed: false });
+      await play.advance;
+    });
+    expect(play.result.current.state).toEqual(before);
+  });
+  it("preserves the next answer's feedback when the advance recovery fails late", async () => {
+    const recovery = Promise.withResolvers<ReturnType<typeof snapshot>>();
+    vi.mocked(api.advanceSession).mockRejectedValueOnce(
+      new Error("Lost response"),
+    );
+    vi.mocked(api.getSession).mockReturnValueOnce(recovery.promise);
+    const play = startAdvance();
+    await waitFor(() => expect(api.getSession).toHaveBeenCalled());
+    await saveNextAnswer(play);
+    const before = play.result.current.state;
+    await act(async () => {
+      recovery.reject(new Error("Offline"));
+      await play.advance;
+    });
+    expect(play.result.current.state).toEqual(before);
+  });
+  it("keeps an advance pending when a refresh changes a saved answer's identity and accepts later progress", async () => {
+    const saved = snapshot("review");
+    const next = snapshot("setup", 1);
+    const later = snapshot("review", 1);
+    const contradictory = structuredClone(later);
+    contradictory.items[0].answer!.id = crypto.randomUUID();
+    const response =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.advanceSession>>>();
+    vi.mocked(api.advanceSession).mockReturnValueOnce(response.promise);
+    const { result, rerender } = renderHook(
+      (session) => useChallengeSession(session, viewer.id),
+      { initialProps: saved },
+    );
+    act(() => {
+      void result.current.advance();
+    });
+    const beforeRefresh = result.current.state;
+    expect(beforeRefresh.pending).toBe(true);
+    rerender(contradictory);
+    expect(result.current.state).toEqual(beforeRefresh);
+    expect(result.current.pendingKind).toBe("advance");
+
+    await act(async () => response.resolve({ session: next, replayed: false }));
+    expect(result.current.state.snapshot).toEqual(next);
+    expect(result.current.state.pending).toBe(false);
+    expect(result.current.pendingKind).toBeNull();
+    rerender(later);
+    expect(result.current.state.snapshot).toEqual(later);
+  });
+  it.each(["player", "reconciliation"])(
+    "keeps the saved answer and retries the original command after a contradictory %s refresh",
+    async (source) => {
+      const saved = snapshot("review");
+      const next = snapshot("setup", 1);
+      const contradictory = structuredClone(next);
+      contradictory.items[0].answer!.id = crypto.randomUUID();
+      if (source === "player") {
+        vi.mocked(api.advanceSession).mockRejectedValueOnce(
+          new Error("Offline"),
+        );
+        vi.mocked(api.getSession).mockRejectedValueOnce(new Error("Offline"));
+      } else {
+        vi.mocked(api.advanceSession).mockRejectedValueOnce(
+          new ApiClientError("INVALID_REQUEST", "Rejected", 400),
+        );
+        vi.mocked(api.getSession).mockResolvedValueOnce(contradictory);
+      }
+      const { result, rerender } = renderHook(
+        (session) => useChallengeSession(session, viewer.id),
+        { initialProps: saved },
+      );
+      await act(() => result.current.advance());
+      if (source === "player") {
+        const beforeRefresh = result.current.state;
+        rerender(contradictory);
+        expect(result.current.state).toEqual(beforeRefresh);
+      }
+      expect(result.current.state.unresolved).toBe(true);
+      expect(result.current.state.snapshot).toEqual(saved);
+      await act(() => result.current.retrySave());
+      const calls = vi.mocked(api.advanceSession).mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls[1].slice(0, 2)).toEqual(calls[0].slice(0, 2));
+      expect(result.current.state.snapshot).toEqual(next);
+    },
+  );
   it("uses canonical state after a stale revision from another tab", async () => {
     vi.mocked(api.answerSessionItem).mockRejectedValueOnce(
       new ApiClientError("SESSION_CONFLICT", "Changed", 409),
@@ -223,6 +437,69 @@ describe("selected scenario replay", () => {
 });
 
 describe("ending durable sessions", () => {
+  it.each(["before", "after"] as const)(
+    "ignores the original End failure %s fresh confirmation at the refreshed saved count",
+    async (timing) => {
+      let failOriginal!: (reason: Error) => void;
+      let finish!: () => void;
+      vi.mocked(api.endSession)
+        .mockImplementationOnce(
+          () =>
+            new Promise((_, reject) => {
+              failOriginal = reject;
+            }),
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finish = () =>
+                resolve({ session: snapshot("ended", 1), replayed: false });
+            }),
+        );
+      const { result, rerender } = renderHook(
+        (session) => useChallengeSession(session, viewer.id),
+        { initialProps: snapshot() },
+      );
+      let original!: Promise<void>;
+      act(() => {
+        original = result.current.endSessionEarly(0);
+      });
+      rerender(snapshot("review"));
+      expect(result.current.state.completed).toHaveLength(1);
+      const notice = result.current.state.error;
+      expect(notice).toMatch(/1 of 3 decisions saved.*confirm again/);
+      async function rejectOriginal() {
+        await act(async () => {
+          failOriginal(new Error("late failure"));
+          await original;
+        });
+      }
+      if (timing === "before") {
+        await rejectOriginal();
+        expect(result.current.state.error).toBe(notice);
+      }
+      await act(() => result.current.retrySave());
+      await act(() => result.current.endSessionEarly(0));
+      expect(api.endSession).toHaveBeenCalledTimes(1);
+
+      let fresh!: Promise<void>;
+      act(() => {
+        fresh = result.current.endSessionEarly(1);
+      });
+      expect(vi.mocked(api.endSession).mock.calls[1][1].expectedRevision).toBe(
+        1,
+      );
+      if (timing === "after") await rejectOriginal();
+      expect(result.current.state.pending).toBe(true);
+      expect(result.current.state.error).toBeNull();
+      expect(result.current.pendingKind).toBe("end");
+      await act(async () => {
+        finish();
+        await fresh;
+      });
+      expect(result.current.state.phase).toBe("ended");
+    },
+  );
   it("recovers a lost end response without repeating or fabricating the end", async () => {
     vi.mocked(api.endSession).mockRejectedValueOnce(new Error("lost"));
     vi.mocked(api.getSession).mockResolvedValueOnce(snapshot("ended"));
