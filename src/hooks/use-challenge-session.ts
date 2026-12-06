@@ -54,14 +54,15 @@ export function useChallengeSession(
     };
   }, []);
   function adoptSnapshot(snapshot: SessionSnapshot, conflict = false) {
-    const confirmed = session.accept(snapshot, conflict);
+    const outcome = session.accept(snapshot, conflict);
     dispatch({
       type: "HYDRATE",
       snapshot,
       viewerId,
+      differentChoiceSaved: outcome === "different-choice",
       preserveCommand: !!session.pending,
     });
-    return confirmed;
+    return outcome !== "pending";
   }
   useEffect(() => {
     if (viewerId !== current.current.viewerId) {

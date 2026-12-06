@@ -11,22 +11,26 @@ export type PendingCommand =
   | { kind: "advance"; input: AdvanceSessionRequest }
   | { kind: "end"; input: EndSessionRequest };
 
-function confirms(snapshot: SessionSnapshot, command: PendingCommand) {
-  if (snapshot.status !== "in_progress") return true;
-  switch (command.kind) {
-    case "answer":
-      return snapshot.items.some(
-        (item) => item.id === command.itemId && item.answer,
-      );
-    case "advance":
-      return snapshot.items.some(
-        (item) =>
-          item.id === command.input.fromItemId &&
-          item.position < snapshot.currentIndex!,
-      );
-    case "end":
-      return false;
+function commandOutcome(snapshot: SessionSnapshot, command: PendingCommand) {
+  if (command.kind === "answer") {
+    const saved = snapshot.items.find(
+      (item) => item.id === command.itemId,
+    )?.answer;
+    if (saved && saved.result.selectedOptionId !== command.input.optionId)
+      return "different-choice";
+    if (saved) return "confirmed";
   }
+  if (snapshot.status !== "in_progress") return "confirmed";
+  if (
+    command.kind === "advance" &&
+    snapshot.items.some(
+      (item) =>
+        item.id === command.input.fromItemId &&
+        item.position < snapshot.currentIndex!,
+    )
+  )
+    return "confirmed";
+  return "pending";
 }
 
 export class SessionCommands {
@@ -52,12 +56,15 @@ export class SessionCommands {
 
   accept(snapshot: SessionSnapshot, conflict = false) {
     validateSessionContinuity(snapshot, this.snapshot);
-    const confirmed = !this.pending || confirms(snapshot, this.pending);
+    const outcome = this.pending
+      ? commandOutcome(snapshot, this.pending)
+      : "confirmed";
     const endRevisionChanged =
       this.pending?.kind === "end" &&
       snapshot.revision !== this.pending.input.expectedRevision;
     this.acceptedSnapshot = snapshot;
-    if (confirmed || conflict || endRevisionChanged) this.clearPending();
-    return confirmed;
+    if (outcome !== "pending" || conflict || endRevisionChanged)
+      this.clearPending();
+    return outcome;
   }
 }

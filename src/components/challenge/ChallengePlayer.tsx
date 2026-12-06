@@ -110,6 +110,13 @@ export function ChallengePlayer({
         onRetry={session.retrySave}
         ending={session.pendingKind === "end"}
       />
+      {state.differentChoiceSaved &&
+        !identityChanged &&
+        state.phase !== "auth-required" && (
+          <p className="quiet-note" role="status">
+            A different choice was already saved for the scenario you answered.
+          </p>
+        )}
       {terminal && !identityChanged ? (
         <>
           <h2 className="sr-only" ref={heading} tabIndex={-1}>
@@ -206,11 +213,13 @@ export function ChallengePlayer({
               )}
               {reviewing && state.feedback && (
                 <>
-                  <p className="sr-only" role="status">
-                    {presentation.analysisVisible
-                      ? "Analysis ready. Your choice is saved."
-                      : "Your choice is saved. Watch the continuation."}
-                  </p>
+                  {!state.differentChoiceSaved && (
+                    <p className="sr-only" role="status">
+                      {presentation.analysisVisible
+                        ? "Analysis ready. Your choice is saved."
+                        : "Your choice is saved. Watch the continuation."}
+                    </p>
+                  )}
                   {presentation.analysisVisible && (
                     <FeedbackPanel
                       challenge={challenge}

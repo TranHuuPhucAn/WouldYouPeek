@@ -25,6 +25,7 @@ export function hydrateSessionSnapshot(
     selectedOptionId: item?.answer?.result.selectedOptionId ?? null,
     feedback: item?.answer?.result ?? null,
     completed: getCompletedChallenges(snapshot),
+    differentChoiceSaved: false,
     reviewMedia: "outcome",
     error: null,
     pending: false,

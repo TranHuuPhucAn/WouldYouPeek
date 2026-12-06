@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
 import { snapshot, viewer } from "./session-fixtures";
+import { answerFor } from "./fixtures";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
@@ -79,4 +80,31 @@ it("removes private media and rejects late save results on identity expiry", asy
   expect(
     screen.queryByRole("region", { name: "Answer feedback" }),
   ).not.toBeInTheDocument();
+});
+
+it("explains when a different choice was already saved", async () => {
+  const response = Promise.withResolvers<Response>();
+  vi.stubGlobal("fetch", vi.fn().mockReturnValue(response.promise));
+  const user = userEvent.setup();
+  const view = render(
+    <ChallengePlayer initialSession={snapshot()} viewer={viewer} />,
+  );
+  await user.click(
+    screen.getByRole("button", { name: /Continue to decision/ }),
+  );
+  await user.click(screen.getByRole("radio", { name: "Hold the angle" }));
+  await user.click(screen.getByRole("button", { name: /Lock in your call/ }));
+  const saved = snapshot("review");
+  saved.items[0].answer!.result = answerFor(
+    saved.items[0].challenge.id,
+    "peek",
+  );
+  view.rerender(<ChallengePlayer initialSession={saved} viewer={viewer} />);
+  expect(
+    screen.getByText(/a different choice was already saved/i),
+  ).toBeVisible();
+  await act(async () => response.reject(new Error("Lost response")));
+  expect(
+    screen.getByText(/a different choice was already saved/i),
+  ).toBeVisible();
 });

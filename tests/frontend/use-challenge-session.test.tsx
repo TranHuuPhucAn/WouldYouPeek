@@ -4,6 +4,7 @@ import { useChallengeSession } from "@/hooks/use-challenge-session";
 import * as api from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { snapshot, viewer } from "./session-fixtures";
+import { answerFor } from "./fixtures";
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/auth/AuthStateSync", () => ({
@@ -82,6 +83,44 @@ describe("durable command coordination", () => {
       resolve({ session: snapshot("review"), replayed: false }),
     );
     expect(result.current.state.phase).toBe("review");
+  });
+  it("keeps the competing saved answer and notice after the submission fails late", async () => {
+    const response =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof api.answerSessionItem>>
+      >();
+    vi.mocked(api.answerSessionItem).mockReturnValueOnce(response.promise);
+    const { result, rerender } = renderHook(
+      (session) => useChallengeSession(session, viewer.id),
+      { initialProps: snapshot() },
+    );
+    act(() => result.current.completeSetup());
+    act(() => result.current.selectOption("hold"));
+    let submission!: Promise<void>;
+    act(() => {
+      submission = result.current.submitSelection();
+    });
+    const saved = snapshot("review");
+    const peek = answerFor(saved.items[0].challenge.id, "peek");
+    saved.items[0].answer!.result = peek;
+    rerender(saved);
+    expect(result.current.state).toMatchObject({
+      phase: "review",
+      selectedOptionId: "peek",
+      feedback: peek,
+      differentChoiceSaved: true,
+      pending: false,
+      unresolved: false,
+    });
+    const review = result.current.state;
+    await act(async () => {
+      response.reject(new Error("Lost response"));
+      await submission;
+    });
+    expect(result.current.state).toEqual(review);
+    expect(result.current.pendingKind).toBeNull();
+    await act(async () => result.current.retrySave());
+    expect(api.answerSessionItem).toHaveBeenCalledTimes(1);
   });
   it("reconciles a lost response before exposing the continuation", async () => {
     vi.mocked(api.answerSessionItem).mockRejectedValueOnce(
