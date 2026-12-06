@@ -54,7 +54,7 @@ export function useChallengeSession(
     };
   }, []);
   function adoptSnapshot(snapshot: SessionSnapshot, conflict = false) {
-    const { confirmed, competingAnswerItemId } = session.accept(snapshot, conflict);
+    const { reconfirmEnd, competingAnswerItemId } = session.accept(snapshot, conflict);
     dispatch({
       type: "HYDRATE",
       snapshot,
@@ -62,7 +62,14 @@ export function useChallengeSession(
       competingAnswerItemId,
       preserveCommand: !!session.pending,
     });
-    return confirmed;
+    if (reconfirmEnd) {
+      const saved = snapshot.items.filter((item) => item.answer).length;
+      dispatch({
+        type: "COMMAND_FAILED",
+        unresolved: false,
+        message: `Your session changed. ${saved} of ${snapshot.items.length} decisions saved. To end this session, confirm again.`,
+      });
+    }
   }
   useEffect(() => {
     if (viewerId !== current.current.viewerId) {
@@ -138,17 +145,9 @@ export function useChallengeSession(
           controller.signal,
         );
         if (controller.signal.aborted || !valid.current) return;
-        const confirmed = adoptSnapshot(snapshot, conflict);
+        adoptSnapshot(snapshot, conflict);
         if (!session.pending) {
           if (snapshot.status === "ended") router.refresh();
-          if (pending.kind === "end" && !confirmed) {
-            dispatch({
-              type: "COMMAND_FAILED",
-              unresolved: false,
-              message:
-                "Your session changed. Review the saved count and confirm again.",
-            });
-          }
           return;
         }
       } catch (reconcileError) {

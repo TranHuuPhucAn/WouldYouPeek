@@ -66,9 +66,14 @@ export class SessionCommands {
       outcome === "different-choice" && this.pending?.kind === "answer"
         ? this.pending.itemId
         : null;
+    const reconfirmEnd =
+      this.pending?.kind === "end" &&
+      outcome === "pending" &&
+      (conflict || endRevisionChanged) &&
+      snapshot.items.some((item) => !item.answer);
     this.acceptedSnapshot = snapshot;
     if (outcome !== "pending" || conflict || endRevisionChanged)
       this.clearPending();
-    return { confirmed: outcome !== "pending", competingAnswerItemId };
+    return { reconfirmEnd, competingAnswerItemId };
   }
 }
