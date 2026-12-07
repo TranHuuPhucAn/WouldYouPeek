@@ -274,6 +274,12 @@ describe("persistent YouTube scenario playback", () => {
       screen.queryByRole("button", { name: "Replay continuation" }),
     ).not.toBeInTheDocument();
     state(instance, 1, 1717.75);
+    expect(screen.getByRole("button", { name: "Pause video" })).toBeVisible();
+    state(instance, 0, 1717.95);
+    expect(instance.player.seekTo).toHaveBeenLastCalledWith(1717.95, true);
+    vi.mocked(instance.player.pauseVideo).mockClear();
+    state(instance, 1, 1717.95);
+    expect(instance.player.pauseVideo).toHaveBeenCalledOnce();
     expect(
       screen.getByRole("button", { name: "Replay continuation" }),
     ).toBeVisible();

@@ -39,11 +39,19 @@ export function useReviewPresentation(input: ReviewPresentationInput) {
 
   return {
     analysisVisible: state.analysisVisible,
+    resultsReady: state.resultsReady,
     status: state.status,
     playbackKey,
     autoplay: state.autoplay,
     onPlaybackEvent,
     showAnalysis,
+    skipToResults: () =>
+      setStored((current) =>
+        reviewPresentationReducer(current, {
+          type: "SKIP_TO_RESULTS",
+          playbackKey,
+        }),
+      ),
     restartPlayback,
   };
 }

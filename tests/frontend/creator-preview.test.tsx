@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ScenarioPreview } from "@/components/creator/ScenarioPreview";
 import { creatorPreview } from "./creator-fixtures";
@@ -13,7 +13,7 @@ vi.mock("@/components/challenge/YouTubeScenarioPlayer", () => ({
     typeof import("@/components/challenge/YouTubeScenarioPlayer").YouTubeScenarioPlayer
   >) => (
     <div data-testid="preview-player" data-mode={mode}>
-      <button onClick={onComplete}>Reach decision</button>
+      <button onClick={onComplete}>Reach Decision Point</button>
       <button
         onClick={() =>
           onPlaybackEvent?.({
@@ -29,7 +29,7 @@ vi.mock("@/components/challenge/YouTubeScenarioPlayer", () => ({
   ),
 }));
 describe("saved owner preview", () => {
-  it("commits locally, waits for continuation before analysis, and makes no learner API call", () => {
+  it("locks a local choice, shows Results, and opens the Debrief on Continue", () => {
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
     const p = creatorPreview();
@@ -39,13 +39,23 @@ describe("saved owner preview", () => {
         p.feedbackByOption[p.challenge.options[0].id].takeaway,
       ),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Reach decision" }));
     fireEvent.click(
-      screen.getByRole("radio", {
-        name: new RegExp(p.challenge.options[1].label),
-      }),
+      screen.getByRole("button", { name: "Reach Decision Point" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: /Lock in/ }));
+    const lock = screen.getByRole("button", { name: /Lock in your call/ });
+    expect(lock).toBeDisabled();
+    const option = p.challenge.options[1];
+    const choice = screen.getByRole("radio", { name: option.label });
+    fireEvent.click(choice);
+    expect(choice).toBeChecked();
+    expect(choice.closest("label")).toHaveClass("is-selected");
+    expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Replay setup/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reach Decision Point" }),
+    );
+    expect(screen.getByRole("radio", { name: option.label })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: /Lock in your call/ }));
     expect(screen.getByTestId("preview-player")).toHaveAttribute(
       "data-mode",
       "reveal",
@@ -56,6 +66,25 @@ describe("saved owner preview", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Finish continuation" }),
     );
+    const results = screen.getByRole("region", { name: "Results" });
+    expect(within(results).getByText("You").closest("li")).toHaveTextContent(
+      option.label,
+    );
+    expect(within(results).getByText("Pro").closest("li")).toHaveTextContent(
+      p.challenge.options[0].label,
+    );
+    expect(
+      screen.queryByRole("region", { name: "Answer feedback" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Try another choice" }),
+    ).toBeNull();
+    fireEvent.click(within(results).getByRole("button", { name: "Continue" }));
+    const debrief = screen.getByRole("region", { name: "Answer feedback" });
+    expect(within(debrief).getByRole("heading", { level: 2 })).toHaveFocus();
+    for (const feedback of p.feedbackByOption[option.id].optionFeedback) {
+      expect(within(debrief).getByText(feedback.explanation)).toBeVisible();
+    }
     expect(
       screen.getByText(/Different choice from the pro/),
     ).toBeInTheDocument();
@@ -64,14 +93,30 @@ describe("saved owner preview", () => {
       screen.getByRole("region", { name: "Creator analysis" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(p.feedbackByOption[p.challenge.options[1].id].takeaway),
+      screen.getByText(p.feedbackByOption[option.id].takeaway),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Watch setup" }));
+    expect(screen.getByTestId("preview-player")).toHaveAttribute(
+      "data-mode",
+      "review-setup",
+    );
+    expect(debrief).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Watch continuation" }));
+    expect(screen.getByTestId("preview-player")).toHaveAttribute(
+      "data-mode",
+      "reveal",
+    );
+    expect(debrief).toBeVisible();
     expect(fetcher).not.toHaveBeenCalled();
   });
   it("can try a different option without rewriting or finishing a learner session", () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
     const p = creatorPreview();
     render(<ScenarioPreview preview={p} />);
-    fireEvent.click(screen.getByRole("button", { name: "Reach decision" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reach Decision Point" }),
+    );
     fireEvent.click(
       screen.getByRole("radio", {
         name: new RegExp(p.challenge.options[0].label),
@@ -81,7 +126,13 @@ describe("saved owner preview", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Finish continuation" }),
     );
-    expect(screen.getByText(/Same choice as the pro/)).toBeInTheDocument();
+    const firstResults = screen.getByRole("region", { name: "Results" });
+    expect(
+      within(firstResults).getByText("You").closest("li"),
+    ).toHaveTextContent("Pro");
+    fireEvent.click(
+      within(firstResults).getByRole("button", { name: "Continue" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: /Try another choice/ }));
     expect(screen.getByTestId("preview-player")).toHaveAttribute(
       "data-mode",
@@ -90,11 +141,23 @@ describe("saved owner preview", () => {
     expect(
       screen.queryByText(/Same choice as the pro/),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Reach decision" }));
-    expect(
-      screen
-        .getAllByRole("radio")
-        .every((radio) => !(radio as HTMLInputElement).checked),
-    ).toBe(true);
+    expect(firstResults).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reach Decision Point" }),
+    );
+    for (const radio of screen.getAllByRole("radio")) {
+      expect(radio).not.toBeChecked();
+    }
+    const differentOption = p.challenge.options[1].label;
+    fireEvent.click(screen.getByRole("radio", { name: differentOption }));
+    fireEvent.click(screen.getByRole("button", { name: /Lock in your call/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Finish continuation" }),
+    );
+    const results = screen.getByRole("region", { name: "Results" });
+    expect(within(results).getByText("You").closest("li")).toHaveTextContent(
+      differentOption,
+    );
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

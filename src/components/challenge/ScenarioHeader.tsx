@@ -4,7 +4,7 @@ import type { ChallengeDetail } from "@/contracts/challenge";
 import type { PlaylistSessionMetadata } from "@/contracts/playlist";
 
 export type ScenarioPhase =
-  "setup" | "decision" | "saving" | "continuation" | "analysis";
+  "setup" | "decision" | "saving" | "continuation" | "results" | "analysis";
 
 export function ScenarioHeader({
   challenge,
@@ -33,6 +33,7 @@ export function ScenarioHeader({
     decision: "Decision paused",
     saving: "Saving your choice",
     continuation: "Watch the continuation",
+    results: "Review the results",
     analysis: "Review the analysis",
   }[phase];
   const Heading = preview ? "h2" : "h1";

@@ -10,6 +10,7 @@ import {
 } from "@/lib/video/youtube-api";
 import {
   getPlaybackInstruction,
+  getSegmentStopTime,
   PAUSE_MARGIN_SECONDS,
   type PlaybackMode,
 } from "@/lib/video/segment-controller";
@@ -23,10 +24,13 @@ type Props = {
   playbackKey?: string;
   onPlaybackEvent?: (event: ScenarioPlaybackEvent) => void;
   autoplay?: boolean;
+  hidePlayButton?: boolean;
   suspended?: boolean;
   hideCaption?: boolean;
 };
 type Status = "loading" | "ready" | "playing" | "paused" | "complete";
+const FINAL_FRAME_MARGIN_SECONDS = 0.05;
+
 type Activation = {
   segment: YouTubeSegment;
   mode: PlaybackMode;
@@ -44,6 +48,7 @@ export function YouTubeScenarioPlayer({
   playbackKey = "legacy",
   onPlaybackEvent,
   autoplay,
+  hidePlayButton = false,
   suspended = false,
   hideCaption = false,
 }: Props) {
@@ -148,7 +153,7 @@ export function YouTubeScenarioPlayer({
           type: "error",
         });
     }
-    function finishSegment() {
+    function finishSegment(providerEnded = false) {
       const running = active.current,
         target = player.current;
       if (
@@ -158,14 +163,30 @@ export function YouTubeScenarioPlayer({
         !isCurrent(running) ||
         !running.positioned ||
         running.finished ||
-        !target ||
-        target.getCurrentTime() <
-          running.segment.endSeconds - PAUSE_MARGIN_SECONDS
+        !target
       )
         return;
+      const end = getSegmentStopTime(running.mode, running.segment);
+      const time = target.getCurrentTime();
+      const ended = providerEnded || target.getPlayerState() === 0;
+      // YouTube can report ENDED just before its configured end time.
+      const minimum = ended
+        ? running.segment.endSeconds - PAUSE_MARGIN_SECONDS
+        : end;
+      if (!Number.isFinite(time) || time < minimum) return;
       clearTimeout(playbackTimeout.current);
       running.finished = true;
+      if (ended && running.mode === "reveal") {
+        // Pausing an ended embed leaves the end screen visible. Seek off the cutoff first.
+        const finalFrame = Math.max(
+          running.segment.startSeconds,
+          Math.min(time, end - FINAL_FRAME_MARGIN_SECONDS),
+        );
+        target.seekTo(finalFrame, true);
+      }
       target.pauseVideo();
+      if (!ended && running.mode === "reveal" && time > end)
+        target.seekTo(end, true);
       setStatus("complete");
       emit("complete", running);
       if (running.mode === "setup") current.current.onComplete?.();
@@ -208,7 +229,7 @@ export function YouTubeScenarioPlayer({
         target.pauseVideo();
         if (time > running.segment.endSeconds)
           target.seekTo(
-            running.segment.endSeconds - PAUSE_MARGIN_SECONDS,
+            getSegmentStopTime(running.mode, running.segment),
             true,
           );
         setStatus("paused");
@@ -253,6 +274,12 @@ export function YouTubeScenarioPlayer({
               return;
             }
             if (data !== 3) clearTimeout(playbackTimeout.current);
+            if (running.finished && running.mode === "reveal") {
+              // A seek from ENDED can resume the video after the pause request.
+              if (data === 1 || data === 3) player.current?.pauseVideo();
+              setStatus("complete");
+              return;
+            }
             if (data === 1) {
               if (document.hidden) {
                 handleVisibilityChange();
@@ -262,7 +289,7 @@ export function YouTubeScenarioPlayer({
               checkPosition();
             } else if (data === 2)
               setStatus(running.finished ? "complete" : "paused");
-            else if (data === 0) finishSegment();
+            else if (data === 0) finishSegment(true);
             else if (data === 3) {
               setStatus("loading");
               clearTimeout(playbackTimeout.current);
@@ -441,12 +468,12 @@ export function YouTubeScenarioPlayer({
         <div className="video-controls">
           <p role="status" aria-live="polite">
             {mode === "decision"
-              ? "Paused for your decision. Choose below to reveal what happened."
+              ? "Paused for your decision."
               : !ready
                 ? "Connecting to YouTube…"
                 : status === "complete"
                   ? continuation
-                    ? "Continuation complete. Review the analysis below."
+                    ? "Continuation complete."
                     : "Setup complete."
                   : status === "playing"
                     ? continuation
@@ -473,7 +500,7 @@ export function YouTubeScenarioPlayer({
               }}
             />
           </label>
-          {mode !== "decision" && (
+          {mode !== "decision" && !hidePlayButton && (
             <button
               className="button button-secondary"
               disabled={!ready || suspended}
