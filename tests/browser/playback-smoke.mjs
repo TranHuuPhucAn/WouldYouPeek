@@ -129,6 +129,8 @@ function installSmokeFixture() {
   };
 }
 
+const entryDuration = 220;
+const exitDuration = 160;
 const bootstrap = findButtons + `(${installSmokeFixture.toString()})();`;
 export async function checkPlaybackSmoke(
   { send, evaluate, until, navigate, click, key },
@@ -447,7 +449,7 @@ export async function checkPlaybackSmoke(
           reducedMotion ? [] : durations,
         );
         for (const { duration, frames } of motion) {
-          const closed = duration === 220 ? frames[0] : frames.at(-1);
+          const closed = duration === entryDuration ? frames[0] : frames.at(-1);
           if (width >= 900)
             assert.equal(closed.clipPath, "inset(0px 0px 0px 100%)");
           else {
@@ -460,9 +462,14 @@ export async function checkPlaybackSmoke(
       const replayMotion = await evaluate("window.panelMotion");
       if (reducedMotion) assert.deepEqual(replayMotion, []);
       else {
-        const exit = replayMotion.findIndex(({ duration }) => duration === 160);
+        const exit = replayMotion.findIndex(
+          ({ duration }) => duration === exitDuration,
+        );
         assert(exit > 0, "Choices opened before replay");
-        checkMotion(replayMotion.slice(exit - 1, exit + 1), [220, 160]);
+        checkMotion(replayMotion.slice(exit - 1, exit + 1), [
+          entryDuration,
+          exitDuration,
+        ]);
       }
       if (lockInPage) {
         await click("Exit fullscreen");
@@ -514,7 +521,7 @@ export async function checkPlaybackSmoke(
         await bounds(),
         lockInPage ? pageBounds : fullscreenBounds,
       );
-      checkMotion(await evaluate("window.panelMotion"), [160]);
+      checkMotion(await evaluate("window.panelMotion"), [exitDuration]);
       assert(await evaluate(clearPicture), "Visible Continuation");
       await until(
         "!!document.querySelector('.results-panel')",
