@@ -21,6 +21,7 @@ GLOSSARY.md
 .npmrc
 .netrc
 .scratch/
+.codex/
 
 # Local project plans and verification notes.
 /docs/
