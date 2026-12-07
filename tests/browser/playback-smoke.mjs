@@ -4,6 +4,13 @@ import { findButtons } from "./chrome.mjs";
 
 function installSmokeFixture() {
   if (location.pathname !== "/playback-verification") return;
+  window.scrollToHitTarget = (element) => {
+    element.scrollIntoView({ behavior: "instant", block: "center" });
+    const rect = element.getBoundingClientRect();
+    const x = rect.x + rect.width / 2;
+    const y = rect.y + rect.height / 2;
+    return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+  };
   const fetchOriginal = window.fetch;
   window.answerRequests = 0;
   window.panelMotion = [];
@@ -143,9 +150,7 @@ export async function checkPlaybackSmoke(
     await until(
       `(() => {
           const button = findButton("Lock in your call");
-          button.scrollIntoView({ behavior: "instant", block: "center" });
-          const rect = button.getBoundingClientRect();
-          return !button.disabled && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+          return !button.disabled && !!window.scrollToHitTarget(button);
         })()`,
       "Lock-in action reachable",
     );
@@ -358,20 +363,13 @@ export async function checkPlaybackSmoke(
       );
       async function hoverTooltip(label) {
         await until(
-          `(() => {
-            const button = findButton("${label}");
-            button.scrollIntoView({behavior:"instant", block:"center"});
-            const {x, y, width, height} = button.getBoundingClientRect();
-            return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
-              && !document.querySelector(".scenario-panel")?.getAnimations().some(a => a.playState === "running");
-          })()`,
+          `window.scrollToHitTarget(findButton("${label}")) &&
+            !document.querySelector(".scenario-panel")?.getAnimations().some(a => a.playState === "running")`,
           "Fullscreen control reachable",
         );
-        const point = await evaluate(`(() => {
-          const button = findButton("${label}");
-          const rect = button.getBoundingClientRect();
-          return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
-        })()`);
+        const point = await evaluate(
+          `window.scrollToHitTarget(findButton("${label}"))`,
+        );
         await send("Input.dispatchMouseEvent", {
           type: "mouseMoved",
           ...point,
@@ -446,14 +444,28 @@ export async function checkPlaybackSmoke(
       }
       if (longOptions) {
         assert(
-          await evaluate(`[...document.querySelectorAll(".decision-panel .option-card")].every(card => {
-            card.scrollIntoView({ behavior: "instant", block: "center" });
-            const rect = card.getBoundingClientRect();
-            return card.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-          })`),
+          await evaluate(
+            `[...document.querySelectorAll(".decision-panel .option-card")].every(window.scrollToHitTarget)`,
+          ),
           "Each long choice is reachable in fullscreen",
         );
       }
+      const firstChoice = await evaluate(
+        'window.scrollToHitTarget(document.fullscreenElement.querySelector(".decision-panel .option-card"))',
+      );
+      assert(firstChoice, "First fullscreen choice is reachable");
+      for (const type of ["mousePressed", "mouseReleased"])
+        await send("Input.dispatchMouseEvent", {
+          type,
+          ...firstChoice,
+          button: "left",
+          clickCount: 1,
+        });
+      assert(
+        await evaluate(
+          "document.querySelector('.decision-panel input').checked",
+        ),
+      );
       const decisionPosition = await panelPosition();
       const fullscreenBounds = await bounds();
       assert.deepEqual(fullscreenBounds, setupFullscreenBounds);
@@ -467,7 +479,7 @@ export async function checkPlaybackSmoke(
       );
       assert.deepEqual(await bounds(), fullscreenBounds);
       await until(
-        "document.querySelectorAll('.decision-panel input')[1]?.checked",
+        "document.querySelector('.decision-panel input')?.checked",
         "Replay retains selection",
       );
       if (failSave) await evaluate("window.failSave = true");
@@ -525,7 +537,7 @@ export async function checkPlaybackSmoke(
         );
         assert(
           await evaluate(
-            "document.fullscreenElement.contains(findButton('Retry save')) && document.querySelectorAll('.decision-panel input')[1].checked",
+            "document.fullscreenElement.contains(findButton('Retry save')) && document.querySelector('.decision-panel input').checked",
           ),
         );
         await click("Retry save");
@@ -534,7 +546,7 @@ export async function checkPlaybackSmoke(
         await until("!!window.releaseSave", "Answer awaiting confirmation");
         assert(
           await evaluate(
-            "findButton('Submitting…').disabled && document.querySelectorAll('.decision-panel input')[1].checked",
+            "findButton('Submitting…').disabled && document.querySelector('.decision-panel input').checked",
           ),
         );
         await key("Enter", 13);
@@ -563,6 +575,11 @@ export async function checkPlaybackSmoke(
           "The first frame is visible when YouTube playback starts",
         );
       }
+      assert(
+        await evaluate(`[...document.querySelectorAll(".results-panel li:first-child .result-labels span")]
+          .some(label => label.textContent === "You")`),
+        "Results identify the choice made in fullscreen",
+      );
       assert.equal(await evaluate("window.answerRequests"), preview ? 0 : 1);
       assert.equal(
         await evaluate(
