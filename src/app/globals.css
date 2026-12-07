@@ -3176,6 +3176,80 @@ select:focus-visible {
 .scenario-player .decision-footer {
   margin-top: 24px;
 }
+.scenario-stage.has-panel {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+}
+.scenario-stage.has-panel > * {
+  min-width: 0;
+}
+@media (min-width: 900px) {
+  .scenario-stage.has-panel {
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  }
+}
+.scenario-stage.has-panel .decision-panel,
+.results-panel {
+  margin: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.scenario-stage.has-panel .section-heading {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 8px;
+}
+.scenario-stage.has-panel .section-heading h2,
+.results-panel h2 {
+  font-size: 22px;
+}
+.scenario-stage.has-panel .decision-footer {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.scenario-stage.has-panel .decision-footer > .button,
+.results-panel > .button {
+  width: 100%;
+}
+.scenario-stage .is-selected .radio-mark::after {
+  width: 5px;
+  height: 9px;
+  border-radius: 0;
+  border: solid var(--coral);
+  border-width: 0 2px 2px 0;
+  background: transparent;
+  transform: translateY(-1px) rotate(45deg);
+}
+.results-options {
+  margin: 12px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+.results-options li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.result-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.result-labels span {
+  display: inline-block;
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.scenario-stage,
+.scenario-debrief h2 {
+  scroll-margin-top: 16px;
+}
 .continuation-status {
   padding: 28px 0;
 }

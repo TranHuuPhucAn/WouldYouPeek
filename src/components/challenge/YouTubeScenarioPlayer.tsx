@@ -23,6 +23,7 @@ type Props = {
   playbackKey?: string;
   onPlaybackEvent?: (event: ScenarioPlaybackEvent) => void;
   autoplay?: boolean;
+  holdFrame?: boolean;
   suspended?: boolean;
   hideCaption?: boolean;
 };
@@ -44,6 +45,7 @@ export function YouTubeScenarioPlayer({
   playbackKey = "legacy",
   onPlaybackEvent,
   autoplay,
+  holdFrame = false,
   suspended = false,
   hideCaption = false,
 }: Props) {
@@ -441,12 +443,12 @@ export function YouTubeScenarioPlayer({
         <div className="video-controls">
           <p role="status" aria-live="polite">
             {mode === "decision"
-              ? "Paused for your decision. Choose below to reveal what happened."
+              ? "Paused for your decision."
               : !ready
                 ? "Connecting to YouTube…"
                 : status === "complete"
                   ? continuation
-                    ? "Continuation complete. Review the analysis below."
+                    ? "Continuation complete."
                     : "Setup complete."
                   : status === "playing"
                     ? continuation
@@ -473,7 +475,7 @@ export function YouTubeScenarioPlayer({
               }}
             />
           </label>
-          {mode !== "decision" && (
+          {mode !== "decision" && !holdFrame && (
             <button
               className="button button-secondary"
               disabled={!ready || suspended}

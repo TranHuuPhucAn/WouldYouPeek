@@ -20,6 +20,7 @@ type Props = {
   playbackKey?: string;
   onPlaybackEvent?: (event: ScenarioPlaybackEvent) => void;
   autoplay?: boolean;
+  holdFrame?: boolean;
   suspended?: boolean;
   hideCaption?: boolean;
 };
@@ -32,6 +33,7 @@ export function UploadedScenarioPlayer({
   playbackKey = "legacy",
   onPlaybackEvent,
   autoplay,
+  holdFrame = false,
   suspended = false,
   hideCaption = false,
 }: Props) {
@@ -519,16 +521,21 @@ export function UploadedScenarioPlayer({
                   ? "Playing"
                   : "Ready when you are."}
           </span>
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={
-              !positioned || mode === "decision" || access.loading || suspended
-            }
-            onClick={() => (playing ? pause() : void play())}
-          >
-            {playing ? "Pause" : finished ? "Replay segment" : "Play"}
-          </button>
+          {!holdFrame && (
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={
+                !positioned ||
+                mode === "decision" ||
+                access.loading ||
+                suspended
+              }
+              onClick={() => (playing ? pause() : void play())}
+            >
+              {playing ? "Pause" : finished ? "Replay segment" : "Play"}
+            </button>
+          )}
           <label className="volume-control">
             Volume
             <input

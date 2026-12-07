@@ -6,6 +6,7 @@ export function ReviewControls({
   analysisId,
   reviewMedia,
   onShowAnalysis,
+  onSkipToResults,
   onShowSetup,
   onShowOutcome,
   onNext,
@@ -18,6 +19,7 @@ export function ReviewControls({
   analysisId: string;
   reviewMedia: "setup" | "outcome";
   onShowAnalysis: () => void;
+  onSkipToResults?: () => void;
   onViewAnalysis: () => void;
   onShowSetup: () => void;
   onShowOutcome: () => void;
@@ -31,8 +33,9 @@ export function ReviewControls({
         <span className="eyebrow">DECISION SAVED</span>
         <h2>Watch what happened next.</h2>
         <p>
-          The analysis will appear after the continuation. Use the player’s Play
-          button if it hasn’t started.
+          {onSkipToResults
+            ? "Use the player’s Play button if the continuation hasn’t started."
+            : "The analysis will appear after the continuation. Use the player’s Play button if it hasn’t started."}
         </p>
         {status === "blocked" || status === "error" ? (
           <div className="analysis-escape">
@@ -44,9 +47,9 @@ export function ReviewControls({
             </p>
             <button
               className="button button-secondary"
-              onClick={onShowAnalysis}
+              onClick={onSkipToResults ?? onShowAnalysis}
             >
-              Read saved analysis
+              {onSkipToResults ? "Skip to results" : "Read saved analysis"}
             </button>
           </div>
         ) : (
@@ -58,9 +61,9 @@ export function ReviewControls({
             </p>
             <button
               className="button button-secondary"
-              onClick={onShowAnalysis}
+              onClick={onSkipToResults ?? onShowAnalysis}
             >
-              Read saved analysis
+              {onSkipToResults ? "Skip to results" : "Read saved analysis"}
             </button>
           </details>
         )}

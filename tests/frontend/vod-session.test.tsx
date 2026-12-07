@@ -201,9 +201,37 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
       instance.time = instance.bounds.endSeconds - 0.25;
       instance.events.onStateChange({ target: instance.player, data: 1 });
     });
+    const results = await screen.findByRole("region", { name: "Results" });
+    const rows = within(results).getAllByRole("listitem");
+    expect(rows).toHaveLength(challenge.options.length);
+    for (const [position, choice] of challenge.options.entries()) {
+      expect(within(rows[position]).getByText(choice.label)).toBeVisible();
+    }
+    const chosenRow = rows[challenge.options.indexOf(option)];
+    expect(within(chosenRow).getByText("You")).toBeVisible();
+    expect(
+      within(chosenRow).getByText(index === 1 ? "Risky" : "Defensible"),
+    ).toBeVisible();
+    expect(within(chosenRow).queryByText("Pro") !== null).toBe(index !== 0);
+    expect(within(results).getByText("Pro")).toBeVisible();
+    expect(
+      screen.queryByRole("region", { name: "Answer feedback" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Next scenario|Finish session/ }),
+    ).toBeNull();
+
+    await user.click(within(results).getByRole("button", { name: "Continue" }));
     const feedback = await screen.findByRole("region", {
       name: "Answer feedback",
     });
+    expect(within(feedback).getByRole("heading", { level: 2 })).toHaveFocus();
+    for (const optionFeedback of canonical.items[index].answer!.result
+      .optionFeedback) {
+      expect(
+        within(feedback).getByText(optionFeedback.explanation),
+      ).toBeVisible();
+    }
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(
       within(feedback).getByText(
