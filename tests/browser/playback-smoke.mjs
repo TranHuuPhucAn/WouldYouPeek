@@ -131,8 +131,10 @@ export async function checkPlaybackSmoke(
       longOptions,
       reducedMotion,
       failSave,
+      lockInPage = true,
     } of [
       { width: 1440 },
+      { width: 1024, height: 480, longOptions: true },
       { width: 390 },
       {
         width: 1200,
@@ -140,8 +142,10 @@ export async function checkPlaybackSmoke(
         longOptions: true,
         reducedMotion: true,
         failSave: true,
+        lockInPage: false,
       },
-      { width: 390, preview: true },
+      { width: 390, preview: true, lockInPage: false },
+      { width: 1440, preview: true },
     ]) {
       await send("Emulation.setDeviceMetricsOverride", {
         width,
@@ -169,6 +173,10 @@ export async function checkPlaybackSmoke(
         false,
       );
       const media = source === "upload" ? "video" : ".youtube-viewport iframe";
+      const clearPicture =
+        source === "upload"
+          ? "getComputedStyle(document.querySelector('video')).filter === 'none'"
+          : "getComputedStyle(document.querySelector('.youtube-viewport iframe')).visibility === 'visible'";
       const bounds = () =>
         evaluate(`(() => {
         const rect = document.querySelector("${media}").getBoundingClientRect();
@@ -194,12 +202,30 @@ export async function checkPlaybackSmoke(
         );
       };
       const pageBounds = await bounds();
+      const aspectRatio =
+        source === "upload"
+          ? await evaluate(
+              "document.querySelector('video').videoWidth / document.querySelector('video').videoHeight",
+            )
+          : 16 / 9;
+      assert(
+        Math.abs(pageBounds[2] / aspectRatio - pageBounds[3]) <= 1,
+        "uncropped picture",
+      );
       if (width === 1440) assert(pageBounds[2] > 1080, "large desktop picture");
-      if (width === 390)
+      if (width === 390) {
         assert.deepEqual(
           [pageBounds[0], pageBounds[2]],
           [0, await evaluate("document.documentElement.clientWidth")],
         );
+        assert(
+          await evaluate(`(() => {
+          const heading = document.querySelector(".scenario-heading").getBoundingClientRect();
+          return heading.left > 0 && heading.right < innerWidth;
+        })()`),
+          "phone text retains its gutters",
+        );
+      }
       await click("Fullscreen");
       await until(
         "document.fullscreenElement && !!findButton('Exit fullscreen')",
@@ -303,6 +329,7 @@ export async function checkPlaybackSmoke(
       assert.deepEqual(fullscreenBounds, setupFullscreenBounds);
       await click("Replay setup");
       await until("!findButton('Lock in your call')", "Replay started");
+      await until(clearPicture, "Visible replay");
       assert.deepEqual(await bounds(), fullscreenBounds);
       await until(
         "document.querySelectorAll('.decision-panel input')[1]?.checked",
@@ -326,7 +353,6 @@ export async function checkPlaybackSmoke(
           );
         }
       }
-      const lockInPage = width === 1440;
       if (lockInPage) {
         await click("Exit fullscreen");
         await until(
@@ -334,8 +360,11 @@ export async function checkPlaybackSmoke(
           "Choose in page view",
         );
       }
-      await evaluate("findButton('Lock in your call').focus()");
-      await key("Enter", 13);
+      if (longOptions && lockInPage) await click("Lock in your call");
+      else {
+        await evaluate("findButton('Lock in your call').focus()");
+        await key("Enter", 13);
+      }
       if (failSave) {
         await until(
           "!!document.fullscreenElement.querySelector('.decision-panel button') && !!findButton('Retry save')",
@@ -356,13 +385,7 @@ export async function checkPlaybackSmoke(
         await bounds(),
         lockInPage ? pageBounds : fullscreenBounds,
       );
-      assert(
-        await evaluate(
-          source === "upload"
-            ? "getComputedStyle(document.querySelector('video')).filter === 'none'"
-            : "getComputedStyle(document.querySelector('.youtube-viewport iframe')).visibility === 'visible'",
-        ),
-      );
+      assert(await evaluate(clearPicture), "Visible Continuation");
       await until(
         "!!document.querySelector('.results-panel')",
         "Results",
