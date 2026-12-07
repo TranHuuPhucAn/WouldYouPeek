@@ -18,6 +18,12 @@ function installSmokeFixture() {
   });
   window.fetch = async (input, init) => {
     const path = String(input);
+    // Returning to the fixture tab rechecks the guest account.
+    if (path === "/api/account")
+      return Response.json(
+        { error: { code: "AUTH_REQUIRED", message: "Sign in required." } },
+        { status: 401 },
+      );
     if (
       path.startsWith("/api/sessions/") &&
       (!init?.method || init.method === "GET")
@@ -149,6 +155,7 @@ export async function checkPlaybackSmoke(
       lockInPage = true,
       pointerLockIn,
       portrait,
+      switchTabs,
     } of [
       ...(source === "upload" ? [{ width: 1280, portrait: true }] : []),
       { width: 1440 },
@@ -163,7 +170,7 @@ export async function checkPlaybackSmoke(
         lockInPage: false,
       },
       { width: 390, preview: true, lockInPage: false },
-      { width: 1440, preview: true },
+      { width: 1440, preview: true, switchTabs: source === "youtube" },
     ]) {
       await send("Emulation.setDeviceMetricsOverride", {
         width,
@@ -229,10 +236,15 @@ export async function checkPlaybackSmoke(
               "document.querySelector('video').videoWidth / document.querySelector('video').videoHeight",
             )
           : 16 / 9;
-      assert(
-        Math.abs(pageBounds[2] / aspectRatio - pageBounds[3]) <= 1,
-        "uncropped picture",
-      );
+      function assertPictureRatio([, , pictureWidth, pictureHeight]) {
+        // bounds() rounds each dimension to the nearest pixel.
+        const tolerance = (1 + aspectRatio) / 2;
+        assert(
+          Math.abs(pictureWidth - pictureHeight * aspectRatio) <= tolerance,
+          "uncropped picture",
+        );
+      }
+      assertPictureRatio(pageBounds);
       if (width === 1440) assert(pageBounds[2] > 1080, "large desktop picture");
       if (width === 390) {
         assert.deepEqual(
@@ -266,11 +278,7 @@ export async function checkPlaybackSmoke(
         const decisionTime = await playbackPosition();
         await click("Fullscreen");
         await until("!!document.fullscreenElement", "Portrait fullscreen");
-        const [, , pictureWidth, pictureHeight] = await bounds();
-        assert(
-          Math.abs(pictureWidth - pictureHeight * aspectRatio) <= 1,
-          "uncropped fullscreen portrait",
-        );
+        assertPictureRatio(await bounds());
         await checkPanel("decision");
         await click("Exit fullscreen");
         await until("!document.fullscreenElement", "Portrait page view");
@@ -325,9 +333,18 @@ export async function checkPlaybackSmoke(
       })()`),
       );
       async function hoverTooltip(label) {
+        await until(
+          `(() => {
+            const button = findButton("${label}");
+            button.scrollIntoView({behavior:"instant", block:"center"});
+            const {x, y, width, height} = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+              && !document.querySelector(".scenario-panel")?.getAnimations().some(a => a.playState === "running");
+          })()`,
+          "Fullscreen control reachable",
+        );
         const point = await evaluate(`(() => {
           const button = findButton("${label}");
-          button.scrollIntoView({behavior:"instant", block:"center"});
           const rect = button.getBoundingClientRect();
           return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
         })()`);
@@ -354,7 +371,17 @@ export async function checkPlaybackSmoke(
       );
       await click("Fullscreen");
       await until("!!document.fullscreenElement", "Fullscreen reentered");
-      await evaluate("void document.exitFullscreen()");
+      if (switchTabs) {
+        // Chrome exits element fullscreen when the learner switches tabs.
+        const { targetId } = await send("Target.createTarget", {
+          url: "about:blank",
+        });
+        await send("Target.activateTarget", { targetId });
+        await send("Target.closeTarget", { targetId });
+        await send("Page.bringToFront");
+      } else {
+        await evaluate("void document.exitFullscreen()");
+      }
       await until(
         "!document.fullscreenElement && !!findButton('Fullscreen')",
         "Browser exit synchronized",
