@@ -38,7 +38,9 @@ export function ReviewControls({
     );
     return (
       <section className="continuation-status" aria-label="Continuation review">
-        <span className="eyebrow">DECISION SAVED</span>
+        <span className="eyebrow">
+          {onSkipToResults ? "DECISION LOCKED" : "DECISION SAVED"}
+        </span>
         <h2>Watch what happened next.</h2>
         {!onSkipToResults && (
           <p>
@@ -52,7 +54,9 @@ export function ReviewControls({
               {status === "blocked"
                 ? "Playback needs your permission to start."
                 : "The recording is unavailable right now."}{" "}
-              Your saved analysis is still available.
+              {onSkipToResults
+                ? "You can still view Results."
+                : "Your saved analysis is still available."}
             </p>
             {recoveryAction}
           </div>
