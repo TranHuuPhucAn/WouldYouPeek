@@ -58,7 +58,7 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
   });
   const showResults =
     !!answer && presentation.resultsReady && !presentation.analysisVisible;
-  const adjacent = state.phase === "decision" || showResults;
+  const hasPanel = state.phase === "decision" || showResults;
   const playbackStage = useRef<HTMLDivElement>(null);
   const analysisId = useId(),
     heading = useRef<HTMLHeadingElement>(null),
@@ -120,7 +120,7 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
         tabIndex={-1}
         role="group"
         aria-label="Scenario playback"
-        className={adjacent ? "scenario-stage has-panel" : "scenario-stage"}
+        className={hasPanel ? "scenario-stage has-panel" : "scenario-stage"}
       >
         <ScenarioPlayback
           key={scopeKey}
@@ -202,6 +202,7 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
                 viewPlayback();
               }}
               nextLabel="Try another choice"
+              preview
             />
           )}
         </>

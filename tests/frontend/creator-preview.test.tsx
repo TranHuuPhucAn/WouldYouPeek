@@ -13,7 +13,7 @@ vi.mock("@/components/challenge/YouTubeScenarioPlayer", () => ({
     typeof import("@/components/challenge/YouTubeScenarioPlayer").YouTubeScenarioPlayer
   >) => (
     <div data-testid="preview-player" data-mode={mode}>
-      <button onClick={onComplete}>Reach decision</button>
+      <button onClick={onComplete}>Reach Decision Point</button>
       <button
         onClick={() =>
           onPlaybackEvent?.({
@@ -39,7 +39,9 @@ describe("saved owner preview", () => {
         p.feedbackByOption[p.challenge.options[0].id].takeaway,
       ),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Reach decision" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reach Decision Point" }),
+    );
     const lock = screen.getByRole("button", { name: /Lock in your call/ });
     expect(lock).toBeDisabled();
     const option = p.challenge.options[1];
@@ -49,7 +51,9 @@ describe("saved owner preview", () => {
     expect(choice.closest("label")).toHaveClass("is-selected");
     expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Replay setup/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Reach decision" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reach Decision Point" }),
+    );
     expect(screen.getByRole("radio", { name: option.label })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: /Lock in your call/ }));
     expect(screen.getByTestId("preview-player")).toHaveAttribute(
@@ -110,7 +114,9 @@ describe("saved owner preview", () => {
     vi.stubGlobal("fetch", fetcher);
     const p = creatorPreview();
     render(<ScenarioPreview preview={p} />);
-    fireEvent.click(screen.getByRole("button", { name: "Reach decision" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reach Decision Point" }),
+    );
     fireEvent.click(
       screen.getByRole("radio", {
         name: new RegExp(p.challenge.options[0].label),
@@ -136,7 +142,9 @@ describe("saved owner preview", () => {
       screen.queryByText(/Same choice as the pro/),
     ).not.toBeInTheDocument();
     expect(firstResults).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Reach decision" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reach Decision Point" }),
+    );
     for (const radio of screen.getAllByRole("radio")) {
       expect(radio).not.toBeChecked();
     }

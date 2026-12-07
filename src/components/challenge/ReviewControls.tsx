@@ -13,6 +13,7 @@ export function ReviewControls({
   onViewAnalysis,
   nextLabel = "Next scenario",
   pending = false,
+  preview = false,
 }: {
   analysisVisible: boolean;
   status: ScenarioPlaybackStatus;
@@ -26,6 +27,7 @@ export function ReviewControls({
   onNext?: () => void;
   nextLabel?: string;
   pending?: boolean;
+  preview?: boolean;
 }) {
   if (!analysisVisible) {
     const recoveryAction = (
@@ -39,7 +41,7 @@ export function ReviewControls({
     return (
       <section className="continuation-status" aria-label="Continuation review">
         <span className="eyebrow">
-          {onSkipToResults ? "DECISION LOCKED" : "DECISION SAVED"}
+          {preview ? "DECISION LOCKED" : "DECISION SAVED"}
         </span>
         <h2>Watch what happened next.</h2>
         {!onSkipToResults && (
@@ -54,7 +56,7 @@ export function ReviewControls({
               {status === "blocked"
                 ? "Playback needs your permission to start."
                 : "The recording is unavailable right now."}{" "}
-              {onSkipToResults
+              {preview
                 ? "You can still view Results."
                 : "Your saved analysis is still available."}
             </p>
