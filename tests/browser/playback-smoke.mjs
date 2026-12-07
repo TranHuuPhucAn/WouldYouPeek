@@ -170,6 +170,7 @@ export async function checkPlaybackSmoke(
       { width: 1440 },
       { width: 1024, height: 480, longOptions: true, pointerLockIn: true },
       { width: 390 },
+      { width: 390, longOptions: true, lockInPage: false, pointerLockIn: true },
       {
         width: 1200,
         height: 480,
@@ -179,7 +180,12 @@ export async function checkPlaybackSmoke(
         lockInPage: false,
       },
       { width: 390, preview: true, lockInPage: false },
-      { width: 1440, preview: true, switchTabs: source === "youtube" },
+      {
+        width: 1440,
+        preview: true,
+        lockInPage: false,
+        switchTabs: source === "youtube",
+      },
     ]) {
       await send("Emulation.setDeviceMetricsOverride", {
         width,
@@ -218,9 +224,18 @@ export async function checkPlaybackSmoke(
         const rect = document.querySelector("${media}").getBoundingClientRect();
         return [rect.left, rect.top + (document.fullscreenElement?.scrollTop ?? scrollY), rect.width, rect.height].map(Math.round);
       })()`);
+      // Compare positions relative to the picture so scrolling to an action
+      // inside fullscreen doesn't change the measurement.
+      const panelPosition = () =>
+        evaluate(`(() => {
+          const picture = document.querySelector("${media}").getBoundingClientRect();
+          const panel = document.querySelector(".scenario-panel").getBoundingClientRect();
+          return [panel.left - picture.left, panel.top - picture.top, panel.width].map(Math.round);
+        })()`);
       const checkPanel = async (phase) => {
         await until(
           `(() => {
+          if (document.querySelector(".scenario-panel").getAnimations().some(a => a.playState === "running")) return false;
           const screen = document.querySelector("${media}").getBoundingClientRect();
           const panel = document.querySelector(".${phase}-panel").getBoundingClientRect();
           return innerWidth >= 900
@@ -429,6 +444,17 @@ export async function checkPlaybackSmoke(
           );
         }
       }
+      if (longOptions) {
+        assert(
+          await evaluate(`[...document.querySelectorAll(".decision-panel .option-card")].every(card => {
+            card.scrollIntoView({ behavior: "instant", block: "center" });
+            const rect = card.getBoundingClientRect();
+            return card.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+          })`),
+          "Each long choice is reachable in fullscreen",
+        );
+      }
+      const decisionPosition = await panelPosition();
       const fullscreenBounds = await bounds();
       assert.deepEqual(fullscreenBounds, setupFullscreenBounds);
       await evaluate("findButton('Replay setup').focus()");
@@ -555,15 +581,18 @@ export async function checkPlaybackSmoke(
       }
       await checkPanel("results");
       assert.deepEqual(await bounds(), fullscreenBounds);
-      await click("Exit fullscreen");
-      await until(
-        "!document.fullscreenElement && !!findButton('Fullscreen')",
-        "Results in page view",
-      );
-      await checkPanel("results");
-      assert.deepEqual(await bounds(), pageBounds);
-      await click("Fullscreen");
-      await until("!!document.fullscreenElement", "Fullscreen Results");
+      assert.deepEqual(await panelPosition(), decisionPosition);
+      if (lockInPage) {
+        await click("Exit fullscreen");
+        await until(
+          "!document.fullscreenElement && !!findButton('Fullscreen')",
+          "Results in page view",
+        );
+        await checkPanel("results");
+        assert.deepEqual(await bounds(), pageBounds);
+        await click("Fullscreen");
+        await until("!!document.fullscreenElement", "Fullscreen Results");
+      }
       if (source === "upload") {
         await until(
           "document.querySelector('video').paused && Math.abs(document.querySelector('video').currentTime - 5) < 1 / 30",
@@ -577,13 +606,12 @@ export async function checkPlaybackSmoke(
           ),
         );
       }
-      await evaluate(`(() => {
-        const button = findButton("Continue");
-        button.scrollIntoView({ behavior: "instant", block: "center" });
-        button.focus({ preventScroll: true });
-
-      })()`);
-      await key("Enter", 13);
+      if (pointerLockIn || preview) {
+        await click("Continue");
+      } else {
+        await evaluate('findButton("Continue").focus()');
+        await key("Enter", 13);
+      }
       await until(
         "document.activeElement.matches('.scenario-debrief h2')",
         "Debrief focus",
