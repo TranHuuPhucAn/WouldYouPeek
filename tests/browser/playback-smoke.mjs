@@ -49,6 +49,11 @@ function installSmokeFixture() {
         throw new Error("Connection interrupted");
       }
       window.answerRequests++;
+      if (window.holdSave) {
+        await new Promise((resolve) => {
+          window.releaseSave = resolve;
+        });
+      }
       review.items[0].answer.result = answers.find(
         (answer) => answer.selectedOptionId === JSON.parse(init.body).optionId,
       );
@@ -422,31 +427,42 @@ export async function checkPlaybackSmoke(
       }
       const fullscreenBounds = await bounds();
       assert.deepEqual(fullscreenBounds, setupFullscreenBounds);
-      await click("Replay setup");
+      await evaluate("findButton('Replay setup').focus()");
+      await key("Enter", 13);
       await until("!findButton('Lock in your call')", "Replay started");
       await until(clearPicture, "Visible replay");
+      assert(
+        await evaluate("document.activeElement.matches('.recorded-stage')"),
+        "Keyboard focus returns to the player during replay",
+      );
       assert.deepEqual(await bounds(), fullscreenBounds);
       await until(
         "document.querySelectorAll('.decision-panel input')[1]?.checked",
         "Replay retains selection",
       );
       if (failSave) await evaluate("window.failSave = true");
-      const motion = await evaluate("window.panelMotion");
-      if (reducedMotion) assert.deepEqual(motion, []);
-      else {
-        for (const duration of [220, 160]) {
-          const transition = motion.find(
-            (entry) => entry.duration === duration,
-          );
-          assert(transition, "Decision panel transition " + duration);
-          assert(
-            transition.frames.some((frame) =>
-              width >= 900
-                ? frame.clipPath?.includes("100%")
-                : frame.transform?.includes("10px"),
-            ),
-          );
+      function checkMotion(motion, durations) {
+        assert.deepEqual(
+          motion.map(({ duration }) => duration),
+          reducedMotion ? [] : durations,
+        );
+        for (const { duration, frames } of motion) {
+          const closed = duration === 220 ? frames[0] : frames.at(-1);
+          if (width >= 900)
+            assert.equal(closed.clipPath, "inset(0px 0px 0px 100%)");
+          else {
+            assert.equal(closed.opacity, "0");
+            assert.equal(closed.transform, "translateY(10px)");
+          }
         }
+      }
+      // Rotation can restart entry motion. Isolate lock-in from replay.
+      const replayMotion = await evaluate("window.panelMotion");
+      if (reducedMotion) assert.deepEqual(replayMotion, []);
+      else {
+        const exit = replayMotion.findIndex(({ duration }) => duration === 160);
+        assert(exit > 0, "Choices opened before replay");
+        checkMotion(replayMotion.slice(exit - 1, exit + 1), [220, 160]);
       }
       if (lockInPage) {
         await click("Exit fullscreen");
@@ -455,6 +471,12 @@ export async function checkPlaybackSmoke(
           "Choose in page view",
         );
       }
+      await until(
+        "!document.querySelector('.scenario-panel').getAnimations().some(a => a.playState === 'running')",
+        "Reopened choices settled",
+      );
+      await evaluate("window.panelMotion = []");
+      if (!preview) await evaluate("window.holdSave = true");
       if (pointerLockIn) {
         await clickLockIn();
       } else {
@@ -473,6 +495,17 @@ export async function checkPlaybackSmoke(
         );
         await click("Retry save");
       }
+      if (!preview) {
+        await until("!!window.releaseSave", "Answer awaiting confirmation");
+        assert(
+          await evaluate(
+            "findButton('Submitting…').disabled && document.querySelectorAll('.decision-panel input')[1].checked",
+          ),
+        );
+        await key("Enter", 13);
+        assert.deepEqual(await evaluate("window.panelMotion"), []);
+        await evaluate("window.releaseSave()");
+      }
       await until(
         `document.querySelector("${media}") && !document.querySelector(".decision-panel") && !document.querySelector(".results-panel")`,
         "Continuation started",
@@ -481,6 +514,7 @@ export async function checkPlaybackSmoke(
         await bounds(),
         lockInPage ? pageBounds : fullscreenBounds,
       );
+      checkMotion(await evaluate("window.panelMotion"), [160]);
       assert(await evaluate(clearPicture), "Visible Continuation");
       await until(
         "!!document.querySelector('.results-panel')",

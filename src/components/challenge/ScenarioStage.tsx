@@ -36,6 +36,9 @@ export function ScenarioStage({
   useLayoutEffect(() => {
     if (!closing) return;
     const panel = stageRef.current?.querySelector(".scenario-panel");
+    if (panel?.contains(document.activeElement)) {
+      stageRef.current?.focus({ preventScroll: true });
+    }
     const animations = panel?.getAnimations?.() ?? [];
     if (!animations.length) {
       setLastDecision(null);
