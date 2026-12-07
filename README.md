@@ -198,6 +198,20 @@ For local investigation, `npm run test:ci -- --keep` retains its owned disposabl
 
 The GitHub Actions workflow runs clean installation, migration/seed/type checks, unit/component tests, real database/integration tests, type checking and a production build for pull requests into `dev` and `main`, and pushes to those branches. GitHub execution begins when you push; local container checks are recorded separately.
 
+### Browser verification
+
+Install project dependencies and Google Chrome. The smoke test also requires FFmpeg with H.264 encoding. Set `WYP_CHROME_PATH` or `WYP_FFMPEG_PATH` if the executables are outside their default locations.
+
+```sh
+npm run test:browser
+npm run test:browser:youtube
+```
+
+- The smoke test uses a simulated YouTube iframe and a generated local MP4. At 390 px and 1,200 px it checks Decision and Results panel placement, visible keyboard selection, replay, Debrief scrolling and focus, and saved Debrief without autoplay.
+- The live check tries to reach the authored Decision Point on YouTube. It exits with an error if the player fails to reach it and writes a separate `test-results/youtube-playback-*.json` report with timestamped player states, playhead samples, and any provider error codes.
+
+Both commands start Next.js on loopback inside a fresh `.wyp-test-work/` copy and clean up the copy and Chrome profile when they finish. The fixture route and its Next.js types are generated inside that copy. Neither command requires Docker, a Supabase instance, or test credentials.
+
 ## Active scenarios
 
 All three use [WASHED GAMER PLAYS APAC RANKED](https://www.youtube.com/watch?v=_yPrykaB2nE) from the verified TenZ channel: player POV, Clove on Bind, ranked. This is the approved fallback to VCT footage. No video has been downloaded or rehosted.
