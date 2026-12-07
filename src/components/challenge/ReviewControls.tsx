@@ -27,7 +27,15 @@ export function ReviewControls({
   nextLabel?: string;
   pending?: boolean;
 }) {
-  if (!analysisVisible)
+  if (!analysisVisible) {
+    const recoveryAction = (
+      <button
+        className="button button-secondary"
+        onClick={onSkipToResults ?? onShowAnalysis}
+      >
+        {onSkipToResults ? "Skip to results" : "Read saved analysis"}
+      </button>
+    );
     return (
       <section className="continuation-status" aria-label="Continuation review">
         <span className="eyebrow">DECISION SAVED</span>
@@ -45,12 +53,7 @@ export function ReviewControls({
                 : "The recording is unavailable right now."}{" "}
               Your saved analysis is still available.
             </p>
-            <button
-              className="button button-secondary"
-              onClick={onSkipToResults ?? onShowAnalysis}
-            >
-              {onSkipToResults ? "Skip to results" : "Read saved analysis"}
-            </button>
+            {recoveryAction}
           </div>
         ) : (
           <details className="video-trouble">
@@ -59,16 +62,12 @@ export function ReviewControls({
               If the video is slow or cannot play, you can still review your
               saved choice.
             </p>
-            <button
-              className="button button-secondary"
-              onClick={onSkipToResults ?? onShowAnalysis}
-            >
-              {onSkipToResults ? "Skip to results" : "Read saved analysis"}
-            </button>
+            {recoveryAction}
           </details>
         )}
       </section>
     );
+  }
   return (
     <div className="review-controls scenario-review-controls">
       <div className="review-replay-actions" aria-label="Review media">

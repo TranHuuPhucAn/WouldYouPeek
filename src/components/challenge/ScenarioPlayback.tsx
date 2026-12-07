@@ -14,7 +14,7 @@ export function ScenarioPlayback({
   mode,
   context,
   analysisVisible,
-  holdFrame = false,
+  hidePlayButton = false,
   playbackKey,
   autoplay,
   suspended = false,
@@ -27,7 +27,7 @@ export function ScenarioPlayback({
   mode: PlaybackMode;
   context?: PlaybackContext;
   analysisVisible: boolean;
-  holdFrame?: boolean;
+  hidePlayButton?: boolean;
   playbackKey: string;
   autoplay: boolean;
   suspended?: boolean;
@@ -61,7 +61,7 @@ export function ScenarioPlayback({
           displayedReveal?.kind === "youtube" ? displayedReveal : undefined
         }
         {...props}
-        holdFrame={holdFrame}
+        hidePlayButton={hidePlayButton}
       />
     );
   if (challenge.setup.kind === "uploaded-video")
@@ -75,7 +75,7 @@ export function ScenarioPlayback({
         }
         context={context}
         {...props}
-        holdFrame={holdFrame}
+        hidePlayButton={hidePlayButton}
       />
     ) : (
       <p role="alert">

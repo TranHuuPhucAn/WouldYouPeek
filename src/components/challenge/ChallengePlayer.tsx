@@ -226,7 +226,7 @@ export function ChallengePlayer({
                     phase: mode === "reveal" ? "reveal" : "setup",
                   }}
                   analysisVisible={presentation.analysisVisible}
-                  holdFrame={showResults}
+                  hidePlayButton={showResults}
                   playbackKey={presentation.playbackKey}
                   autoplay={presentation.autoplay}
                   suspended={

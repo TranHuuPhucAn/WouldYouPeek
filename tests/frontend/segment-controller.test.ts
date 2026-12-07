@@ -85,6 +85,14 @@ describe("bounded source playback", () => {
         segment: { startSeconds: 108, endSeconds: 115 },
         currentTime: 114.8,
       }),
+    ).toBe("continue");
+    expect(
+      getPlaybackInstruction({
+        ...state,
+        mode: "reveal",
+        segment: { startSeconds: 108, endSeconds: 115 },
+        currentTime: 115,
+      }),
     ).toBe("complete");
   });
   it("fails closed when provider time is invalid", () =>

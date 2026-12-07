@@ -214,8 +214,14 @@ describe("bounded native recording playback", () => {
     expect(video.currentTime).toBe(20);
     video.currentTime = 29.9;
     fireEvent.timeUpdate(video);
+    expect(screen.getByRole("button", { name: "Pause" })).toBeVisible();
+    video.currentTime = 30.05;
+    fireEvent.timeUpdate(video);
     fireEvent.seeked(video);
-    expect(video.currentTime).toBe(29.7);
+    expect(video.currentTime).toBe(30);
+    expect(
+      screen.getByRole("button", { name: "Replay segment" }),
+    ).toBeVisible();
     expect(complete).toHaveBeenCalledOnce();
   });
   it("restores a paused decision after URL renewal without replay or completion mutation", () => {
@@ -329,7 +335,7 @@ it("emits active-range events only after positioning and preserves them across m
   expect(events.mock.calls.filter(([e]) => e.type === "complete")).toHaveLength(
     0,
   );
-  video.currentTime = 29.8;
+  video.currentTime = 30;
   fireEvent.timeUpdate(video);
   fireEvent.seeked(video);
   fireEvent.ended(video);

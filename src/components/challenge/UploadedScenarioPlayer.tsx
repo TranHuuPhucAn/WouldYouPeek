@@ -5,6 +5,7 @@ import type { PlaybackContext } from "@/contracts/video";
 import { useUploadedPlayback } from "@/hooks/use-uploaded-playback";
 import {
   getPlaybackInstruction,
+  getSegmentStopTime,
   PAUSE_MARGIN_SECONDS,
   validateSegment,
   type PlaybackMode,
@@ -20,7 +21,7 @@ type Props = {
   playbackKey?: string;
   onPlaybackEvent?: (event: ScenarioPlaybackEvent) => void;
   autoplay?: boolean;
-  holdFrame?: boolean;
+  hidePlayButton?: boolean;
   suspended?: boolean;
   hideCaption?: boolean;
 };
@@ -33,7 +34,7 @@ export function UploadedScenarioPlayer({
   playbackKey = "legacy",
   onPlaybackEvent,
   autoplay,
-  holdFrame = false,
+  hidePlayButton = false,
   suspended = false,
   hideCaption = false,
 }: Props) {
@@ -150,7 +151,7 @@ export function UploadedScenarioPlayer({
   function safeTime(time: number) {
     const active = bounds();
     if (!active) return 0;
-    const last = active.endSeconds - PAUSE_MARGIN_SECONDS;
+    const last = getSegmentStopTime(current.current.mode, active);
     return current.current.mode === "decision"
       ? last
       : Math.max(
@@ -248,6 +249,7 @@ export function UploadedScenarioPlayer({
   function completeSegment() {
     const video = element.current,
       active = bounds();
+    const mode = current.current.mode;
     if (
       !video ||
       !active ||
@@ -256,23 +258,30 @@ export function UploadedScenarioPlayer({
       resumeRequired.current ||
       !running.current.positioned ||
       running.current.finished ||
-      current.current.mode === "decision" ||
-      video.currentTime < active.endSeconds - PAUSE_MARGIN_SECONDS
+      mode === "decision"
     )
       return;
+    const end = getSegmentStopTime(mode, active);
+    if (video.currentTime < end) {
+      // The file can end a fraction before the duration recorded by the probe.
+      if (
+        mode !== "reveal" ||
+        !video.ended ||
+        video.currentTime < end - PAUSE_MARGIN_SECONDS
+      )
+        return;
+    }
     running.current.finished = true;
     setFinished(true);
     video.pause();
     setPlaying(false);
     desired.current.play = false;
-    const completedMode = current.current.mode;
     emit("complete");
-    const safeEnd = active.endSeconds - PAUSE_MARGIN_SECONDS;
-    if (video.currentTime > safeEnd) {
-      desired.current.time = safeEnd;
+    if (video.currentTime > end) {
+      desired.current.time = end;
       positionVideo();
     }
-    if (completedMode === "setup") current.current.onComplete?.();
+    if (mode === "setup") current.current.onComplete?.();
   }
   function checkPosition() {
     const video = element.current,
@@ -293,7 +302,9 @@ export function UploadedScenarioPlayer({
     else if (instruction === "pause") {
       video.pause();
       setPlaying(false);
-      if (video.currentTime > active.endSeconds - PAUSE_MARGIN_SECONDS) {
+      if (
+        video.currentTime > getSegmentStopTime(current.current.mode, active)
+      ) {
         desired.current.time = safeTime(video.currentTime);
         desired.current.play = false;
         positionVideo();
@@ -521,7 +532,7 @@ export function UploadedScenarioPlayer({
                   ? "Playing"
                   : "Ready when you are."}
           </span>
-          {!holdFrame && (
+          {!hidePlayButton && (
             <button
               type="button"
               className="button button-primary"

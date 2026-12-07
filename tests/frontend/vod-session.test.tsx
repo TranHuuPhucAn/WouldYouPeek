@@ -201,7 +201,13 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
       instance.time = instance.bounds.endSeconds - 0.25;
       instance.events.onStateChange({ target: instance.player, data: 1 });
     });
+    expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
+    await act(async () => {
+      instance.time = instance.bounds.endSeconds + 0.05;
+      instance.events.onStateChange({ target: instance.player, data: 1 });
+    });
     const results = await screen.findByRole("region", { name: "Results" });
+    expect(instance.time).toBe(instance.bounds.endSeconds);
     const rows = within(results).getAllByRole("listitem");
     expect(rows).toHaveLength(challenge.options.length);
     for (const [position, choice] of challenge.options.entries()) {
