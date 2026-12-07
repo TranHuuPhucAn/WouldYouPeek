@@ -3176,40 +3176,184 @@ select:focus-visible {
 .scenario-player .decision-footer {
   margin-top: 24px;
 }
-.scenario-stage.has-panel {
+.creator-review:has(.recorded-stage),
+.scenario-player:has(.recorded-stage) {
+  max-width: none;
+}
+.creator-review:has(.recorded-stage) > :not(.creator-preview) {
+  max-width: 1000px;
+  margin-inline: auto;
+}
+.recorded-stage {
+  --picture-ratio: 1.77777778;
+}
+.scenario-screen {
   display: grid;
-  gap: 20px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "heading" "picture" "controls" "panel" "caption";
+  background: var(--panel);
 }
-.scenario-stage.has-panel > * {
+.scenario-screen .media-card {
+  display: contents;
+}
+.scenario-screen .media-topline {
+  grid-area: heading;
+}
+.scenario-screen :is(.uploaded-viewport, .youtube-viewport) {
+  grid-area: picture;
+  aspect-ratio: var(--picture-ratio);
+  min-height: 0;
   min-width: 0;
+  overflow: hidden;
 }
-@media (min-width: 900px) {
-  .scenario-stage.has-panel {
-    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+.scenario-screen .youtube-viewport > iframe {
+  min-height: 0;
+}
+.scenario-screen
+  :is(.media-action, .video-controls, .video-message, .media-error) {
+  grid-area: controls;
+  padding-right: 68px;
+}
+.scenario-screen .media-caption {
+  grid-area: caption;
+}
+.fullscreen-toggle {
+  grid-area: controls;
+  position: relative;
+  justify-self: end;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: 10px;
+}
+.fullscreen-toggle span {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  padding: 4px 8px;
+  background: var(--bg);
+  color: var(--text);
+  white-space: nowrap;
+  pointer-events: none;
+  visibility: hidden;
+  font-size: 13px;
+}
+.fullscreen-toggle:is(:hover, :focus-visible) span {
+  visibility: visible;
+}
+.recorded-stage:fullscreen {
+  scrollbar-gutter: stable;
+  overflow: auto;
+  background: #080b0e;
+}
+.recorded-stage:fullscreen .scenario-screen {
+  width: min(100%, calc(max(120px, 100dvh - 10rem) * var(--picture-ratio)));
+  margin-inline: auto;
+}
+.recorded-stage[data-panel="decision"] video {
+  filter: blur(7px);
+}
+.recorded-stage[data-panel] .youtube-viewport > * {
+  visibility: hidden;
+}
+.scenario-panel {
+  grid-area: panel;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  animation: panel-enter 220ms ease-out both;
+}
+.recorded-stage[data-panel="closing"] .scenario-panel {
+  animation: panel-exit 160ms ease-in both;
+}
+@keyframes panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
   }
 }
-.scenario-stage.has-panel .decision-panel,
+@keyframes panel-exit {
+  to {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@media (min-width: 900px) {
+  .scenario-panel {
+    grid-area: picture;
+    justify-self: end;
+    width: clamp(20rem, 36%, 32rem);
+    min-height: 0;
+    contain: size;
+    display: grid;
+    overflow: hidden;
+    animation-name: unfold-panel;
+  }
+  .scenario-panel > section {
+    min-height: 0;
+    overflow: auto;
+  }
+  .recorded-stage[data-panel="closing"] .scenario-panel {
+    animation-name: fold-panel;
+  }
+  @keyframes unfold-panel {
+    from {
+      clip-path: inset(0 0 0 100%);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  @keyframes fold-panel {
+    from {
+      clip-path: inset(0);
+    }
+    to {
+      clip-path: inset(0 0 0 100%);
+    }
+  }
+}
+@media (max-width: 700px) {
+  .recorded-stage:not(:fullscreen) {
+    margin-inline: calc(-1 * var(--stage-gutter, 24px));
+  }
+  .creator-preview { --stage-gutter: 51px; }
+}
+@media (max-width: 650px) {
+  .creator-preview { --stage-gutter: 37px; }
+}
+@media (max-width: 480px) {
+  .play-shell { --stage-gutter: 18px; }
+  .creator-preview { --stage-gutter: 31px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recorded-stage .scenario-panel {
+    animation: none;
+  }
+}
+.recorded-stage .decision-panel,
 .results-panel {
   margin: 0;
   padding: 18px;
   border: 1px solid var(--line);
   background: var(--panel);
 }
-.scenario-stage.has-panel .section-heading {
+.recorded-stage .section-heading {
   align-items: flex-start;
   flex-direction: column;
   gap: 8px;
 }
-.scenario-stage.has-panel .section-heading h2,
+.recorded-stage .section-heading h2,
 .results-panel h2 {
   font-size: 22px;
 }
-.scenario-stage.has-panel .decision-footer {
+.recorded-stage .decision-footer {
   flex-wrap: wrap;
   gap: 12px;
 }
-.scenario-stage.has-panel .decision-footer > .button,
+.recorded-stage .decision-footer > .button,
 .results-panel > .button {
   width: 100%;
 }

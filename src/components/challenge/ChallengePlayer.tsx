@@ -21,6 +21,7 @@ import { SessionRecap } from "./SessionRecap";
 import { ScenarioHeader, type ScenarioPhase } from "./ScenarioHeader";
 import { ScenarioContext } from "./ScenarioContext";
 import { ScenarioPlayback } from "./ScenarioPlayback";
+import { ScenarioStage } from "@/components/challenge/ScenarioStage";
 import { ReviewControls } from "./ReviewControls";
 
 export function ChallengePlayer({
@@ -71,7 +72,6 @@ export function ChallengePlayer({
   });
   const showResults =
     reviewing && presentation.resultsReady && !presentation.analysisVisible;
-  const adjacent = recorded && (isDecision || showResults);
   const heading = useRef<HTMLHeadingElement>(null);
   const playbackStage = useRef<HTMLDivElement>(null);
   const analysisHeading = useRef<HTMLHeadingElement>(null);
@@ -116,6 +116,14 @@ export function ChallengePlayer({
         state.pending || state.phase === "submitting" || state.unresolved
       }
       error={state.error}
+      onRetry={
+        recorded &&
+        state.unresolved &&
+        !state.pending &&
+        session.pendingKind === "answer"
+          ? session.retrySave
+          : undefined
+      }
       onSelect={session.selectOption}
       onSubmit={session.submitSelection}
       onReplay={() => {
@@ -141,7 +149,10 @@ export function ChallengePlayer({
       <SessionPersistenceNotice
         pending={state.pending}
         error={state.error}
-        unresolved={state.unresolved}
+        unresolved={
+          state.unresolved &&
+          !(recorded && isDecision && session.pendingKind === "answer")
+        }
         onRetry={session.retrySave}
         ending={session.pendingKind === "end"}
       />
@@ -205,17 +216,23 @@ export function ChallengePlayer({
                 playlist={state.snapshot.playlist}
                 headingRef={heading}
               />
-              <div
-                ref={playbackStage}
-                tabIndex={recorded ? -1 : undefined}
-                role={recorded ? "group" : undefined}
-                aria-label={recorded ? "Scenario playback" : undefined}
-                className={
-                  adjacent ? "scenario-stage has-panel" : "scenario-stage"
+              <ScenarioStage
+                key={scopeKey}
+                stageRef={playbackStage}
+                recorded={recorded}
+                decision={recorded && decisionPanel}
+                results={
+                  showResults &&
+                  state.feedback && (
+                    <ResultsPanel
+                      options={challenge.options}
+                      answer={state.feedback}
+                      onContinue={showAnalysis}
+                    />
+                  )
                 }
               >
                 <ScenarioPlayback
-                  key={scopeKey}
                   challenge={challenge}
                   answer={reviewing ? state.feedback : null}
                   mode={mode}
@@ -226,7 +243,7 @@ export function ChallengePlayer({
                     phase: mode === "reveal" ? "reveal" : "setup",
                   }}
                   analysisVisible={presentation.analysisVisible}
-                  hidePlayButton={showResults}
+                  hidePlayButton={showResults || mode === "decision"}
                   playbackKey={presentation.playbackKey}
                   autoplay={presentation.autoplay}
                   suspended={
@@ -240,15 +257,7 @@ export function ChallengePlayer({
                   onComplete={session.completeSetup}
                   onReadAnalysis={showAnalysis}
                 />
-                {recorded && decisionPanel}
-                {showResults && state.feedback && (
-                  <ResultsPanel
-                    options={challenge.options}
-                    answer={state.feedback}
-                    onContinue={showAnalysis}
-                  />
-                )}
-              </div>
+              </ScenarioStage>
               <ScenarioContext challenge={challenge} />
               {state.phase === "setup" && (
                 <div className="scenario-watch-note">

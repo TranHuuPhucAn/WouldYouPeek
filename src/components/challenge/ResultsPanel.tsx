@@ -49,7 +49,19 @@ export function ResultsPanel({
           );
         })}
       </ul>
-      <button className="button button-primary" onClick={onContinue}>
+      <button
+        className="button button-primary"
+        onClick={async (event) => {
+          if (document.fullscreenElement?.contains(event.currentTarget)) {
+            try {
+              await document.exitFullscreen();
+            } catch {
+              if (document.fullscreenElement) return;
+            }
+          }
+          onContinue();
+        }}
+      >
         Continue <span aria-hidden="true">→</span>
       </button>
     </section>
