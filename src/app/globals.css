@@ -3259,7 +3259,6 @@ select:focus-visible {
   background: #080b0e;
 }
 .recorded-stage:fullscreen .scenario-screen {
-  container-type: inline-size;
   --picture-width: min(
     100%,
     calc(max(120px, 100dvh - 10rem) * var(--picture-ratio))

@@ -261,6 +261,25 @@ export async function checkPlaybackSmoke(
         );
         await key(" ", 32);
         await key("ArrowDown", 40);
+        const playbackPosition = () =>
+          evaluate("document.querySelector('video').currentTime");
+        const decisionTime = await playbackPosition();
+        await click("Fullscreen");
+        await until("!!document.fullscreenElement", "Portrait fullscreen");
+        const [, , pictureWidth, pictureHeight] = await bounds();
+        assert(
+          Math.abs(pictureWidth - pictureHeight * aspectRatio) <= 1,
+          "uncropped fullscreen portrait",
+        );
+        await checkPanel("decision");
+        await click("Exit fullscreen");
+        await until("!document.fullscreenElement", "Portrait page view");
+        assert(
+          await evaluate(
+            "document.querySelectorAll('.decision-panel input')[1].checked",
+          ),
+        );
+        assert.equal(await playbackPosition(), decisionTime);
         await clickLockIn();
         await until(
           "!document.querySelector('.decision-panel')",
