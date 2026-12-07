@@ -106,6 +106,31 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("enables Play after YouTube confirms the authored Setup is cued", async () => {
+  render(<YouTubeScenarioPlayer setup={setup} mode="setup" autoplay={false} />);
+  await act(async () => {});
+  const instance = provider.instances[0];
+  vi.mocked(instance.player.cueVideoById).mockImplementationOnce(() => {});
+  await ready();
+  const play = screen.getByRole("button", { name: "Play setup" });
+  expect(play).toBeDisabled();
+  state(instance, 5, setup.startSeconds);
+  expect(play).toBeEnabled();
+});
+
+it("can retry a Setup when YouTube never confirms the cue", async () => {
+  render(<YouTubeScenarioPlayer setup={setup} mode="setup" autoplay={false} />);
+  await act(async () => {});
+  vi.mocked(provider.instances[0].player.cueVideoById).mockImplementationOnce(
+    () => {},
+  );
+  await ready();
+  act(() => vi.advanceTimersByTime(20000));
+  fireEvent.click(screen.getByRole("button", { name: "Retry video" }));
+  await ready(1);
+  expect(screen.getByRole("button", { name: "Play setup" })).toBeEnabled();
+});
+
 it.each(["setup", "reveal"] as const)(
   "suspends manually started %s without seeking or resuming on close",
   async (mode) => {
