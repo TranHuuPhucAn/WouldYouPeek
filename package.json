@@ -12,6 +12,8 @@
     "test:backend": "vitest run --project backend",
     "test:frontend": "vitest run --project frontend",
     "test:scripts": "node --test tests/scripts/*.test.mjs",
+    "test:browser": "node scripts/verify-playback-browser.mjs smoke",
+    "test:browser:youtube": "node scripts/verify-playback-browser.mjs youtube",
     "test:ci": "node scripts/local-test-stack.mjs",
     "test:integration": "node scripts/local-supabase.mjs integration",
     "test:db": "node scripts/local-supabase.mjs test-db",
