@@ -11,6 +11,7 @@ export function generateVideoFixtures({
   root = defaultRoot,
   env = process.env,
   execute = execFileSync,
+  includePortrait = false,
 } = {}) {
   const target = readLocalProject(root);
   const output = join(target.workspace, "test-results", "generated-video");
@@ -87,6 +88,9 @@ export function generateVideoFixtures({
     "-shortest",
   ]);
   const silent = run("silent.mp4", [...source, ...encode, "-an"]);
+  const portrait = includePortrait
+    ? run("portrait.mp4", [...source, "-vf", "transpose=1", ...encode, "-an"])
+    : undefined;
   // A fixed CBR stream exercises multiple real six-MiB TUS chunks without giant VOD fixtures.
   const resumable = run("resumable.mp4", [
     "-f",
@@ -110,7 +114,7 @@ export function generateVideoFixtures({
     throw new Error(
       "Resumable video fixture must cross at least two chunk boundaries.",
     );
-  return { directory: output, withAudio, silent, resumable };
+  return { directory: output, withAudio, silent, resumable, portrait };
 }
 
 if (

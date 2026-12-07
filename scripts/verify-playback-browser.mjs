@@ -54,14 +54,22 @@ function prepareRoute(target, includeVideo) {
   );
 
   if (includeVideo) {
-    const { silent } = generateVideoFixtures({ root: target.workspace });
-    const storage = join(
+    const { silent, portrait } = generateVideoFixtures({
+      root: target.workspace,
+      includePortrait: true,
+    });
+    const bucket = join(
       target.workspace,
       "public/storage/v1/object/sign/creator-vods",
-      fixture.assetId,
     );
-    mkdirSync(storage, { recursive: true });
-    copyFileSync(silent, join(storage, "source.mp4"));
+    for (const [folder, file] of [
+      ["", silent],
+      ["portrait", portrait],
+    ]) {
+      const storage = join(bucket, folder, fixture.assetId);
+      mkdirSync(storage, { recursive: true });
+      copyFileSync(file, join(storage, "source.mp4"));
+    }
   }
 }
 

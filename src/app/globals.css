@@ -3190,12 +3190,12 @@ select:focus-visible {
 }
 .recorded-stage {
   --picture-ratio: 1.77777778;
+  container-type: inline-size;
 }
 .scenario-screen {
   --picture-width: min(100%, calc(100dvh * var(--picture-ratio)));
   width: min(100%, max(30rem, var(--picture-width)));
   margin-inline: auto;
-  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "heading" "picture" "controls" "panel" "caption";
@@ -3259,6 +3259,7 @@ select:focus-visible {
   background: #080b0e;
 }
 .recorded-stage:fullscreen .scenario-screen {
+  container-type: inline-size;
   --picture-width: min(
     100%,
     calc(max(120px, 100dvh - 10rem) * var(--picture-ratio))
@@ -3305,7 +3306,8 @@ select:focus-visible {
     .scenario-panel {
       grid-area: picture;
       justify-self: end;
-      width: clamp(20rem, 36%, 32rem);
+      width: min(var(--picture-width), clamp(20rem, 36%, 32rem));
+      margin-inline-end: calc((100% - var(--picture-width)) / 2);
       min-height: 0;
       contain: size;
       display: grid;

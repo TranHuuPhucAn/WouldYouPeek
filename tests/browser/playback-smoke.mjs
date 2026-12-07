@@ -53,6 +53,9 @@ function installSmokeFixture() {
     const url =
       location.origin +
       "/storage/v1/object/sign/creator-vods/" +
+      (new URLSearchParams(location.search).has("portrait")
+        ? "portrait/"
+        : "") +
       assetId +
       "/source.mp4?token=fixture";
     return Response.json({ assetId, url, expiresAt });
@@ -121,7 +124,19 @@ export async function checkPlaybackSmoke(
   origin,
 ) {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: bootstrap });
-  for (const source of ["youtube", "upload"]) {
+  async function clickLockIn() {
+    await until(
+      `(() => {
+          const button = findButton("Lock in your call");
+          button.scrollIntoView({ behavior: "instant", block: "center" });
+          const rect = button.getBoundingClientRect();
+          return !button.disabled && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        })()`,
+      "Lock-in action reachable",
+    );
+    await click("Lock in your call");
+  }
+  for (const source of ["upload", "youtube"]) {
     const play = source === "upload" ? "Play" : "Play setup";
     const url = origin + "/playback-verification?source=" + source;
     for (const {
@@ -132,9 +147,12 @@ export async function checkPlaybackSmoke(
       reducedMotion,
       failSave,
       lockInPage = true,
+      pointerLockIn,
+      portrait,
     } of [
+      ...(source === "upload" ? [{ width: 1280, portrait: true }] : []),
       { width: 1440 },
-      { width: 1024, height: 480, longOptions: true },
+      { width: 1024, height: 480, longOptions: true, pointerLockIn: true },
       { width: 390 },
       {
         width: 1200,
@@ -161,9 +179,11 @@ export async function checkPlaybackSmoke(
           },
         ],
       });
-      await navigate(
-        url + (preview ? "&preview=1" : longOptions ? "&long=1" : ""),
-      );
+      const fixtureUrl = new URL(url);
+      if (preview) fixtureUrl.searchParams.set("preview", "1");
+      if (longOptions) fixtureUrl.searchParams.set("long", "1");
+      if (portrait) fixtureUrl.searchParams.set("portrait", "1");
+      await navigate(fixtureUrl.href);
       await until(
         "findButton('" + play + "') && !findButton('" + play + "').disabled",
         "Setup ready",
@@ -188,7 +208,8 @@ export async function checkPlaybackSmoke(
           const screen = document.querySelector("${media}").getBoundingClientRect();
           const panel = document.querySelector(".${phase}-panel").getBoundingClientRect();
           return innerWidth >= 900
-            ? Math.abs(screen.right - panel.right) < 1 && panel.left < screen.right
+            ? Math.abs(screen.right - panel.right) < 1 && panel.left >= screen.left - 1 &&
+              panel.top >= screen.top - 1 && panel.bottom <= screen.bottom + 1
             : panel.top >= screen.bottom && panel.right <= innerWidth + 1;
         })()`,
           phase + " panel placement",
@@ -225,6 +246,34 @@ export async function checkPlaybackSmoke(
         })()`),
           "phone text retains its gutters",
         );
+      }
+      if (portrait) {
+        assert(aspectRatio < 1, "portrait fixture");
+        await click(play);
+        await until(
+          "!!findButton('Lock in your call')",
+          "Portrait Decision Point",
+        );
+        await checkPanel("decision");
+        assert.deepEqual(await bounds(), pageBounds);
+        await evaluate(
+          "document.querySelector('.decision-panel input').focus()",
+        );
+        await key(" ", 32);
+        await key("ArrowDown", 40);
+        await clickLockIn();
+        await until(
+          "!document.querySelector('.decision-panel')",
+          "Portrait Continuation",
+        );
+        assert.deepEqual(await bounds(), pageBounds);
+        await until(
+          "!!document.querySelector('.results-panel')",
+          "Portrait Results",
+        );
+        await checkPanel("results");
+        assert.deepEqual(await bounds(), pageBounds);
+        continue;
       }
       await click("Fullscreen");
       await until(
@@ -360,8 +409,9 @@ export async function checkPlaybackSmoke(
           "Choose in page view",
         );
       }
-      if (longOptions && lockInPage) await click("Lock in your call");
-      else {
+      if (pointerLockIn) {
+        await clickLockIn();
+      } else {
         await evaluate("findButton('Lock in your call').focus()");
         await key("Enter", 13);
       }
