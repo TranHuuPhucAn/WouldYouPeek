@@ -13,6 +13,7 @@ import { ResultsPanel } from "@/components/challenge/ResultsPanel";
 import { ScenarioHeader } from "@/components/challenge/ScenarioHeader";
 import { ScenarioContext } from "@/components/challenge/ScenarioContext";
 import { ScenarioPlayback } from "@/components/challenge/ScenarioPlayback";
+import { ScenarioStage } from "@/components/challenge/ScenarioStage";
 import { ReviewControls } from "@/components/challenge/ReviewControls";
 
 export function ScenarioPreview({
@@ -58,7 +59,6 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
   });
   const showResults =
     !!answer && presentation.resultsReady && !presentation.analysisVisible;
-  const hasPanel = state.phase === "decision" || showResults;
   const playbackStage = useRef<HTMLDivElement>(null);
   const analysisId = useId(),
     heading = useRef<HTMLHeadingElement>(null),
@@ -115,15 +115,48 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
             : state.phase
         }
       />
-      <div
-        ref={playbackStage}
-        tabIndex={-1}
-        role="group"
-        aria-label="Scenario playback"
-        className={hasPanel ? "scenario-stage has-panel" : "scenario-stage"}
+      <ScenarioStage
+        key={scopeKey}
+        stageRef={playbackStage}
+        source={challenge.setup.kind}
+        decision={
+          state.phase === "decision" && (
+            <DecisionPanel
+              question={challenge.question}
+              options={challenge.options}
+              selectedOptionId={state.selectedOptionId}
+              pending={false}
+              error={null}
+              onSelect={(optionId) => {
+                if (challenge.options.some((option) => option.id === optionId))
+                  dispatch({ type: "SELECT", optionId });
+              }}
+              onSubmit={() => {
+                if (
+                  state.selectedOptionId &&
+                  selectPreviewFeedback(preview, state.selectedOptionId)
+                )
+                  dispatch({ type: "SUBMIT" });
+              }}
+              onReplay={() => {
+                presentation.restartPlayback();
+                dispatch({ type: "REPLAY_SETUP" });
+              }}
+            />
+          )
+        }
+        results={
+          showResults &&
+          answer && (
+            <ResultsPanel
+              options={challenge.options}
+              answer={answer}
+              onContinue={showAnalysis}
+            />
+          )
+        }
       >
         <ScenarioPlayback
-          key={scopeKey}
           challenge={challenge}
           answer={answer}
           mode={mode}
@@ -134,7 +167,7 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
             phase: mode === "reveal" ? "reveal" : "setup",
           }}
           analysisVisible={presentation.analysisVisible}
-          hidePlayButton={showResults}
+          hidePlayButton={showResults || mode === "decision"}
           playbackKey={presentation.playbackKey}
           autoplay={presentation.autoplay}
           suspended={showResults}
@@ -142,38 +175,7 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
           onComplete={() => dispatch({ type: "SETUP_COMPLETE" })}
           onReadAnalysis={showAnalysis}
         />
-        {state.phase === "decision" && (
-          <DecisionPanel
-            question={challenge.question}
-            options={challenge.options}
-            selectedOptionId={state.selectedOptionId}
-            pending={false}
-            error={null}
-            onSelect={(optionId) => {
-              if (challenge.options.some((option) => option.id === optionId))
-                dispatch({ type: "SELECT", optionId });
-            }}
-            onSubmit={() => {
-              if (
-                state.selectedOptionId &&
-                selectPreviewFeedback(preview, state.selectedOptionId)
-              )
-                dispatch({ type: "SUBMIT" });
-            }}
-            onReplay={() => {
-              presentation.restartPlayback();
-              dispatch({ type: "REPLAY_SETUP" });
-            }}
-          />
-        )}
-        {showResults && answer && (
-          <ResultsPanel
-            options={challenge.options}
-            answer={answer}
-            onContinue={showAnalysis}
-          />
-        )}
-      </div>
+      </ScenarioStage>
       <ScenarioContext challenge={challenge} />
       {state.phase === "review" && answer && (
         <>

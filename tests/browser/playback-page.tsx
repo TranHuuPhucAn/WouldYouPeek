@@ -1,14 +1,21 @@
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
 import { getChallenge, submitAnswer } from "../fixtures/authored-challenges";
 import { snapshot, viewer } from "../frontend/session-fixtures";
+import { ScenarioPreview } from "@/components/creator/ScenarioPreview";
+import { creatorSnapshot } from "../frontend/creator-fixtures";
 import fixture from "./playback-fixture.json";
 
 export default async function PlaybackVerificationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ source?: string; saved?: string }>;
+  searchParams: Promise<{
+    source?: string;
+    saved?: string;
+    preview?: string;
+    long?: string;
+  }>;
 }) {
-  const { source, saved } = await searchParams;
+  const { source, saved, preview, long } = await searchParams;
   const { assetId } = fixture;
   const original = getChallenge("bind-clove-utility-window");
   const initial = snapshot();
@@ -52,6 +59,14 @@ export default async function PlaybackVerificationPage({
     }
   }
 
+  if (long)
+    challenge = {
+      ...challenge,
+      options: challenge.options.map((option) => ({
+        ...option,
+        label: Array(5).fill(option.label).join(" "),
+      })),
+    };
   initial.items[0].challenge = review.items[0].challenge = challenge;
   const savedAnswer = review.items[0].answer;
   if (!savedAnswer)
@@ -74,10 +89,24 @@ export default async function PlaybackVerificationPage({
         type="application/json"
         dangerouslySetInnerHTML={{ __html: data }}
       />
-      <ChallengePlayer
-        initialSession={saved === "1" ? review : initial}
-        viewer={viewer}
-      />
+      {preview ? (
+        <div className="creator-review">
+          <ScenarioPreview
+            preview={{
+              scenario: creatorSnapshot(),
+              challenge,
+              feedbackByOption: Object.fromEntries(
+                answers.map((answer) => [answer.selectedOptionId, answer]),
+              ),
+            }}
+          />
+        </div>
+      ) : (
+        <ChallengePlayer
+          initialSession={saved === "1" ? review : initial}
+          viewer={viewer}
+        />
+      )}
     </>
   );
 }

@@ -80,6 +80,7 @@ export function YouTubeScenarioPlayer({
     undefined,
   );
   const [ready, setReady] = useState(false),
+    [cuePending, setCuePending] = useState(true),
     [status, setStatus] = useState<Status>("loading"),
     [error, setError] = useState<string | null>(null),
     [attempt, setAttempt] = useState(0);
@@ -130,6 +131,7 @@ export function YouTubeScenarioPlayer({
       startSeconds: segment.startSeconds,
       endSeconds: segment.endSeconds,
     };
+    setCuePending(!shouldPlay);
     if (shouldPlay) target.loadVideoById(bounds);
     else target.cueVideoById(bounds);
   }
@@ -267,6 +269,7 @@ export function YouTubeScenarioPlayer({
             if (disposed) return;
             const running = active.current;
             if (!isCurrent(running)) return;
+            if (data === 5) setCuePending(false);
             if (current.current.suspended || resumeRequired.current) {
               clearTimeout(playbackTimeout.current);
               if (data === 1 || data === 3) player.current?.pauseVideo();
@@ -403,6 +406,23 @@ export function YouTubeScenarioPlayer({
     reveal?.endSeconds,
   ]);
   useEffect(() => {
+    const running = active.current;
+    if (
+      !ready ||
+      !cuePending ||
+      error ||
+      mode === "decision" ||
+      !isCurrent(running)
+    )
+      return;
+    const timer = setTimeout(() => {
+      if (!isCurrent(running)) return;
+      setError("YouTube didn’t finish preparing the video. Retry playback.");
+      emit("error", running);
+    }, 20000);
+    return () => clearTimeout(timer);
+  }, [ready, cuePending, error, mode, playbackKey]);
+  useEffect(() => {
     if (priorIntent.current === true && autoplay === false) {
       clearTimeout(playbackTimeout.current);
       player.current?.pauseVideo();
@@ -469,7 +489,7 @@ export function YouTubeScenarioPlayer({
           <p role="status" aria-live="polite">
             {mode === "decision"
               ? "Paused for your decision."
-              : !ready
+              : !ready || cuePending
                 ? "Connecting to YouTube…"
                 : status === "complete"
                   ? continuation
@@ -503,7 +523,7 @@ export function YouTubeScenarioPlayer({
           {mode !== "decision" && !hidePlayButton && (
             <button
               className="button button-secondary"
-              disabled={!ready || suspended}
+              disabled={!ready || cuePending || suspended}
               onClick={status === "playing" ? pause : play}
             >
               {status === "playing"
