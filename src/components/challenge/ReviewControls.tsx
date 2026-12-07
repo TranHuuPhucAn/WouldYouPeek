@@ -40,11 +40,12 @@ export function ReviewControls({
       <section className="continuation-status" aria-label="Continuation review">
         <span className="eyebrow">DECISION SAVED</span>
         <h2>Watch what happened next.</h2>
-        <p>
-          {onSkipToResults
-            ? "Use the player’s Play button if the continuation hasn’t started."
-            : "The analysis will appear after the continuation. Use the player’s Play button if it hasn’t started."}
-        </p>
+        {!onSkipToResults && (
+          <p>
+            The analysis will appear after the continuation. Use the player’s
+            Play button if it hasn’t started.
+          </p>
+        )}
         {status === "blocked" || status === "error" ? (
           <div className="analysis-escape">
             <p>
@@ -55,6 +56,8 @@ export function ReviewControls({
             </p>
             {recoveryAction}
           </div>
+        ) : onSkipToResults ? (
+          <div className="analysis-escape">{recoveryAction}</div>
         ) : (
           <details className="video-trouble">
             <summary>Video trouble?</summary>

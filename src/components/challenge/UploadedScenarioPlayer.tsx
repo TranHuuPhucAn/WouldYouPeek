@@ -544,7 +544,13 @@ export function UploadedScenarioPlayer({
               }
               onClick={() => (playing ? pause() : void play())}
             >
-              {playing ? "Pause" : finished ? "Replay segment" : "Play"}
+              {playing
+                ? "Pause"
+                : finished
+                  ? "Replay segment"
+                  : mode === "reveal"
+                    ? "Play continuation"
+                    : "Play"}
             </button>
           )}
           <label className="volume-control">

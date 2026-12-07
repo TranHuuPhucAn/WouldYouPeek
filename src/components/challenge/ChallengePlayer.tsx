@@ -230,6 +230,7 @@ export function ChallengePlayer({
                   playbackKey={presentation.playbackKey}
                   autoplay={presentation.autoplay}
                   suspended={
+                    showResults ||
                     endOpen ||
                     report.open ||
                     (session.pendingKind === "end" &&

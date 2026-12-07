@@ -85,7 +85,8 @@ it.each(["setup", "reveal"] as const)(
     };
     const view = render(<UploadedScenarioPlayer {...props} />);
     const video = ready();
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    const playLabel = mode === "reveal" ? "Play continuation" : "Play";
+    fireEvent.click(screen.getByRole("button", { name: playLabel }));
     await act(async () => {});
     const time = mode === "setup" ? 14 : 24;
     video.currentTime = time;
@@ -93,7 +94,7 @@ it.each(["setup", "reveal"] as const)(
     view.rerender(<UploadedScenarioPlayer {...props} suspended />);
     expect(video.paused).toBe(true);
     expect(video.currentTime).toBe(time);
-    expect(screen.getByRole("button", { name: "Play" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: playLabel })).toBeDisabled();
     Object.defineProperty(video, "paused", {
       configurable: true,
       value: false,
@@ -111,7 +112,7 @@ it.each(["setup", "reveal"] as const)(
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
     expect(events).not.toHaveBeenCalled();
     video.currentTime = time;
-    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    fireEvent.click(screen.getByRole("button", { name: playLabel }));
     await act(async () => {});
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(2);
     expect(video.paused).toBe(false);
@@ -146,7 +147,7 @@ it("keeps a renewed capability paused across suspension and closing", async () =
   view.rerender(<UploadedScenarioPlayer {...props} />);
   expect(video.paused).toBe(true);
   expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
-  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  fireEvent.click(screen.getByRole("button", { name: "Play continuation" }));
   await act(async () => {});
   expect(video.currentTime).toBe(24);
   expect(video.paused).toBe(false);
@@ -365,7 +366,7 @@ it("cues reopened review, allows manual play, and rejects a stale play rejection
         reject = failure;
       }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  fireEvent.click(screen.getByRole("button", { name: "Play continuation" }));
   view.rerender(
     <UploadedScenarioPlayer
       setup={setup}
@@ -445,12 +446,12 @@ it("reports a current blocked play and pauses the continuation when saved analys
     mode: "reveal",
     type: "blocked",
   });
-  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  fireEvent.click(screen.getByRole("button", { name: "Play continuation" }));
   await act(async () => {});
   expect(video.paused).toBe(false);
   view.rerender(<UploadedScenarioPlayer {...props} autoplay={false} />);
   expect(video.paused).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Play" }));
+  fireEvent.click(screen.getByRole("button", { name: "Play continuation" }));
   await act(async () => {});
   expect(video.paused).toBe(false);
 });

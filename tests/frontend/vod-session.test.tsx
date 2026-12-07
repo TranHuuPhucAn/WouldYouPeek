@@ -306,3 +306,119 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
   ).toBeVisible();
   expect(document.querySelectorAll("details.recap-card")).toHaveLength(3);
 });
+
+async function reachRecordedDecision() {
+  provider.instances.length = 0;
+  const initial = snapshot();
+  const challenge = getChallenge(listChallenges()[0].id);
+  const setup = challenge.setup;
+  if (setup.kind !== "youtube") throw new Error("Expected YouTube setup");
+  initial.items[0].challenge = challenge;
+  const saved = structuredClone(initial);
+  saved.phase = "review";
+  saved.revision++;
+  saved.items[0].answer = {
+    id: "44444444-4444-4444-8444-444444444441",
+    answeredAt: viewer.createdAt,
+    result: submitAnswer(challenge.id, { optionId: "cover-contact" }),
+  };
+  const user = userEvent.setup();
+  render(<ChallengePlayer initialSession={initial} viewer={viewer} />);
+  const play = screen.getByRole("button", { name: "Play setup" });
+  await waitFor(() => expect(play).toBeEnabled());
+  const instance = provider.instances[0];
+  await user.click(play);
+  act(() => {
+    instance.time = setup.endSeconds - 0.25;
+    instance.events.onStateChange({ target: instance.player, data: 1 });
+  });
+  const choice = screen.getByRole("radio", {
+    name: challenge.options.find(({ id }) => id === "cover-contact")!.label,
+  });
+  await user.click(choice);
+  return { user, instance, choice, saved };
+}
+
+async function openDebriefFromRecoveredResults(
+  user: ReturnType<typeof userEvent.setup>,
+) {
+  const results = await screen.findByRole("region", { name: "Results" });
+  const picked = within(results).getByText("You").closest("li")!;
+  expect(within(picked).getByText("Defensible")).toBeVisible();
+  expect(
+    within(picked).getByText("Keep the rifle ready and cover the next contact"),
+  ).toBeVisible();
+  expect(within(results).getAllByText("Defensible")).toHaveLength(3);
+  expect(screen.queryByRole("region", { name: "Answer feedback" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Next scenario" })).toBeNull();
+
+  await user.click(within(results).getByRole("button", { name: "Continue" }));
+  const feedback = screen.getByRole("region", { name: "Answer feedback" });
+  expect(within(feedback).getByRole("heading", { level: 2 })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Next scenario" })).toBeVisible();
+}
+
+it.each(["failed", "stalled"] as const)(
+  "can skip a %s Continuation and open the saved Debrief from Results",
+  async (failure) => {
+    const { user, instance, saved } = await reachRecordedDecision();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ session: saved, replayed: false })),
+    );
+    await user.click(screen.getByRole("button", { name: /Lock in your call/ }));
+    await screen.findByRole("region", { name: "Pro continuation" });
+    if (failure === "failed") {
+      act(() => instance.events.onError({ target: instance.player, data: 100 }));
+    }
+
+    const skip = screen.getByRole("button", { name: "Skip to results" });
+    expect(skip).toBeVisible();
+    await user.click(skip);
+    expect(instance.state).toBe(2);
+    await openDebriefFromRecoveredResults(user);
+  },
+);
+
+it("keeps the selected choice paused through an uncertain save and lets the learner play a blocked Continuation", async () => {
+  const { user, instance, choice, saved } = await reachRecordedDecision();
+  const response = Promise.withResolvers<Response>();
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockReturnValueOnce(response.promise)
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValueOnce(Response.json({ session: saved, replayed: true }));
+  vi.stubGlobal("fetch", fetcher);
+  const lock = screen.getByRole("button", { name: /Lock in your call/ });
+  await user.click(lock);
+  expect(lock).toBeDisabled();
+  expect(choice).toBeChecked();
+  expect(instance.state).toBe(2);
+  expect(screen.queryByRole("region", { name: "Pro continuation" })).toBeNull();
+
+  await act(async () => response.reject(new Error("Lost save response")));
+  const retry = await screen.findByRole("button", { name: "Retry save" });
+  expect(choice).toBeChecked();
+  expect(instance.state).toBe(2);
+  expect(screen.queryByRole("region", { name: "Pro continuation" })).toBeNull();
+  await user.click(retry);
+  const continuation = await screen.findByRole("region", {
+    name: "Pro continuation",
+  });
+  expect(fetcher.mock.calls[1][1]?.method ?? "GET").toBe("GET");
+  expect(fetcher.mock.calls[2][1]?.body).toBe(fetcher.mock.calls[0][1]?.body);
+
+  act(() => {
+    instance.state = 2;
+    instance.events.onAutoplayBlocked({ target: instance.player });
+  });
+  await user.click(
+    within(continuation).getByRole("button", { name: "Play continuation" }),
+  );
+  expect(instance.state).toBe(1);
+  act(() => {
+    instance.time = instance.bounds.endSeconds;
+    instance.events.onStateChange({ target: instance.player, data: 1 });
+  });
+  await openDebriefFromRecoveredResults(user);
+});
