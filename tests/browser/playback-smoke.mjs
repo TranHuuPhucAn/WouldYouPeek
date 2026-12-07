@@ -91,6 +91,8 @@ function installSmokeFixture() {
         this.playVideo();
       }
       playVideo() {
+        if (getComputedStyle(this.frame).visibility !== "visible")
+          window.playedHiddenEmbed = true;
         this.update(1);
         clearTimeout(this.timer);
         this.timer = setTimeout(() => {
@@ -528,6 +530,13 @@ export async function checkPlaybackSmoke(
         "Results",
         12000,
       );
+      if (source === "youtube") {
+        assert.equal(
+          await evaluate("!!window.playedHiddenEmbed"),
+          false,
+          "The first frame is visible when YouTube playback starts",
+        );
+      }
       assert.equal(await evaluate("window.answerRequests"), preview ? 0 : 1);
       assert.equal(
         await evaluate(
