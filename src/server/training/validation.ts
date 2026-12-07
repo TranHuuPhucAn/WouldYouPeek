@@ -1,4 +1,5 @@
 import "server-only";
+import { UUID_PATTERN } from "@/lib/validation";
 import { isScenarioId, normalizeScenarioId } from "@/lib/scenario-id";
 import { ApiError } from "@/server/http";
 import type {
@@ -8,8 +9,7 @@ import type {
   EndSessionRequest,
   SessionTarget,
 } from "@/contracts/session";
-export const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export { UUID_PATTERN } from "@/lib/validation";
 export function parseUuid(value: unknown): string {
   if (typeof value !== "string" || !UUID_PATTERN.test(value))
     throw new ApiError(

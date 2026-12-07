@@ -13,12 +13,15 @@ next-env.d.ts
 
 # Local agent/editor configuration and credentials.
 AGENTS.md
+GLOSSARY.md
 .agents/
 .codex/
 .idea/
 .vscode/
 .npmrc
 .netrc
+.scratch/
+.codex/
 
 # Local project plans and verification notes.
 /docs/

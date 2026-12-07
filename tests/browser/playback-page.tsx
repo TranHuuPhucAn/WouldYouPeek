@@ -1,0 +1,112 @@
+import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
+import { getChallenge, submitAnswer } from "../fixtures/authored-challenges";
+import { snapshot, viewer } from "../frontend/session-fixtures";
+import { ScenarioPreview } from "@/components/creator/ScenarioPreview";
+import { creatorSnapshot } from "../frontend/creator-fixtures";
+import fixture from "./playback-fixture.json";
+
+export default async function PlaybackVerificationPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    source?: string;
+    saved?: string;
+    preview?: string;
+    long?: string;
+  }>;
+}) {
+  const { source, saved, preview, long } = await searchParams;
+  const { assetId } = fixture;
+  const original = getChallenge("bind-clove-utility-window");
+  const initial = snapshot();
+  const review = snapshot("review");
+  const answers = original.options.map(({ id }) =>
+    submitAnswer(original.id, { optionId: id }),
+  );
+  let challenge = original;
+
+  if (source === "upload") {
+    if (original.source?.kind !== "youtube")
+      throw new Error(
+        "Expected YouTube source credits in the playback fixture.",
+      );
+    const { kind, videoId, url, ...credits } = original.source;
+    const setup = {
+      kind: "uploaded-video" as const,
+      assetId,
+      startSeconds: 1,
+      endSeconds: 3,
+      alt: "Setup",
+    };
+    challenge = {
+      ...original,
+      setup,
+      decision: { kind: "paused-video", atSeconds: 3, alt: "Decision Point" },
+      source: {
+        ...credits,
+        kind: "uploaded",
+        assetId,
+        creditUrl: "",
+      },
+    };
+    for (const answer of answers) {
+      answer.reveal = {
+        ...setup,
+        startSeconds: 3,
+        endSeconds: 5,
+        alt: "Continuation",
+      };
+    }
+  }
+
+  if (long)
+    challenge = {
+      ...challenge,
+      options: challenge.options.map((option) => ({
+        ...option,
+        label: Array(5).fill(option.label).join(" "),
+      })),
+    };
+  initial.items[0].challenge = review.items[0].challenge = challenge;
+  const savedAnswer = review.items[0].answer;
+  if (!savedAnswer)
+    throw new Error("Expected an answer in the review fixture.");
+  savedAnswer.result = answers[0];
+
+  const data = JSON.stringify({
+    session: saved === "1" ? review : initial,
+    review,
+    answers,
+    assetId,
+    setup: challenge.setup,
+    decision: challenge.decision,
+  }).replace(/</g, "\\u003c");
+
+  return (
+    <>
+      <script
+        id="verification-data"
+        type="application/json"
+        dangerouslySetInnerHTML={{ __html: data }}
+      />
+      {preview ? (
+        <div className="creator-review">
+          <ScenarioPreview
+            preview={{
+              scenario: creatorSnapshot(),
+              challenge,
+              feedbackByOption: Object.fromEntries(
+                answers.map((answer) => [answer.selectedOptionId, answer]),
+              ),
+            }}
+          />
+        </div>
+      ) : (
+        <ChallengePlayer
+          initialSession={saved === "1" ? review : initial}
+          viewer={viewer}
+        />
+      )}
+    </>
+  );
+}

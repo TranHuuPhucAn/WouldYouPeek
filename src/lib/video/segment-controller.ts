@@ -11,6 +11,13 @@ export function validateSegment(segment: SegmentBounds): boolean {
   );
 }
 
+export function getSegmentStopTime(mode: PlaybackMode, segment: SegmentBounds) {
+  // Leave a margin at the decision frame so polling cannot expose the continuation.
+  return mode === "reveal"
+    ? segment.endSeconds
+    : segment.endSeconds - PAUSE_MARGIN_SECONDS;
+}
+
 /** Provider state is observed externally; this function only chooses an action. */
 export function getPlaybackInstruction(input: {
   mode: PlaybackMode;
@@ -23,7 +30,7 @@ export function getPlaybackInstruction(input: {
     return "pause";
   if (input.mode === "decision" || input.finished)
     return input.playing ? "pause" : "continue";
-  if (input.currentTime >= input.segment.endSeconds - PAUSE_MARGIN_SECONDS)
+  if (input.currentTime >= getSegmentStopTime(input.mode, input.segment))
     return "complete";
   if (input.playing && input.currentTime < input.segment.startSeconds - 1)
     return "restart";

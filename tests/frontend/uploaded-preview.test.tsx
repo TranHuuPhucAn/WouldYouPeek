@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import { ScenarioPreview } from "@/components/creator/ScenarioPreview";
 import { UploadedScenarioPlayer } from "@/components/challenge/UploadedScenarioPlayer";
 import { creatorPreview } from "./creator-fixtures";
@@ -14,7 +14,7 @@ vi.mock("@/components/challenge/UploadedScenarioPlayer", () => ({
     ),
   ),
 }));
-it("uses the saved revision's authoring context and reveals only after a choice", () => {
+it("uses the saved revision's recording and can skip a failed Continuation to Results", () => {
   const preview = creatorPreview();
   const c = preview.challenge;
   if (c.setup.kind !== "youtube" || c.source?.kind !== "youtube")
@@ -83,9 +83,16 @@ it("uses the saved revision's authoring context and reveals only after a choice"
     active.onPlaybackEvent?.({
       playbackKey: active.playbackKey!,
       mode: "reveal",
-      type: "complete",
+      type: "error",
     }),
   );
+  fireEvent.click(screen.getByRole("button", { name: "Skip to results" }));
+  const results = screen.getByRole("region", { name: "Results" });
+  expect(within(results).getByText("You").closest("li")).toHaveTextContent(
+    c.options[0].label,
+  );
+  expect(screen.queryByRole("region", { name: "Answer feedback" })).toBeNull();
+  fireEvent.click(within(results).getByRole("button", { name: "Continue" }));
   expect(
     screen.getByRole("region", { name: "Answer feedback" }),
   ).toBeInTheDocument();

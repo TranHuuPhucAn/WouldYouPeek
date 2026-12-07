@@ -16,10 +16,12 @@ import { useChallengeSession } from "@/hooks/use-challenge-session";
 import { useReviewPresentation } from "@/hooks/use-review-presentation";
 import { DecisionPanel } from "./DecisionPanel";
 import { FeedbackPanel } from "./FeedbackPanel";
+import { ResultsPanel } from "./ResultsPanel";
 import { SessionRecap } from "./SessionRecap";
 import { ScenarioHeader, type ScenarioPhase } from "./ScenarioHeader";
 import { ScenarioContext } from "./ScenarioContext";
 import { ScenarioPlayback } from "./ScenarioPlayback";
+import { ScenarioStage } from "@/components/challenge/ScenarioStage";
 import { ReviewControls } from "./ReviewControls";
 
 export function ChallengePlayer({
@@ -39,7 +41,13 @@ export function ChallengePlayer({
   ).length;
   const challenge = state.challenge;
   const item = state.snapshot.items[state.currentIndex];
+  const competingItem = state.snapshot.items.find(
+    (entry) => entry.id === state.competingAnswerItemId,
+  );
   const isDecision = state.phase === "decision" || state.phase === "submitting";
+  const recorded =
+    challenge?.setup.kind === "youtube" ||
+    challenge?.setup.kind === "uploaded-video";
   const identityChanged = viewer.id !== state.viewerId;
   const reviewing =
     !identityChanged && state.phase === "review" && !!state.feedback;
@@ -60,8 +68,12 @@ export function ChallengePlayer({
     scopeKey,
     answerKey: reviewing ? (item?.answer?.id ?? null) : null,
     mode,
+    requireContinue: recorded,
   });
+  const showResults =
+    reviewing && presentation.resultsReady && !presentation.analysisVisible;
   const heading = useRef<HTMLHeadingElement>(null);
+  const playbackStage = useRef<HTMLDivElement>(null);
   const analysisHeading = useRef<HTMLHeadingElement>(null);
   const focusAnalysis = useRef(false);
   const analysisId = useId();
@@ -90,7 +102,36 @@ export function ChallengePlayer({
     presentation.restartPlayback();
     if (media === "setup") session.showReviewSetup();
     else session.showReviewOutcome();
+    if (recorded) {
+      playbackStage.current?.focus({ preventScroll: true });
+      playbackStage.current?.scrollIntoView?.({ block: "start" });
+    }
   }
+  const decisionPanel = isDecision && challenge && (
+    <DecisionPanel
+      question={challenge.question}
+      options={challenge.options}
+      selectedOptionId={state.selectedOptionId}
+      pending={
+        state.pending || state.phase === "submitting" || state.unresolved
+      }
+      error={state.error}
+      onRetry={
+        recorded &&
+        state.unresolved &&
+        !state.pending &&
+        session.pendingKind === "answer"
+          ? session.retrySave
+          : undefined
+      }
+      onSelect={session.selectOption}
+      onSubmit={session.submitSelection}
+      onReplay={() => {
+        presentation.restartPlayback();
+        session.replaySetup();
+      }}
+    />
+  );
   const phase: ScenarioPhase =
     state.phase === "submitting"
       ? "saving"
@@ -99,17 +140,41 @@ export function ChallengePlayer({
         : reviewing
           ? presentation.analysisVisible
             ? "analysis"
-            : "continuation"
+            : showResults
+              ? "results"
+              : "continuation"
           : "setup";
   return (
     <div>
       <SessionPersistenceNotice
         pending={state.pending}
         error={state.error}
-        unresolved={state.unresolved}
+        unresolved={
+          state.unresolved &&
+          !(recorded && isDecision && session.pendingKind === "answer")
+        }
         onRetry={session.retrySave}
         ending={session.pendingKind === "end"}
       />
+      {competingItem?.answer &&
+        !identityChanged &&
+        state.phase !== "auth-required" && (
+          <div className="status-panel">
+            <p role="status">
+              A different choice was already saved for{" "}
+              {competingItem.challenge.title}.
+            </p>
+            {!terminal && competingItem.id !== item?.id && (
+              <details>
+                <summary>Review the saved choice</summary>
+                <FeedbackPanel
+                  challenge={competingItem.challenge}
+                  answer={competingItem.answer.result}
+                />
+              </details>
+            )}
+          </div>
+        )}
       {terminal && !identityChanged ? (
         <>
           <h2 className="sr-only" ref={heading} tabIndex={-1}>
@@ -151,30 +216,48 @@ export function ChallengePlayer({
                 playlist={state.snapshot.playlist}
                 headingRef={heading}
               />
-              <ScenarioPlayback
+              <ScenarioStage
                 key={scopeKey}
-                challenge={challenge}
-                answer={reviewing ? state.feedback : null}
-                mode={mode}
-                context={{
-                  kind: "session-item",
-                  sessionId: state.snapshot.id,
-                  itemId: item.id,
-                  phase: mode === "reveal" ? "reveal" : "setup",
-                }}
-                analysisVisible={presentation.analysisVisible}
-                playbackKey={presentation.playbackKey}
-                autoplay={presentation.autoplay}
-                suspended={
-                  endOpen ||
-                  report.open ||
-                  (session.pendingKind === "end" &&
-                    (state.pending || state.unresolved))
+                stageRef={playbackStage}
+                source={challenge.setup.kind}
+                decision={recorded && decisionPanel}
+                results={
+                  showResults &&
+                  state.feedback && (
+                    <ResultsPanel
+                      options={challenge.options}
+                      answer={state.feedback}
+                      onContinue={showAnalysis}
+                    />
+                  )
                 }
-                onPlaybackEvent={presentation.onPlaybackEvent}
-                onComplete={session.completeSetup}
-                onReadAnalysis={showAnalysis}
-              />
+              >
+                <ScenarioPlayback
+                  challenge={challenge}
+                  answer={reviewing ? state.feedback : null}
+                  mode={mode}
+                  context={{
+                    kind: "session-item",
+                    sessionId: state.snapshot.id,
+                    itemId: item.id,
+                    phase: mode === "reveal" ? "reveal" : "setup",
+                  }}
+                  analysisVisible={presentation.analysisVisible}
+                  hidePlayButton={showResults || mode === "decision"}
+                  playbackKey={presentation.playbackKey}
+                  autoplay={presentation.autoplay}
+                  suspended={
+                    showResults ||
+                    endOpen ||
+                    report.open ||
+                    (session.pendingKind === "end" &&
+                      (state.pending || state.unresolved))
+                  }
+                  onPlaybackEvent={presentation.onPlaybackEvent}
+                  onComplete={session.completeSetup}
+                  onReadAnalysis={showAnalysis}
+                />
+              </ScenarioStage>
               <ScenarioContext challenge={challenge} />
               {state.phase === "setup" && (
                 <div className="scenario-watch-note">
@@ -185,57 +268,40 @@ export function ChallengePlayer({
                   </p>
                 </div>
               )}
-              {isDecision && (
-                <DecisionPanel
-                  question={challenge.question}
-                  options={challenge.options}
-                  selectedOptionId={state.selectedOptionId}
-                  pending={
-                    state.pending ||
-                    state.phase === "submitting" ||
-                    state.unresolved
-                  }
-                  error={state.error}
-                  onSelect={session.selectOption}
-                  onSubmit={session.submitSelection}
-                  onReplay={() => {
-                    presentation.restartPlayback();
-                    session.replaySetup();
-                  }}
-                />
-              )}
+              {!recorded && decisionPanel}
               {reviewing && state.feedback && (
                 <>
-                  <p className="sr-only" role="status">
-                    {presentation.analysisVisible
-                      ? "Analysis ready. Your choice is saved."
-                      : "Your choice is saved. Watch the continuation."}
-                  </p>
                   {presentation.analysisVisible && (
                     <FeedbackPanel
                       challenge={challenge}
                       answer={state.feedback}
                       headingId={analysisId}
                       headingRef={analysisHeading}
+                      expandOptions={recorded}
                     />
                   )}
-                  <ReviewControls
-                    analysisVisible={presentation.analysisVisible}
-                    status={presentation.status}
-                    analysisId={analysisId}
-                    reviewMedia={state.reviewMedia}
-                    onShowAnalysis={showAnalysis}
-                    onViewAnalysis={viewAnalysis}
-                    onShowSetup={() => showMedia("setup")}
-                    onShowOutcome={() => showMedia("outcome")}
-                    onNext={session.nextChallenge}
-                    nextLabel={
-                      state.currentIndex === state.snapshot.items.length - 1
-                        ? "Finish session"
-                        : "Next scenario"
-                    }
-                    pending={state.pending}
-                  />
+                  {!showResults && (
+                    <ReviewControls
+                      analysisVisible={presentation.analysisVisible}
+                      status={presentation.status}
+                      analysisId={analysisId}
+                      reviewMedia={state.reviewMedia}
+                      onShowAnalysis={showAnalysis}
+                      onSkipToResults={
+                        recorded ? presentation.skipToResults : undefined
+                      }
+                      onViewAnalysis={viewAnalysis}
+                      onShowSetup={() => showMedia("setup")}
+                      onShowOutcome={() => showMedia("outcome")}
+                      onNext={session.nextChallenge}
+                      nextLabel={
+                        state.currentIndex === state.snapshot.items.length - 1
+                          ? "Finish session"
+                          : "Next scenario"
+                      }
+                      pending={state.pending}
+                    />
+                  )}
                 </>
               )}
               {answeredCount < state.snapshot.items.length && (

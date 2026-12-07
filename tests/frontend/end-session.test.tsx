@@ -110,6 +110,53 @@ describe("end session experience", () => {
       screen.queryByRole("button", { name: "End session early" }),
     ).not.toBeInTheDocument();
   });
+  it.each(["review", "ended"] as const)(
+    "settles pending End when a refresh shows the saved %s outcome",
+    async (phase) => {
+      const user = userEvent.setup();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => new Promise<Response>(() => {})),
+      );
+      const { rerender } = render(
+        <ChallengePlayer
+          initialSession={snapshot("setup", 2)}
+          viewer={viewer}
+        />,
+      );
+      await user.click(
+        screen.getByRole("button", { name: "End session early" }),
+      );
+      await user.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "End session",
+        }),
+      );
+      rerender(
+        <ChallengePlayer initialSession={snapshot(phase, 2)} viewer={viewer} />,
+      );
+      if (phase === "ended") {
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(screen.getByText("ENDED EARLY")).toBeVisible();
+        expect(screen.getByText(/2 of 3 decisions saved/)).toBeVisible();
+        return;
+      }
+      const dialog = within(screen.getByRole("dialog"));
+      expect(dialog.getByText("3 of 3 decisions saved.")).toBeVisible();
+      expect(dialog.queryByRole("button", { name: "End session" })).toBeNull();
+      expect(dialog.queryByRole("alert")).toBeNull();
+      await user.click(dialog.getByRole("button", { name: "Close" }));
+      await user.click(
+        screen.getByRole("button", { name: "Read saved analysis" }),
+      );
+      expect(
+        screen.getByRole("button", { name: /Finish session/ }),
+      ).toBeEnabled();
+      expect(
+        screen.queryByRole("button", { name: "End session early" }),
+      ).toBeNull();
+    },
+  );
   it("removes private state and ignores a late end result after identity loss", async () => {
     let respond!: (value: Response) => void;
     const fetcher = vi.fn().mockImplementation(

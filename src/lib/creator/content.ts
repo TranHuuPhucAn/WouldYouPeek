@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/validation";
 import type {
   CreatorDraftContent,
   UploadedCreatorSource,
@@ -21,8 +22,7 @@ export const CREATOR_LIMITS = {
   revealMinSeconds: 1,
   revealMaxSeconds: 120,
 } as const;
-const UUID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 const rootKeys = [
   "title",
   "topic",
@@ -244,10 +244,7 @@ export function validateDraftContent(value: unknown): ValidationIssue[] {
     ])
       text(s[key], 300, `source.${key}`);
     if (uploaded) {
-      if (
-        s.assetId !== null &&
-        (typeof s.assetId !== "string" || !UUID.test(s.assetId))
-      )
+      if (s.assetId !== null && !isUuid(s.assetId))
         issue("source.assetId", "Choose an uploaded video.");
       text(s.creditUrl, 2048, "source.creditUrl");
       if (
@@ -303,11 +300,7 @@ export function validateDraftContent(value: unknown): ValidationIssue[] {
     value.options.forEach((option, index) => {
       const path = `options.${index}`;
       if (!shape(option, optionKeys, path)) return;
-      if (
-        typeof option.id !== "string" ||
-        !UUID.test(option.id) ||
-        ids.has(option.id.toLowerCase())
-      )
+      if (!isUuid(option.id) || ids.has(option.id.toLowerCase()))
         issue(`${path}.id`, "Each choice needs a unique UUID.");
       else ids.add(option.id.toLowerCase());
       text(option.label, 160, `${path}.label`);
@@ -327,8 +320,7 @@ export function validateDraftContent(value: unknown): ValidationIssue[] {
   ) {
     if (
       value.observedAction.optionId !== null &&
-      (typeof value.observedAction.optionId !== "string" ||
-        !UUID.test(value.observedAction.optionId))
+      !isUuid(value.observedAction.optionId)
     )
       issue("observedAction.optionId", "Choose an option identifier.");
     text(value.observedAction.description, 2000, "observedAction.description");

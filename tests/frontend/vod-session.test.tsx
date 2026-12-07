@@ -1,6 +1,13 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type {
   VideoBounds,
   YouTubeEvents,
@@ -15,6 +22,8 @@ import {
 
 vi.mock("server-only", () => ({}));
 import { snapshot, viewer } from "./session-fixtures";
+import { OWNER_ID, VIDEO_ID } from "./video-fixtures";
+afterEach(() => vi.unstubAllEnvs());
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/auth/AuthStateSync", () => ({
@@ -81,6 +90,16 @@ vi.mock("@/lib/video/youtube-api", () => ({
     },
   ),
 }));
+
+function reachDecisionPoint(
+  instance: (typeof provider.instances)[number],
+  decisionSeconds: number,
+) {
+  act(() => {
+    instance.time = decisionSeconds - 0.25;
+    instance.events.onStateChange({ target: instance.player, data: 1 });
+  });
+}
 
 it("completes the actual three-VOD catalogue with persistent decisions, replay, comparison, recap and reset", async () => {
   provider.instances.length = 0;
@@ -165,10 +184,7 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
       challenge.source?.kind === "youtube" ? challenge.source.url : undefined,
     );
     await user.click(screen.getByRole("button", { name: "Play setup" }));
-    await act(async () => {
-      instance.time = setup.endSeconds - 0.25;
-      instance.events.onStateChange({ target: instance.player, data: 1 });
-    });
+    reachDecisionPoint(instance, setup.endSeconds);
     await screen.findByRole("heading", { name: challenge.question });
     expect(
       screen.getByRole("heading", { name: challenge.question }),
@@ -182,10 +198,7 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
     if (index === 0) {
       await user.click(screen.getByRole("button", { name: /Replay setup/ }));
       expect(instance.bounds.startSeconds).toBe(setup.startSeconds);
-      await act(async () => {
-        instance.time = setup.endSeconds - 0.25;
-        instance.events.onStateChange({ target: instance.player, data: 1 });
-      });
+      reachDecisionPoint(instance, setup.endSeconds);
       expect(screen.getByRole("radio", { name: option.label })).toBeChecked();
       expect(provider.instances).toHaveLength(1);
     }
@@ -201,9 +214,43 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
       instance.time = instance.bounds.endSeconds - 0.25;
       instance.events.onStateChange({ target: instance.player, data: 1 });
     });
+    expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
+    await act(async () => {
+      instance.time = instance.bounds.endSeconds + 0.05;
+      instance.events.onStateChange({ target: instance.player, data: 1 });
+    });
+    const results = await screen.findByRole("region", { name: "Results" });
+    expect(instance.time).toBe(instance.bounds.endSeconds);
+    const rows = within(results).getAllByRole("listitem");
+    expect(rows).toHaveLength(challenge.options.length);
+    for (const [position, choice] of challenge.options.entries()) {
+      expect(within(rows[position]).getByText(choice.label)).toBeVisible();
+    }
+    const chosenRow = rows[challenge.options.indexOf(option)];
+    expect(within(chosenRow).getByText("You")).toBeVisible();
+    expect(
+      within(chosenRow).getByText(index === 1 ? "Risky" : "Defensible"),
+    ).toBeVisible();
+    expect(within(chosenRow).queryByText("Pro") !== null).toBe(index !== 0);
+    expect(within(results).getByText("Pro")).toBeVisible();
+    expect(
+      screen.queryByRole("region", { name: "Answer feedback" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Next scenario|Finish session/ }),
+    ).toBeNull();
+
+    await user.click(within(results).getByRole("button", { name: "Continue" }));
     const feedback = await screen.findByRole("region", {
       name: "Answer feedback",
     });
+    expect(within(feedback).getByRole("heading", { level: 2 })).toHaveFocus();
+    for (const optionFeedback of canonical.items[index].answer!.result
+      .optionFeedback) {
+      expect(
+        within(feedback).getByText(optionFeedback.explanation),
+      ).toBeVisible();
+    }
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(
       within(feedback).getByText(
@@ -272,3 +319,279 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
   ).toBeVisible();
   expect(document.querySelectorAll("details.recap-card")).toHaveLength(3);
 });
+
+async function reachRecordedDecision() {
+  provider.instances.length = 0;
+  const initial = snapshot();
+  const challenge = getChallenge(listChallenges()[0].id);
+  const setup = challenge.setup;
+  if (setup.kind !== "youtube") throw new Error("Expected YouTube setup");
+  initial.items[0].challenge = challenge;
+  const saved = structuredClone(initial);
+  saved.phase = "review";
+  saved.revision++;
+  saved.items[0].answer = {
+    id: "44444444-4444-4444-8444-444444444441",
+    answeredAt: viewer.createdAt,
+    result: submitAnswer(challenge.id, { optionId: "cover-contact" }),
+  };
+  const user = userEvent.setup();
+  render(<ChallengePlayer initialSession={initial} viewer={viewer} />);
+  const play = screen.getByRole("button", { name: "Play setup" });
+  await waitFor(() => expect(play).toBeEnabled());
+  const instance = provider.instances[0];
+  await user.click(play);
+  reachDecisionPoint(instance, setup.endSeconds);
+  const choice = screen.getByRole("radio", {
+    name: challenge.options.find(({ id }) => id === "cover-contact")!.label,
+  });
+  await user.click(choice);
+  return { user, instance, choice, saved };
+}
+
+async function openDebriefFromRecoveredResults(
+  user: ReturnType<typeof userEvent.setup>,
+) {
+  const results = await screen.findByRole("region", { name: "Results" });
+  const picked = within(results).getByText("You").closest("li")!;
+  expect(within(picked).getByText("Defensible")).toBeVisible();
+  expect(
+    within(picked).getByText("Keep the rifle ready and cover the next contact"),
+  ).toBeVisible();
+  expect(within(results).getAllByText("Defensible")).toHaveLength(3);
+  expect(screen.queryByRole("region", { name: "Answer feedback" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Next scenario" })).toBeNull();
+
+  const originalScroll = Object.getOwnPropertyDescriptor(
+    Element.prototype,
+    "scrollIntoView",
+  );
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    value: scrollIntoView,
+  });
+  try {
+    await user.click(within(results).getByRole("button", { name: "Continue" }));
+    const feedback = screen.getByRole("region", { name: "Answer feedback" });
+    const heading = within(feedback).getByRole("heading", { level: 2 });
+    expect(heading).toHaveFocus();
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(scrollIntoView.mock.contexts).toContain(heading);
+  } finally {
+    if (originalScroll)
+      Object.defineProperty(
+        Element.prototype,
+        "scrollIntoView",
+        originalScroll,
+      );
+    else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  }
+  expect(screen.getByRole("button", { name: "Next scenario" })).toBeVisible();
+}
+
+it.each(["failed", "stalled"] as const)(
+  "can skip a %s Continuation and open the saved Debrief from Results",
+  async (failure) => {
+    const { user, instance, saved } = await reachRecordedDecision();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ session: saved, replayed: false })),
+    );
+    await user.click(screen.getByRole("button", { name: /Lock in your call/ }));
+    await screen.findByRole("region", { name: "Pro continuation" });
+    act(() => {
+      if (failure === "failed") {
+        instance.events.onError({ target: instance.player, data: 100 });
+      } else {
+        instance.state = 3; // YouTube reports buffering but the playhead stops.
+        instance.events.onStateChange({ target: instance.player, data: 3 });
+      }
+    });
+
+    const skip = screen.getByRole("button", { name: "Skip to results" });
+    expect(skip).toBeVisible();
+    await user.click(skip);
+    expect(instance.state).toBe(2);
+    await openDebriefFromRecoveredResults(user);
+  },
+);
+
+it("keeps the selected choice paused through an uncertain save and lets the learner play a blocked Continuation", async () => {
+  const { user, instance, choice, saved } = await reachRecordedDecision();
+  const response = Promise.withResolvers<Response>();
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockReturnValueOnce(response.promise)
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValueOnce(Response.json({ session: saved, replayed: true }));
+  vi.stubGlobal("fetch", fetcher);
+  const lock = screen.getByRole("button", { name: /Lock in your call/ });
+  await user.click(lock);
+  expect(lock).toBeDisabled();
+  expect(choice).toBeChecked();
+  expect(instance.state).toBe(2);
+  expect(screen.queryByRole("region", { name: "Pro continuation" })).toBeNull();
+
+  await act(async () => response.reject(new Error("Lost save response")));
+  const retry = await screen.findByRole("button", { name: "Retry save" });
+  expect(choice).toBeChecked();
+  expect(instance.state).toBe(2);
+  expect(screen.queryByRole("region", { name: "Pro continuation" })).toBeNull();
+  await user.click(retry);
+  const continuation = await screen.findByRole("region", {
+    name: "Pro continuation",
+  });
+  expect(fetcher.mock.calls[1][1]?.method ?? "GET").toBe("GET");
+  expect(fetcher.mock.calls[2][1]?.body).toBe(fetcher.mock.calls[0][1]?.body);
+
+  act(() => {
+    instance.state = 2;
+    instance.events.onAutoplayBlocked({ target: instance.player });
+  });
+  await user.click(
+    within(continuation).getByRole("button", { name: "Play continuation" }),
+  );
+  expect(instance.state).toBe(1);
+  act(() => {
+    instance.time = instance.bounds.endSeconds;
+    instance.events.onStateChange({ target: instance.player, data: 1 });
+  });
+  await openDebriefFromRecoveredResults(user);
+});
+
+it.each(["play", "skip"] as const)(
+  "lets an uploaded recording learner %s after blocked autoplay and reach the Debrief",
+  async (recovery) => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://localhost");
+    const original = getChallenge(listChallenges()[0].id);
+    const answer = submitAnswer(original.id, { optionId: "cover-contact" });
+    if (original.source?.kind !== "youtube")
+      throw new Error("Expected YouTube credits");
+    const {
+      kind: _kind,
+      videoId: _videoId,
+      url: _url,
+      ...credits
+    } = original.source;
+    const initial = snapshot();
+    const setup = {
+      kind: "uploaded-video" as const,
+      assetId: VIDEO_ID,
+      startSeconds: 1,
+      endSeconds: 3,
+      alt: "Player setup",
+    };
+    initial.items[0].challenge = {
+      ...original,
+      setup,
+      decision: { kind: "paused-video", atSeconds: 3, alt: "Decision point" },
+      source: {
+        ...credits,
+        kind: "uploaded",
+        assetId: VIDEO_ID,
+        creditUrl: "",
+      },
+    };
+    const saved = structuredClone(initial);
+    saved.phase = "review";
+    saved.revision++;
+    saved.items[0].answer = {
+      id: "44444444-4444-4444-8444-444444444441",
+      answeredAt: viewer.createdAt,
+      result: {
+        ...answer,
+        reveal: {
+          ...setup,
+          startSeconds: 3,
+          endSeconds: 5,
+          alt: "Continuation",
+        },
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input) =>
+        String(input).endsWith("/answer")
+          ? Response.json({ session: saved, replayed: false })
+          : Response.json({
+              url: `http://localhost/storage/v1/object/sign/creator-vods/${OWNER_ID}/${VIDEO_ID}/source.mp4?token=fixture`,
+              assetId: VIDEO_ID,
+              expiresAt: new Date(Date.now() + 60_000).toISOString(),
+            }),
+      ),
+    );
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (
+      this: HTMLMediaElement,
+    ) {
+      Object.defineProperty(this, "paused", {
+        configurable: true,
+        value: true,
+      });
+    });
+    const play = vi
+      .spyOn(HTMLMediaElement.prototype, "play")
+      .mockImplementation(async function (this: HTMLMediaElement) {
+        Object.defineProperty(this, "paused", {
+          configurable: true,
+          value: false,
+        });
+        this.dispatchEvent(new Event("play"));
+      });
+
+    const user = userEvent.setup();
+    render(<ChallengePlayer initialSession={initial} viewer={viewer} />);
+    const setupVideo =
+      await screen.findByLabelText<HTMLVideoElement>("Player setup");
+    Object.defineProperty(setupVideo, "readyState", {
+      configurable: true,
+      value: 4,
+    });
+    fireEvent.loadedMetadata(setupVideo);
+    fireEvent.seeked(setupVideo);
+    await user.click(screen.getByRole("button", { name: "Play" }));
+    setupVideo.currentTime = setup.endSeconds;
+    fireEvent.timeUpdate(setupVideo);
+    await user.click(
+      screen.getByRole("radio", { name: /Keep the rifle ready/ }),
+    );
+    play.mockRejectedValueOnce(
+      new DOMException("Autoplay blocked", "NotAllowedError"),
+    );
+    await user.click(screen.getByRole("button", { name: /Lock in your call/ }));
+    const continuation = await screen.findByRole("region", {
+      name: "Recorded continuation",
+    });
+    const video = await within(continuation).findByLabelText<HTMLVideoElement>(
+      "Watch the continuation",
+    );
+    Object.defineProperty(video, "readyState", {
+      configurable: true,
+      value: 4,
+    });
+    fireEvent.loadedMetadata(video);
+    if (
+      screen
+        .getByRole("button", { name: "Play continuation" })
+        .hasAttribute("disabled")
+    )
+      fireEvent.seeked(video);
+    expect(
+      await screen.findByText(/Playback needs your permission/),
+    ).toBeVisible();
+    expect(video.paused).toBe(true);
+
+    if (recovery === "play") {
+      await user.click(
+        screen.getByRole("button", { name: "Play continuation" }),
+      );
+      expect(video.paused).toBe(false);
+      video.currentTime = 5;
+      fireEvent.timeUpdate(video);
+    } else {
+      await user.click(screen.getByRole("button", { name: "Skip to results" }));
+    }
+    expect(video.paused).toBe(true);
+    await openDebriefFromRecoveredResults(user);
+  },
+);

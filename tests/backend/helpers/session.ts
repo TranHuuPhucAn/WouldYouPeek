@@ -30,6 +30,7 @@ export function snapshot(): SessionSnapshot {
 export function reviewSnapshot(index = 0): SessionSnapshot {
   const result = snapshot();
   result.phase = "review";
+  result.updatedAt = "2026-01-01T00:01:00Z";
   result.currentIndex = index;
   result.revision = index * 2 + 1;
   for (const item of result.items.slice(0, index + 1))

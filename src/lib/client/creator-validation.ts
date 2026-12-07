@@ -1,3 +1,4 @@
+import { isOneOf } from "@/lib/validation";
 import type {
   CreatorListResponse,
   CreatorMutationResponse,
@@ -16,7 +17,8 @@ import {
   parseChallengeDetail,
   validateAnswerForChallenge,
 } from "./challenge-validation";
-import { isDate, isUuid } from "./session-api";
+import { isSessionDate } from "@/lib/session/read-session-snapshot";
+import { isUuid } from "@/lib/validation";
 const count = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0;
 const exact = (v: Record<string, unknown>, keys: string[]) =>
   Object.keys(v).length === keys.length && keys.every((key) => key in v);
@@ -51,9 +53,7 @@ function parsePublication(value: unknown): CreatorPublication {
       "hasUnpublishedChanges",
       "operatorVisibility",
     ]) ||
-    !["never_published", "published", "withdrawn"].includes(
-      String(value.state),
-    ) ||
+    !isOneOf(value.state, ["never_published", "published", "withdrawn"]) ||
     !version(value.currentVersion) ||
     typeof value.hasUnpublishedChanges !== "boolean"
   )
@@ -61,7 +61,7 @@ function parsePublication(value: unknown): CreatorPublication {
   if (
     value.state === "never_published"
       ? value.currentVersion !== null || value.publishedAt !== null
-      : value.currentVersion === null || !isDate(value.publishedAt)
+      : value.currentVersion === null || !isSessionDate(value.publishedAt)
   )
     invalidResponse();
   const hold = value.operatorVisibility;
@@ -73,7 +73,7 @@ function parsePublication(value: unknown): CreatorPublication {
       ? typeof hold.reason !== "string" ||
         !hold.reason.trim() ||
         [...hold.reason].length > 1000 ||
-        !isDate(hold.changedAt)
+        !isSessionDate(hold.changedAt)
       : hold.reason !== null || hold.changedAt !== null)
   )
     invalidResponse();
@@ -97,7 +97,7 @@ export function parseCreatorSnapshot(
     !isUuid(value.id) ||
     (expectedId && expectedId !== value.id) ||
     !count(value.revision) ||
-    !isDate(value.updatedAt)
+    !isSessionDate(value.updatedAt)
   )
     invalidResponse();
   if (
@@ -105,7 +105,7 @@ export function parseCreatorSnapshot(
     !exact(value.draft, ["revision", "content", "savedAt"]) ||
     !count(value.draft.revision) ||
     Number(value.draft.revision) > Number(value.revision) ||
-    !isDate(value.draft.savedAt) ||
+    !isSessionDate(value.draft.savedAt) ||
     validateDraftContent(value.draft.content).length
   )
     invalidResponse();
@@ -125,7 +125,7 @@ export function parseCreatorSnapshot(
       !exact(review, ["id", "draftRevision", "reviewedAt", "checklist"]) ||
       !isUuid(review.id) ||
       review.draftRevision !== value.draft.revision ||
-      !isDate(review.reviewedAt) ||
+      !isSessionDate(review.reviewedAt) ||
       !isRecord(review.checklist) ||
       !exact(review.checklist, [...REVIEW_CHECKLIST_KEYS]) ||
       !REVIEW_CHECKLIST_KEYS.every(
@@ -176,8 +176,8 @@ export function parseCreatorList(value: unknown): CreatorListResponse {
       typeof item.canReview !== "boolean" ||
       typeof item.reviewed !== "boolean" ||
       (item.reviewed && !item.canReview) ||
-      !isDate(item.createdAt) ||
-      !isDate(item.updatedAt)
+      !isSessionDate(item.createdAt) ||
+      !isSessionDate(item.updatedAt)
     )
       invalidResponse();
     parsePublication(item.publication);

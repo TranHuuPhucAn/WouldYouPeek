@@ -21,10 +21,10 @@ import {
 import { viewer, sessionSummary, snapshot } from "./session-fixtures";
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("@/lib/client/session-api", () => ({
+vi.mock("@/lib/client/session-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof api>()),
   createOrResumeSession: vi.fn(),
   getSession: vi.fn(),
-  validateSessionContinuity: vi.fn(),
 }));
 vi.mock("@/components/auth/AuthStateSync", () => ({
   invalidateAccountView: () =>

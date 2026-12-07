@@ -53,11 +53,13 @@ export function FeedbackPanel({
   answer,
   headingId,
   headingRef,
+  expandOptions = false,
 }: {
   challenge: ChallengeDetail;
   answer: AnswerResponse;
   headingId?: string;
   headingRef?: Ref<HTMLHeadingElement>;
+  expandOptions?: boolean;
 }) {
   const selected = challenge.options.find(
     (option) => option.id === answer.selectedOptionId,
@@ -146,7 +148,7 @@ export function FeedbackPanel({
             </details>
           )}
         {!!others.length && (
-          <details>
+          <details open={expandOptions || undefined}>
             <summary>Other choices</summary>
             <div className="option-feedback">
               {others.map((feedback) => (

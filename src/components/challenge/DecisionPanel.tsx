@@ -11,6 +11,7 @@ type Props = {
   error: string | null;
   onSelect: (id: string) => void;
   onSubmit: () => void;
+  onRetry?: () => void;
   onReplay: () => void;
 };
 
@@ -22,6 +23,7 @@ export function DecisionPanel({
   error,
   onSelect,
   onSubmit,
+  onRetry,
   onReplay,
 }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -79,7 +81,12 @@ export function DecisionPanel({
         </fieldset>
         {error && (
           <p className="inline-error" id={errorId} role="alert">
-            {error}
+            {error}{" "}
+            {onRetry && (
+              <button type="button" className="text-button" onClick={onRetry}>
+                Retry save
+              </button>
+            )}
           </p>
         )}
         <div className="decision-footer">

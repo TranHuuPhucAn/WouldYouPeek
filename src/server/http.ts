@@ -1,6 +1,5 @@
 import "server-only";
-import { parsePlaylistSessionMetadata } from "@/lib/client/playlist-validation";
-import { isScenarioId } from "@/lib/scenario-id";
+import { parseSessionSummary } from "@/lib/client/session-validation";
 import type {
   ApiErrorCode,
   ApiErrorResponse,
@@ -8,6 +7,7 @@ import type {
 } from "@/contracts/challenge";
 import type { SessionSummary } from "@/contracts/session";
 import { createRequestId, logOperationalEvent } from "@/server/observability";
+
 
 const ERROR_STATUS: Record<ApiErrorCode, number> = {
   OPERATOR_REQUIRED: 403,
@@ -140,76 +140,21 @@ export function safeErrorDetails(
     if (!s || typeof s !== "object" || Array.isArray(s)) return;
     const v = s as Record<string, unknown>;
     const target = v.target as Record<string, unknown> | undefined;
-    const uuid =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    if (
-      typeof v.id !== "string" ||
-      !uuid.test(v.id) ||
-      v.status !== "in_progress" ||
-      typeof v.title !== "string" ||
-      v.title.length > 300 ||
-      !target ||
-      typeof target !== "object" ||
-      (target.kind !== "demo" &&
-        !(
-          target.kind === "scenario" &&
-          typeof target.scenarioId === "string" &&
-          isScenarioId(target.scenarioId)
-        ) &&
-        !(
-          target.kind === "playlist" &&
-          typeof target.playlistId === "string" &&
-          uuid.test(target.playlistId)
-        ))
-    )
-      return;
-    if (
-      !Number.isSafeInteger(v.answeredCount) ||
-      !Number.isSafeInteger(v.totalCount) ||
-      Number(v.answeredCount) < 0 ||
-      Number(v.totalCount) < 1 ||
-      Number(v.answeredCount) > Number(v.totalCount) ||
-      Number(v.totalCount) > 100 ||
-      v.completedAt !== null ||
-      v.endedAt !== null
-    )
-      return;
-    if (
-      typeof v.createdAt !== "string" ||
-      typeof v.updatedAt !== "string" ||
-      !Number.isFinite(Date.parse(v.createdAt)) ||
-      !Number.isFinite(Date.parse(v.updatedAt))
-    )
-      return;
-    let playlist;
-    if (target.kind === "playlist") {
-      try {
-        playlist = parsePlaylistSessionMetadata(v.playlist);
-        if (Number(v.totalCount) > 20) return;
-      } catch {
-        return;
-      }
+
+    if (!target || typeof target !== "object") return;
+    // Database diagnostics can include private target fields.
+    const publicTarget =
+      target.kind === "playlist"
+        ? { kind: target.kind, playlistId: target.playlistId }
+        : target.kind === "scenario"
+          ? { kind: target.kind, scenarioId: target.scenarioId }
+          : { kind: target.kind };
+    try {
+      const summary = parseSessionSummary({ ...v, target: publicTarget });
+      if (summary.status === "in_progress") return { activeSession: summary };
+    } catch {
+      // Invalid diagnostics still permit the conflict message.
     }
-    return {
-      activeSession: {
-        id: v.id,
-        title: v.title,
-        target:
-          target.kind === "demo"
-            ? { kind: "demo" }
-            : target.kind === "playlist"
-              ? { kind: "playlist", playlistId: target.playlistId as string }
-              : { kind: "scenario", scenarioId: target.scenarioId as string },
-        ...(playlist ? { playlist } : {}),
-        status: "in_progress",
-        answeredCount: v.answeredCount as number,
-        totalCount: v.totalCount as number,
-        createdAt: v.createdAt,
-        updatedAt: v.updatedAt,
-        completedAt: null,
-        endedAt: null,
-      } satisfies SessionSummary,
-    };
   }
 }
 export async function readJsonBody(request: Request): Promise<unknown> {

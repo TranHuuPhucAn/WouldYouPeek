@@ -11,6 +11,7 @@ export type ReviewPresentationInput = {
   mode: PlaybackMode;
   /** Only an intentional replay mount opts in; saved reviews stay quiet. */
   autoplayOnMount?: boolean;
+  requireContinue?: boolean;
 };
 
 export type ReviewPresentationState = {
@@ -19,6 +20,8 @@ export type ReviewPresentationState = {
   mode: PlaybackMode;
   generation: number;
   analysisVisible: boolean;
+  requireContinue: boolean;
+  resultsReady: boolean;
   status: ScenarioPlaybackStatus;
   autoplay: boolean;
 };
@@ -27,6 +30,7 @@ export type ReviewPresentationAction =
   | { type: "SYNC"; input: ReviewPresentationInput }
   | { type: "PLAYBACK"; event: ScenarioPlaybackEvent }
   | { type: "SHOW_ANALYSIS"; playbackKey: string }
+  | { type: "SKIP_TO_RESULTS"; playbackKey: string }
   | { type: "RESTART"; playbackKey: string };
 
 export function createReviewPresentation(
@@ -38,6 +42,8 @@ export function createReviewPresentation(
     mode: input.mode,
     generation: 0,
     analysisVisible: input.answerKey !== null,
+    requireContinue: input.requireContinue ?? false,
+    resultsReady: false,
     status: "idle",
     autoplay: input.mode !== "decision" && input.autoplayOnMount === true,
   };
@@ -96,20 +102,29 @@ export function reviewPresentationReducer(
     // A decision frame is never playing, even if a provider sends a late event.
     if (state.mode === "decision") return state;
     const status = event.type === "started" ? "playing" : event.type;
-    const analysisVisible =
-      state.analysisVisible ||
-      (event.type === "complete" &&
-        state.mode === "reveal" &&
-        state.answerKey !== null);
-    if (status === state.status && analysisVisible === state.analysisVisible)
-      return state;
-    return { ...state, status, analysisVisible };
+    if (status === "complete" && state.mode === "reveal" && state.answerKey) {
+      const resultsReady = state.resultsReady || state.requireContinue;
+      const analysisVisible = state.analysisVisible || !state.requireContinue;
+      if (
+        status !== state.status ||
+        resultsReady !== state.resultsReady ||
+        analysisVisible !== state.analysisVisible
+      )
+        return { ...state, status, resultsReady, analysisVisible };
+    }
+    return status === state.status ? state : { ...state, status };
   }
 
   // An event handler retained by a preceding item cannot act on its successor.
   if (action.playbackKey !== playbackKey) return state;
+  if (action.type === "SKIP_TO_RESULTS") {
+    if (!state.requireContinue || !state.answerKey || state.analysisVisible)
+      return state;
+    return { ...state, resultsReady: true, autoplay: false };
+  }
   if (action.type === "SHOW_ANALYSIS") {
-    if (state.answerKey === null) return state;
+    if (!state.answerKey || (state.requireContinue && !state.resultsReady))
+      return state;
     if (state.analysisVisible && !state.autoplay) return state;
     return { ...state, analysisVisible: true, autoplay: false };
   }
