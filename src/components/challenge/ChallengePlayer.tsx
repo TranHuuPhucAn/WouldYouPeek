@@ -219,7 +219,7 @@ export function ChallengePlayer({
               <ScenarioStage
                 key={scopeKey}
                 stageRef={playbackStage}
-                recorded={recorded}
+                source={challenge.setup.kind}
                 decision={recorded && decisionPanel}
                 results={
                   showResults &&

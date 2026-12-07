@@ -124,15 +124,28 @@ export async function checkPlaybackSmoke(
   for (const source of ["youtube", "upload"]) {
     const play = source === "upload" ? "Play" : "Play setup";
     const url = origin + "/playback-verification?source=" + source;
-    for (const { width, preview } of [
+    for (const {
+      width,
+      height = 720,
+      preview,
+      longOptions,
+      reducedMotion,
+      failSave,
+    } of [
       { width: 1440 },
       { width: 390 },
-      { width: 1200 },
+      {
+        width: 1200,
+        height: 480,
+        longOptions: true,
+        reducedMotion: true,
+        failSave: true,
+      },
       { width: 390, preview: true },
     ]) {
       await send("Emulation.setDeviceMetricsOverride", {
         width,
-        height: width === 1200 ? 480 : 720,
+        height,
         deviceScaleFactor: 1,
         mobile: false,
       });
@@ -140,12 +153,12 @@ export async function checkPlaybackSmoke(
         features: [
           {
             name: "prefers-reduced-motion",
-            value: width === 1200 ? "reduce" : "no-preference",
+            value: reducedMotion ? "reduce" : "no-preference",
           },
         ],
       });
       await navigate(
-        url + (preview ? "&preview=1" : width === 1200 ? "&long=1" : ""),
+        url + (preview ? "&preview=1" : longOptions ? "&long=1" : ""),
       );
       await until(
         "findButton('" + play + "') && !findButton('" + play + "').disabled",
@@ -159,7 +172,7 @@ export async function checkPlaybackSmoke(
       const bounds = () =>
         evaluate(`(() => {
         const rect = document.querySelector("${media}").getBoundingClientRect();
-        return [rect.left, rect.top + scrollY + (document.fullscreenElement?.scrollTop ?? 0), rect.width, rect.height].map(Math.round);
+        return [rect.left, rect.top + (document.fullscreenElement?.scrollTop ?? scrollY), rect.width, rect.height].map(Math.round);
       })()`);
       const checkPanel = async (phase) => {
         await until(
@@ -187,6 +200,17 @@ export async function checkPlaybackSmoke(
           [pageBounds[0], pageBounds[2]],
           [0, await evaluate("document.documentElement.clientWidth")],
         );
+      await click("Fullscreen");
+      await until(
+        "document.fullscreenElement && !!findButton('Exit fullscreen')",
+        "Fullscreen Setup",
+      );
+      const setupFullscreenBounds = await bounds();
+      await click("Exit fullscreen");
+      await until(
+        "!document.fullscreenElement && !!findButton('Fullscreen')",
+        "Setup in page view",
+      );
       await click(play);
       await until("!!findButton('Lock in your call')", "Decision Point");
       assert(await evaluate("findButton('Lock in your call').disabled"));
@@ -257,7 +281,26 @@ export async function checkPlaybackSmoke(
           "document.querySelectorAll('.decision-panel input')[1].checked",
         ),
       );
+      if (width === 390) {
+        for (const viewport of [
+          { width: 1024, height: 480 },
+          { width, height },
+        ]) {
+          await send("Emulation.setDeviceMetricsOverride", {
+            ...viewport,
+            deviceScaleFactor: 1,
+            mobile: false,
+          });
+          await checkPanel("decision");
+          assert(
+            await evaluate(
+              "document.querySelectorAll('.decision-panel input')[1].checked",
+            ),
+          );
+        }
+      }
       const fullscreenBounds = await bounds();
+      assert.deepEqual(fullscreenBounds, setupFullscreenBounds);
       await click("Replay setup");
       await until("!findButton('Lock in your call')", "Replay started");
       assert.deepEqual(await bounds(), fullscreenBounds);
@@ -265,9 +308,9 @@ export async function checkPlaybackSmoke(
         "document.querySelectorAll('.decision-panel input')[1]?.checked",
         "Replay retains selection",
       );
-      if (width === 1200) await evaluate("window.failSave = true");
+      if (failSave) await evaluate("window.failSave = true");
       const motion = await evaluate("window.panelMotion");
-      if (width === 1200) assert.deepEqual(motion, []);
+      if (reducedMotion) assert.deepEqual(motion, []);
       else {
         for (const duration of [220, 160]) {
           const transition = motion.find(
@@ -283,9 +326,17 @@ export async function checkPlaybackSmoke(
           );
         }
       }
+      const lockInPage = width === 1440;
+      if (lockInPage) {
+        await click("Exit fullscreen");
+        await until(
+          "!document.fullscreenElement && !!findButton('Fullscreen')",
+          "Choose in page view",
+        );
+      }
       await evaluate("findButton('Lock in your call').focus()");
       await key("Enter", 13);
-      if (width === 1200) {
+      if (failSave) {
         await until(
           "!!document.fullscreenElement.querySelector('.decision-panel button') && !!findButton('Retry save')",
           "Retry available",
@@ -301,7 +352,10 @@ export async function checkPlaybackSmoke(
         `document.querySelector("${media}") && !document.querySelector(".decision-panel") && !document.querySelector(".results-panel")`,
         "Continuation started",
       );
-      assert.deepEqual(await bounds(), fullscreenBounds);
+      assert.deepEqual(
+        await bounds(),
+        lockInPage ? pageBounds : fullscreenBounds,
+      );
       assert(
         await evaluate(
           source === "upload"
@@ -321,6 +375,15 @@ export async function checkPlaybackSmoke(
         ),
         false,
       );
+      if (lockInPage) {
+        await checkPanel("results");
+        assert.deepEqual(await bounds(), pageBounds);
+        await click("Fullscreen");
+        await until(
+          "document.fullscreenElement && !!findButton('Exit fullscreen')",
+          "Review in fullscreen",
+        );
+      }
       await checkPanel("results");
       assert.deepEqual(await bounds(), fullscreenBounds);
       await click("Exit fullscreen");
@@ -334,7 +397,7 @@ export async function checkPlaybackSmoke(
       await until("!!document.fullscreenElement", "Fullscreen Results");
       if (source === "upload") {
         await until(
-          "document.querySelector('video').paused && document.querySelector('video').currentTime === 5",
+          "document.querySelector('video').paused && Math.abs(document.querySelector('video').currentTime - 5) < 1 / 30",
           "Uploaded continuation held at authored end",
         );
       } else {

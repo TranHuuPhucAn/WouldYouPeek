@@ -1,9 +1,9 @@
 "use client";
 
+import type { ChallengeDetail } from "@/contracts/challenge";
 import {
   useEffect,
   useLayoutEffect,
-  useRef,
   useState,
   type ReactNode,
   type RefObject,
@@ -11,36 +11,58 @@ import {
 
 export function ScenarioStage({
   stageRef,
-  recorded,
+  source,
   decision,
   results,
   children,
 }: {
   stageRef: RefObject<HTMLDivElement | null>;
-  recorded: boolean;
+  source: ChallengeDetail["setup"]["kind"];
   decision?: ReactNode;
   results?: ReactNode;
   children: ReactNode;
 }) {
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState("");
-  const lastDecision = useRef<ReactNode>(null);
-  const [closing, setClosing] = useState<ReactNode>(null);
+  const [lastDecision, setLastDecision] = useState<{
+    panel: ReactNode;
+    playback: ReactNode;
+  } | null>(null);
+  if (decision && decision !== lastDecision?.panel) {
+    setLastDecision({ panel: decision, playback: children });
+  }
+  const closing = !decision && !results ? lastDecision : null;
+  const [overlay, setOverlay] = useState(false);
   useLayoutEffect(() => {
-    const previous = lastDecision.current;
-    lastDecision.current = decision;
-    if (
-      !decision &&
-      !results &&
-      previous &&
-      window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches
-    ) {
-      setClosing(previous);
-      const timer = window.setTimeout(() => setClosing(null), 160);
-      return () => window.clearTimeout(timer);
+    if (!closing) return;
+    const panel = stageRef.current?.querySelector(".scenario-panel");
+    const animations = panel?.getAnimations?.() ?? [];
+    if (!animations.length) {
+      setLastDecision(null);
+      return;
     }
-    setClosing(null);
-  }, [decision, results]);
+    let active = true;
+    void Promise.allSettled(
+      animations.map((animation) => animation.finished),
+    ).then(() => {
+      if (active) setLastDecision(null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [closing, stageRef]);
+  useLayoutEffect(() => {
+    if (!decision) return;
+    const panel = stageRef.current?.querySelector(".scenario-panel");
+    if (!panel) return;
+    const update = () =>
+      setOverlay(getComputedStyle(panel).gridRowStart === "picture");
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [!!decision, stageRef]);
   useEffect(() => {
     const update = () =>
       setFullscreen(document.fullscreenElement === stageRef.current);
@@ -59,7 +81,8 @@ export function ScenarioStage({
     }
   }
 
-  if (!recorded) return <div className="scenario-stage">{children}</div>;
+  if (source !== "youtube" && source !== "uploaded-video")
+    return <div className="scenario-stage">{children}</div>;
   const label = fullscreen ? "Exit fullscreen" : "Fullscreen";
   return (
     <div
@@ -68,6 +91,7 @@ export function ScenarioStage({
       role="group"
       aria-label="Scenario playback"
       tabIndex={-1}
+      data-overlay={overlay || undefined}
       data-panel={
         decision
           ? "decision"
@@ -91,7 +115,10 @@ export function ScenarioStage({
       }}
     >
       <div className="scenario-screen">
-        {children}
+        {/* Keep an embedded clip cued until the overlay has uncovered it. */}
+        {closing && overlay && source === "youtube"
+          ? closing.playback
+          : children}
         <button
           type="button"
           className="fullscreen-toggle"
@@ -121,9 +148,9 @@ export function ScenarioStage({
         {(decision || results || closing) && (
           <div
             className="scenario-panel"
-            inert={!!closing && !decision && !results}
+            inert={!!closing}
           >
-            {decision || results || closing}
+            {decision || results || closing?.panel}
           </div>
         )}
       </div>

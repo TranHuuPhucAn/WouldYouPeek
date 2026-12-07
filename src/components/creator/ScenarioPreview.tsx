@@ -118,7 +118,7 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
       <ScenarioStage
         key={scopeKey}
         stageRef={playbackStage}
-        recorded={true}
+        source={challenge.setup.kind}
         decision={
           state.phase === "decision" && (
             <DecisionPanel

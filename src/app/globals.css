@@ -1087,7 +1087,8 @@ fieldset:disabled input {
 }
 @media (max-width: 800px) {
   .app-shell {
-    padding: 0 24px;
+    --page-gutter: 24px;
+    padding: 0 var(--page-gutter);
   }
   .site-header {
     height: 81px;
@@ -1196,7 +1197,8 @@ fieldset:disabled input {
 }
 @media (max-width: 480px) {
   .app-shell {
-    padding: 0 18px;
+    --page-gutter: 18px;
+    padding: 0 var(--page-gutter);
   }
   .site-header {
     height: 74px;
@@ -2314,7 +2316,8 @@ select:focus-visible {
 }
 .creator-preview {
   border: 1px solid var(--line);
-  padding: 26px;
+  --preview-gutter: 26px;
+  padding: var(--preview-gutter);
   border-radius: 8px;
   margin-bottom: 30px;
 }
@@ -2495,7 +2498,8 @@ select:focus-visible {
     flex-wrap: wrap;
   }
   .creator-preview {
-    padding: 16px 12px;
+    --preview-gutter: 12px;
+    padding: 16px var(--preview-gutter);
   }
   .library-card {
     padding: 24px;
@@ -3188,6 +3192,10 @@ select:focus-visible {
   --picture-ratio: 1.77777778;
 }
 .scenario-screen {
+  --picture-width: min(100%, calc(100dvh * var(--picture-ratio)));
+  width: min(100%, max(30rem, var(--picture-width)));
+  margin-inline: auto;
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "heading" "picture" "controls" "panel" "caption";
@@ -3201,6 +3209,8 @@ select:focus-visible {
 }
 .scenario-screen :is(.uploaded-viewport, .youtube-viewport) {
   grid-area: picture;
+  width: var(--picture-width);
+  justify-self: center;
   aspect-ratio: var(--picture-ratio);
   min-height: 0;
   min-width: 0;
@@ -3249,16 +3259,26 @@ select:focus-visible {
   background: #080b0e;
 }
 .recorded-stage:fullscreen .scenario-screen {
-  width: min(100%, calc(max(120px, 100dvh - 10rem) * var(--picture-ratio)));
+  --picture-width: min(
+    100%,
+    calc(max(120px, 100dvh - 10rem) * var(--picture-ratio))
+  );
   margin-inline: auto;
 }
 .recorded-stage[data-panel="decision"] video {
   filter: blur(7px);
 }
-.recorded-stage[data-panel] .youtube-viewport > * {
+.recorded-stage:is(
+    [data-panel="decision"],
+    [data-panel="results"],
+    [data-panel="closing"][data-overlay]
+  )
+  .youtube-viewport
+  > * {
   visibility: hidden;
 }
 .scenario-panel {
+  z-index: 1;
   grid-area: panel;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -3281,22 +3301,24 @@ select:focus-visible {
   }
 }
 @media (min-width: 900px) {
-  .scenario-panel {
-    grid-area: picture;
-    justify-self: end;
-    width: clamp(20rem, 36%, 32rem);
-    min-height: 0;
-    contain: size;
-    display: grid;
-    overflow: hidden;
-    animation-name: unfold-panel;
-  }
-  .scenario-panel > section {
-    min-height: 0;
-    overflow: auto;
-  }
-  .recorded-stage[data-panel="closing"] .scenario-panel {
-    animation-name: fold-panel;
+  @container (width > 30rem) {
+    .scenario-panel {
+      grid-area: picture;
+      justify-self: end;
+      width: clamp(20rem, 36%, 32rem);
+      min-height: 0;
+      contain: size;
+      display: grid;
+      overflow: hidden;
+      animation-name: unfold-panel;
+    }
+    .scenario-panel > section {
+      min-height: 0;
+      overflow: auto;
+    }
+    .recorded-stage[data-panel="closing"] .scenario-panel {
+      animation-name: fold-panel;
+    }
   }
   @keyframes unfold-panel {
     from {
@@ -3317,19 +3339,14 @@ select:focus-visible {
 }
 @media (max-width: 700px) {
   .recorded-stage:not(:fullscreen) {
-    margin-inline: calc(-1 * var(--stage-gutter, 24px));
+    margin-inline: calc(-1 * var(--page-gutter));
   }
-  .creator-preview { --stage-gutter: 51px; }
-}
-@media (max-width: 650px) {
-  .creator-preview { --stage-gutter: 37px; }
-}
-@media (max-width: 480px) {
-  .play-shell { --stage-gutter: 18px; }
-  .creator-preview { --stage-gutter: 31px; }
+  .creator-preview .recorded-stage:not(:fullscreen) {
+    margin-inline: calc(-1 * var(--page-gutter) - var(--preview-gutter) - 1px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .recorded-stage .scenario-panel {
+  .recorded-stage[data-panel] .scenario-panel {
     animation: none;
   }
 }
