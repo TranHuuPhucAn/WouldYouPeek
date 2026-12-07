@@ -55,6 +55,17 @@ function page(
 beforeEach(() => vi.mocked(listLibraryPlayers).mockReset());
 
 describe("public player Library", () => {
+  it("links the whole scenario preview through a single title-named link", () => {
+    const player = group("TenZ", tenzId, 1);
+    const [scenario] = player.scenarios;
+    render(<PlayerLibrary initial={page([player])} />);
+    const card = within(screen.getByRole("article"));
+    const link = card.getByRole("link");
+    expect(link).toHaveAccessibleName(scenario.title);
+    expect(link).toHaveAttribute("href", `/library/${scenario.id}`);
+    expect(link).toContainElement(card.getByText(scenario.context));
+    expect(link).toContainElement(card.getByText("Explore scenario →"));
+  });
   it.each(["Player".repeat(60), normalizePlayerDisplayName("ﷺ".repeat(300))])(
     "retains long canonical display names and UUID navigation without truncating metadata %#",
     (name) => {

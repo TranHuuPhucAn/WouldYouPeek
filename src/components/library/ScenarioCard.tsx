@@ -15,21 +15,23 @@ export function ScenarioCard({
   scenario: LibraryScenarioPreview;
 }) {
   return (
-    <article className="library-card">
-      <span className="eyebrow">{item.topic}</span>
-      <h3>
-        <Link href={`/library/${item.id}`}>{item.title}</Link>
-      </h3>
-      <p>
-        {item.player.displayName} · {item.source?.agent} · {item.source?.map}
-      </p>
-      <p className="library-context">{item.context}</p>
-      <div className="library-card-footer">
-        <span>{analysisLabel(item)}</span>
-        <Link className="text-button" href={`/library/${item.id}`}>
-          Explore scenario →
-        </Link>
-      </div>
+    <article className="library-card-container">
+      <Link
+        className="library-card"
+        href={`/library/${item.id}`}
+        aria-label={item.title}
+      >
+        <span className="eyebrow">{item.topic}</span>
+        <h3>{item.title}</h3>
+        <p>
+          {item.player.displayName} · {item.source?.agent} · {item.source?.map}
+        </p>
+        <p className="library-context">{item.context}</p>
+        <div className="library-card-footer">
+          <span className="library-analysis-label">{analysisLabel(item)}</span>
+          <span className="text-button">Explore scenario →</span>
+        </div>
+      </Link>
     </article>
   );
 }
