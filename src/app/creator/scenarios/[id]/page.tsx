@@ -1,3 +1,5 @@
+import { isSamplePreview } from "@/lib/sample-preview/mode";
+import { SampleView } from "@/components/preview/SampleView";
 import { notFound } from "next/navigation";
 import { requirePageCreator } from "@/app/protected-page";
 import { findOwnedScenario } from "@/server/creator/service";
@@ -10,6 +12,12 @@ export default async function CreatorScenarioPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  if (isSamplePreview())
+    return (
+      <main className="page-shell">
+        <SampleView view="editor" id={id} />
+      </main>
+    );
   const viewer = await requirePageCreator(`/creator/scenarios/${id}`);
   try {
     const initial = await findOwnedScenario(id);

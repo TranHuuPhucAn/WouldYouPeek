@@ -1,3 +1,5 @@
+import { isSamplePreview } from "@/lib/sample-preview/mode";
+import { SampleView } from "@/components/preview/SampleView";
 import { notFound } from "next/navigation";
 import { requirePageAccount } from "@/app/protected-page";
 import { getSession } from "@/server/training/service";
@@ -9,6 +11,7 @@ export default async function SavedSessionPage({
   params: Promise<{ sessionId: string }>;
 }) {
   const { sessionId } = await params;
+  if (isSamplePreview()) return <SampleView view="session" id={sessionId} />;
   const viewer = await requirePageAccount(`/play/${sessionId}`);
   let snapshot;
   try {

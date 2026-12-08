@@ -1,0 +1,110 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { isSamplePreview } from "@/lib/sample-preview/mode";
+import { draftId } from "@/lib/sample-preview/store";
+import {
+  REVIEW_CHECKLIST_KEYS,
+  type ReviewChecklist,
+} from "@/contracts/creator";
+import {
+  getCreatorScenario,
+  saveCreatorScenario,
+  getCreatorReview,
+  reviewCreatorScenario,
+  publishCreatorScenario,
+} from "@/lib/client/creator-api";
+import { getLibraryScenario } from "@/lib/client/library-api";
+import {
+  createOrResumeSession,
+  answerSessionItem,
+  advanceSession,
+  listSessions,
+  getSession,
+} from "@/lib/client/session-api";
+
+afterEach(() => {
+  delete document.documentElement.dataset.samplePreview;
+  localStorage.clear();
+});
+it.each([
+  ["preview", "feature/editor", true],
+  ["preview", "dev", false],
+  ["preview", "main", false],
+  ["preview", "login/reset", false],
+  ["preview", "dev-tools", true],
+  ["preview", "", false],
+  ["production", "feature/editor", false],
+  ["development", "feature/editor", false],
+])("selects sample mode for %s on %s", (environment, branch, expected) => {
+  expect(isSamplePreview(String(environment), String(branch))).toBe(expected);
+});
+
+it("publishes a draft, completes it, and reads persisted history without a network request", async () => {
+  document.documentElement.dataset.samplePreview = "feature/editor";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => {
+      throw new Error("Unexpected network request");
+    }),
+  );
+  vi.stubGlobal("navigator", {
+    locks: {
+      request: (_key: string, work: () => unknown) => Promise.resolve(work()),
+    },
+  });
+  const requestId = () => crypto.randomUUID();
+  const draft = await getCreatorScenario(draftId);
+  const content = {
+    ...draft.draft.content,
+    title: "Practice after the update",
+  };
+  const saved = await saveCreatorScenario(draftId, {
+    requestId: requestId(),
+    expectedRevision: draft.revision,
+    content,
+  });
+  expect((await getCreatorScenario(draftId)).draft.content.title).toBe(
+    content.title,
+  );
+  const preview = await getCreatorReview(draftId, saved.scenario.revision);
+  const checklist = Object.fromEntries(
+    REVIEW_CHECKLIST_KEYS.map((key) => [key, true]),
+  ) as ReviewChecklist;
+  const reviewed = await reviewCreatorScenario(draftId, {
+    requestId: requestId(),
+    expectedRevision: preview.scenario.revision,
+    checklist,
+  });
+  await publishCreatorScenario(draftId, {
+    requestId: requestId(),
+    expectedRevision: reviewed.scenario.revision,
+    reviewId: reviewed.scenario.review!.id,
+  });
+  expect((await getLibraryScenario(draftId)).title).toBe(content.title);
+  const { session } = await createOrResumeSession({
+    requestId: requestId(),
+    target: { kind: "scenario", scenarioId: draftId },
+  });
+  const item = session.items[0];
+  const answered = await answerSessionItem(session.id, item.id, {
+    requestId: requestId(),
+    expectedRevision: session.revision,
+    optionId: item.challenge.options[0].id,
+  });
+  await advanceSession(session.id, {
+    requestId: requestId(),
+    expectedRevision: answered.session.revision,
+    fromItemId: item.id,
+  });
+  expect((await getSession(session.id)).phase).toBe("completed");
+  expect((await listSessions()).sessions[0]).toMatchObject({
+    id: session.id,
+    title: content.title,
+    status: "completed",
+    answeredCount: 1,
+  });
+  document.documentElement.dataset.samplePreview = "feature/another";
+  expect((await listSessions()).sessions).toEqual([]);
+  expect((await getCreatorScenario(draftId)).draft.content.title).not.toBe(
+    content.title,
+  );
+});

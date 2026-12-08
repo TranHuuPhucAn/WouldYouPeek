@@ -4,6 +4,12 @@ A Valorant decision-practice app for advanced players. Watch a professional play
 
 Matching the pro and making a defensible decision are separate outcomes. Creators can author, review and publish their own scenarios and assemble them into ordered playlists. Explanations distinguish creator-written or AI-assisted analysis; the original demo retains its AI-authored attribution. Observable facts and missing context remain separate from interpretations.
 
+## Test a Vercel branch preview
+
+Open a preview deployment of any Git branch except `main`, `dev`, or a branch starting with `login/`. The app opens as a sample creator using data saved in that browser. Vercel supplies the environment and branch name. Production and the excluded branches use the regular sign-in flow.
+
+Open **Creator** to edit the sample draft, save it, complete its review checklist, and publish it. Open the published scenario in **Library**, finish a practice session, and check **History**. Saved edits and sessions survive a refresh at the same preview URL. A new deployment URL can start fresh. These workflows run without Supabase or Turnstile. Recorded clips use YouTube.
+
 ## Run locally
 
 Install **Node.js 24.x**, npm, **FFmpeg** (including `ffprobe`), and a running **Docker Desktop** (or compatible Docker runtime). On macOS, `brew install ffmpeg` supplies the video tools; on Ubuntu, use `sudo apt-get install ffmpeg`. The Supabase CLI is pinned in the project’s development dependencies; a global installation or hosted Supabase account is unnecessary for local development. Local development uses no paid services or AI APIs. The full verification suite additionally requires **age** for real backup-encryption tests (`brew install age` or `sudo apt-get install age`).

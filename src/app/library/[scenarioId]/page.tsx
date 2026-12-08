@@ -1,3 +1,5 @@
+import { isSamplePreview } from "@/lib/sample-preview/mode";
+import { SampleView } from "@/components/preview/SampleView";
 import { notFound } from "next/navigation";
 import { getCurrentAccount } from "@/server/auth/guards";
 import { getLibraryScenario } from "@/server/library/service";
@@ -14,6 +16,8 @@ export async function generateMetadata({
   params: Promise<{ scenarioId: string }>;
 }) {
   const { scenarioId } = await params;
+  if (isSamplePreview())
+    return { title: "Sample Library", robots: { index: false, follow: false } };
   try {
     const item = await getLibraryScenario(scenarioId);
     return getPublicPageMetadata({
@@ -30,8 +34,9 @@ export default async function LibraryScenarioPage({
 }: {
   params: Promise<{ scenarioId: string }>;
 }) {
-  const { scenarioId } = await params,
-    viewer = await getCurrentAccount();
+  const { scenarioId } = await params;
+  if (isSamplePreview()) return <SampleView view="scenario" id={scenarioId} />;
+  const viewer = await getCurrentAccount();
   try {
     const item = await getLibraryScenario(scenarioId);
     return (
