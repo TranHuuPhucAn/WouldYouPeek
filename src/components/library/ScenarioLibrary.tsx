@@ -7,13 +7,13 @@ import { ScenarioCard } from "./ScenarioCard";
 export function ScenarioLibrary({
   initial,
   partialPreview = false,
-  showType = false,
+  exploreCard = false,
   untouched,
   playerId,
 }: {
   initial: LibraryListResponse;
   partialPreview?: boolean;
-  showType?: boolean;
+  exploreCard?: boolean;
   untouched?: boolean;
   playerId?: string;
 }) {
@@ -80,7 +80,7 @@ export function ScenarioLibrary({
       )}
       <div className="library-grid">
         {list.scenarios.map((item) => (
-          <ScenarioCard key={item.id} scenario={item} showType={showType} />
+          <ScenarioCard key={item.id} scenario={item} exploreCard={exploreCard} />
         ))}
       </div>
       {error && (

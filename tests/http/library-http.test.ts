@@ -297,7 +297,11 @@ describe("public player Library through real Next HTTP routes", () => {
     }
     const explorePath = `/library?query=${encodeURIComponent(playerName)}`;
     const explore = await visit(explorePath);
-    const href = explore.querySelector("a.library-card")!.getAttribute("href")!;
+    const scenarioLink = [...explore.querySelectorAll("article a")].find((link) =>
+      link.textContent?.includes("Open scenario →"),
+    );
+    expect(scenarioLink).toBeDefined();
+    const href = scenarioLink!.getAttribute("href")!;
     const shared = await visit(href);
     expect(
       [...shared.querySelectorAll("button")].some(

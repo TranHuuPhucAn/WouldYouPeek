@@ -13,19 +13,19 @@ export function analysisLabel(item: LibraryScenarioPreview) {
 
 export function ScenarioCard({
   scenario: item,
-  showType = false,
+  exploreCard = false,
 }: {
   scenario: LibraryScenarioPreview;
-  showType?: boolean;
+  exploreCard?: boolean;
 }) {
   return (
-    <article className={showType ? styles.container : "library-card-container"}>
+    <article className={exploreCard ? styles.container : "library-card-container"}>
       <Link
-        className={showType ? styles.card : "library-card"}
+        className={exploreCard ? styles.card : "library-card"}
         href={`/library/${item.id}`}
         aria-label={item.title}
       >
-        {showType && (
+        {exploreCard && (
           <svg
             className={styles.mark}
             viewBox="-68 -68 136 136"
@@ -38,8 +38,8 @@ export function ScenarioCard({
             <rect x="-9" y="-9" width="18" height="18" strokeWidth="2" />
           </svg>
         )}
-        <span className={showType ? styles.kicker : "eyebrow"}>
-          {showType && (
+        <span className={exploreCard ? styles.kicker : "eyebrow"}>
+          {exploreCard && (
             <>
               <span>Scenario</span> ·{" "}
             </>
@@ -47,20 +47,20 @@ export function ScenarioCard({
           {item.topic}
         </span>
         <h3>{item.title}</h3>
-        <p className={showType ? styles.meta : undefined}>
+        <p className={exploreCard ? styles.meta : undefined}>
           {[item.player.displayName, item.source?.agent, item.source?.map]
             .filter(Boolean)
             .join(" · ")}
         </p>
-        <p className={showType ? styles.context : "library-context"}>
+        <p className={exploreCard ? styles.context : "library-context"}>
           {item.context}
         </p>
-        <div className={showType ? styles.footer : "library-card-footer"}>
-          <span className={showType ? styles.credit : "library-analysis-label"}>
+        <div className={exploreCard ? styles.footer : "library-card-footer"}>
+          <span className={exploreCard ? styles.credit : "library-analysis-label"}>
             {analysisLabel(item)}
           </span>
-          <span className={showType ? styles.action : "text-button"}>
-            {showType ? "Open scenario →" : "Explore scenario →"}
+          <span className={exploreCard ? styles.action : "text-button"}>
+            {exploreCard ? "Open scenario →" : "Explore scenario →"}
           </span>
         </div>
       </Link>
