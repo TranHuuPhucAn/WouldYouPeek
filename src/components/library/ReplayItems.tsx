@@ -4,20 +4,19 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { replayItem } from "@/app/library/replay-action";
 import type {
-  ReplayItem,
+  ReplayCardItem,
   ReplayResult,
   ReplayConfirmation,
 } from "@/contracts/library";
-
-function itemKey(item: ReplayItem) {
-  return `${item.kind}:${item.id}`;
-}
+import { PlaylistCard } from "./PlaylistCard";
+import { ScenarioCard } from "./ScenarioCard";
+import styles from "./LibraryCard.module.css";
 
 export function ReplayItems({
   items,
   viewerId,
 }: {
-  items: ReplayItem[];
+  items: ReplayCardItem[];
   viewerId: string;
 }) {
   const router = useRouter();
@@ -26,24 +25,27 @@ export function ReplayItems({
   const [pending, setPending] = useState(false);
   const running = useRef(false);
   const command = useRef<{
-    key: string;
+    playlistId: string;
     confirmation?: ReplayConfirmation;
     requestId: string;
   } | null>(null);
 
   async function startPlaylist(
-    item: ReplayItem,
+    playlistId: string,
     confirmation?: ReplayConfirmation,
   ) {
     if (running.current) return;
     running.current = true;
     setPending(true);
-    const key = itemKey(item);
-    setSelected(key);
+    setSelected(playlistId);
     setResult(undefined);
-    if (!command.current || command.current.key !== key || confirmation)
+    if (
+      !command.current ||
+      command.current.playlistId !== playlistId ||
+      confirmation
+    )
       command.current = {
-        key,
+        playlistId,
         confirmation,
         requestId: crypto.randomUUID(),
       };
@@ -51,7 +53,7 @@ export function ReplayItems({
       const response = await replayItem(
         viewerId,
         "playlist",
-        item.id,
+        playlistId,
         command.current.requestId,
         command.current.confirmation,
       );
@@ -72,32 +74,20 @@ export function ReplayItems({
       <h2 id="replay-heading" className="library-filter-heading">
         Replay a Scenario
       </h2>
-      {items.map((item) => (
-        <article className="surface-card" key={itemKey(item)}>
-          <span className="eyebrow">
-            {item.kind === "playlist" ? "Playlist" : "Scenario"}
-          </span>
-          {item.kind === "scenario" ? (
-            <Link
-              className="button button-secondary"
-              href={`/library/${item.id}`}
-              aria-disabled={pending}
-              onNavigate={(event) => {
-                if (pending) event.preventDefault();
-              }}
-            >
-              Replay {item.title}
-            </Link>
-          ) : (
-            <button
-              className="button button-secondary"
-              disabled={pending}
-              onClick={() => void startPlaylist(item)}
-            >
-              Replay {item.title}
-            </button>
-          )}
-          {selected === itemKey(item) &&
+      <div className="library-grid">
+        {items.map((item) => {
+          if (item.kind === "scenario")
+            return (
+              <ScenarioCard
+                key={`scenario:${item.scenario.id}`}
+                scenario={item.scenario}
+                sharedCard
+                navigationPending={pending}
+              />
+            );
+          const { playlist } = item;
+          const feedback =
+            selected === playlist.id &&
             (pending ? (
               <p role="status">Opening replay…</p>
             ) : (
@@ -110,14 +100,14 @@ export function ReplayItems({
                       ? "Every choice is saved. Finishing this session marks it complete in History."
                       : "Ending it keeps your saved choices in History."}
                   </p>
-                  <div className="card-actions">
+                  <div className={styles.replayControls}>
                     <Link href={`/play/${result.active.id}`}>
                       Resume current session
                     </Link>
                     <button
                       className="button button-primary"
                       onClick={() =>
-                        void startPlaylist(item, {
+                        void startPlaylist(playlist.id, {
                           id: result.active.id,
                           revision: result.active.revision,
                         })
@@ -128,7 +118,7 @@ export function ReplayItems({
                         : "End session and replay"}
                     </button>
                     <button
-                      className="text-button"
+                      className={styles.action}
                       onClick={() => setResult(undefined)}
                     >
                       Cancel
@@ -138,9 +128,22 @@ export function ReplayItems({
               ) : (
                 "error" in result && <p role="alert">{result.error}</p>
               ))
-            ))}
-        </article>
-      ))}
+            ));
+          return (
+            <PlaylistCard
+              key={`playlist:${playlist.id}`}
+              playlist={playlist}
+              headingLevel={3}
+              libraryAction={{
+                kind: "replay",
+                pending,
+                onReplay: () => void startPlaylist(playlist.id),
+                feedback,
+              }}
+            />
+          );
+        })}
+      </div>
     </section>
   );
 }

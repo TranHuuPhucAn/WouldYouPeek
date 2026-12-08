@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 
-import styles from "./ScenarioCard.module.css";
+import { LibraryCardCrosshair } from "./LibraryCardCrosshair";
+import styles from "./LibraryCard.module.css";
 
 export function analysisLabel(item: LibraryScenarioPreview) {
   if (item.editorialOrigin === "curated")
@@ -13,33 +14,29 @@ export function analysisLabel(item: LibraryScenarioPreview) {
 
 export function ScenarioCard({
   scenario: item,
-  exploreCard = false,
+  sharedCard = false,
+  navigationPending = false,
 }: {
   scenario: LibraryScenarioPreview;
-  exploreCard?: boolean;
+  sharedCard?: boolean;
+  navigationPending?: boolean;
 }) {
   return (
-    <article className={exploreCard ? styles.container : "library-card-container"}>
+    <article
+      className={sharedCard ? styles.container : "library-card-container"}
+    >
       <Link
-        className={exploreCard ? styles.card : "library-card"}
+        className={sharedCard ? styles.card : "library-card"}
         href={`/library/${item.id}`}
         aria-label={item.title}
+        aria-disabled={navigationPending || undefined}
+        onNavigate={
+          navigationPending ? (event) => event.preventDefault() : undefined
+        }
       >
-        {exploreCard && (
-          <svg
-            className={styles.mark}
-            viewBox="-68 -68 136 136"
-            fill="none"
-            stroke="currentColor"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <path d="M-68 0H-9 M9 0H68 M0 -68V-9 M0 9V68" strokeWidth="3" />
-            <rect x="-9" y="-9" width="18" height="18" strokeWidth="2" />
-          </svg>
-        )}
-        <span className={exploreCard ? styles.kicker : "eyebrow"}>
-          {exploreCard && (
+        {sharedCard && <LibraryCardCrosshair />}
+        <span className={sharedCard ? styles.kicker : "eyebrow"}>
+          {sharedCard && (
             <>
               <span>Scenario</span> ·{" "}
             </>
@@ -47,20 +44,22 @@ export function ScenarioCard({
           {item.topic}
         </span>
         <h3>{item.title}</h3>
-        <p className={exploreCard ? styles.meta : undefined}>
+        <p className={sharedCard ? styles.meta : undefined}>
           {[item.player.displayName, item.source?.agent, item.source?.map]
             .filter(Boolean)
             .join(" · ")}
         </p>
-        <p className={exploreCard ? styles.context : "library-context"}>
+        <p className={sharedCard ? styles.context : "library-context"}>
           {item.context}
         </p>
-        <div className={exploreCard ? styles.footer : "library-card-footer"}>
-          <span className={exploreCard ? styles.credit : "library-analysis-label"}>
+        <div className={sharedCard ? styles.footer : "library-card-footer"}>
+          <span
+            className={sharedCard ? styles.credit : "library-analysis-label"}
+          >
             {analysisLabel(item)}
           </span>
-          <span className={exploreCard ? styles.action : "text-button"}>
-            {exploreCard ? "Open scenario →" : "Explore scenario →"}
+          <span className={sharedCard ? styles.action : "text-button"}>
+            {sharedCard ? "Open scenario →" : "Explore scenario →"}
           </span>
         </div>
       </Link>

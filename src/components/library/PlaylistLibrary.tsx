@@ -107,6 +107,7 @@ export function PlaylistLibrary({
             key={playlist.id}
             playlist={playlist}
             headingLevel={explore ? 3 : 2}
+            libraryAction={explore ? { kind: "open" } : undefined}
           />
         ))}
       </div>

@@ -80,7 +80,11 @@ export function ScenarioLibrary({
       )}
       <div className="library-grid">
         {list.scenarios.map((item) => (
-          <ScenarioCard key={item.id} scenario={item} exploreCard={exploreCard} />
+          <ScenarioCard
+            key={item.id}
+            scenario={item}
+            sharedCard={exploreCard}
+          />
         ))}
       </div>
       {error && (
