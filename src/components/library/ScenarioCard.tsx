@@ -21,7 +21,9 @@ export function ScenarioCard({
         href={`/library/${item.id}`}
         aria-label={item.title}
       >
-        <span className="eyebrow">{item.topic}</span>
+        <span className="eyebrow">
+          <span>Scenario</span> · {item.topic}
+        </span>
         <h3>{item.title}</h3>
         <p>
           {item.player.displayName} · {item.source?.agent} · {item.source?.map}

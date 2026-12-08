@@ -3,13 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { PlayerListResponse } from "@/contracts/player";
 import { listLibraryPlayers } from "@/lib/client/library-api";
+import type { LibraryPlaylistResponse } from "@/contracts/playlist";
+import { PlaylistLibrary } from "./PlaylistLibrary";
 import { PlayerSection } from "./PlayerSection";
 
 export function PlayerLibrary({
   initial,
+  playlists,
   query = "",
 }: {
   initial: PlayerListResponse;
+  playlists?: LibraryPlaylistResponse;
   query?: string;
 }) {
   const [list, setList] = useState(initial);
@@ -50,7 +54,10 @@ export function PlayerLibrary({
     }
   }
   return (
-    <div className="player-library">
+    <section className="player-library" aria-labelledby="explore-heading">
+      <h2 id="explore-heading" className="library-filter-heading">
+        Explore
+      </h2>
       <form action="/library" className="library-search" role="search">
         <label htmlFor="player-search">Search players</label>
         <div>
@@ -72,16 +79,20 @@ export function PlayerLibrary({
           )}
         </div>
       </form>
-      <h2 className="library-filter-heading">
-        {query ? `Players matching “${query}”` : "All players"}
-      </h2>
-      {!list.players.length && (
+      {playlists && playlists.playlists.length > 0 && (
+        <PlaylistLibrary initial={playlists} query={query} explore />
+      )}
+      {!list.players.length && !playlists?.playlists.length && (
         <section className="surface-card creator-empty">
-          <h3>{query ? "No players found." : "No scenarios available yet."}</h3>
+          <h3>
+            {query
+              ? "No players found."
+              : "No scenarios or playlists available yet."}
+          </h3>
           <p>
             {query
               ? "Try another player name or browse all players."
-              : "Published scenarios will appear here when they are ready."}
+              : "Published scenarios and playlists will appear here when they are ready."}
           </p>
           {query && (
             <Link className="text-button" href="/library">
@@ -111,6 +122,6 @@ export function PlayerLibrary({
               : "Load more players"}
         </button>
       )}
-    </div>
+    </section>
   );
 }

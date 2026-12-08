@@ -88,7 +88,7 @@ describe("public player Library", () => {
   it("shows all players with real counts, three previews, and canonical player links", () => {
     const tenz = group();
     render(<PlayerLibrary initial={page([tenz])} />);
-    expect(screen.getByRole("heading", { name: "All players" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Explore" })).toBeVisible();
     const section = screen.getByRole("region", { name: "TenZ" });
     expect(within(section).getByText("7 scenarios")).toBeVisible();
     expect(within(section).getAllByRole("article")).toHaveLength(3);
@@ -135,16 +135,16 @@ describe("public player Library", () => {
     expect(
       within(form).getByRole("link", { name: "Clear search" }),
     ).toHaveAttribute("href", "/library");
-    expect(
-      screen.getByRole("heading", { name: "Players matching “Ten”" }),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Explore" })).toBeVisible();
     expect(listLibraryPlayers).not.toHaveBeenCalled();
   });
 
   it("keeps empty catalogue and empty search states useful", () => {
     const view = render(<PlayerLibrary initial={page([])} />);
     expect(
-      screen.getByRole("heading", { name: "No scenarios available yet." }),
+      screen.getByRole("heading", {
+        name: "No scenarios or playlists available yet.",
+      }),
     ).toBeVisible();
     expect(
       screen.queryByRole("link", { name: /demo/i }),

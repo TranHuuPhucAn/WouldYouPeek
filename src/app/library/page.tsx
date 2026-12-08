@@ -7,6 +7,7 @@ export function generateMetadata() {
 import Link from "next/link";
 import { LibrarySectionNav } from "@/components/library/LibrarySectionNav";
 import { getCurrentAccount } from "@/server/auth/guards";
+import { listPublishedPlaylists } from "@/server/playlists/service";
 import { getPlayers } from "@/server/players/service";
 import { getActiveSessionSummary } from "@/server/training/service";
 import { PlayerLibrary } from "@/components/library/PlayerLibrary";
@@ -23,8 +24,8 @@ export default async function LibraryPage({
   const viewer = sample ? null : await getCurrentAccount();
   const [catalogue, saved] = await Promise.allSettled([
     sample
-      ? Promise.resolve({ players: [], nextCursor: null })
-      : getPlayers({ query }),
+      ? Promise.resolve(null)
+      : Promise.all([getPlayers({ query }), listPublishedPlaylists(query)]),
     viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
   ]);
   return (
@@ -57,8 +58,13 @@ export default async function LibraryPage({
       )}
       {sample ? (
         <SampleView view="library" query={query} />
-      ) : catalogue.status === "fulfilled" ? (
-        <PlayerLibrary key={query} initial={catalogue.value} query={query} />
+      ) : catalogue.status === "fulfilled" && catalogue.value ? (
+        <PlayerLibrary
+          key={query}
+          initial={catalogue.value[0]}
+          playlists={catalogue.value[1]}
+          query={query}
+        />
       ) : (
         <section className="surface-card creator-empty" role="alert">
           <h2>The library couldn’t load.</h2>

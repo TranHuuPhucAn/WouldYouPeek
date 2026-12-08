@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { listLibraryScenarios } from "@/lib/client/library-api";
 import LibraryPage from "@/app/library/page";
 import PlayerPage from "@/app/library/players/[playerId]/page";
 import DemoPage from "@/app/demo/page";
@@ -9,12 +10,18 @@ import SignUpPage from "@/app/(auth)/sign-up/page";
 import CheckEmailPage from "@/app/(auth)/check-email/page";
 import { getCurrentAccount } from "@/server/auth/guards";
 import { getPlayers, getPlayer } from "@/server/players/service";
+import { preview as playlistPreview } from "./playlist-fixtures";
+import { listPublishedPlaylists } from "@/server/playlists/service";
 import { getLibrary } from "@/server/library/service";
 import { getActiveSessionSummary } from "@/server/training/service";
 import { TENZ_PLAYER_ID } from "@/contracts/player";
 import { ApiError } from "@/server/http";
 import { libraryEntry } from "./creator-fixtures";
 import { sessionSummary, viewer } from "./session-fixtures";
+vi.mock("@/lib/client/library-api", async (original) => ({
+  ...(await original<typeof import("@/lib/client/library-api")>()),
+  listLibraryScenarios: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth/challenge", () => ({
   getAuthChallengeConfig: () => ({ kind: "none" }),
@@ -31,6 +38,9 @@ vi.mock("@/server/auth/guards", () => ({ getCurrentAccount: vi.fn() }));
 vi.mock("@/server/players/service", () => ({
   getPlayers: vi.fn(),
   getPlayer: vi.fn(),
+}));
+vi.mock("@/server/playlists/service", () => ({
+  listPublishedPlaylists: vi.fn(),
 }));
 vi.mock("@/server/library/service", () => ({ getLibrary: vi.fn() }));
 vi.mock("@/server/training/service", () => ({
@@ -64,6 +74,9 @@ beforeEach(() => {
       nextCursor: null,
     });
   vi.mocked(getPlayer).mockReset().mockResolvedValue(libraryEntry().player);
+  vi.mocked(listPublishedPlaylists)
+    .mockReset()
+    .mockResolvedValue({ playlists: [playlistPreview()], nextCursor: null });
   vi.mocked(getLibrary)
     .mockReset()
     .mockResolvedValue({ scenarios: [libraryEntry()], nextCursor: null });
@@ -72,6 +85,53 @@ beforeEach(() => {
     .mockResolvedValue(sessionSummary());
 });
 describe("public Library and compatibility pages", () => {
+  it("lets a guest browse beyond a player’s initial previews inside Explore", async () => {
+    const first = libraryEntry();
+    const later = {
+      ...first,
+      id: "another-scenario",
+      title: "Another decision",
+    };
+    vi.mocked(getPlayers).mockResolvedValue({
+      players: [{ player: first.player, scenarioCount: 2, scenarios: [first] }],
+      nextCursor: null,
+    });
+    vi.mocked(listLibraryScenarios).mockResolvedValue({
+      scenarios: [first, later],
+      nextCursor: null,
+    });
+    render(await page());
+    fireEvent.click(
+      screen.getByRole("button", { name: "Load more scenarios" }),
+    );
+    expect(
+      await screen.findByRole("link", { name: later.title }),
+    ).toHaveAttribute("href", "/library/another-scenario");
+    expect(screen.getAllByRole("link", { name: first.title })).toHaveLength(1);
+  });
+  it.each([null, viewer])(
+    "opens Explore first for a player without sessions %#",
+    async (account) => {
+      vi.mocked(getCurrentAccount).mockResolvedValue(account);
+      vi.mocked(getActiveSessionSummary).mockResolvedValue(null);
+      render(await page("TenZ"));
+      expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent(
+        "Explore",
+      );
+      expect(
+        screen.getByRole("link", { name: libraryEntry().title }),
+      ).toHaveAttribute("href", `/library/${libraryEntry().id}`);
+      expect(screen.getByText("Scenario", { exact: true })).toBeVisible();
+      expect(screen.getByText(/(?:curated|creator) playlist/i)).toBeVisible();
+      expect(
+        screen.getByRole("link", { name: playlistPreview().title }),
+      ).toHaveAttribute("href", `/library/playlists/${playlistPreview().id}`);
+      expect(
+        screen.getByRole("link", { name: "View all TenZ scenarios →" }),
+      ).toHaveAttribute("href", `/library/players/${libraryEntry().player.id}`);
+      expect(listPublishedPlaylists).toHaveBeenCalledWith("TenZ");
+    },
+  );
   it.each([null, { ...viewer, emailVerified: false }])(
     "serves the catalogue without requesting private progress for visitor %#",
     async (account) => {
