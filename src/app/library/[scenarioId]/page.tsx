@@ -1,10 +1,12 @@
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { SampleView } from "@/components/preview/SampleView";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentAccount } from "@/server/auth/guards";
 import { getLibraryScenario } from "@/server/library/service";
+import { getActiveSessionSummary } from "@/server/training/service";
 import { ApiError } from "@/server/http";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
+import { isScenarioId, normalizeScenarioId } from "@/lib/scenario-id";
 import {
   getPublicPageMetadata,
   getUnavailableMetadata,
@@ -36,7 +38,14 @@ export default async function LibraryScenarioPage({
 }) {
   const { scenarioId } = await params;
   if (isSamplePreview()) return <SampleView view="scenario" id={scenarioId} />;
+  if (!isScenarioId(scenarioId)) notFound();
   const viewer = await getCurrentAccount();
+  const active = viewer?.emailVerified ? await getActiveSessionSummary() : null;
+  if (
+    active?.target.kind === "scenario" &&
+    active.target.scenarioId === normalizeScenarioId(scenarioId)
+  )
+    redirect(`/play/${active.id}`);
   try {
     const item = await getLibraryScenario(scenarioId);
     return (

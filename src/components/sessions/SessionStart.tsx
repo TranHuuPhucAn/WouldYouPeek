@@ -50,9 +50,7 @@ function SessionStartState({
   );
   const [closed, setClosed] = useState(false);
   const startButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (closed) startButton.current?.focus();
-  }, [closed]);
+  const restoreStartFocus = useRef(false);
   const router = useRouter(),
     requestId = useRef<string | null>(null),
     request = useRef<AbortController | null>(null),
@@ -62,6 +60,12 @@ function SessionStartState({
     [active, setActive] = useState<SessionSummary | null>(null),
     [unavailable, setUnavailable] = useState(false),
     [identityChanged, setIdentityChanged] = useState(false);
+  useEffect(() => {
+    if (!active && restoreStartFocus.current) {
+      restoreStartFocus.current = false;
+      startButton.current?.focus();
+    }
+  }, [active]);
   useEffect(() => {
     valid.current = true;
     const invalidate = () => {
@@ -107,10 +111,14 @@ function SessionStartState({
           onFreshStart &&
           response.created &&
           response.session.phase === "setup"
-        )
+        ) {
+          // Refreshing the Scenario URL here would resume it as a saved player
+          // and cut off the playback requested by this Start press.
           onFreshStart(response.session);
-        else router.push(`/play/${response.session.id}`);
-        router.refresh();
+        } else {
+          router.push(`/play/${response.session.id}`);
+          router.refresh();
+        }
       }
     } catch (error) {
       if (controller.signal.aborted || !valid.current) return;
@@ -196,11 +204,15 @@ function SessionStartState({
       }
     }
   }
-  function handleSessionEnded(id: string) {
-    if (!valid.current || active?.id !== id) return;
+  function clearConflict() {
+    restoreStartFocus.current = true;
     setActive(null);
     setActiveSnapshot(null);
     setError(null);
+  }
+  function handleSessionEnded(id: string) {
+    if (!valid.current || active?.id !== id) return;
+    clearConflict();
     setClosed(true);
   }
   const startControl = identityChanged ? (
@@ -287,7 +299,14 @@ function SessionStartState({
           <Link className="button button-primary" href={`/play/${active.id}`}>
             Resume current session →
           </Link>
-          {activeSnapshot && viewer ? (
+          {!playlist && active.answeredCount === active.totalCount ? (
+            <Link
+              className="button button-secondary"
+              href={`/play/${active.id}`}
+            >
+              Finish current session
+            </Link>
+          ) : activeSnapshot && viewer ? (
             <ActiveSessionEndControl
               key={activeSnapshot.id}
               snapshot={activeSnapshot}
@@ -301,6 +320,15 @@ function SessionStartState({
               onClick={() => void loadActiveSessionForEnd()}
             >
               {pending ? "Checking saved session…" : "End current session"}
+            </button>
+          )}
+          {!playlist && !activeSnapshot && (
+            <button
+              className="text-button"
+              disabled={pending}
+              onClick={clearConflict}
+            >
+              Cancel
             </button>
           )}
         </>

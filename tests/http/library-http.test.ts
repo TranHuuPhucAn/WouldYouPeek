@@ -429,6 +429,17 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(session.items).toHaveLength(1);
       expect(session.items[0].challenge.id).toBe(id);
       expect(session.items[0].answer).toBeNull();
+      const scenarioPath = `/library/${id}`;
+      const sessionPath = `/play/${session.id}`;
+      expectRedirect(await page(browser, scenarioPath), sessionPath);
+      const visitor = await page(emptyLearner, scenarioPath);
+      expect(visitor.response.status).toBe(200);
+      expect(visitor.html).toContain("Start Scenario");
+      expect(visitor.html).not.toContain(sessionPath);
+      const freshPlayer = parseHtml((await page(browser, sessionPath)).html);
+      expect(freshPlayer.querySelector("main")!.textContent).toContain(
+        "Play setup",
+      );
       await expectLibraryResume(browser, session);
       await expectLibraryResume(emptyLearner, null);
       expectRedirect(await page(browser, "/play"), `/play/${session.id}`);
@@ -460,6 +471,12 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(answered.response.status).toBe(200);
       expect(answered.data.session.phase).toBe("review");
       const returning = await loginBrowser(seedUsers[index]);
+      expectRedirect(await page(returning, scenarioPath), sessionPath);
+      const debrief = parseHtml((await page(returning, sessionPath)).html);
+      expect(
+        debrief.querySelector('[aria-label="Answer feedback"] .chosen-call')
+          ?.textContent,
+      ).toBe(item.challenge.options[0].label);
       await expectLibraryResume(returning, answered.data.session);
       const completed = await api(
         returning,
@@ -472,6 +489,47 @@ describe("public player Library through real Next HTTP routes", () => {
       );
       expect(completed.response.status).toBe(200);
       await expectLibraryResume(returning, null);
+
+      const listing = parseHtml((await page(returning, "/library")).html);
+      const replayLink = listing.querySelector(
+        `#replay-heading + article a[href="${scenarioPath}"]`,
+      );
+      expect(replayLink?.textContent).toBe(`Replay ${title}`);
+      const preview = parseHtml(
+        (await page(returning, replayLink!.getAttribute("href")!)).html,
+      );
+      expect(
+        preview.querySelector('[aria-label="The situation"]')?.textContent,
+      ).toContain(item.challenge.context);
+      expect(preview.querySelector("main")!.textContent).toContain(
+        "Start Scenario",
+      );
+      await expectLibraryResume(returning, null);
+
+      const replay = await api<CreateSessionResponse>(
+        returning,
+        "/api/sessions",
+        {
+          requestId: randomUUID(),
+          target: { kind: "scenario", scenarioId: id },
+        },
+      );
+      expect(replay.response.status).toBe(200);
+      expect(replay.data.created).toBe(true);
+      expect(replay.data.session.id).not.toBe(session.id);
+      expect(replay.data.session.items[0].answer).toBeNull();
+      await expectLibraryResume(returning, replay.data.session);
+      expectRedirect(
+        await page(returning, scenarioPath),
+        `/play/${replay.data.session.id}`,
+      );
+      const savedHistory = parseHtml((await page(returning, "/history")).html);
+      const oldRun = savedHistory.querySelector(`a[href="${sessionPath}"]`)!;
+      expect(oldRun.textContent).toContain("Review session");
+      const recap = parseHtml((await page(returning, sessionPath)).html);
+      expect(recap.querySelector(".recap-card")?.textContent).toContain(
+        item.challenge.options[0].label,
+      );
     },
   );
 

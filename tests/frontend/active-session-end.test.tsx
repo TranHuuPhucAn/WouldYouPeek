@@ -49,6 +49,27 @@ it("shows the conflict message without a resume link for an invalid session summ
   ).toBeNull();
 });
 
+it("cancels a conflicting start and leaves the same run available to resume", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation(async () => conflict()),
+  );
+  const user = userEvent.setup();
+  view();
+  await user.click(screen.getByRole("button", { name: "Start Scenario" }));
+  const resume = await screen.findByRole("link", {
+    name: /Resume current session/,
+  });
+  expect(resume).toHaveAttribute("href", `/play/${snapshot().id}`);
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  const start = screen.getByRole("button", { name: "Start Scenario" });
+  expect(start).toHaveFocus();
+  await user.click(start);
+  expect(
+    await screen.findByRole("link", { name: /Resume current session/ }),
+  ).toHaveAttribute("href", `/play/${snapshot().id}`);
+});
+
 it("fetches a fresh revision, ends, then requires a separate explicit new start", async () => {
   const fetcher = vi
     .fn()
