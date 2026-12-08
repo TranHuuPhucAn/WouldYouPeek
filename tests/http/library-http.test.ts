@@ -386,11 +386,16 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(answered.data.session.phase).toBe("review");
       const returning = await loginBrowser(seedUsers[index]);
       await expectLibraryResume(returning, answered.data.session);
-      const ended = await api(returning, `/api/sessions/${session.id}/end`, {
-        requestId: randomUUID(),
-        expectedRevision: answered.data.session.revision,
-      });
-      expect(ended.response.status).toBe(200);
+      const completed = await api(
+        returning,
+        `/api/sessions/${session.id}/advance`,
+        {
+          fromItemId: item.id,
+          requestId: randomUUID(),
+          expectedRevision: answered.data.session.revision,
+        },
+      );
+      expect(completed.response.status).toBe(200);
       await expectLibraryResume(returning, null);
     },
   );
