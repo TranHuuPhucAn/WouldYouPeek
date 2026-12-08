@@ -20,11 +20,20 @@ import { ScenarioStart } from "./ScenarioStart";
 export function LibraryScenarioDetail({
   scenario,
   viewer,
+  initialSession,
 }: {
-  scenario: LibraryScenarioPreview;
+  scenario: LibraryScenarioPreview | null;
   viewer: AccountUser | null;
+  initialSession?: SessionSnapshot;
 }) {
-  const [started, setStarted] = useState<SessionSnapshot | null>(null);
+  const [start, setStart] = useState<{
+    id: string;
+    session?: SessionSnapshot;
+  }>();
+  // The Start response mounts the player before the same route refreshes.
+  if (start?.session && initialSession) setStart({ id: start.id });
+  const session = initialSession ?? start?.session;
+  const startedInPlace = !!session && session.id === start?.id;
   const [openingRatio, setOpeningRatio] = useState<number | null>(null);
   const [displayed, setDisplayed] = useState(scenario);
   useEffect(() => setDisplayed(scenario), [scenario]);
@@ -32,28 +41,34 @@ export function LibraryScenarioDetail({
     viewer?.emailVerified ? viewer.id : null,
     setDisplayed,
   );
-  const returnTo = encodeURIComponent(`/library/${displayed.id}`);
   const measuredRatio = useUploadBackdropRatio(
-    displayed.id,
-    displayed.setup.kind === "uploaded-video" ? displayed.setup.assetId : null,
-    openingRatio === null && !!viewer?.emailVerified,
+    displayed?.id ?? "",
+    displayed?.setup.kind === "uploaded-video" ? displayed.setup.assetId : null,
+    !session && openingRatio === null && !!viewer?.emailVerified,
   );
   const ratio = openingRatio ?? measuredRatio;
   const pictureStyle = ratio
     ? ({ "--opening-picture-ratio": ratio } as CSSProperties)
     : undefined;
 
-  if (started && viewer?.emailVerified)
+  if (session && viewer?.emailVerified)
     return (
-      <div className="standalone-scenario" style={pictureStyle}>
+      <div
+        className={startedInPlace ? "standalone-scenario" : undefined}
+        style={startedInPlace ? pictureStyle : undefined}
+      >
         <ChallengePlayer
-          initialSession={started}
+          key={session.id}
+          initialSession={session}
           viewer={viewer}
-          startedInPlace
+          startedInPlace={startedInPlace}
+          recapOnSessionPage
         />
       </div>
     );
 
+  if (!displayed) return null;
+  const returnTo = encodeURIComponent(`/library/${displayed.id}`);
   return (
     <main
       className="play-shell scenario-player standalone-scenario"
@@ -64,7 +79,7 @@ export function LibraryScenarioDetail({
         scenarioId={displayed.id}
         viewer={viewer}
         onStartRequest={() => setOpeningRatio(ratio ?? 16 / 9)}
-        onFreshStart={setStarted}
+        onFreshStart={(session) => setStart({ id: session.id, session })}
       />
       <section className="scenario-context" aria-label="The situation">
         <p className="scenario-situation">{displayed.context}</p>

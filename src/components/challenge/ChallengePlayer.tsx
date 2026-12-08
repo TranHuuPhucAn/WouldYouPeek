@@ -28,12 +28,18 @@ export function ChallengePlayer({
   initialSession,
   viewer,
   startedInPlace = false,
+  recapOnSessionPage = false,
 }: {
   initialSession: SessionSnapshot;
   startedInPlace?: boolean;
+  recapOnSessionPage?: boolean;
   viewer: AccountUser;
 }) {
-  const session = useChallengeSession(initialSession, viewer.id);
+  const session = useChallengeSession(
+    initialSession,
+    viewer.id,
+    recapOnSessionPage,
+  );
   const { state } = session;
   const report = useScenarioReport(viewer.id);
   const [endOpen, setEndOpen] = useState(false);
@@ -267,6 +273,11 @@ export function ChallengePlayer({
                   onPlaybackEvent={presentation.onPlaybackEvent}
                   onComplete={session.completeSetup}
                   onReadAnalysis={showAnalysis}
+                  setupPlayLabel={
+                    state.snapshot.target.kind === "scenario"
+                      ? "Play setup"
+                      : undefined
+                  }
                 />
               </ScenarioStage>
               {showNoticeBelowPlayback && persistenceNotice}

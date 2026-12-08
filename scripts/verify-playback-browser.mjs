@@ -200,7 +200,8 @@ async function verify(mode) {
       offline: mode === "smoke",
     });
     const browser = await chrome.open();
-    if (mode === "smoke") await checkPlaybackSmoke(browser, origin.origin);
+    if (mode === "smoke")
+      await checkPlaybackSmoke(browser, origin.origin, chrome.open);
     else await checkLiveYouTube(browser, origin.origin, report);
     report.outcome = "passed";
   } catch (error) {

@@ -23,6 +23,7 @@ import {
 export function useChallengeSession(
   initialSession: SessionSnapshot,
   viewerId: string,
+  recapOnSessionPage = false,
 ) {
   const router = useRouter();
   const [state, dispatch] = useReducer(
@@ -135,6 +136,16 @@ export function useChallengeSession(
     }
     return false;
   }
+  function refreshAfterMutation(
+    snapshot: SessionSnapshot,
+    kind: PendingCommand["kind"],
+  ) {
+    const openRecap = recapOnSessionPage && snapshot.status !== "in_progress";
+    if (openRecap) router.replace(`/play/${snapshot.id}`);
+    if (openRecap || kind === "advance" || snapshot.status === "ended") {
+      router.refresh();
+    }
+  }
   async function execute(pending: PendingCommand) {
     if (request.current || !valid.current) return;
     session.start(pending);
@@ -163,7 +174,7 @@ export function useChallengeSession(
               );
       if (!controller.signal.aborted && valid.current) {
         adoptSnapshot(response.session);
-        if (pending.kind === "advance" || response.session.status === "ended") router.refresh();
+        refreshAfterMutation(response.session, pending.kind);
       }
     } catch (error) {
       if (controller.signal.aborted || !valid.current || authFailure(error))
@@ -178,7 +189,7 @@ export function useChallengeSession(
         if (controller.signal.aborted || !valid.current) return;
         adoptSnapshot(snapshot, conflict);
         if (!session.pending) {
-          if (pending.kind === "advance" || snapshot.status === "ended") router.refresh();
+          refreshAfterMutation(snapshot, pending.kind);
           return;
         }
       } catch (reconcileError) {

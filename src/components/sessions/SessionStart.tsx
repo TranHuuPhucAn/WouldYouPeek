@@ -111,14 +111,10 @@ function SessionStartState({
           onFreshStart &&
           response.created &&
           response.session.phase === "setup"
-        ) {
-          // Refreshing the Scenario URL here would resume it as a saved player
-          // and cut off the playback requested by this Start press.
+        )
           onFreshStart(response.session);
-        } else {
-          router.push(`/play/${response.session.id}`);
-          router.refresh();
-        }
+        else router.push(`/play/${response.session.id}`);
+        router.refresh();
       }
     } catch (error) {
       if (controller.signal.aborted || !valid.current) return;
@@ -215,6 +211,12 @@ function SessionStartState({
     clearConflict();
     setClosed(true);
   }
+  const requiresFinish =
+    !playlist &&
+    !!active &&
+    (activeSnapshot
+      ? activeSnapshot.items.every((item) => item.answer !== null)
+      : active.answeredCount === active.totalCount);
   const startControl = identityChanged ? (
     <p role="status">Your sign-in changed. Refreshing…</p>
   ) : !viewer?.emailVerified ? (
@@ -287,7 +289,9 @@ function SessionStartState({
       )}
       {error && (
         <p className="field-error" role="alert">
-          {error}
+          {requiresFinish
+            ? "Finish your current session before starting this scenario."
+            : error}
         </p>
       )}
       {active && (
@@ -296,31 +300,31 @@ function SessionStartState({
             {active.title} · {active.answeredCount}/{active.totalCount}{" "}
             decisions saved.
           </p>
-          <Link className="button button-primary" href={`/play/${active.id}`}>
-            Resume current session →
-          </Link>
-          {!playlist && active.answeredCount === active.totalCount ? (
-            <Link
-              className="button button-secondary"
-              href={`/play/${active.id}`}
-            >
-              Finish current session
+          {!activeSnapshot && (
+            <Link className="button button-primary" href={`/play/${active.id}`}>
+              {requiresFinish
+                ? "Finish current session"
+                : "Resume current session →"}
             </Link>
-          ) : activeSnapshot && viewer ? (
+          )}
+          {activeSnapshot && viewer ? (
             <ActiveSessionEndControl
               key={activeSnapshot.id}
               snapshot={activeSnapshot}
               viewerId={viewer.id}
               onEnded={handleSessionEnded}
+              onCancel={playlist ? undefined : clearConflict}
             />
           ) : (
-            <button
-              className="button button-secondary"
-              disabled={pending}
-              onClick={() => void loadActiveSessionForEnd()}
-            >
-              {pending ? "Checking saved session…" : "End current session"}
-            </button>
+            !requiresFinish && (
+              <button
+                className="button button-secondary"
+                disabled={pending}
+                onClick={() => void loadActiveSessionForEnd()}
+              >
+                {pending ? "Checking saved session…" : "End current session"}
+              </button>
+            )
           )}
           {!playlist && !activeSnapshot && (
             <button

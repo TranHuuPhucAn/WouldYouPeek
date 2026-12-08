@@ -187,5 +187,7 @@ it("cancel restores the end trigger and never writes to the session", async () =
   expect(
     screen.getByRole("link", { name: /Resume current session/ }),
   ).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("button", { name: "Start Scenario" })).toHaveFocus();
   expect(fetcher).toHaveBeenCalledTimes(2);
 });

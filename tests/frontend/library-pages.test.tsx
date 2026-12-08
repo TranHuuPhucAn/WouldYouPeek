@@ -25,10 +25,10 @@ import {
   getLibrary,
   getLibraryScenario,
 } from "@/server/library/service";
-import { getActiveSessionSummary } from "@/server/training/service";
+import { getActiveSessionSummary, getSession } from "@/server/training/service";
 import { TENZ_PLAYER_ID } from "@/contracts/player";
 import { ApiError } from "@/server/http";
-import { libraryEntry } from "./creator-fixtures";
+import { libraryEntry, selectedSnapshot } from "./creator-fixtures";
 import { sessionSummary, viewer } from "./session-fixtures";
 vi.mock("@/lib/client/library-api", async (original) => ({
   ...(await original<typeof import("@/lib/client/library-api")>()),
@@ -64,6 +64,7 @@ vi.mock("@/server/library/service", () => ({
 }));
 vi.mock("@/server/training/service", () => ({
   getActiveSessionSummary: vi.fn(),
+  getSession: vi.fn(),
 }));
 vi.mock("@/components/auth/SignInForm", () => ({
   SignInForm: ({ returnTo }: { returnTo: string }) => <p>{returnTo}</p>,
@@ -107,19 +108,21 @@ beforeEach(() => {
 describe("public Library and compatibility pages", () => {
   it("opens the owner's matching standalone attempt from its Scenario URL", async () => {
     const scenario = libraryEntry();
-    const active = sessionSummary();
+    const session = selectedSnapshot();
     vi.mocked(getLibraryScenario).mockResolvedValue(scenario);
     vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+    vi.mocked(getSession).mockResolvedValue(session);
     vi.mocked(getActiveSessionSummary).mockResolvedValue({
-      ...active,
+      ...sessionSummary(),
+      id: session.id,
       target: { kind: "scenario", scenarioId: scenario.id },
     });
     const open = (scenarioId = scenario.id) =>
       ScenarioPage({ params: Promise.resolve({ scenarioId }) });
-    await expect(open()).rejects.toThrow(`REDIRECT:/play/${active.id}`);
-    await expect(open(scenario.id.toUpperCase())).rejects.toThrow(
-      `REDIRECT:/play/${active.id}`,
-    );
+    const resume = render(await open(scenario.id.toUpperCase()));
+    expect(screen.getByRole("button", { name: "Play setup" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Start Scenario" })).toBeNull();
+    resume.unmount();
 
     vi.mocked(getCurrentAccount).mockResolvedValue({
       ...viewer,

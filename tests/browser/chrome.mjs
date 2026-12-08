@@ -18,6 +18,7 @@ if (location.pathname === "/playback-verification" && new URLSearchParams(locati
     if (input === "/api/sessions" && init?.method === "POST") {
       window.startRequests++;
       const { session } = JSON.parse(document.querySelector("#verification-data").textContent);
+      document.cookie = "wyp_playback_active=" + session.id + "; Path=/playback-verification; SameSite=Lax";
       return Promise.resolve(Response.json({ session, created: true, replayed: false }));
     }
     return originalFetch(input, init);

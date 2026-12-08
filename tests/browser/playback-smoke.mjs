@@ -174,6 +174,7 @@ const bootstrap =
 export async function checkPlaybackSmoke(
   { send, evaluate, until, navigate, click, key },
   origin,
+  openTab,
 ) {
   await send("Page.addScriptToEvaluateOnNewDocument", {
     source: bootstrap,
@@ -291,6 +292,10 @@ export async function checkPlaybackSmoke(
       await until(
         "!!findButton('Lock in your call')",
         "One press reaches the Decision Point",
+      );
+      await until(
+        "document.querySelector('#verification-data').dataset.active === 'true'",
+        "Scenario refresh finds the active attempt",
       );
       const picture = await evaluate(`(() => {
         const box = document.querySelector(".scenario-player :is(video, iframe)").getBoundingClientRect();
@@ -868,5 +873,45 @@ export async function checkPlaybackSmoke(
           "px: layout, keyboard selection, replay, Results, Debrief scroll/focus, and no autoplay on resume passed",
       );
     }
+  }
+
+  let tab = { navigate, until, click };
+  const ready =
+    "findButton('Play setup') && !findButton('Play setup').disabled";
+  const choices = "!!findButton('Lock in your call')";
+  const setupStart =
+    "JSON.parse(document.querySelector('#verification-data').textContent).setup.startSeconds";
+  for (const source of ["upload", "youtube"]) {
+    const resumeUrl = `${origin}/playback-verification?source=${source}&resume=${crypto.randomUUID()}`;
+    await tab.navigate(resumeUrl);
+    await tab.until(ready, "Saved Setup ready");
+    await tab.click("Play setup");
+    await tab.until(choices, "Saved attempt at the Decision Point");
+    await tab.navigate(`${resumeUrl}&return=1`);
+    const paused =
+      source === "upload"
+        ? "document.querySelector('video')?.paused"
+        : "window.fixturePlayer?.getPlayerState() === 2";
+    await tab.until(
+      `${choices} && ${paused}`,
+      "Same tab remembers the Decision Point",
+    );
+
+    const freshTab = await openTab();
+    await freshTab.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: bootstrap,
+    });
+    await freshTab.navigate(resumeUrl);
+    const cued =
+      source === "upload"
+        ? `${paused} && document.querySelector('video').currentTime === ${setupStart}`
+        : `window.fixturePlayer?.getPlayerState() === 5 && window.fixturePlayer.getCurrentTime() === ${setupStart}`;
+    await freshTab.until(
+      `${ready} && ${cued}`,
+      "Fresh tab pauses at the authored Setup start",
+    );
+    assert.equal(await freshTab.evaluate(choices), false);
+    console.log(source + " same-tab and fresh-tab standalone resume passed");
+    tab = freshTab;
   }
 }

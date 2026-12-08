@@ -431,15 +431,22 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(session.items[0].answer).toBeNull();
       const scenarioPath = `/library/${id}`;
       const sessionPath = `/play/${session.id}`;
-      expectRedirect(await page(browser, scenarioPath), sessionPath);
+      const freshPage = await page(browser, scenarioPath);
+      expect(freshPage.response.status).toBe(200);
+      expect(freshPage.response.headers.get("cache-control")).toContain(
+        "no-store",
+      );
+      const freshPlayer = parseHtml(freshPage.html);
+      expect(freshPlayer.querySelector("main")!.textContent).toContain(
+        "Play setup",
+      );
+      expect(freshPlayer.querySelector("main")!.textContent).not.toContain(
+        "Start Scenario",
+      );
       const visitor = await page(emptyLearner, scenarioPath);
       expect(visitor.response.status).toBe(200);
       expect(visitor.html).toContain("Start Scenario");
       expect(visitor.html).not.toContain(sessionPath);
-      const freshPlayer = parseHtml((await page(browser, sessionPath)).html);
-      expect(freshPlayer.querySelector("main")!.textContent).toContain(
-        "Play setup",
-      );
       await expectLibraryResume(browser, session);
       await expectLibraryResume(emptyLearner, null);
       expectRedirect(await page(browser, "/play"), `/play/${session.id}`);
@@ -471,12 +478,10 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(answered.response.status).toBe(200);
       expect(answered.data.session.phase).toBe("review");
       const returning = await loginBrowser(seedUsers[index]);
-      expectRedirect(await page(returning, scenarioPath), sessionPath);
-      const debrief = parseHtml((await page(returning, sessionPath)).html);
+      const debrief = parseHtml((await page(returning, scenarioPath)).html);
       expect(
-        debrief.querySelector('[aria-label="Answer feedback"] .chosen-call')
-          ?.textContent,
-      ).toBe(item.challenge.options[0].label);
+        debrief.querySelector('[aria-label="Answer feedback"]')?.textContent,
+      ).toContain(`YOUR CALL${item.challenge.options[0].label}`);
       await expectLibraryResume(returning, answered.data.session);
       const completed = await api(
         returning,
@@ -491,10 +496,10 @@ describe("public player Library through real Next HTTP routes", () => {
       await expectLibraryResume(returning, null);
 
       const listing = parseHtml((await page(returning, "/library")).html);
-      const replayLink = listing.querySelector(
-        `#replay-heading + article a[href="${scenarioPath}"]`,
+      const replayLink = [...listing.links].find(
+        (link) => link.textContent === `Replay ${title}`,
       );
-      expect(replayLink?.textContent).toBe(`Replay ${title}`);
+      expect(replayLink?.getAttribute("href")).toBe(scenarioPath);
       const preview = parseHtml(
         (await page(returning, replayLink!.getAttribute("href")!)).html,
       );
@@ -519,15 +524,17 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(replay.data.session.id).not.toBe(session.id);
       expect(replay.data.session.items[0].answer).toBeNull();
       await expectLibraryResume(returning, replay.data.session);
-      expectRedirect(
-        await page(returning, scenarioPath),
-        `/play/${replay.data.session.id}`,
+      const resumedReplay = parseHtml(
+        (await page(returning, scenarioPath)).html,
+      );
+      expect(resumedReplay.querySelector("main")!.textContent).toContain(
+        "Play setup",
       );
       const savedHistory = parseHtml((await page(returning, "/history")).html);
       const oldRun = savedHistory.querySelector(`a[href="${sessionPath}"]`)!;
       expect(oldRun.textContent).toContain("Review session");
       const recap = parseHtml((await page(returning, sessionPath)).html);
-      expect(recap.querySelector(".recap-card")?.textContent).toContain(
+      expect(recap.querySelector("main")?.textContent).toContain(
         item.challenge.options[0].label,
       );
     },

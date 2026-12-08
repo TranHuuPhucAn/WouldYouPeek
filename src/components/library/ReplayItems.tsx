@@ -81,6 +81,10 @@ export function ReplayItems({
             <Link
               className="button button-secondary"
               href={`/library/${item.id}`}
+              aria-disabled={pending}
+              onNavigate={(event) => {
+                if (pending) event.preventDefault();
+              }}
             >
               Replay {item.title}
             </Link>

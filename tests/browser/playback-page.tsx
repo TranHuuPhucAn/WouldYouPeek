@@ -1,4 +1,5 @@
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
+import { cookies } from "next/headers";
 import { getChallenge, submitAnswer } from "../fixtures/authored-challenges";
 import { snapshot, viewer } from "../frontend/session-fixtures";
 import { ScenarioPreview } from "@/components/creator/ScenarioPreview";
@@ -19,6 +20,8 @@ export default async function PlaybackVerificationPage({
   }>;
 }) {
   const { source, saved, preview, long, fresh, resume } = await searchParams;
+  const active =
+    fresh && (await cookies()).get("wyp_playback_active")?.value === fresh;
   const { assetId } = fixture;
   const original = getChallenge("bind-clove-utility-window");
   const initial = snapshot();
@@ -95,13 +98,15 @@ export default async function PlaybackVerificationPage({
     <>
       <script
         id="verification-data"
+        data-active={!!active}
         type="application/json"
         dangerouslySetInnerHTML={{ __html: data }}
       />
       {fresh ? (
         <LibraryScenarioDetail
-          scenario={{ ...libraryEntry(), ...challenge }}
+          scenario={active ? null : { ...libraryEntry(), ...challenge }}
           viewer={viewer}
+          initialSession={active ? initial : undefined}
         />
       ) : preview ? (
         <div className="creator-review">
