@@ -24,7 +24,7 @@ import {
 import { createLocalTestClient } from "./helpers/local-supabase";
 import { cleanupTestUsers, createVerifiedTestUser } from "./helpers/test-users";
 
-it("keeps only never-reached items in the owner's Explore across visits", async () => {
+it("keeps only Untouched items in the owner's Explore across visits", async () => {
   const owner = await createVerifiedCreator();
   const learner = await createVerifiedTestUser();
   try {
@@ -66,6 +66,13 @@ it("keeps only never-reached items in the owner's Explore across visits", async 
             p_cursor: cursor,
           },
         );
+        if (page.nextCursor) {
+          const switched = await client.rpc("list_library_previews", {
+            p_player_id: players[0].player.id,
+            p_cursor: page.nextCursor,
+          });
+          expect(switched.error?.message).toBe("INVALID_REQUEST");
+        }
         listed.push(...page.scenarios.map((s) => s.id));
         cursor = page.nextCursor;
       } while (cursor);

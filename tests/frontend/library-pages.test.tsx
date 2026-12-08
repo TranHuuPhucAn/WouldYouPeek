@@ -117,7 +117,7 @@ describe("public Library and compatibility pages", () => {
       };
     });
     vi.mocked(listPublishedPlaylists).mockImplementation(
-      async (_query, _player, _cursor, untouchedOnly) => ({
+      async ({ untouched: untouchedOnly } = {}) => ({
         playlists: untouchedOnly ? [] : [playlistPreview()],
         nextCursor: null,
       }),
@@ -235,12 +235,10 @@ describe("public Library and compatibility pages", () => {
       expect(
         screen.getByRole("link", { name: "View all TenZ scenarios →" }),
       ).toHaveAttribute("href", `/library/players/${libraryEntry().player.id}`);
-      expect(listPublishedPlaylists).toHaveBeenCalledWith(
-        "TenZ",
-        null,
-        null,
-        !!account,
-      );
+      expect(listPublishedPlaylists).toHaveBeenCalledWith({
+        query: "TenZ",
+        untouched: !!account,
+      });
     },
   );
   it.each([null, { ...viewer, emailVerified: false }])(

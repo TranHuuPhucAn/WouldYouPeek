@@ -13,7 +13,7 @@ import * as session from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { libraryEntry, creatorId, commandId } from "./creator-fixtures";
 import { sessionSummary, snapshot, viewer } from "./session-fixtures";
-const router = vi.hoisted(() => ({ push: vi.fn() }));
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/client/library-api", () => ({ listLibraryScenarios: vi.fn() }));
 vi.mock("@/lib/client/session-api", () => ({ createOrResumeSession: vi.fn() }));
@@ -102,6 +102,7 @@ describe("selected scenario starts", () => {
     await waitFor(() =>
       expect(router.push).toHaveBeenCalledWith(`/play/${snapshot().id}`),
     );
+    expect(router.refresh).toHaveBeenCalled();
     const calls = vi.mocked(session.createOrResumeSession).mock.calls;
     expect(calls[0][0].target).toEqual({
       kind: "scenario",
@@ -120,7 +121,9 @@ describe("selected scenario starts", () => {
     expect(
       await screen.findByRole("link", { name: "Resume current session →" }),
     ).toHaveAttribute("href", `/play/${snapshot().id}`);
-    expect(screen.getByText(/Resume or end your current session/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Resume or end your current session/),
+    ).toBeInTheDocument();
     expect(router.push).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("button", { name: /Retry starting/ }),

@@ -163,7 +163,7 @@ export function useChallengeSession(
               );
       if (!controller.signal.aborted && valid.current) {
         adoptSnapshot(response.session);
-        if (response.session.status === "ended") router.refresh();
+        if (pending.kind === "advance" || response.session.status === "ended") router.refresh();
       }
     } catch (error) {
       if (controller.signal.aborted || !valid.current || authFailure(error))
@@ -178,7 +178,7 @@ export function useChallengeSession(
         if (controller.signal.aborted || !valid.current) return;
         adoptSnapshot(snapshot, conflict);
         if (!session.pending) {
-          if (snapshot.status === "ended") router.refresh();
+          if (pending.kind === "advance" || snapshot.status === "ended") router.refresh();
           return;
         }
       } catch (reconcileError) {
@@ -282,8 +282,10 @@ export function useChallengeSession(
         { requestId: startId.current, target: state.snapshot.target },
         controller.signal,
       );
-      if (!controller.signal.aborted && valid.current)
+      if (!controller.signal.aborted && valid.current) {
         router.push(`/play/${response.session.id}`);
+        router.refresh();
+      }
     } catch (error) {
       if (!controller.signal.aborted && !authFailure(error))
         dispatch({

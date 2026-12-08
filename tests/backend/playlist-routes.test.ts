@@ -65,12 +65,12 @@ describe("playlist route boundaries", () => {
     );
     expect(result.status).toBe(200);
     expect(result.headers.get("cache-control")).toContain("no-store");
-    expect(mocks.listPublishedPlaylists).toHaveBeenCalledWith(
-      "TenZ",
-      playlistId,
-      "abc",
-      false,
-    );
+    expect(mocks.listPublishedPlaylists).toHaveBeenCalledWith({
+      query: "TenZ",
+      playerId: playlistId,
+      cursor: "abc",
+      untouched: false,
+    });
     await owner.GET(
       new Request(`${origin}/api/creator/playlists?status=withdrawn`),
     );

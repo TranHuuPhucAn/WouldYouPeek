@@ -8,11 +8,11 @@ export async function GET(request: Request) {
       "cursor",
       "untouched",
     ]);
-    return listPublishedPlaylists(
-      p.get("query"),
-      p.get("playerId"),
-      p.get("cursor"),
-      p.get("untouched") === "1",
-    );
+    return listPublishedPlaylists({
+      query: p.get("query"),
+      playerId: p.get("playerId"),
+      cursor: p.get("cursor"),
+      untouched: p.get("untouched") === "1",
+    });
   });
 }

@@ -13,7 +13,7 @@ export async function getPlayers({
   cursor: rawCursor,
 }: { untouched?: boolean; query?: unknown; cursor?: unknown } = {}) {
   const query = parsePlayerQuery(rawQuery),
-    cursor = parsePlayerCursor(rawCursor, query);
+    cursor = parsePlayerCursor(rawCursor, query, untouched);
   return toPlayerList(
     await repository.listPlayerGroups({ query, cursor, untouched }),
   );
