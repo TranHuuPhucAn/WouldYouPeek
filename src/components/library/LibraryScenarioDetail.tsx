@@ -25,6 +25,7 @@ export function LibraryScenarioDetail({
   viewer: AccountUser | null;
 }) {
   const [started, setStarted] = useState<SessionSnapshot | null>(null);
+  const [openingRatio, setOpeningRatio] = useState<number | null>(null);
   const [displayed, setDisplayed] = useState(scenario);
   useEffect(() => setDisplayed(scenario), [scenario]);
   const report = useScenarioReport(
@@ -32,11 +33,12 @@ export function LibraryScenarioDetail({
     setDisplayed,
   );
   const returnTo = encodeURIComponent(`/library/${displayed.id}`);
-  const ratio = useUploadBackdropRatio(
+  const measuredRatio = useUploadBackdropRatio(
     displayed.id,
     displayed.setup.kind === "uploaded-video" ? displayed.setup.assetId : null,
-    !started && !!viewer?.emailVerified,
+    openingRatio === null && !!viewer?.emailVerified,
   );
+  const ratio = openingRatio ?? measuredRatio;
   const pictureStyle = ratio
     ? ({ "--opening-picture-ratio": ratio } as CSSProperties)
     : undefined;
@@ -61,6 +63,7 @@ export function LibraryScenarioDetail({
       <ScenarioStart
         scenarioId={displayed.id}
         viewer={viewer}
+        onStartRequest={() => setOpeningRatio(ratio ?? 16 / 9)}
         onFreshStart={setStarted}
       />
       <section className="scenario-context" aria-label="The situation">

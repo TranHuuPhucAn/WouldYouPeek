@@ -33,6 +33,21 @@ function installSmokeFixture() {
   });
   window.fetch = async (input, init) => {
     const path = String(input);
+    if (new URLSearchParams(location.search).has("lateMetadata")) {
+      if (path === "/api/sessions" && init?.method === "POST")
+        await new Promise((resolve) => {
+          window.releaseStart = resolve;
+        });
+      if (
+        path === "/api/media/playback" &&
+        JSON.parse(init.body).kind === "library-scenario"
+      ) {
+        await new Promise((resolve) => {
+          window.metadataRequest = init.signal;
+          window.releaseMetadata = resolve;
+        });
+      }
+    }
     // Returning to the fixture tab rechecks the guest account.
     if (path === "/api/account")
       return Response.json(
@@ -154,13 +169,14 @@ function installSmokeFixture() {
 
 const entryDuration = 220;
 const exitDuration = 160;
-const bootstrap = findButtons + `(${installSmokeFixture.toString()})();`;
+const bootstrap =
+  findButtons + startSessionFixture + `(${installSmokeFixture.toString()})();`;
 export async function checkPlaybackSmoke(
   { send, evaluate, until, navigate, click, key },
   origin,
 ) {
   await send("Page.addScriptToEvaluateOnNewDocument", {
-    source: bootstrap + startSessionFixture,
+    source: bootstrap,
   });
   async function clickLockIn() {
     await until(
@@ -175,13 +191,14 @@ export async function checkPlaybackSmoke(
   for (const source of ["upload", "youtube"]) {
     const play = source === "upload" ? "Play" : "Play setup";
     const url = origin + "/playback-verification?source=" + source;
-    for (const { width, blocked, portrait } of [
+    for (const { width, blocked, portrait, lateMetadata } of [
       { width: 390 },
       { width: 1440 },
       ...(source === "upload"
         ? [
             { width: 390, portrait: true },
             { width: 1440, portrait: true },
+            { width: 390, portrait: true, lateMetadata: true },
           ]
         : []),
       { width: 390, blocked: true },
@@ -193,13 +210,22 @@ export async function checkPlaybackSmoke(
         mobile: false,
       });
       await navigate(
-        url + "&fresh=" + crypto.randomUUID() + (portrait ? "&portrait=1" : ""),
+        url +
+          "&fresh=" +
+          crypto.randomUUID() +
+          (portrait ? "&portrait=1" : "") +
+          (lateMetadata ? "&lateMetadata=1" : ""),
       );
       await until(
         "document.readyState === 'complete' && findButton('Start Scenario') && getComputedStyle(document.querySelector('.scenario-backdrop')).display === 'grid'",
         "Fresh Scenario ready",
       );
-      if (portrait) {
+      if (lateMetadata) {
+        await until(
+          "!!window.releaseMetadata",
+          "Backdrop metadata request pending",
+        );
+      } else if (portrait) {
         await until(
           "document.querySelector('.scenario-backdrop').offsetHeight > document.querySelector('.scenario-backdrop').offsetWidth",
           "Portrait Backdrop matches the recording",
@@ -215,6 +241,11 @@ export async function checkPlaybackSmoke(
         };
       })()`);
       assert(backdrop.centered, JSON.stringify(backdrop));
+      if (lateMetadata)
+        assert(
+          backdrop.bounds[2] > backdrop.bounds[3],
+          "Landscape fallback before Start",
+        );
       assert.equal(
         await evaluate(
           "!!document.querySelector('.scenario-player :is(video, iframe)')",
@@ -239,6 +270,15 @@ export async function checkPlaybackSmoke(
           };
         })()`);
       await click("Start Scenario");
+      if (lateMetadata) {
+        await until("!!window.releaseStart", "Start request pending");
+        await evaluate("window.releaseMetadata()");
+        await until(
+          "window.metadataRequest.aborted",
+          "Backdrop metadata request settled",
+        );
+        await evaluate("window.releaseStart()");
+      }
       if (blocked) {
         await until(
           "window.blockFirstPlay === false && findButton('Play setup') && !findButton('Play setup').disabled",
@@ -711,7 +751,10 @@ export async function checkPlaybackSmoke(
         lockInPage ? pageBounds : fullscreenBounds,
       );
       checkMotion(await evaluate("window.panelMotion"), [exitDuration]);
-      assert(await evaluate(clearPicture), "Visible Continuation");
+      await until(
+        `!document.querySelector(".results-panel") && ${clearPicture}`,
+        "Visible Continuation",
+      );
       await until(
         "!!document.querySelector('.results-panel')",
         "Results",

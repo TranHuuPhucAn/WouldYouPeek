@@ -19,6 +19,7 @@ type SessionStartProps = {
   expectedPublicationVersion?: string;
   viewer: AccountUser | null;
   returnTo: string;
+  onStartRequest?: () => void;
   onFreshStart?: (session: SessionSnapshot) => void;
 };
 export function SessionStart(props: SessionStartProps) {
@@ -37,6 +38,7 @@ function SessionStartState({
   expectedPublicationVersion,
   viewer,
   returnTo,
+  onStartRequest,
   onFreshStart,
 }: SessionStartProps) {
   const playlist = target.kind === "playlist";
@@ -78,6 +80,7 @@ function SessionStartState({
   }, [identity, viewer?.id]);
   async function startScenario() {
     if (request.current || !valid.current || !viewer?.emailVerified) return;
+    onStartRequest?.();
     const controller = new AbortController();
     request.current = controller;
     requestId.current ??= crypto.randomUUID();
