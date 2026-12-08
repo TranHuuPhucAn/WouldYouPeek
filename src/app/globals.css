@@ -3210,8 +3210,10 @@ select:focus-visible {
   width: min(100%, max(30rem, var(--picture-width)));
   margin-inline: auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "heading" "picture" "controls" "panel" "caption";
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "heading heading" "picture picture" "controls actions"
+    "panel panel" "caption caption";
   background: var(--panel);
 }
 .scenario-screen .media-card {
@@ -3235,23 +3237,26 @@ select:focus-visible {
 .scenario-screen
   :is(.media-action, .video-controls, .video-message, .media-error) {
   grid-area: controls;
-  padding-right: 68px;
 }
 .scenario-screen .media-caption {
   grid-area: caption;
 }
-.fullscreen-toggle {
-  grid-area: controls;
+.scenario-player-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+  border-top: 1px solid var(--line);
+}
+.scenario-player-actions button {
   position: relative;
-  justify-self: end;
-  align-self: center;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  margin-right: 10px;
 }
-.fullscreen-toggle span {
+.scenario-player-actions [role="tooltip"] {
   position: absolute;
   right: 0;
   bottom: 100%;
@@ -3263,7 +3268,7 @@ select:focus-visible {
   visibility: hidden;
   font-size: 13px;
 }
-.fullscreen-toggle:is(:hover, :focus-visible) span {
+.scenario-player-actions button:is(:hover, :focus-visible) [role="tooltip"] {
   visibility: visible;
 }
 .recorded-stage:fullscreen {

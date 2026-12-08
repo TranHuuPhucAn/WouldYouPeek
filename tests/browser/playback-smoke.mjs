@@ -430,7 +430,7 @@ export async function checkPlaybackSmoke(
         "Keyboard fullscreen",
       );
       await until(
-        "findButton('Exit fullscreen').matches(':focus-visible') && getComputedStyle(document.querySelector('[role=tooltip]')).visibility === 'visible'",
+        "findButton('Exit fullscreen').matches(':focus-visible') && getComputedStyle(findButton('Exit fullscreen').querySelector('[role=tooltip]')).visibility === 'visible'",
         "Keyboard tooltip",
       );
       await checkPanel("decision");
@@ -496,6 +496,11 @@ export async function checkPlaybackSmoke(
       await until(
         "document.querySelector('.decision-panel input')?.checked",
         "Replay retains selection",
+      );
+      assert(
+        await evaluate(
+          "document.fullscreenElement.contains(findButton('Replay setup'))",
+        ),
       );
       if (failSave) await evaluate("window.failSave = true");
       function checkMotion(motion, durations) {
@@ -624,6 +629,30 @@ export async function checkPlaybackSmoke(
         assert.deepEqual(await bounds(), pageBounds);
         await click("Fullscreen");
         await until("!!document.fullscreenElement", "Fullscreen Results");
+      }
+      if ((width === 1440 && !preview) || (width === 390 && preview)) {
+        await click("Replay continuation");
+        await until(
+          source === "upload"
+            ? "document.querySelector('video') && !document.querySelector('video').paused && document.querySelector('video').currentTime >= 3 && document.querySelector('video').currentTime < 4"
+            : "fixturePlayer.getPlayerState() === 1 && fixturePlayer.getCurrentTime() === fixturePlayer.bounds.startSeconds",
+          "Continuation plays again from the Decision Point",
+        );
+        assert(
+          await evaluate(
+            "!!document.fullscreenElement && !document.querySelector('.results-panel')",
+          ),
+        );
+        await until(
+          "!!document.fullscreenElement?.querySelector('.results-panel')",
+          "Results return in fullscreen",
+        );
+        assert(
+          await evaluate(
+            "document.querySelector('.results-panel li').textContent.includes('You')",
+          ),
+        );
+        assert.equal(await evaluate("window.answerRequests"), preview ? 0 : 1);
       }
       if (source === "upload") {
         await until(

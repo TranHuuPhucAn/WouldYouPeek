@@ -134,6 +134,7 @@ export function reviewPresentationReducer(
     ...state,
     generation: state.generation + 1,
     status: "idle",
+    resultsReady: false,
     autoplay: true,
   };
 }

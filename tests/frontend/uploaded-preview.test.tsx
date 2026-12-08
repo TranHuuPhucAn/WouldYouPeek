@@ -87,6 +87,18 @@ it("uses the saved revision's recording and can skip a failed Continuation to Re
     }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Skip to results" }));
+  fireEvent.click(screen.getByRole("button", { name: "Replay continuation" }));
+  expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
+  const replay = vi.mocked(UploadedScenarioPlayer).mock.calls.at(-1)![0];
+  expect(replay).toMatchObject({ mode: "reveal", autoplay: true, suspended: false });
+  expect(replay.playbackKey).not.toBe(active.playbackKey);
+  act(() =>
+    replay.onPlaybackEvent?.({
+      playbackKey: replay.playbackKey!,
+      mode: "reveal",
+      type: "complete",
+    }),
+  );
   const results = screen.getByRole("region", { name: "Results" });
   expect(within(results).getByText("You").closest("li")).toHaveTextContent(
     c.options[0].label,

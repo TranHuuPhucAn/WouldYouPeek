@@ -196,7 +196,11 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
     await user.click(screen.getByRole("radio", { name: option.label }));
 
     if (index === 0) {
-      await user.click(screen.getByRole("button", { name: /Replay setup/ }));
+      const replaySetup = screen.getByRole("button", { name: "Replay setup" });
+      expect(replaySetup.querySelector("svg")).toBeInTheDocument();
+      await user.click(replaySetup);
+      expect(instance.state).toBe(1);
+      expect(instance.time).toBe(setup.startSeconds);
       expect(instance.bounds.startSeconds).toBe(setup.startSeconds);
       reachDecisionPoint(instance, setup.endSeconds);
       expect(screen.getByRole("radio", { name: option.label })).toBeChecked();
@@ -219,6 +223,24 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
       instance.time = instance.bounds.endSeconds + 0.05;
       instance.events.onStateChange({ target: instance.player, data: 1 });
     });
+    if (index === 0) {
+      await screen.findByRole("region", { name: "Results" });
+      const replay = screen.getByRole("button", {
+        name: "Replay continuation",
+      });
+      expect(replay.querySelector("svg")).toBeInTheDocument();
+      const requestsBeforeReplay = fetcher.mock.calls.length;
+      await user.click(replay);
+      expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
+      expect(instance.state).toBe(1);
+      expect(instance.time).toBe(setup.endSeconds);
+      act(() => {
+        instance.time = instance.bounds.endSeconds;
+        instance.events.onStateChange({ target: instance.player, data: 1 });
+      });
+      await screen.findByRole("region", { name: "Results" });
+      expect(fetcher).toHaveBeenCalledTimes(requestsBeforeReplay);
+    }
     const results = await screen.findByRole("region", { name: "Results" });
     expect(instance.time).toBe(instance.bounds.endSeconds);
     const rows = within(results).getAllByRole("listitem");
@@ -429,6 +451,7 @@ it("keeps the selected choice paused through an uncertain save and lets the lear
   const lock = screen.getByRole("button", { name: /Lock in your call/ });
   await user.click(lock);
   expect(lock).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Replay setup" })).toBeDisabled();
   expect(choice).toBeChecked();
   expect(instance.state).toBe(2);
   expect(screen.queryByRole("region", { name: "Pro continuation" })).toBeNull();
