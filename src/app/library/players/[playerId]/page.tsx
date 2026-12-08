@@ -63,7 +63,9 @@ export default async function PlayerPage({
   const initial =
     view === "scenarios" ? await getLibrary({ playerId: player.id }) : null;
   const playlists =
-    view === "playlists" ? await listPublishedPlaylists("", player.id) : null;
+    view === "playlists"
+      ? await listPublishedPlaylists({ playerId: player.id })
+      : null;
   return (
     <main className="page-shell">
       <Link href="/library" className="text-button">

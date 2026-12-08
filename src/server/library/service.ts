@@ -1,13 +1,17 @@
+import type { ReplayItem } from "@/contracts/library";
 import "server-only";
 import { ApiError } from "@/server/http";
 import { parseLibraryFilters, parseLibraryScenarioId } from "./validation";
 import { toLibraryList, toLibraryPreview } from "./projections";
 import * as repository from "./repository";
 export async function getLibrary(
-  filters: { playerId?: unknown; cursor?: unknown } = {},
+  filters: { untouched?: boolean; playerId?: unknown; cursor?: unknown } = {},
 ) {
   return toLibraryList(
-    await repository.listPublishedScenarios(parseLibraryFilters(filters)),
+    await repository.listPublishedScenarios({
+      ...parseLibraryFilters(filters),
+      untouched: filters.untouched,
+    }),
   );
 }
 export async function getLibraryScenario(rawId: string) {
@@ -25,4 +29,28 @@ export async function getLibraryScenario(rawId: string) {
       "The scenario could not be loaded safely.",
     );
   return result;
+}
+
+export async function getReplayItems(): Promise<ReplayItem[]> {
+  const data = await repository.listReplayItems();
+  if (!Array.isArray(data))
+    throw new ApiError(
+      "STORAGE_UNAVAILABLE",
+      "Replay items could not be loaded.",
+    );
+  return data.map((row) => {
+    if (
+      !row ||
+      typeof row !== "object" ||
+      Array.isArray(row) ||
+      (row.kind !== "playlist" && row.kind !== "scenario") ||
+      typeof row.id !== "string" ||
+      typeof row.title !== "string"
+    )
+      throw new ApiError(
+        "STORAGE_UNAVAILABLE",
+        "Replay items could not be loaded.",
+      );
+    return { kind: row.kind, id: row.id, title: row.title };
+  });
 }

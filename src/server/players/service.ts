@@ -8,12 +8,15 @@ import {
 import { toPlayerSummary, toPlayerList } from "./projections";
 import * as repository from "./repository";
 export async function getPlayers({
+  untouched,
   query: rawQuery,
   cursor: rawCursor,
-}: { query?: unknown; cursor?: unknown } = {}) {
+}: { untouched?: boolean; query?: unknown; cursor?: unknown } = {}) {
   const query = parsePlayerQuery(rawQuery),
-    cursor = parsePlayerCursor(rawCursor, query);
-  return toPlayerList(await repository.listPlayerGroups({ query, cursor }));
+    cursor = parsePlayerCursor(rawCursor, query, untouched);
+  return toPlayerList(
+    await repository.listPlayerGroups({ query, cursor, untouched }),
+  );
 }
 export async function getPlayer(rawId: unknown) {
   const id = parsePlayerId(rawId),

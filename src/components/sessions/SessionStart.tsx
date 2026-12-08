@@ -96,8 +96,10 @@ function SessionStartState({
         command.current,
         controller.signal,
       );
-      if (!controller.signal.aborted && valid.current)
+      if (!controller.signal.aborted && valid.current) {
         router.push(`/play/${response.session.id}`);
+        router.refresh();
+      }
     } catch (error) {
       if (controller.signal.aborted || !valid.current) return;
       if (

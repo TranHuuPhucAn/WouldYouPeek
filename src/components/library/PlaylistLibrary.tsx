@@ -7,11 +7,15 @@ import { PlaylistCard } from "./PlaylistCard";
 export function PlaylistLibrary({
   initial,
   query = "",
+  untouched,
   playerId,
+  explore = false,
 }: {
   initial: LibraryPlaylistResponse;
   query?: string;
+  untouched?: boolean;
   playerId?: string;
+  explore?: boolean;
 }) {
   const [list, setList] = useState(initial),
     [pending, setPending] = useState(false),
@@ -26,7 +30,7 @@ export function PlaylistLibrary({
     setError(false);
     try {
       const next = await listLibraryPlaylists(
-        { query, playerId, cursor: list.nextCursor },
+        { query, playerId, cursor: list.nextCursor, untouched },
         controller.signal,
       );
       if (!controller.signal.aborted)
@@ -52,7 +56,7 @@ export function PlaylistLibrary({
   }
   return (
     <div className="playlist-library">
-      {!playerId && (
+      {!explore && !playerId && (
         <form
           action="/library/playlists"
           className="library-search"
@@ -79,9 +83,12 @@ export function PlaylistLibrary({
           </div>
         </form>
       )}
-      <p className="quiet-note">
-        Every playlist plays its full sequence, including all featured players.
-      </p>
+      {!explore && (
+        <p className="quiet-note">
+          Every playlist plays its full sequence, including all featured
+          players.
+        </p>
+      )}
       {!list.playlists.length && (
         <section className="surface-card creator-empty">
           <h2>
@@ -96,7 +103,11 @@ export function PlaylistLibrary({
       )}
       <div className="playlist-grid">
         {list.playlists.map((playlist) => (
-          <PlaylistCard key={playlist.id} playlist={playlist} />
+          <PlaylistCard
+            key={playlist.id}
+            playlist={playlist}
+            headingLevel={explore ? 3 : 2}
+          />
         ))}
       </div>
       {error && (

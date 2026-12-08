@@ -274,16 +274,22 @@ isOneToOne: false
 { Args: { "p_cursor"?: string,"p_limit"?: number }; Returns: Json
                            },
 "list_library_players":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string,"p_untouched"?: boolean }; Returns: Json
                            },
 "list_library_playlists":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_query"?: string }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_query"?: string,"p_untouched"?: boolean }; Returns: Json
                            },
 "list_library_previews":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_untouched"?: boolean }; Returns: Json
                            },
 "list_operator_reports":
 { Args: { "p_cursor"?: string,"p_limit"?: number,"p_status"?: string }; Returns: Json
+                           },
+"list_replay_items":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"list_replay_scenarios":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "list_scenario_previews":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -302,6 +308,12 @@ isOneToOne: false
                            },
 "renew_video_validation_lease":
 { Args: { "p_asset_id": string,"p_fence": string }; Returns: boolean
+                           },
+"replay_answered_scenario":
+{ Args: { "p_active_id"?: string,"p_request_id": string,"p_revision"?: number,"p_scenario_id": string }; Returns: Json
+                           },
+"replay_library_item":
+{ Args: { "p_active_id"?: string,"p_id": string,"p_kind": string,"p_request_id": string,"p_revision"?: number }; Returns: Json
                            },
 "report_video_validator_heartbeat":
 { Args: Record<PropertyKey, never>; Returns: boolean

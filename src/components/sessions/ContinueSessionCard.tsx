@@ -4,19 +4,26 @@ import type { SessionSummary } from "@/contracts/session";
 export function ContinueSessionCard({
   session,
   prefetch,
+  librarySection = false,
 }: {
   session: SessionSummary;
   prefetch?: boolean;
+  librarySection?: boolean;
 }) {
   if (session.status !== "in_progress") return null;
+  const Title = librarySection ? "h3" : "h2";
   return (
     <section
       className="surface-card continue-session"
-      aria-label="Saved session"
+      aria-label={librarySection ? "Continue Your Sessions" : "Saved session"}
     >
       <div>
-        <span className="eyebrow">CONTINUE YOUR SESSION</span>
-        <h2>{session.title}</h2>
+        {librarySection ? (
+          <h2>Continue Your Sessions</h2>
+        ) : (
+          <span className="eyebrow">CONTINUE YOUR SESSION</span>
+        )}
+        <Title>{session.title}</Title>
         {session.playlist && (
           <p className="quiet-note">
             Playlist by {session.playlist.credit.displayName}

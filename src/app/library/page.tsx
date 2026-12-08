@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { SampleView } from "@/components/preview/SampleView";
 import { getPublicPageMetadata } from "@/server/metadata";
@@ -7,10 +8,14 @@ export function generateMetadata() {
 import Link from "next/link";
 import { LibrarySectionNav } from "@/components/library/LibrarySectionNav";
 import { getCurrentAccount } from "@/server/auth/guards";
+import { listPublishedPlaylists } from "@/server/playlists/service";
 import { getPlayers } from "@/server/players/service";
 import { getActiveSessionSummary } from "@/server/training/service";
-import { PlayerLibrary } from "@/components/library/PlayerLibrary";
+import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
+
+import { ReplayItems } from "@/components/library/ReplayItems";
+import { getReplayItems } from "@/server/library/service";
 
 export default async function LibraryPage({
   searchParams,
@@ -19,13 +24,21 @@ export default async function LibraryPage({
 }) {
   const params = await searchParams;
   const query = typeof params.query === "string" ? params.query.trim() : "";
+  const retryHref = query
+    ? `/library?query=${encodeURIComponent(query)}`
+    : "/library";
   const sample = isSamplePreview();
   const viewer = sample ? null : await getCurrentAccount();
-  const [catalogue, saved] = await Promise.allSettled([
+  const untouched = viewer?.emailVerified === true;
+  const [players, playlists, saved, replay] = await Promise.allSettled([
     sample
-      ? Promise.resolve({ players: [], nextCursor: null })
-      : getPlayers({ query }),
+      ? { players: [], nextCursor: null }
+      : getPlayers({ query, untouched }),
+    sample
+      ? { playlists: [], nextCursor: null }
+      : listPublishedPlaylists({ query, untouched }),
     viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
+    viewer?.emailVerified ? getReplayItems() : [],
   ]);
   return (
     <main className="page-shell">
@@ -39,36 +52,70 @@ export default async function LibraryPage({
       </div>
       <LibrarySectionNav view="scenarios" />
       {saved.status === "fulfilled" && saved.value && (
-        <ContinueSessionCard session={saved.value} />
+        <ContinueSessionCard librarySection session={saved.value} />
       )}
       {saved.status === "rejected" && (
         <p role="status" className="quiet-note">
           Your saved session couldn’t load.{" "}
           <Link href="/history">View history</Link> or{" "}
-          <a
-            href={
-              query ? `/library?query=${encodeURIComponent(query)}` : "/library"
-            }
-          >
-            try again
-          </a>
+          <a href={retryHref}>try again</a>.
+        </p>
+      )}
+      {viewer && replay.status === "fulfilled" && replay.value.length > 0 && (
+        <ReplayItems
+          key={viewer.id}
+          items={replay.value}
+          viewerId={viewer.id}
+        />
+      )}
+      {replay.status === "rejected" && (
+        <p role="status">
+          Your replay items couldn’t load. <a href={retryHref}>Try again</a>
           .
         </p>
       )}
       {sample ? (
         <SampleView view="library" query={query} />
-      ) : catalogue.status === "fulfilled" ? (
-        <PlayerLibrary key={query} initial={catalogue.value} query={query} />
+      ) : players.status === "fulfilled" || playlists.status === "fulfilled" ? (
+        <ExploreLibrary
+          key={
+            untouched
+              ? createHash("sha256")
+                  .update(
+                    JSON.stringify([
+                      viewer.id,
+                      query,
+                      players,
+                      playlists,
+                      saved,
+                    ]),
+                  )
+                  .digest("hex")
+              : query
+          }
+          untouched={untouched}
+          initialPlayers={
+            players.status === "fulfilled"
+              ? players.value
+              : { players: [], nextCursor: null }
+          }
+          playlists={
+            playlists.status === "fulfilled" ? playlists.value : undefined
+          }
+          unavailable={
+            players.status === "rejected"
+              ? "Scenarios"
+              : playlists.status === "rejected"
+                ? "Playlists"
+                : undefined
+          }
+          query={query}
+        />
       ) : (
         <section className="surface-card creator-empty" role="alert">
           <h2>The library couldn’t load.</h2>
           <p>Please try again. Your saved progress is safe.</p>
-          <a
-            className="button button-secondary"
-            href={
-              query ? `/library?query=${encodeURIComponent(query)}` : "/library"
-            }
-          >
+          <a className="button button-secondary" href={retryHref}>
             Retry library
           </a>
           {query && (

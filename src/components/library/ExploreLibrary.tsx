@@ -3,16 +3,24 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { PlayerListResponse } from "@/contracts/player";
 import { listLibraryPlayers } from "@/lib/client/library-api";
+import type { LibraryPlaylistResponse } from "@/contracts/playlist";
+import { PlaylistLibrary } from "./PlaylistLibrary";
 import { PlayerSection } from "./PlayerSection";
 
-export function PlayerLibrary({
-  initial,
+export function ExploreLibrary({
+  initialPlayers,
+  untouched = false,
+  unavailable,
+  playlists,
   query = "",
 }: {
-  initial: PlayerListResponse;
+  initialPlayers: PlayerListResponse;
+  untouched?: boolean;
+  unavailable?: "Scenarios" | "Playlists";
+  playlists?: LibraryPlaylistResponse;
   query?: string;
 }) {
-  const [list, setList] = useState(initial);
+  const [list, setList] = useState(initialPlayers);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -25,7 +33,7 @@ export function PlayerLibrary({
     setError(false);
     try {
       const next = await listLibraryPlayers(
-        { query, cursor: list.nextCursor },
+        { query, cursor: list.nextCursor, untouched },
         controller.signal,
       );
       if (!controller.signal.aborted)
@@ -50,7 +58,10 @@ export function PlayerLibrary({
     }
   }
   return (
-    <div className="player-library">
+    <section className="player-library" aria-labelledby="explore-heading">
+      <h2 id="explore-heading" className="library-filter-heading">
+        Explore
+      </h2>
       <form action="/library" className="library-search" role="search">
         <label htmlFor="player-search">Search players</label>
         <div>
@@ -72,17 +83,42 @@ export function PlayerLibrary({
           )}
         </div>
       </form>
-      <h2 className="library-filter-heading">
-        {query ? `Players matching “${query}”` : "All players"}
-      </h2>
-      {!list.players.length && (
+      {unavailable && (
+        <p className="field-error" role="alert">
+          {unavailable} couldn’t load.{" "}
+          <a
+            href={
+              query ? `/library?query=${encodeURIComponent(query)}` : "/library"
+            }
+          >
+            Try again
+          </a>
+        </p>
+      )}
+      {playlists && playlists.playlists.length > 0 && (
+        <PlaylistLibrary
+          initial={playlists}
+          query={query}
+          untouched={untouched}
+          explore
+        />
+      )}
+      {!unavailable && !list.players.length && !playlists?.playlists.length && (
         <section className="surface-card creator-empty">
-          <h3>{query ? "No players found." : "No scenarios available yet."}</h3>
-          <p>
-            {query
-              ? "Try another player name or browse all players."
-              : "Published scenarios will appear here when they are ready."}
-          </p>
+          <h3>
+            {untouched
+              ? "No untouched scenarios or playlists found."
+              : query
+                ? "No players found."
+                : "No scenarios or playlists available yet."}
+          </h3>
+          {(query || !untouched) && (
+            <p>
+              {query
+                ? "Try another player name or browse all players."
+                : "Published scenarios and playlists will appear here when they are ready."}
+            </p>
+          )}
           {query && (
             <Link className="text-button" href="/library">
               Browse all players →
@@ -91,7 +127,11 @@ export function PlayerLibrary({
         </section>
       )}
       {list.players.map((group) => (
-        <PlayerSection key={group.player.id} group={group} />
+        <PlayerSection
+          key={group.player.id}
+          group={group}
+          untouched={untouched}
+        />
       ))}
       {error && (
         <p className="field-error" role="alert">
@@ -111,6 +151,6 @@ export function PlayerLibrary({
               : "Load more players"}
         </button>
       )}
-    </div>
+    </section>
   );
 }

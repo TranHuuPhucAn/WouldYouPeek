@@ -77,6 +77,7 @@ describe("preview-bound playlist starts", () => {
     await waitFor(() =>
       expect(router.push).toHaveBeenCalledWith(`/play/${playlistSession().id}`),
     );
+    expect(router.refresh).toHaveBeenCalled();
     const calls = vi.mocked(api.createOrResumeSession).mock.calls;
     expect(calls[0][0]).toEqual({
       requestId: expect.any(String),

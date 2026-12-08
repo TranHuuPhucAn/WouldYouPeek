@@ -1,5 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { listLibraryScenarios } from "@/lib/client/library-api";
 import LibraryPage from "@/app/library/page";
 import PlayerPage from "@/app/library/players/[playerId]/page";
 import DemoPage from "@/app/demo/page";
@@ -9,17 +16,27 @@ import SignUpPage from "@/app/(auth)/sign-up/page";
 import CheckEmailPage from "@/app/(auth)/check-email/page";
 import { getCurrentAccount } from "@/server/auth/guards";
 import { getPlayers, getPlayer } from "@/server/players/service";
-import { getLibrary } from "@/server/library/service";
+import { preview as playlistPreview } from "./playlist-fixtures";
+import { listPublishedPlaylists } from "@/server/playlists/service";
+import { replayItem } from "@/app/library/replay-action";
+import { getReplayItems, getLibrary } from "@/server/library/service";
 import { getActiveSessionSummary } from "@/server/training/service";
 import { TENZ_PLAYER_ID } from "@/contracts/player";
 import { ApiError } from "@/server/http";
 import { libraryEntry } from "./creator-fixtures";
 import { sessionSummary, viewer } from "./session-fixtures";
+vi.mock("@/lib/client/library-api", async (original) => ({
+  ...(await original<typeof import("@/lib/client/library-api")>()),
+  listLibraryScenarios: vi.fn(),
+}));
+vi.mock("@/app/library/replay-action", () => ({ replayItem: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth/challenge", () => ({
   getAuthChallengeConfig: () => ({ kind: "none" }),
 }));
+const navigate = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: navigate, refresh: vi.fn() }),
   redirect: (destination: string) => {
     throw new Error(`REDIRECT:${destination}`);
   },
@@ -32,7 +49,13 @@ vi.mock("@/server/players/service", () => ({
   getPlayers: vi.fn(),
   getPlayer: vi.fn(),
 }));
-vi.mock("@/server/library/service", () => ({ getLibrary: vi.fn() }));
+vi.mock("@/server/playlists/service", () => ({
+  listPublishedPlaylists: vi.fn(),
+}));
+vi.mock("@/server/library/service", () => ({
+  getLibrary: vi.fn(),
+  getReplayItems: vi.fn(),
+}));
 vi.mock("@/server/training/service", () => ({
   getActiveSessionSummary: vi.fn(),
 }));
@@ -50,6 +73,7 @@ vi.mock("@/components/auth/ResendVerificationForm", () => ({
 const page = (query?: string) =>
   LibraryPage({ searchParams: Promise.resolve({ query }) });
 beforeEach(() => {
+  vi.mocked(getReplayItems).mockResolvedValue([]);
   vi.mocked(getCurrentAccount).mockReset().mockResolvedValue(null);
   vi.mocked(getPlayers)
     .mockReset()
@@ -64,6 +88,9 @@ beforeEach(() => {
       nextCursor: null,
     });
   vi.mocked(getPlayer).mockReset().mockResolvedValue(libraryEntry().player);
+  vi.mocked(listPublishedPlaylists)
+    .mockReset()
+    .mockResolvedValue({ playlists: [playlistPreview()], nextCursor: null });
   vi.mocked(getLibrary)
     .mockReset()
     .mockResolvedValue({ scenarios: [libraryEntry()], nextCursor: null });
@@ -72,6 +99,157 @@ beforeEach(() => {
     .mockResolvedValue(sessionSummary());
 });
 describe("public Library and compatibility pages", () => {
+  it("shows only untouched cards when a returning player searches Explore", async () => {
+    vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+    const touched = libraryEntry();
+    const untouched = { ...touched, id: "unseen", title: "Unseen decision" };
+    vi.mocked(getPlayers).mockImplementation(async (filters) => {
+      const scenarios = filters?.untouched ? [untouched] : [touched, untouched];
+      return {
+        players: [
+          {
+            player: touched.player,
+            scenarios,
+            scenarioCount: scenarios.length,
+          },
+        ],
+        nextCursor: null,
+      };
+    });
+    vi.mocked(listPublishedPlaylists).mockImplementation(
+      async ({ untouched: untouchedOnly } = {}) => ({
+        playlists: untouchedOnly ? [] : [playlistPreview()],
+        nextCursor: null,
+      }),
+    );
+    render(await page("TenZ"));
+    const explore = within(screen.getByRole("region", { name: "Explore" }));
+    expect(explore.getByRole("link", { name: untouched.title })).toBeVisible();
+    expect(explore.queryByRole("link", { name: touched.title })).toBeNull();
+    expect(
+      explore.queryByRole("link", { name: playlistPreview().title }),
+    ).toBeNull();
+  });
+  it.each([
+    ["playlist", false],
+    ["playlist", true],
+    ["scenario", false],
+    ["scenario", true],
+  ] as const)(
+    "offers mixed Replay cards and lets the player keep or replace the active run for a %s (fully answered: %s)",
+    async (kind, fullyAnswered) => {
+      vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+      vi.mocked(getReplayItems).mockResolvedValue([
+        { kind: "playlist", id: "first", title: "Five decisions" },
+        { kind: "scenario", id: "second", title: "Second decision" },
+        { kind: "scenario", id: "first", title: "First decision" },
+      ]);
+      const active = {
+        id: sessionSummary().id,
+        title: "Five decisions",
+        revision: 4,
+        fullyAnswered,
+      };
+      vi.mocked(replayItem)
+        .mockReset()
+        .mockResolvedValueOnce({ active })
+        .mockResolvedValueOnce({ active })
+        .mockResolvedValue({ sessionId: "fresh-session" });
+      render(await page());
+      expect(
+        screen
+          .getAllByRole("heading", { level: 2 })
+          .slice(0, 3)
+          .map((h) => h.textContent),
+      ).toEqual(["Continue Your Sessions", "Replay a Scenario", "Explore"]);
+      const section = within(
+        screen.getByRole("region", { name: "Replay a Scenario" }),
+      );
+      expect(section.getAllByText("Scenario", { exact: true })).toHaveLength(2);
+      expect(section.getByText("Playlist", { exact: true })).toBeVisible();
+      const cards = section.getAllByRole("button");
+      expect(cards.map((card) => card.textContent)).toEqual([
+        "Replay Five decisions",
+        "Replay Second decision",
+        "Replay First decision",
+      ]);
+      fireEvent.click(cards[kind === "playlist" ? 0 : 2]);
+      expect(
+        await section.findByRole("link", { name: "Resume current session" }),
+      ).toHaveAttribute("href", `/play/${active.id}`);
+      fireEvent.click(section.getByRole("button", { name: "Cancel" }));
+      expect(section.queryByRole("link")).toBeNull();
+      expect(replayItem).toHaveBeenCalledTimes(1);
+      fireEvent.click(cards[kind === "playlist" ? 0 : 2]);
+      fireEvent.click(
+        await section.findByRole("button", {
+          name: fullyAnswered
+            ? "Finish session and replay"
+            : "End session and replay",
+        }),
+      );
+      await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith("/play/fresh-session"),
+      );
+      expect(replayItem).toHaveBeenLastCalledWith(
+        viewer.id,
+        kind,
+        "first",
+        expect.any(String),
+        { id: active.id, revision: 4 },
+      );
+    },
+  );
+  it("lets a guest browse beyond a player’s initial previews inside Explore", async () => {
+    const first = libraryEntry();
+    const later = {
+      ...first,
+      id: "another-scenario",
+      title: "Another decision",
+    };
+    vi.mocked(getPlayers).mockResolvedValue({
+      players: [{ player: first.player, scenarioCount: 2, scenarios: [first] }],
+      nextCursor: null,
+    });
+    vi.mocked(listLibraryScenarios).mockResolvedValue({
+      scenarios: [first, later],
+      nextCursor: null,
+    });
+    render(await page());
+    fireEvent.click(
+      screen.getByRole("button", { name: "Load more scenarios" }),
+    );
+    expect(
+      await screen.findByRole("link", { name: later.title }),
+    ).toHaveAttribute("href", "/library/another-scenario");
+    expect(screen.getAllByRole("link", { name: first.title })).toHaveLength(1);
+  });
+  it.each([null, viewer])(
+    "opens Explore first for a player without sessions %#",
+    async (account) => {
+      vi.mocked(getCurrentAccount).mockResolvedValue(account);
+      vi.mocked(getActiveSessionSummary).mockResolvedValue(null);
+      render(await page("TenZ"));
+      expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent(
+        "Explore",
+      );
+      expect(
+        screen.getByRole("link", { name: libraryEntry().title }),
+      ).toHaveAttribute("href", `/library/${libraryEntry().id}`);
+      expect(screen.getByText("Scenario", { exact: true })).toBeVisible();
+      expect(screen.getByText(/(?:curated|creator) playlist/i)).toBeVisible();
+      expect(
+        screen.getByRole("link", { name: playlistPreview().title }),
+      ).toHaveAttribute("href", `/library/playlists/${playlistPreview().id}`);
+      expect(
+        screen.getByRole("link", { name: "View all TenZ scenarios →" }),
+      ).toHaveAttribute("href", `/library/players/${libraryEntry().player.id}`);
+      expect(listPublishedPlaylists).toHaveBeenCalledWith({
+        query: "TenZ",
+        untouched: !!account,
+      });
+    },
+  );
   it.each([null, { ...viewer, emailVerified: false }])(
     "serves the catalogue without requesting private progress for visitor %#",
     async (account) => {
@@ -83,13 +261,20 @@ describe("public Library and compatibility pages", () => {
       expect(
         screen.getByRole("link", { name: libraryEntry().title }),
       ).toBeVisible();
-      expect(getPlayers).toHaveBeenCalledWith({ query: "TenZ" });
+      expect(getReplayItems).not.toHaveBeenCalled();
+      expect(getPlayers).toHaveBeenCalledWith({
+        query: "TenZ",
+        untouched: false,
+      });
       expect(getActiveSessionSummary).not.toHaveBeenCalled();
     },
   );
   it("includes only the signed-in learner's saved session and keeps public results when that read fails", async () => {
     vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
     const rendered = render(await page());
+    expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent(
+      "Continue Your Sessions",
+    );
     expect(
       screen.getByRole("link", { name: "Resume session →" }),
     ).toHaveAttribute("href", `/play/${sessionSummary().id}`);
@@ -105,8 +290,30 @@ describe("public Library and compatibility pages", () => {
       "saved session couldn’t load",
     );
   });
+  it.each(["Scenarios", "Playlists"])(
+    "keeps the other results when %s fail to load",
+    async (kind) => {
+      const failed = kind === "Scenarios" ? getPlayers : listPublishedPlaylists;
+      vi.mocked(failed).mockRejectedValue(new Error("Storage offline"));
+      render(await page());
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        `${kind} couldn’t load.`,
+      );
+      expect(
+        screen.getByRole("link", {
+          name:
+            kind === "Scenarios"
+              ? playlistPreview().title
+              : libraryEntry().title,
+        }),
+      ).toBeVisible();
+    },
+  );
   it("shows a real catalogue load failure without substituting demo data", async () => {
     vi.mocked(getPlayers).mockRejectedValue(new Error("Storage offline"));
+    vi.mocked(listPublishedPlaylists).mockRejectedValue(
+      new Error("Storage offline"),
+    );
     render(await page());
     expect(screen.getByRole("alert")).toHaveTextContent(
       "library couldn’t load",

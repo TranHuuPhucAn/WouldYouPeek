@@ -9,6 +9,7 @@ import { TENZ_PLAYER_ID, type PlayerListResponse } from "@/contracts/player";
 import type {
   CreateSessionResponse,
   SessionHistoryResponse,
+  SessionMutationResponse,
 } from "@/contracts/session";
 import demos from "../../supabase/fixtures/demo-scenarios.json";
 import {
@@ -23,32 +24,15 @@ import {
   createVerifiedTestUser,
   type TestUser,
 } from "../integration/helpers/test-users";
-import { api, appOrigin, loginBrowser, type Browser } from "./helpers/browser";
+import {
+  api,
+  appOrigin,
+  loginBrowser,
+  page,
+  type Browser,
+} from "./helpers/browser";
 
-/** Real page requests use the same provider-generated cookie jar as JSON calls. */
-async function page(browser: Browser | null, path: string) {
-  const headers = new Headers({ Accept: "text/html" });
-  if (browser)
-    headers.set(
-      "Cookie",
-      [...browser.jar].map(([name, value]) => `${name}=${value}`).join("; "),
-    );
-  const response = await fetch(`${appOrigin()}${path}`, {
-    headers,
-    redirect: "manual",
-  });
-  if (browser)
-    for (const header of response.headers.getSetCookie()) {
-      const pair = header.split(";", 1)[0],
-        split = pair.indexOf("=");
-      const name = pair.slice(0, split),
-        value = pair.slice(split + 1);
-      if (value && !/max-age=0(?:;|$)/i.test(header))
-        browser.jar.set(name, value);
-      else browser.jar.delete(name);
-    }
-  return { response, html: await response.text() };
-}
+import { expectLibraryResume } from "./helpers/library";
 
 type PageResult = Awaited<ReturnType<typeof page>>;
 function expectRedirect(result: PageResult, destination: string) {
@@ -139,6 +123,7 @@ describe("public player Library through real Next HTTP routes", () => {
   let playerId: string, draftId: string;
   const publishedIds: string[] = [];
   const seedBrowsers: Browser[] = [];
+  const seedUsers: TestUser[] = [];
 
   beforeAll(async () => {
     appOrigin();
@@ -157,6 +142,7 @@ describe("public player Library through real Next HTTP routes", () => {
     for (let index = 0; index < demos.length; index++) {
       const user = await createVerifiedTestUser();
       users.push(user);
+      seedUsers.push(user);
       seedBrowsers.push(await loginBrowser(user));
     }
     const creator = await createVerifiedCreator();
@@ -368,6 +354,8 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(session.items).toHaveLength(1);
       expect(session.items[0].challenge.id).toBe(id);
       expect(session.items[0].answer).toBeNull();
+      await expectLibraryResume(browser, session);
+      await expectLibraryResume(emptyLearner, null);
       expectRedirect(await page(browser, "/play"), `/play/${session.id}`);
       const history = await api<SessionHistoryResponse>(
         browser,
@@ -384,6 +372,31 @@ describe("public player Library through real Next HTTP routes", () => {
         (await api(emptyLearner, `/api/sessions/${session.id}`)).response
           .status,
       ).toBe(404);
+      const item = session.items[0];
+      const answered = await api<SessionMutationResponse>(
+        browser,
+        `/api/sessions/${session.id}/items/${item.id}/answer`,
+        {
+          requestId: randomUUID(),
+          expectedRevision: session.revision,
+          optionId: item.challenge.options[0].id,
+        },
+      );
+      expect(answered.response.status).toBe(200);
+      expect(answered.data.session.phase).toBe("review");
+      const returning = await loginBrowser(seedUsers[index]);
+      await expectLibraryResume(returning, answered.data.session);
+      const completed = await api(
+        returning,
+        `/api/sessions/${session.id}/advance`,
+        {
+          fromItemId: item.id,
+          requestId: randomUUID(),
+          expectedRevision: answered.data.session.revision,
+        },
+      );
+      expect(completed.response.status).toBe(200);
+      await expectLibraryResume(returning, null);
     },
   );
 

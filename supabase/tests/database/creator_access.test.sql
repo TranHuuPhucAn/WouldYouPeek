@@ -16,7 +16,7 @@ select ok(not has_table_privilege('authenticated','public.scenarios','INSERT'),'
 select ok(not has_table_privilege('wyp_creator_rpc','private.scenario_reviews','UPDATE'),'review evidence cannot be updated by authoring role');
 select ok(not has_table_privilege('wyp_creator_rpc','private.creator_commands','DELETE'),'authoring role cannot delete receipts');
 select ok(not has_function_privilege('anon','public.create_creator_scenario(uuid)','EXECUTE'),'anonymous cannot create drafts');
-select ok(has_function_privilege('anon','public.list_library_previews(text,integer,uuid)','EXECUTE'),'guests receive the safe library RPC');
+select ok(has_function_privilege('anon','public.list_library_previews(text,integer,uuid,boolean)','EXECUTE'),'guests receive the safe library RPC');
 select ok(not has_function_privilege('authenticated','private.project_creator_publication(text,text,jsonb)','EXECUTE'),'caller cannot invoke the private answer projection');
 select ok(not exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where p.proowner='wyp_creator_rpc'::regrole and (p.proconfig is null or not ('search_path=""'=any(p.proconfig)))),'every creator function pins an empty search path');
 select ok(not exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where p.proowner='wyp_creator_rpc'::regrole and n.nspname='private' and (has_function_privilege('anon',p.oid,'EXECUTE') or has_function_privilege('authenticated',p.oid,'EXECUTE'))),'private creator helpers have no client execute grants');

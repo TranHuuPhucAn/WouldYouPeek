@@ -32,6 +32,8 @@ import {
 } from "../integration/helpers/playlists";
 import { api, appOrigin, loginBrowser, type Browser } from "./helpers/browser";
 
+import { expectLibraryResume } from "./helpers/library";
+
 describe("playlist lifecycle through production Next HTTP routes and SSR cookies", () => {
   let creator: Browser, learner: Browser, other: Browser;
   let ownerUser: TestUser, learnerUser: TestUser;
@@ -315,7 +317,7 @@ describe("playlist lifecycle through production Next HTTP routes and SSR cookies
         )
       ).data.replayed,
     ).toBe(true);
-    while (session.phase !== "completed") {
+    for (const nextPhase of ["setup", "review", "completed"]) {
       const item = session.items[session.currentIndex!];
       const result =
         session.phase === "setup"
@@ -339,7 +341,21 @@ describe("playlist lifecycle through production Next HTTP routes and SSR cookies
             );
       expect(result.response.status).toBe(200);
       session = result.data.session;
+      expect(session.phase).toBe(nextPhase);
+      if (nextPhase === "setup") {
+        expect(session.currentIndex).toBe(1);
+        learner = await loginBrowser(learnerUser);
+        await expectLibraryResume(learner, session);
+        expect(
+          (await api<SessionSnapshot>(learner, `/api/sessions/${session.id}`))
+            .data,
+        ).toEqual(session);
+        expect(session.items[0].answer).toEqual(
+          answered.data.session.items[0].answer,
+        );
+      }
     }
+    await expectLibraryResume(learner, null);
     expect(
       (await api<SessionHistoryResponse>(learner, "/api/sessions")).data
         .sessions,

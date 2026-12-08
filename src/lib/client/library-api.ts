@@ -71,13 +71,15 @@ export function parseLibraryPage(value: unknown): LibraryListResponse {
 }
 export async function listLibraryScenarios(
   {
+    untouched,
     cursor = null,
     playerId,
-  }: { cursor?: string | null; playerId?: string } = {},
+  }: { untouched?: boolean; cursor?: string | null; playerId?: string } = {},
   signal?: AbortSignal,
 ) {
   if (playerId !== undefined && !isUuid(playerId)) invalidResponse();
   const query = new URLSearchParams();
+  if (untouched) query.set("untouched", "1");
   if (cursor) query.set("cursor", cursor);
   if (playerId) query.set("playerId", playerId);
   return parseLibraryPage(
@@ -139,11 +141,13 @@ export function parsePlayerListResponse(value: unknown): PlayerListResponse {
 export async function listLibraryPlayers(
   {
     query = "",
+    untouched,
     cursor = null,
-  }: { query?: string; cursor?: string | null } = {},
+  }: { untouched?: boolean; query?: string; cursor?: string | null } = {},
   signal?: AbortSignal,
 ) {
   const params = new URLSearchParams();
+  if (untouched) params.set("untouched", "1");
   if (query) params.set("query", query);
   if (cursor) params.set("cursor", cursor);
   if (usesSampleData())
