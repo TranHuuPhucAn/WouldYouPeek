@@ -116,14 +116,18 @@ export function ChallengePlayer({
       playbackStage.current?.scrollIntoView?.({ block: "start" });
     }
   }
+  function replaySetup() {
+    presentation.restartPlayback();
+    session.replaySetup();
+  }
+  const decisionPending =
+    state.pending || state.phase === "submitting" || state.unresolved;
   const decisionPanel = isDecision && challenge && (
     <DecisionPanel
       question={challenge.question}
       options={challenge.options}
       selectedOptionId={state.selectedOptionId}
-      pending={
-        state.pending || state.phase === "submitting" || state.unresolved
-      }
+      pending={decisionPending}
       error={state.error}
       onRetry={
         recorded &&
@@ -135,10 +139,7 @@ export function ChallengePlayer({
       }
       onSelect={session.selectOption}
       onSubmit={session.submitSelection}
-      onReplay={() => {
-        presentation.restartPlayback();
-        session.replaySetup();
-      }}
+      onReplay={recorded ? undefined : replaySetup}
     />
   );
   const phase: ScenarioPhase =
@@ -237,6 +238,10 @@ export function ChallengePlayer({
                 key={scopeKey}
                 stageRef={playbackStage}
                 source={challenge.setup.kind}
+                onReplay={
+                  isDecision ? replaySetup : presentation.restartPlayback
+                }
+                replayDisabled={decisionPending}
                 decision={recorded && decisionPanel}
                 results={
                   showResults &&

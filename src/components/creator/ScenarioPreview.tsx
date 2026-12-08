@@ -86,6 +86,10 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
     playbackStage.current?.focus({ preventScroll: true });
     playbackStage.current?.scrollIntoView?.({ block: "start" });
   }
+  function replaySetup() {
+    presentation.restartPlayback();
+    dispatch({ type: "REPLAY_SETUP" });
+  }
   if (
     challenge.setup.kind !== "youtube" &&
     challenge.setup.kind !== "uploaded-video"
@@ -119,6 +123,9 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
         key={scopeKey}
         stageRef={playbackStage}
         source={challenge.setup.kind}
+        onReplay={
+          state.phase === "decision" ? replaySetup : presentation.restartPlayback
+        }
         decision={
           state.phase === "decision" && (
             <DecisionPanel
@@ -137,10 +144,6 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
                   selectPreviewFeedback(preview, state.selectedOptionId)
                 )
                   dispatch({ type: "SUBMIT" });
-              }}
-              onReplay={() => {
-                presentation.restartPlayback();
-                dispatch({ type: "REPLAY_SETUP" });
               }}
             />
           )
