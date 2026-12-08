@@ -260,7 +260,7 @@ describe("public Library and compatibility pages", () => {
       expect(section.getByText("By Coach Example")).toBeVisible();
       expect(section.getByText("aspas")).toBeVisible();
       const playlistReplay = section.getByRole("button", {
-        name: "Replay Five decisions",
+        name: "Replay playlist → Five decisions",
       });
       section.getByRole("link", { name: second.title }).focus();
       await user.tab();

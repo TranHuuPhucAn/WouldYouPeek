@@ -38,6 +38,15 @@
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
+.openTitle a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.players a,
+.footer a {
+  position: relative;
+}
 .mark {
   --side: clamp(100px, 25cqi, 136px);
   position: absolute;
@@ -114,13 +123,6 @@ a.card:focus-visible .action,
 }
 .players {
   margin: 0 0 22px;
-}
-.players li > span {
-  display: inline-block;
-  padding: 6px 12px;
-  font-size: 13px;
-  border: 1px solid var(--line);
-  border-radius: 24px;
 }
 .replayFeedback {
   margin-top: 16px;

@@ -70,7 +70,9 @@ export function PlaylistCard({
           <p className={styles.kicker}>
             <span>{type}</span> · <span>{count}</span>
           </p>
-          <Heading>{replay ? playlist.title : titleLink}</Heading>
+          <Heading className={replay ? undefined : styles.openTitle}>
+            {replay ? playlist.title : titleLink}
+          </Heading>
           <p className={styles.description}>{playlist.description}</p>
           {players}
           <div className={styles.footer}>
@@ -81,7 +83,7 @@ export function PlaylistCard({
               <button
                 className={styles.action}
                 type="button"
-                aria-label={`Replay ${playlist.title}`}
+                aria-label={`Replay playlist → ${playlist.title}`}
                 disabled={replay.pending}
                 onClick={replay.onReplay}
               >
