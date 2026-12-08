@@ -168,8 +168,30 @@ describe("public Library and compatibility pages", () => {
       "saved session couldn’t load",
     );
   });
+  it.each(["Scenarios", "Playlists"])(
+    "keeps the other results when %s fail to load",
+    async (kind) => {
+      const failed = kind === "Scenarios" ? getPlayers : listPublishedPlaylists;
+      vi.mocked(failed).mockRejectedValue(new Error("Storage offline"));
+      render(await page());
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        `${kind} couldn’t load.`,
+      );
+      expect(
+        screen.getByRole("link", {
+          name:
+            kind === "Scenarios"
+              ? playlistPreview().title
+              : libraryEntry().title,
+        }),
+      ).toBeVisible();
+    },
+  );
   it("shows a real catalogue load failure without substituting demo data", async () => {
     vi.mocked(getPlayers).mockRejectedValue(new Error("Storage offline"));
+    vi.mocked(listPublishedPlaylists).mockRejectedValue(
+      new Error("Storage offline"),
+    );
     render(await page());
     expect(screen.getByRole("alert")).toHaveTextContent(
       "library couldn’t load",

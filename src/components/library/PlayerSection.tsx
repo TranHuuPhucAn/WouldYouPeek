@@ -24,6 +24,7 @@ export function PlayerSection({ group }: { group: PlayerGroup }) {
         </Link>
       </div>
       <ScenarioLibrary
+        showType
         playerId={group.player.id}
         initial={{ scenarios: group.scenarios, nextCursor: null }}
         partialPreview={group.scenarioCount > group.scenarios.length}

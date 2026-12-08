@@ -11,8 +11,10 @@ export function analysisLabel(item: LibraryScenarioPreview) {
 
 export function ScenarioCard({
   scenario: item,
+  showType = false,
 }: {
   scenario: LibraryScenarioPreview;
+  showType?: boolean;
 }) {
   return (
     <article className="library-card-container">
@@ -22,7 +24,12 @@ export function ScenarioCard({
         aria-label={item.title}
       >
         <span className="eyebrow">
-          <span>Scenario</span> · {item.topic}
+          {showType && (
+            <>
+              <span>Scenario</span> ·{" "}
+            </>
+          )}
+          {item.topic}
         </span>
         <h3>{item.title}</h3>
         <p>

@@ -8,7 +8,7 @@ import { CreatorReview } from "@/components/creator/CreatorReview";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
 import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
-import { PlayerLibrary } from "@/components/library/PlayerLibrary";
+import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 import { ScenarioLibrary } from "@/components/library/ScenarioLibrary";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import { HomePageView } from "@/components/home/HomePageView";
@@ -115,10 +115,10 @@ function SampleContent({
         return (
           <>
             {active && <ContinueSessionCard librarySection session={active} />}
-            <PlayerLibrary
+            <ExploreLibrary
               key={query}
               query={query}
-              initial={{
+              initialPlayers={{
                 players: groups.map((group) => ({
                   ...group,
                   scenarios: entries.filter(

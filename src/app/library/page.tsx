@@ -10,7 +10,7 @@ import { getCurrentAccount } from "@/server/auth/guards";
 import { listPublishedPlaylists } from "@/server/playlists/service";
 import { getPlayers } from "@/server/players/service";
 import { getActiveSessionSummary } from "@/server/training/service";
-import { PlayerLibrary } from "@/components/library/PlayerLibrary";
+import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
 
 export default async function LibraryPage({
@@ -22,10 +22,11 @@ export default async function LibraryPage({
   const query = typeof params.query === "string" ? params.query.trim() : "";
   const sample = isSamplePreview();
   const viewer = sample ? null : await getCurrentAccount();
-  const [catalogue, saved] = await Promise.allSettled([
+  const [players, playlists, saved] = await Promise.allSettled([
+    sample ? { players: [], nextCursor: null } : getPlayers({ query }),
     sample
-      ? Promise.resolve(null)
-      : Promise.all([getPlayers({ query }), listPublishedPlaylists(query)]),
+      ? { playlists: [], nextCursor: null }
+      : listPublishedPlaylists(query),
     viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
   ]);
   return (
@@ -58,11 +59,24 @@ export default async function LibraryPage({
       )}
       {sample ? (
         <SampleView view="library" query={query} />
-      ) : catalogue.status === "fulfilled" && catalogue.value ? (
-        <PlayerLibrary
+      ) : players.status === "fulfilled" || playlists.status === "fulfilled" ? (
+        <ExploreLibrary
           key={query}
-          initial={catalogue.value[0]}
-          playlists={catalogue.value[1]}
+          initialPlayers={
+            players.status === "fulfilled"
+              ? players.value
+              : { players: [], nextCursor: null }
+          }
+          playlists={
+            playlists.status === "fulfilled" ? playlists.value : undefined
+          }
+          unavailable={
+            players.status === "rejected"
+              ? "Scenarios"
+              : playlists.status === "rejected"
+                ? "Playlists"
+                : undefined
+          }
           query={query}
         />
       ) : (

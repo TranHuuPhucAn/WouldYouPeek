@@ -7,10 +7,12 @@ import { ScenarioCard } from "./ScenarioCard";
 export function ScenarioLibrary({
   initial,
   partialPreview = false,
+  showType = false,
   playerId,
 }: {
   initial: LibraryListResponse;
   partialPreview?: boolean;
+  showType?: boolean;
   playerId?: string;
 }) {
   const [list, setList] = useState(initial),
@@ -76,7 +78,7 @@ export function ScenarioLibrary({
       )}
       <div className="library-grid">
         {list.scenarios.map((item) => (
-          <ScenarioCard key={item.id} scenario={item} />
+          <ScenarioCard key={item.id} scenario={item} showType={showType} />
         ))}
       </div>
       {error && (

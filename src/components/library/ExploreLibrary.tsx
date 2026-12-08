@@ -7,16 +7,18 @@ import type { LibraryPlaylistResponse } from "@/contracts/playlist";
 import { PlaylistLibrary } from "./PlaylistLibrary";
 import { PlayerSection } from "./PlayerSection";
 
-export function PlayerLibrary({
-  initial,
+export function ExploreLibrary({
+  initialPlayers,
+  unavailable,
   playlists,
   query = "",
 }: {
-  initial: PlayerListResponse;
+  initialPlayers: PlayerListResponse;
+  unavailable?: "Scenarios" | "Playlists";
   playlists?: LibraryPlaylistResponse;
   query?: string;
 }) {
-  const [list, setList] = useState(initial);
+  const [list, setList] = useState(initialPlayers);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -79,10 +81,22 @@ export function PlayerLibrary({
           )}
         </div>
       </form>
+      {unavailable && (
+        <p className="field-error" role="alert">
+          {unavailable} couldn’t load.{" "}
+          <a
+            href={
+              query ? `/library?query=${encodeURIComponent(query)}` : "/library"
+            }
+          >
+            Try again
+          </a>
+        </p>
+      )}
       {playlists && playlists.playlists.length > 0 && (
         <PlaylistLibrary initial={playlists} query={query} explore />
       )}
-      {!list.players.length && !playlists?.playlists.length && (
+      {!unavailable && !list.players.length && !playlists?.playlists.length && (
         <section className="surface-card creator-empty">
           <h3>
             {query
