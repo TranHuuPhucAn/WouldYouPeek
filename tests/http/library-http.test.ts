@@ -123,8 +123,8 @@ describe("public player Library through real Next HTTP routes", () => {
   let unverifiedUser: TestUser;
   let playerId: string, draftId: string;
   const publishedIds: string[] = [];
-  const seedBrowsers: Browser[] = [];
-  const seedUsers: TestUser[] = [];
+  const scenarioBrowsers: Browser[] = [];
+  const scenarioLearners: TestUser[] = [];
 
   beforeAll(async () => {
     appOrigin();
@@ -140,11 +140,11 @@ describe("public player Library through real Next HTTP routes", () => {
       `update public.profiles set email_verified_at=null where user_id=${sqlLiteral(unverifiedUser.id)} returning user_id;`,
     );
     expect(changed).toBe(unverifiedUser.id);
-    for (let index = 0; index < demos.length; index++) {
+    for (let index = 0; index <= demos.length; index++) {
       const user = await createVerifiedTestUser();
       users.push(user);
-      seedUsers.push(user);
-      seedBrowsers.push(await loginBrowser(user));
+      scenarioLearners.push(user);
+      scenarioBrowsers.push(await loginBrowser(user));
     }
     const creator = await createVerifiedCreator();
     // Published fixture ownership is retained in the disposable project because
@@ -411,31 +411,42 @@ describe("public player Library through real Next HTTP routes", () => {
     }
   });
 
-  it.each(
-    demos.map((seed, index) => ({ id: seed.id, title: seed.title, index })),
-  )(
-    "starts only $id and resumes the same owned session through /play",
-    async ({ id, title, index }) => {
-      const browser = seedBrowsers[index];
-      const scenarioPath = `/library/${id}`;
-      const explorePath = "/library?query=TenZ";
+  it.each([
+    ...demos.map((seed, index) => ({ label: seed.id, seed, index })),
+    { label: "an untouched Explore Scenario", seed: null, index: demos.length },
+  ])(
+    "starts only $label and resumes the same owned session through /play",
+    async ({ seed, index }) => {
+      const browser = scenarioBrowsers[index];
+      const explorePath = `/library?query=${encodeURIComponent(playerName)}`;
       const exploreCard = (html: string) =>
         parseHtml(html).querySelector<HTMLAnchorElement>(
-          `section[aria-labelledby="explore-heading"] a[href="${scenarioPath}"]`,
+          'section[aria-labelledby="explore-heading"] article a[aria-label]',
         );
-      const exploreLink = exploreCard((await page(browser, explorePath)).html);
-      expect(exploreLink?.getAttribute("aria-label")).toBe(title);
-      expect(exploreLink?.textContent).toContain("Open scenario →");
-      const untouched = parseHtml(
-        (await page(browser, exploreLink!.getAttribute("href")!)).html,
-      );
-      expect(untouched.querySelector("h1")?.textContent).toBe(title);
-      expect(untouched.querySelector("main")!.textContent).toContain(
-        "Start Scenario",
-      );
-      expect(
-        exploreCard((await page(browser, explorePath)).html),
-      ).not.toBeNull();
+      const exploreLink = seed
+        ? null
+        : exploreCard((await page(browser, explorePath)).html);
+      const id =
+        seed?.id ?? exploreLink?.getAttribute("href")?.split("/").at(-1);
+      const title = seed?.title ?? exploreLink?.getAttribute("aria-label");
+      const scenarioPath = `/library/${id}`;
+      if (!seed) {
+        expect(publishedIds).toContain(id);
+        expect(exploreLink).not.toBeNull();
+        expect(exploreLink!.textContent).toContain("Open scenario →");
+        const untouched = parseHtml(
+          (await page(browser, exploreLink!.getAttribute("href")!)).html,
+        );
+        expect(untouched.querySelector("h1")?.textContent).toBe(title);
+        expect(untouched.querySelector("main")!.textContent).toContain(
+          "Start Scenario",
+        );
+        expect(
+          exploreCard((await page(browser, explorePath)).html)?.getAttribute(
+            "href",
+          ),
+        ).toBe(scenarioPath);
+      }
 
       const start = await api<CreateSessionResponse>(browser, "/api/sessions", {
         requestId: randomUUID(),
@@ -500,7 +511,7 @@ describe("public player Library through real Next HTTP routes", () => {
       );
       expect(answered.response.status).toBe(200);
       expect(answered.data.session.phase).toBe("review");
-      const returning = await loginBrowser(seedUsers[index]);
+      const returning = await loginBrowser(scenarioLearners[index]);
       const debrief = parseHtml((await page(returning, scenarioPath)).html);
       expect(
         debrief.querySelector('[aria-label="Answer feedback"]')?.textContent,
@@ -525,7 +536,9 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(replayLinks).toHaveLength(1);
       const [replayLink] = replayLinks;
       expect(replayLink.getAttribute("aria-label")).toBe(title);
-      expect(replayLink.textContent).toBe(exploreLink!.textContent);
+      expect(replayLink.textContent).toContain("Open scenario →");
+      if (exploreLink)
+        expect(replayLink.textContent).toBe(exploreLink.textContent);
       const preview = parseHtml(
         (await page(returning, replayLink.getAttribute("href")!)).html,
       );
