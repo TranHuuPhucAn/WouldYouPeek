@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/server/auth/guards";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { toSessionSnapshot } from "@/server/training/projections";
 import { isUuid } from "@/lib/validation";
 import { isScenarioId } from "@/lib/scenario-id";
 import type { ReplayConfirmation, ReplayResult } from "@/contracts/library";
@@ -36,10 +37,11 @@ export async function replayScenario(
   });
   if (error?.message === "SCENARIO_UNAVAILABLE")
     return { error: "This scenario is no longer available to replay." };
-  if (!error && isUuid(data)) {
+  if (!error && data && typeof data === "object" && "items" in data) {
+    const snapshot = toSessionSnapshot(data);
     revalidatePath("/library");
     revalidatePath("/history");
-    return { sessionId: data };
+    return { sessionId: snapshot.id };
   }
   if (
     !error &&
@@ -48,10 +50,16 @@ export async function replayScenario(
     !Array.isArray(data) &&
     isUuid(data.id) &&
     typeof data.title === "string" &&
-    typeof data.revision === "number"
+    typeof data.revision === "number" &&
+    typeof data.fullyAnswered === "boolean"
   )
     return {
-      active: { id: data.id, title: data.title, revision: data.revision },
+      active: {
+        id: data.id,
+        title: data.title,
+        revision: data.revision,
+        fullyAnswered: data.fullyAnswered,
+      },
     };
   throw new Error("The replay could not be confirmed.");
 }

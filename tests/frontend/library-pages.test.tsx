@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listLibraryScenarios } from "@/lib/client/library-api";
 import LibraryPage from "@/app/library/page";
@@ -28,8 +34,9 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth/challenge", () => ({
   getAuthChallengeConfig: () => ({ kind: "none" }),
 }));
+const navigate = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: navigate, refresh: vi.fn() }),
   redirect: (destination: string) => {
     throw new Error(`REDIRECT:${destination}`);
   },
@@ -92,51 +99,67 @@ beforeEach(() => {
     .mockResolvedValue(sessionSummary());
 });
 describe("public Library and compatibility pages", () => {
-  it("offers the latest answered Scenarios between Continue and Explore and lets the player keep or replace the active run", async () => {
-    vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
-    vi.mocked(getReplayScenarios).mockResolvedValue([
-      { id: "second", title: "Second decision" },
-      { id: "first", title: "First decision" },
-    ]);
-    const active = {
-      id: sessionSummary().id,
-      title: "Five decisions",
-      revision: 4,
-    };
-    vi.mocked(replayScenario).mockResolvedValue({ active });
-    render(await page());
-    expect(
-      screen
-        .getAllByRole("heading", { level: 2 })
-        .slice(0, 3)
-        .map((h) => h.textContent),
-    ).toEqual(["Continue Your Sessions", "Replay a Scenario", "Explore"]);
-    const section = within(
-      screen.getByRole("region", { name: "Replay a Scenario" }),
-    );
-    const cards = section.getAllByRole("button");
-    expect(cards.map((card) => card.textContent)).toEqual([
-      "Replay Second decision",
-      "Replay First decision",
-    ]);
-    fireEvent.click(cards[0]);
-    expect(
-      await section.findByRole("link", { name: "Resume current session" }),
-    ).toHaveAttribute("href", `/play/${active.id}`);
-    fireEvent.click(section.getByRole("button", { name: "Cancel" }));
-    expect(section.queryByRole("link")).toBeNull();
-    expect(replayScenario).toHaveBeenCalledTimes(1);
-    fireEvent.click(cards[0]);
-    fireEvent.click(
-      await section.findByRole("button", { name: "End session and replay" }),
-    );
-    expect(replayScenario).toHaveBeenLastCalledWith(
-      viewer.id,
-      "second",
-      expect.any(String),
-      { id: active.id, revision: 4 },
-    );
-  });
+  it.each([false, true])(
+    "offers the latest answered Scenarios between Continue and Explore and lets the player keep or replace the run (fully answered: %s)",
+    async (fullyAnswered) => {
+      vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+      vi.mocked(getReplayScenarios).mockResolvedValue([
+        { id: "second", title: "Second decision" },
+        { id: "first", title: "First decision" },
+      ]);
+      const active = {
+        id: sessionSummary().id,
+        title: "Five decisions",
+        revision: 4,
+        fullyAnswered,
+      };
+      vi.mocked(replayScenario)
+        .mockReset()
+        .mockResolvedValueOnce({ active })
+        .mockResolvedValueOnce({ active })
+        .mockResolvedValue({ sessionId: "fresh-session" });
+      render(await page());
+      expect(
+        screen
+          .getAllByRole("heading", { level: 2 })
+          .slice(0, 3)
+          .map((h) => h.textContent),
+      ).toEqual(["Continue Your Sessions", "Replay a Scenario", "Explore"]);
+      const section = within(
+        screen.getByRole("region", { name: "Replay a Scenario" }),
+      );
+      expect(section.getAllByText("Scenario", { exact: true })).toHaveLength(2);
+      const cards = section.getAllByRole("button");
+      expect(cards.map((card) => card.textContent)).toEqual([
+        "Replay Second decision",
+        "Replay First decision",
+      ]);
+      fireEvent.click(cards[0]);
+      expect(
+        await section.findByRole("link", { name: "Resume current session" }),
+      ).toHaveAttribute("href", `/play/${active.id}`);
+      fireEvent.click(section.getByRole("button", { name: "Cancel" }));
+      expect(section.queryByRole("link")).toBeNull();
+      expect(replayScenario).toHaveBeenCalledTimes(1);
+      fireEvent.click(cards[0]);
+      fireEvent.click(
+        await section.findByRole("button", {
+          name: fullyAnswered
+            ? "Finish session and replay"
+            : "End session and replay",
+        }),
+      );
+      await waitFor(() =>
+        expect(navigate).toHaveBeenCalledWith("/play/fresh-session"),
+      );
+      expect(replayScenario).toHaveBeenLastCalledWith(
+        viewer.id,
+        "second",
+        expect.any(String),
+        { id: active.id, revision: 4 },
+      );
+    },
+  );
   it("lets a guest browse beyond a player’s initial previews inside Explore", async () => {
     const first = libraryEntry();
     const later = {

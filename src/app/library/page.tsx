@@ -23,6 +23,9 @@ export default async function LibraryPage({
 }) {
   const params = await searchParams;
   const query = typeof params.query === "string" ? params.query.trim() : "";
+  const retryHref = query
+    ? `/library?query=${encodeURIComponent(query)}`
+    : "/library";
   const sample = isSamplePreview();
   const viewer = sample ? null : await getCurrentAccount();
   const [players, playlists, saved, replay] = await Promise.allSettled([
@@ -51,14 +54,7 @@ export default async function LibraryPage({
         <p role="status" className="quiet-note">
           Your saved session couldn’t load.{" "}
           <Link href="/history">View history</Link> or{" "}
-          <a
-            href={
-              query ? `/library?query=${encodeURIComponent(query)}` : "/library"
-            }
-          >
-            try again
-          </a>
-          .
+          <a href={retryHref}>try again</a>.
         </p>
       )}
       {viewer && replay.status === "fulfilled" && replay.value.length > 0 && (
@@ -70,14 +66,7 @@ export default async function LibraryPage({
       )}
       {replay.status === "rejected" && (
         <p role="status">
-          Your replay scenarios couldn’t load.{" "}
-          <a
-            href={
-              query ? `/library?query=${encodeURIComponent(query)}` : "/library"
-            }
-          >
-            Try again
-          </a>
+          Your replay scenarios couldn’t load. <a href={retryHref}>Try again</a>
           .
         </p>
       )}
@@ -107,12 +96,7 @@ export default async function LibraryPage({
         <section className="surface-card creator-empty" role="alert">
           <h2>The library couldn’t load.</h2>
           <p>Please try again. Your saved progress is safe.</p>
-          <a
-            className="button button-secondary"
-            href={
-              query ? `/library?query=${encodeURIComponent(query)}` : "/library"
-            }
-          >
+          <a className="button button-secondary" href={retryHref}>
             Retry library
           </a>
           {query && (

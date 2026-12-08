@@ -29,7 +29,7 @@ it("replays only locked choices across visits, preserving playlist and standalon
       selections.push(selected(await publishScenarioFixture(owner)));
     const playlist = await publishPlaylist(owner, selections);
     let run = (await startPlaylist(learner, playlist)).session;
-    const fresh = await independentClient(learner);
+    let fresh = learner.client;
     const list = async () =>
       (await rpc<ReplayScenario[]>(fresh, "list_replay_scenarios")).map(
         (s) => s.id,
@@ -67,13 +67,26 @@ it("replays only locked choices across visits, preserving playlist and standalon
       id: run.id,
       revision: run.revision,
     });
+    expect(
+      (await owner.client.rpc("replay_answered_scenario", start)).error
+        ?.message,
+    ).toBe("SCENARIO_UNAVAILABLE");
+    expect(
+      await rpc(fresh, "replay_answered_scenario", {
+        ...start,
+        p_active_id: run.id,
+        p_revision: run.revision - 1,
+      }),
+    ).toMatchObject({ id: run.id, revision: run.revision });
     const confirm = { ...start, p_active_id: run.id, p_revision: run.revision };
-    const replay = await rpc<string>(
+    const replay = await rpc<SessionSnapshot>(
       fresh,
       "replay_answered_scenario",
       confirm,
     );
-    expect(await rpc(fresh, "replay_answered_scenario", confirm)).toBe(replay);
+    expect(await rpc(fresh, "replay_answered_scenario", confirm)).toEqual(
+      replay,
+    );
     const read = (id: string) =>
       rpc<SessionSnapshot>(fresh, "get_training_session", { p_session_id: id });
     expect(await read(run.id)).toMatchObject({
@@ -81,25 +94,43 @@ it("replays only locked choices across visits, preserving playlist and standalon
       items: run.items,
     });
     expect(await list()).toEqual([second, first]);
-    const next = await read(replay);
+    const next = await read(replay.id);
     expect(next.items[0].answer).toBeNull();
     const locked = await answer(next, 1);
     expect(await list()).toEqual([first, second]);
     const again = { p_request_id: randomUUID(), p_scenario_id: first };
     expect(await rpc(fresh, "replay_answered_scenario", again)).toMatchObject({
-      id: replay,
+      id: replay.id,
       revision: locked.revision,
+      fullyAnswered: true,
     });
-    const last = await rpc<string>(fresh, "replay_answered_scenario", {
+    const last = await rpc<SessionSnapshot>(fresh, "replay_answered_scenario", {
       ...again,
-      p_active_id: replay,
+      p_active_id: replay.id,
       p_revision: locked.revision,
     });
-    expect((await read(last)).items[0].answer).toBeNull();
-    expect(await read(replay)).toMatchObject({
+    fresh = await independentClient(learner);
+    expect(await list()).toEqual([first, second]);
+    expect((await read(last.id)).items[0].answer).toBeNull();
+    expect(await read(replay.id)).toMatchObject({
       status: "completed",
       items: locked.items,
     });
+    expect(await rpc(fresh, "replay_answered_scenario", confirm)).toEqual(
+      await read(replay.id),
+    );
+    await rpc(fresh, "end_training_session", {
+      p_session_id: last.id,
+      p_expected_revision: last.revision,
+      p_request_id: randomUUID(),
+    });
+    const direct = await rpc<SessionSnapshot>(
+      fresh,
+      "replay_answered_scenario",
+      { p_scenario_id: second, p_request_id: randomUUID() },
+    );
+    expect(direct.target).toEqual({ kind: "scenario", scenarioId: second });
+    expect(direct.items[0].answer).toBeNull();
     expect((await read(run.id)).items[0].answer).toEqual(run.items[0].answer);
   } finally {
     await cleanupTestUsers([learner]);

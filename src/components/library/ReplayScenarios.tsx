@@ -81,8 +81,10 @@ export function ReplayScenarios({
               ("active" in result ? (
                 <>
                   <p>
-                    {result.active.title} is in progress. Ending it keeps your
-                    saved choices in History.
+                    {result.active.title} is in progress.{" "}
+                    {result.active.fullyAnswered
+                      ? "Every choice is saved. Finishing this session marks it complete in History."
+                      : "Ending it keeps your saved choices in History."}
                   </p>
                   <div className="card-actions">
                     <Link href={`/play/${result.active.id}`}>
@@ -97,7 +99,9 @@ export function ReplayScenarios({
                         })
                       }
                     >
-                      End session and replay
+                      {result.active.fullyAnswered
+                        ? "Finish session and replay"
+                        : "End session and replay"}
                     </button>
                     <button
                       className="text-button"

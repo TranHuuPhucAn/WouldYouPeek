@@ -48,7 +48,7 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended(actor::text, 0));
   receipt := private.match_session_command(actor, p_request_id, 'scenario-replay', payload);
-  if receipt is not null then return receipt #> '{session,id}'; end if;
+  if receipt is not null then return receipt->'session'; end if;
 
   if not exists(select 1 from private.answered_scenarios(actor) where scenario_id = p_scenario_id)
     or not private.scenario_publicly_available(p_scenario_id) then
@@ -57,13 +57,13 @@ begin
   select * into active from public.training_sessions
     where user_id = actor and phase in ('setup','review') for update;
   if found then
-    if active.id is distinct from p_active_id or active.revision is distinct from p_revision then
-      return jsonb_build_object('id', active.id, 'title', active.target_title, 'revision', active.revision);
-    end if;
     -- A fully answered run is completed by advancing its final review.
     select i.id into last_item from public.training_session_items i
       where i.session_id = active.id and i.position = active.current_index and active.phase = 'review'
       and not exists(select 1 from public.training_session_items later where later.session_id = active.id and later.position > i.position);
+    if active.id is distinct from p_active_id or active.revision is distinct from p_revision then
+      return jsonb_build_object('id', active.id, 'title', active.target_title, 'revision', active.revision, 'fullyAnswered', last_item is not null);
+    end if;
     if last_item is null then
       perform public.end_training_session(active.id, gen_random_uuid(), active.revision);
     else
@@ -74,7 +74,7 @@ begin
   session_id := (receipt #>> '{session,id}')::uuid;
   insert into private.session_commands(user_id,request_id,operation,payload,payload_fingerprint,session_id,resulting_revision,created_session)
     values(actor,p_request_id,'scenario-replay',payload,md5(payload::text),session_id,0,true);
-  return to_jsonb(session_id);
+  return receipt->'session';
 end $$;
 alter function public.replay_answered_scenario(text,uuid,uuid,integer) owner to wyp_rpc;
 revoke all on function public.replay_answered_scenario(text,uuid,uuid,integer) from public, anon;
