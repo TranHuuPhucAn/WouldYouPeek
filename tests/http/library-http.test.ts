@@ -32,6 +32,7 @@ import {
   type Browser,
 } from "./helpers/browser";
 
+import { parseHtml } from "./helpers/html.mjs";
 import { expectLibraryResume } from "./helpers/library";
 
 type PageResult = Awaited<ReturnType<typeof page>>;
@@ -263,6 +264,80 @@ describe("public player Library through real Next HTTP routes", () => {
       );
       expect(view.html).not.toContain(seed.outcomeText);
     }
+  });
+
+  it("opens published Scenario cards and shared links without touching Explore", async () => {
+    async function visit(path: string) {
+      const result = await page(emptyLearner, path);
+      expect(result.response.status).toBe(200);
+      return parseHtml(result.html);
+    }
+    // Pick a card actually shown on each surface, including bounded Home and Explore lists.
+    for (const path of ["/", "/library", `/library/players/${playerId}`]) {
+      const listing = await visit(path);
+      const link = [...listing.querySelectorAll("article a")].find(
+        (a) =>
+          /^\/library\/[^/]+$/.test(a.getAttribute("href") ?? "") &&
+          !["/library/players", "/library/playlists"].includes(
+            a.getAttribute("href")!,
+          ),
+      );
+      expect(link).toBeDefined();
+      const destination = await visit(link!.getAttribute("href")!);
+      expect(destination.querySelector("h1")?.textContent).toBeTruthy();
+      expect(
+        destination.querySelector('[aria-label="The situation"]')?.textContent,
+      ).toBeTruthy();
+      expect(
+        [...destination.querySelectorAll("button")].filter(
+          (b) => b.textContent === "Start Scenario",
+        ),
+      ).toHaveLength(1);
+      expect(destination.querySelector("video, iframe")).toBeNull();
+    }
+    const explorePath = `/library?query=${encodeURIComponent(playerName)}`;
+    const explore = await visit(explorePath);
+    const href = explore.querySelector("a.library-card")!.getAttribute("href")!;
+    const shared = await visit(href);
+    expect(
+      [...shared.querySelectorAll("button")].some(
+        (b) => b.textContent === "Report a problem",
+      ),
+    ).toBe(true);
+    const scenarioId = href.split("/").at(-1)!;
+    const { data } = await api<LibraryScenarioPreview>(
+      emptyLearner,
+      `/api/library/scenarios/${scenarioId}`,
+    );
+    expect(shared.querySelector("h1")?.textContent).toBe(data.title);
+    expect(
+      shared.querySelector('[aria-label="The situation"]')?.textContent,
+    ).toContain(data.context);
+    const report = await api(emptyLearner, "/api/scenario-reports", {
+      requestId: randomUUID(),
+      category: "incorrect_context",
+      detail: "",
+      target: {
+        kind: "publication",
+        scenarioId,
+        contentVersion: data.contentVersion,
+      },
+    });
+    expect(report.response.status).toBe(200);
+    const returned = await visit(explorePath);
+    expect(returned.querySelector(`a[href="${href}"]`)).not.toBeNull();
+    await expectLibraryResume(emptyLearner, null);
+    const playlists = await visit("/library/playlists");
+    const playlistLink = playlists.querySelector(".playlist-card h2 a")!;
+    const playlist = await visit(playlistLink.getAttribute("href")!);
+    expect(playlist.querySelector("h1")?.textContent).toBe(
+      playlistLink.textContent,
+    );
+    expect(
+      [...playlist.querySelectorAll("button")].some((b) =>
+        b.textContent?.includes("Start playlist"),
+      ),
+    ).toBe(true);
   });
 
   it("returns unavailable pages for missing or malformed players and scenarios", async () => {

@@ -2,7 +2,8 @@ import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
 import { getChallenge, submitAnswer } from "../fixtures/authored-challenges";
 import { snapshot, viewer } from "../frontend/session-fixtures";
 import { ScenarioPreview } from "@/components/creator/ScenarioPreview";
-import { creatorSnapshot } from "../frontend/creator-fixtures";
+import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
+import { libraryEntry, creatorSnapshot } from "../frontend/creator-fixtures";
 import fixture from "./playback-fixture.json";
 
 export default async function PlaybackVerificationPage({
@@ -13,9 +14,11 @@ export default async function PlaybackVerificationPage({
     saved?: string;
     preview?: string;
     long?: string;
+    fresh?: string;
+    resume?: string;
   }>;
 }) {
-  const { source, saved, preview, long } = await searchParams;
+  const { source, saved, preview, long, fresh, resume } = await searchParams;
   const { assetId } = fixture;
   const original = getChallenge("bind-clove-utility-window");
   const initial = snapshot();
@@ -68,6 +71,12 @@ export default async function PlaybackVerificationPage({
       })),
     };
   initial.items[0].challenge = review.items[0].challenge = challenge;
+  if (fresh || resume) {
+    initial.id = fresh ?? resume!;
+    initial.target = { kind: "scenario", scenarioId: challenge.id };
+    initial.title = challenge.title;
+    initial.items = [initial.items[0]];
+  }
   const savedAnswer = review.items[0].answer;
   if (!savedAnswer)
     throw new Error("Expected an answer in the review fixture.");
@@ -89,7 +98,12 @@ export default async function PlaybackVerificationPage({
         type="application/json"
         dangerouslySetInnerHTML={{ __html: data }}
       />
-      {preview ? (
+      {fresh ? (
+        <LibraryScenarioDetail
+          scenario={{ ...libraryEntry(), ...challenge }}
+          viewer={viewer}
+        />
+      ) : preview ? (
         <div className="creator-review">
           <ScenarioPreview
             preview={{

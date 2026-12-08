@@ -550,7 +550,9 @@ export function UploadedScenarioPlayer({
                   ? "Replay segment"
                   : mode === "reveal"
                     ? "Play continuation"
-                    : "Play"}
+                    : mode === "setup" && autoplay
+                      ? "Play setup"
+                      : "Play"}
             </button>
           )}
           <label className="volume-control">

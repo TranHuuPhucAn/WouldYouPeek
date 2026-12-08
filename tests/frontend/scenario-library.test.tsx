@@ -95,7 +95,7 @@ describe("selected scenario starts", () => {
       new Error("Lost reply"),
     );
     render(<ScenarioStart scenarioId={creatorId} viewer={viewer} />);
-    fireEvent.click(screen.getByRole("button", { name: "Start scenario →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start Scenario" }));
     fireEvent.click(
       await screen.findByRole("button", { name: "Retry starting scenario" }),
     );
@@ -117,7 +117,7 @@ describe("selected scenario starts", () => {
       }),
     );
     render(<ScenarioStart scenarioId={creatorId} viewer={viewer} />);
-    fireEvent.click(screen.getByRole("button", { name: "Start scenario →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start Scenario" }));
     expect(
       await screen.findByRole("link", { name: "Resume current session →" }),
     ).toHaveAttribute("href", `/play/${snapshot().id}`);
@@ -134,7 +134,7 @@ describe("selected scenario starts", () => {
       new ApiClientError("SCENARIO_UNAVAILABLE", "Withdrawn", 404),
     );
     render(<ScenarioStart scenarioId={creatorId} viewer={viewer} />);
-    fireEvent.click(screen.getByRole("button", { name: "Start scenario →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start Scenario" }));
     await screen.findByText(/no longer available for new sessions/);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(
@@ -151,7 +151,7 @@ describe("selected scenario starts", () => {
     const view = render(
       <ScenarioStart scenarioId={creatorId} viewer={viewer} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Start scenario →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start Scenario" }));
     fireEvent.click(screen.getByRole("button", { name: "Opening…" }));
     expect(session.createOrResumeSession).toHaveBeenCalledTimes(1);
     view.unmount();
@@ -170,7 +170,7 @@ it.each([null, { ...viewer, emailVerified: false }])(
   (account) => {
     render(<ScenarioStart scenarioId={creatorId} viewer={account} />);
     const link = screen.getByRole("link", {
-      name: account ? /Verify email to play/ : /Sign in to play/,
+      name: "Start Scenario",
     });
     const url = new URL(link.getAttribute("href")!, "http://localhost");
     expect(url.pathname).toBe(account ? "/check-email" : "/sign-in");

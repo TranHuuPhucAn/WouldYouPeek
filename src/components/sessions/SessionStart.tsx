@@ -18,6 +18,7 @@ type SessionStartProps = {
   expectedPublicationVersion?: string;
   viewer: AccountUser | null;
   returnTo: string;
+  onFreshStart?: (session: SessionSnapshot) => void;
 };
 export function SessionStart(props: SessionStartProps) {
   // A refreshed preview or account change is a new start context. Never reuse
@@ -35,6 +36,7 @@ function SessionStartState({
   expectedPublicationVersion,
   viewer,
   returnTo,
+  onFreshStart,
 }: SessionStartProps) {
   const playlist = target.kind === "playlist";
   const identity = JSON.stringify(target);
@@ -97,7 +99,13 @@ function SessionStartState({
         controller.signal,
       );
       if (!controller.signal.aborted && valid.current) {
-        router.push(`/play/${response.session.id}`);
+        if (
+          onFreshStart &&
+          response.created &&
+          response.session.phase === "setup"
+        )
+          onFreshStart(response.session);
+        else router.push(`/play/${response.session.id}`);
         router.refresh();
       }
     } catch (error) {
@@ -191,39 +199,59 @@ function SessionStartState({
     setError(null);
     setClosed(true);
   }
+  const startControl = identityChanged ? (
+    <p role="status">Your sign-in changed. Refreshing…</p>
+  ) : !viewer?.emailVerified ? (
+    <Link
+      className="button button-primary"
+      href={`${viewer ? "/check-email" : "/sign-in"}?returnTo=${encodeURIComponent(returnTo)}`}
+    >
+      {playlist
+        ? viewer
+          ? "Verify email to play →"
+          : "Sign in to play →"
+        : "Start Scenario"}
+    </Link>
+  ) : (
+    !active &&
+    !unavailable &&
+    !changed && (
+      <button
+        ref={startButton}
+        className="button button-primary"
+        disabled={pending}
+        onClick={() => void startScenario()}
+      >
+        {pending
+          ? "Opening…"
+          : error
+            ? `Retry starting ${playlist ? "playlist" : "scenario"}`
+            : playlist
+              ? "Start playlist →"
+              : "Start Scenario"}
+      </button>
+    )
+  );
   return (
-    <section className="scenario-start surface-card">
-      <h2>{playlist ? "Your next session." : "Your next call."}</h2>
-      <p>
-        {playlist
-          ? "Play every scenario in the order shown. Your decisions and progress are saved."
-          : "One scenario. Commit your choice, watch the continuation, then question the analysis."}
-      </p>
-      {identityChanged ? (
-        <p role="status">Your sign-in changed. Refreshing…</p>
-      ) : !viewer?.emailVerified ? (
-        <Link
-          className="button button-primary"
-          href={`${viewer ? "/check-email" : "/sign-in"}?returnTo=${encodeURIComponent(returnTo)}`}
-        >
-          {viewer ? "Verify email to play →" : "Sign in to play →"}
-        </Link>
+    <section
+      className={playlist ? "scenario-start surface-card" : "scenario-start"}
+    >
+      {playlist ? (
+        <>
+          <h2>Your next session.</h2>
+          <p>
+            Play every scenario in the order shown. Your decisions and progress
+            are saved.
+          </p>
+          {startControl}
+        </>
       ) : (
-        !active &&
-        !unavailable &&
-        !changed && (
-          <button
-            ref={startButton}
-            className="button button-primary"
-            disabled={pending}
-            onClick={() => void startScenario()}
-          >
-            {pending
-              ? "Opening…"
-              : error
-                ? `Retry starting ${playlist ? "playlist" : "scenario"}`
-                : `Start ${playlist ? "playlist" : "scenario"} →`}
-          </button>
+        startControl && (
+          <div className="recorded-stage">
+            <div className="scenario-screen">
+              <div className="scenario-backdrop">{startControl}</div>
+            </div>
+          </div>
         )
       )}
       {changed && (
@@ -274,9 +302,11 @@ function SessionStartState({
           View saved sessions
         </Link>
       )}
-      <Link href="/library" className="text-button">
-        Back to library
-      </Link>
+      {(playlist || error) && (
+        <Link href="/library" className="text-button">
+          Back to library
+        </Link>
+      )}
     </section>
   );
 }
