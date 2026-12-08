@@ -2,47 +2,53 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { replayScenario } from "@/app/library/replay-action";
+import { replayItem } from "@/app/library/replay-action";
 import type {
-  ReplayScenario,
+  ReplayItem,
   ReplayResult,
   ReplayConfirmation,
 } from "@/contracts/library";
 
-export function ReplayScenarios({
-  scenarios,
+export function ReplayItems({
+  items,
   viewerId,
 }: {
-  scenarios: ReplayScenario[];
+  items: ReplayItem[];
   viewerId: string;
 }) {
   const router = useRouter();
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState<ReplayItem>();
   const [result, setResult] = useState<ReplayResult>();
   const [pending, setPending] = useState(false);
   const running = useRef(false);
   const command = useRef<{
-    scenarioId: string;
+    item: ReplayItem;
     confirmation?: ReplayConfirmation;
     requestId: string;
   } | null>(null);
 
-  async function start(id: string, confirmation?: ReplayConfirmation) {
+  async function start(item: ReplayItem, confirmation?: ReplayConfirmation) {
     if (running.current) return;
     running.current = true;
     setPending(true);
-    setSelected(id);
+    setSelected(item);
     setResult(undefined);
-    if (!command.current || command.current.scenarioId !== id || confirmation)
+    if (
+      !command.current ||
+      command.current.item.kind !== item.kind ||
+      command.current.item.id !== item.id ||
+      confirmation
+    )
       command.current = {
-        scenarioId: id,
+        item,
         confirmation,
         requestId: crypto.randomUUID(),
       };
     try {
-      const response = await replayScenario(
+      const response = await replayItem(
         viewerId,
-        id,
+        item.kind,
+        item.id,
         command.current.requestId,
         command.current.confirmation,
       );
@@ -63,17 +69,20 @@ export function ReplayScenarios({
       <h2 id="replay-heading" className="library-filter-heading">
         Replay a Scenario
       </h2>
-      {scenarios.map((scenario) => (
-        <article className="surface-card" key={scenario.id}>
-          <span className="eyebrow">Scenario</span>
+      {items.map((item) => (
+        <article className="surface-card" key={`${item.kind}:${item.id}`}>
+          <span className="eyebrow">
+            {item.kind === "playlist" ? "Playlist" : "Scenario"}
+          </span>
           <button
             className="button button-secondary"
             disabled={pending}
-            onClick={() => void start(scenario.id)}
+            onClick={() => void start(item)}
           >
-            Replay {scenario.title}
+            Replay {item.title}
           </button>
-          {selected === scenario.id &&
+          {selected?.kind === item.kind &&
+            selected.id === item.id &&
             (pending ? (
               <p role="status">Opening replay…</p>
             ) : (
@@ -93,7 +102,7 @@ export function ReplayScenarios({
                     <button
                       className="button button-primary"
                       onClick={() =>
-                        void start(scenario.id, {
+                        void start(item, {
                           id: result.active.id,
                           revision: result.active.revision,
                         })

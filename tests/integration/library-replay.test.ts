@@ -136,3 +136,109 @@ it("replays only locked choices across visits, preserving playlist and standalon
     await cleanupTestUsers([learner]);
   }
 });
+
+it("qualifies whole Playlist runs and keeps each completed run in History during replay", async () => {
+  const owner = await createVerifiedCreator();
+  const learner = await createVerifiedTestUser();
+  try {
+    await saveProfile(owner);
+    const first = selected(await publishScenarioFixture(owner));
+    const second = selected(await publishScenarioFixture(owner));
+    const playlist = await publishPlaylist(owner, [first, second]);
+    const client = learner.client;
+    const list = async () =>
+      (await rpc<ReplayScenario[]>(client, "list_replay_items")).map(
+        (row) => row.id,
+      );
+    const replay = (confirmation = {}) =>
+      rpc<SessionSnapshot>(client, "replay_library_item", {
+        p_kind: "playlist",
+        p_id: playlist.id,
+        p_request_id: randomUUID(),
+        ...confirmation,
+      });
+    async function playItem(run: SessionSnapshot) {
+      const item = run.items[run.currentIndex!];
+      const { session: review } = await rpc<SessionMutationResponse>(
+        client,
+        "submit_session_answer",
+        {
+          p_session_id: run.id,
+          p_item_id: item.id,
+          p_option_id: item.challenge.options[0].id,
+          p_expected_revision: run.revision,
+          p_request_id: randomUUID(),
+        },
+      );
+      return (
+        await rpc<SessionMutationResponse>(client, "advance_training_session", {
+          p_session_id: run.id,
+          p_from_item_id: item.id,
+          p_expected_revision: review.revision,
+          p_request_id: randomUUID(),
+        })
+      ).session;
+    }
+    const partial = await playItem(
+      (await startPlaylist(learner, playlist)).session,
+    );
+    await rpc(client, "end_training_session", {
+      p_session_id: partial.id,
+      p_expected_revision: partial.revision,
+      p_request_id: randomUUID(),
+    });
+    expect(await list()).toEqual([first.scenarioId]);
+    expect(
+      (
+        await client.rpc("replay_library_item", {
+          p_kind: "playlist",
+          p_id: playlist.id,
+          p_request_id: randomUUID(),
+        })
+      ).error?.message,
+    ).toBe("PLAYLIST_UNAVAILABLE");
+
+    const complete = await playItem(
+      await playItem((await startPlaylist(learner, playlist)).session),
+    );
+    const recent = [playlist.id, second.scenarioId, first.scenarioId];
+    expect(await list()).toEqual(recent);
+    expect(await rpc(owner.client, "list_replay_items")).toEqual([]);
+    const fresh = await replay();
+    expect(fresh.id).not.toBe(complete.id);
+    expect(fresh.items.every((item) => item.answer === null)).toBe(true);
+    expect(await list()).toEqual(recent);
+    expect(await replay()).toMatchObject({
+      id: fresh.id,
+      revision: fresh.revision,
+      fullyAnswered: false,
+    });
+    const replacement = await replay({
+      p_active_id: fresh.id,
+      p_revision: fresh.revision,
+    });
+    const halfway = await playItem(replacement);
+    expect(await list()).toEqual([
+      first.scenarioId,
+      playlist.id,
+      second.scenarioId,
+    ]);
+    const finished = await playItem(halfway);
+    expect(await list()).toEqual(recent);
+    const history = await rpc<{ sessions: { id: string; status: string }[] }>(
+      client,
+      "list_training_sessions",
+    );
+    expect(history.sessions.map((row) => [row.id, row.status])).toEqual([
+      [finished.id, "completed"],
+      [fresh.id, "ended"],
+      [complete.id, "completed"],
+      [partial.id, "ended"],
+    ]);
+    expect(
+      await rpc(client, "get_training_session", { p_session_id: complete.id }),
+    ).toEqual(complete);
+  } finally {
+    await cleanupTestUsers([learner]);
+  }
+});

@@ -285,6 +285,9 @@ isOneToOne: false
 "list_operator_reports":
 { Args: { "p_cursor"?: string,"p_limit"?: number,"p_status"?: string }; Returns: Json
                            },
+"list_replay_items":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "list_replay_scenarios":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -308,6 +311,9 @@ isOneToOne: false
                            },
 "replay_answered_scenario":
 { Args: { "p_active_id"?: string,"p_request_id": string,"p_revision"?: number,"p_scenario_id": string }; Returns: Json
+                           },
+"replay_library_item":
+{ Args: { "p_active_id"?: string,"p_id": string,"p_kind": string,"p_request_id": string,"p_revision"?: number }; Returns: Json
                            },
 "report_video_validator_heartbeat":
 { Args: Record<PropertyKey, never>; Returns: boolean

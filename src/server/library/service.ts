@@ -1,3 +1,4 @@
+import type { ReplayItem } from "@/contracts/library";
 import "server-only";
 import { ApiError } from "@/server/http";
 import { parseLibraryFilters, parseLibraryScenarioId } from "./validation";
@@ -30,25 +31,26 @@ export async function getLibraryScenario(rawId: string) {
   return result;
 }
 
-export async function getReplayScenarios() {
-  const data = await repository.listReplayScenarios();
+export async function getReplayItems(): Promise<ReplayItem[]> {
+  const data = await repository.listReplayItems();
   if (!Array.isArray(data))
     throw new ApiError(
       "STORAGE_UNAVAILABLE",
-      "Replay scenarios could not be loaded.",
+      "Replay items could not be loaded.",
     );
   return data.map((row) => {
     if (
       !row ||
       typeof row !== "object" ||
       Array.isArray(row) ||
+      (row.kind !== "playlist" && row.kind !== "scenario") ||
       typeof row.id !== "string" ||
       typeof row.title !== "string"
     )
       throw new ApiError(
         "STORAGE_UNAVAILABLE",
-        "Replay scenarios could not be loaded.",
+        "Replay items could not be loaded.",
       );
-    return { id: row.id, title: row.title };
+    return { kind: row.kind, id: row.id, title: row.title };
   });
 }

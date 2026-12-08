@@ -14,8 +14,8 @@ import { getActiveSessionSummary } from "@/server/training/service";
 import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
 
-import { ReplayScenarios } from "@/components/library/ReplayScenarios";
-import { getReplayScenarios } from "@/server/library/service";
+import { ReplayItems } from "@/components/library/ReplayItems";
+import { getReplayItems } from "@/server/library/service";
 
 export default async function LibraryPage({
   searchParams,
@@ -38,7 +38,7 @@ export default async function LibraryPage({
       ? { playlists: [], nextCursor: null }
       : listPublishedPlaylists({ query, untouched }),
     viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
-    viewer?.emailVerified ? getReplayScenarios() : [],
+    viewer?.emailVerified ? getReplayItems() : [],
   ]);
   return (
     <main className="page-shell">
@@ -62,15 +62,15 @@ export default async function LibraryPage({
         </p>
       )}
       {viewer && replay.status === "fulfilled" && replay.value.length > 0 && (
-        <ReplayScenarios
+        <ReplayItems
           key={viewer.id}
-          scenarios={replay.value}
+          items={replay.value}
           viewerId={viewer.id}
         />
       )}
       {replay.status === "rejected" && (
         <p role="status">
-          Your replay scenarios couldn’t load. <a href={retryHref}>Try again</a>
+          Your replay items couldn’t load. <a href={retryHref}>Try again</a>
           .
         </p>
       )}

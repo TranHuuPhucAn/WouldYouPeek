@@ -29,9 +29,9 @@ export async function findPublishedScenario(id: string) {
   return data;
 }
 
-export async function listReplayScenarios() {
+export async function listReplayItems() {
   const client = await createServerSupabaseClient();
-  const { data, error } = await client.rpc("list_replay_scenarios");
+  const { data, error } = await client.rpc("list_replay_items");
   if (error) databaseError(error);
   return data;
 }
