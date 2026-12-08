@@ -9,6 +9,7 @@ import { TENZ_PLAYER_ID, type PlayerListResponse } from "@/contracts/player";
 import type {
   CreateSessionResponse,
   SessionHistoryResponse,
+  SessionMutationResponse,
 } from "@/contracts/session";
 import demos from "../../supabase/fixtures/demo-scenarios.json";
 import {
@@ -122,6 +123,7 @@ describe("public player Library through real Next HTTP routes", () => {
   let playerId: string, draftId: string;
   const publishedIds: string[] = [];
   const seedBrowsers: Browser[] = [];
+  const seedUsers: TestUser[] = [];
 
   beforeAll(async () => {
     appOrigin();
@@ -140,6 +142,7 @@ describe("public player Library through real Next HTTP routes", () => {
     for (let index = 0; index < demos.length; index++) {
       const user = await createVerifiedTestUser();
       users.push(user);
+      seedUsers.push(user);
       seedBrowsers.push(await loginBrowser(user));
     }
     const creator = await createVerifiedCreator();
@@ -369,12 +372,26 @@ describe("public player Library through real Next HTTP routes", () => {
         (await api(emptyLearner, `/api/sessions/${session.id}`)).response
           .status,
       ).toBe(404);
-      const ended = await api(browser, `/api/sessions/${session.id}/end`, {
+      const item = session.items[0];
+      const answered = await api<SessionMutationResponse>(
+        browser,
+        `/api/sessions/${session.id}/items/${item.id}/answer`,
+        {
+          requestId: randomUUID(),
+          expectedRevision: session.revision,
+          optionId: item.challenge.options[0].id,
+        },
+      );
+      expect(answered.response.status).toBe(200);
+      expect(answered.data.session.phase).toBe("review");
+      const returning = await loginBrowser(seedUsers[index]);
+      await expectLibraryResume(returning, answered.data.session);
+      const ended = await api(returning, `/api/sessions/${session.id}/end`, {
         requestId: randomUUID(),
-        expectedRevision: session.revision,
+        expectedRevision: answered.data.session.revision,
       });
       expect(ended.response.status).toBe(200);
-      await expectLibraryResume(browser, null);
+      await expectLibraryResume(returning, null);
     },
   );
 

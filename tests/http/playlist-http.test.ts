@@ -317,7 +317,7 @@ describe("playlist lifecycle through production Next HTTP routes and SSR cookies
         )
       ).data.replayed,
     ).toBe(true);
-    while (session.phase !== "completed") {
+    for (const nextPhase of ["setup", "review", "completed"]) {
       const item = session.items[session.currentIndex!];
       const result =
         session.phase === "setup"
@@ -341,7 +341,9 @@ describe("playlist lifecycle through production Next HTTP routes and SSR cookies
             );
       expect(result.response.status).toBe(200);
       session = result.data.session;
-      if (session.phase === "setup" && session.currentIndex === 1) {
+      expect(session.phase).toBe(nextPhase);
+      if (nextPhase === "setup") {
+        expect(session.currentIndex).toBe(1);
         learner = await loginBrowser(learnerUser);
         await expectLibraryResume(learner, session);
         expect(

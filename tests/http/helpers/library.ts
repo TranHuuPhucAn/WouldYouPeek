@@ -18,6 +18,16 @@ export async function expectLibraryResume(
     expect(sections[0].textContent).toContain(session.title);
     const links = sections[0].querySelectorAll("a");
     expect(links).toHaveLength(1);
-    expect(links[0].getAttribute("href")).toBe(`/play/${session.id}`);
+    const href = links[0].getAttribute("href");
+    expect(href).toBe(`/play/${session.id}`);
+    const destination = await page(browser, href!);
+    expect(destination.response.status).toBe(200);
+    const player = parseHtml(destination.html);
+    expect(player.querySelector("h1")?.textContent).toBe(
+      session.items[session.currentIndex!].challenge.title,
+    );
+    expect(
+      player.querySelector(".scenario-phases [aria-current=step]")?.textContent,
+    ).toBe(session.phase === "review" ? "Review" : "Watch");
   }
 }
