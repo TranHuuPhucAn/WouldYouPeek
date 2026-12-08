@@ -25,3 +25,10 @@ export async function findPublishedScenario(id: string) {
   if (error) databaseError(error);
   return data;
 }
+
+export async function listReplayScenarios() {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("list_replay_scenarios");
+  if (error) databaseError(error);
+  return data;
+}

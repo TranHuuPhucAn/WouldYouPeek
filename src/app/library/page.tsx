@@ -13,6 +13,9 @@ import { getActiveSessionSummary } from "@/server/training/service";
 import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
 
+import { ReplayScenarios } from "@/components/library/ReplayScenarios";
+import { getReplayScenarios } from "@/server/library/service";
+
 export default async function LibraryPage({
   searchParams,
 }: {
@@ -22,12 +25,13 @@ export default async function LibraryPage({
   const query = typeof params.query === "string" ? params.query.trim() : "";
   const sample = isSamplePreview();
   const viewer = sample ? null : await getCurrentAccount();
-  const [players, playlists, saved] = await Promise.allSettled([
+  const [players, playlists, saved, replay] = await Promise.allSettled([
     sample ? { players: [], nextCursor: null } : getPlayers({ query }),
     sample
       ? { playlists: [], nextCursor: null }
       : listPublishedPlaylists(query),
     viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
+    viewer?.emailVerified ? getReplayScenarios() : [],
   ]);
   return (
     <main className="page-shell">
@@ -53,6 +57,26 @@ export default async function LibraryPage({
             }
           >
             try again
+          </a>
+          .
+        </p>
+      )}
+      {viewer && replay.status === "fulfilled" && replay.value.length > 0 && (
+        <ReplayScenarios
+          key={viewer.id}
+          scenarios={replay.value}
+          viewerId={viewer.id}
+        />
+      )}
+      {replay.status === "rejected" && (
+        <p role="status">
+          Your replay scenarios couldn’t load.{" "}
+          <a
+            href={
+              query ? `/library?query=${encodeURIComponent(query)}` : "/library"
+            }
+          >
+            Try again
           </a>
           .
         </p>

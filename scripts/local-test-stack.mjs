@@ -298,7 +298,7 @@ export async function runVerificationPipeline(target, {
   await run(process.execPath, ["tests/migrations/moderation-preservation.test.mjs"], options);
   console.log("[verify] Checking preserved local data and hosted source restrictions before launch.");
   await run(process.execPath, ["tests/migrations/milestone-10-preservation.test.mjs"], options);
-  // The upgrade script applies the pending migrations in this owned workspace.
+  await applyPendingMigrations(owned, { cli });
   await cli(owned, ["db", "reset", "--yes"], { signal });
   verifyHostedReadiness(owned.workspace);
   console.log("[verify] Rehearsing encrypted backup and recovery in owned scratch databases.");

@@ -26,3 +26,26 @@ export async function getLibraryScenario(rawId: string) {
     );
   return result;
 }
+
+export async function getReplayScenarios() {
+  const data = await repository.listReplayScenarios();
+  if (!Array.isArray(data))
+    throw new ApiError(
+      "STORAGE_UNAVAILABLE",
+      "Replay scenarios could not be loaded.",
+    );
+  return data.map((row) => {
+    if (
+      !row ||
+      typeof row !== "object" ||
+      Array.isArray(row) ||
+      typeof row.id !== "string" ||
+      typeof row.title !== "string"
+    )
+      throw new ApiError(
+        "STORAGE_UNAVAILABLE",
+        "Replay scenarios could not be loaded.",
+      );
+    return { id: row.id, title: row.title };
+  });
+}

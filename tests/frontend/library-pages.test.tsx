@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listLibraryScenarios } from "@/lib/client/library-api";
 import LibraryPage from "@/app/library/page";
@@ -12,7 +12,8 @@ import { getCurrentAccount } from "@/server/auth/guards";
 import { getPlayers, getPlayer } from "@/server/players/service";
 import { preview as playlistPreview } from "./playlist-fixtures";
 import { listPublishedPlaylists } from "@/server/playlists/service";
-import { getLibrary } from "@/server/library/service";
+import { replayScenario } from "@/app/library/replay-action";
+import { getReplayScenarios, getLibrary } from "@/server/library/service";
 import { getActiveSessionSummary } from "@/server/training/service";
 import { TENZ_PLAYER_ID } from "@/contracts/player";
 import { ApiError } from "@/server/http";
@@ -22,11 +23,13 @@ vi.mock("@/lib/client/library-api", async (original) => ({
   ...(await original<typeof import("@/lib/client/library-api")>()),
   listLibraryScenarios: vi.fn(),
 }));
+vi.mock("@/app/library/replay-action", () => ({ replayScenario: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth/challenge", () => ({
   getAuthChallengeConfig: () => ({ kind: "none" }),
 }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   redirect: (destination: string) => {
     throw new Error(`REDIRECT:${destination}`);
   },
@@ -42,7 +45,10 @@ vi.mock("@/server/players/service", () => ({
 vi.mock("@/server/playlists/service", () => ({
   listPublishedPlaylists: vi.fn(),
 }));
-vi.mock("@/server/library/service", () => ({ getLibrary: vi.fn() }));
+vi.mock("@/server/library/service", () => ({
+  getLibrary: vi.fn(),
+  getReplayScenarios: vi.fn(),
+}));
 vi.mock("@/server/training/service", () => ({
   getActiveSessionSummary: vi.fn(),
 }));
@@ -60,6 +66,7 @@ vi.mock("@/components/auth/ResendVerificationForm", () => ({
 const page = (query?: string) =>
   LibraryPage({ searchParams: Promise.resolve({ query }) });
 beforeEach(() => {
+  vi.mocked(getReplayScenarios).mockResolvedValue([]);
   vi.mocked(getCurrentAccount).mockReset().mockResolvedValue(null);
   vi.mocked(getPlayers)
     .mockReset()
@@ -85,6 +92,51 @@ beforeEach(() => {
     .mockResolvedValue(sessionSummary());
 });
 describe("public Library and compatibility pages", () => {
+  it("offers the latest answered Scenarios between Continue and Explore and lets the player keep or replace the active run", async () => {
+    vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+    vi.mocked(getReplayScenarios).mockResolvedValue([
+      { id: "second", title: "Second decision" },
+      { id: "first", title: "First decision" },
+    ]);
+    const active = {
+      id: sessionSummary().id,
+      title: "Five decisions",
+      revision: 4,
+    };
+    vi.mocked(replayScenario).mockResolvedValue({ active });
+    render(await page());
+    expect(
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .slice(0, 3)
+        .map((h) => h.textContent),
+    ).toEqual(["Continue Your Sessions", "Replay a Scenario", "Explore"]);
+    const section = within(
+      screen.getByRole("region", { name: "Replay a Scenario" }),
+    );
+    const cards = section.getAllByRole("button");
+    expect(cards.map((card) => card.textContent)).toEqual([
+      "Replay Second decision",
+      "Replay First decision",
+    ]);
+    fireEvent.click(cards[0]);
+    expect(
+      await section.findByRole("link", { name: "Resume current session" }),
+    ).toHaveAttribute("href", `/play/${active.id}`);
+    fireEvent.click(section.getByRole("button", { name: "Cancel" }));
+    expect(section.queryByRole("link")).toBeNull();
+    expect(replayScenario).toHaveBeenCalledTimes(1);
+    fireEvent.click(cards[0]);
+    fireEvent.click(
+      await section.findByRole("button", { name: "End session and replay" }),
+    );
+    expect(replayScenario).toHaveBeenLastCalledWith(
+      viewer.id,
+      "second",
+      expect.any(String),
+      { id: active.id, revision: 4 },
+    );
+  });
   it("lets a guest browse beyond a player’s initial previews inside Explore", async () => {
     const first = libraryEntry();
     const later = {
@@ -143,6 +195,7 @@ describe("public Library and compatibility pages", () => {
       expect(
         screen.getByRole("link", { name: libraryEntry().title }),
       ).toBeVisible();
+      expect(getReplayScenarios).not.toHaveBeenCalled();
       expect(getPlayers).toHaveBeenCalledWith({ query: "TenZ" });
       expect(getActiveSessionSummary).not.toHaveBeenCalled();
     },

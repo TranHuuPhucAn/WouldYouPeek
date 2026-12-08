@@ -11,3 +11,10 @@ export type LibraryListResponse = {
   scenarios: LibraryScenarioPreview[];
   nextCursor: string | null;
 };
+
+export type ReplayScenario = Pick<LibraryScenarioPreview, "id" | "title">;
+export type ReplayConfirmation = { id: string; revision: number };
+export type ReplayResult =
+  | { sessionId: string }
+  | { active: ReplayConfirmation & { title: string } }
+  | { error: string };
