@@ -55,12 +55,15 @@ describe("opening a standalone Scenario", () => {
       const url = new URL(link.getAttribute("href")!, "http://localhost");
       expect(url.pathname).toBe(account ? "/check-email" : "/sign-in");
       expect(url.searchParams.get("returnTo")).toBe(`/library/${scenario.id}`);
+      expect(fetcher).not.toHaveBeenCalled();
       rerender(<LibraryScenarioDetail scenario={scenario} viewer={viewer} />);
       expect(
         screen.getByRole("button", { name: "Start Scenario" }),
       ).toBeEnabled();
       expect(container.querySelector("video, iframe")).toBeNull();
-      expect(fetcher).not.toHaveBeenCalled();
+      expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+        "/api/media/playback",
+      ]);
     },
   );
 });

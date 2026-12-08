@@ -11,6 +11,7 @@ import type {
 } from "@/contracts/session";
 import { createOrResumeSession, getSession } from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
+import { rememberVerificationScenario } from "@/lib/auth/verification-scenario";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import { ActiveSessionEndControl } from "./ActiveSessionEndControl";
 type SessionStartProps = {
@@ -205,6 +206,10 @@ function SessionStartState({
     <Link
       className="button button-primary"
       href={`${viewer ? "/check-email" : "/sign-in"}?returnTo=${encodeURIComponent(returnTo)}`}
+      onClick={() => {
+        if (viewer && target.kind === "scenario")
+          rememberVerificationScenario(viewer.id, target.scenarioId);
+      }}
     >
       {playlist
         ? viewer

@@ -3196,9 +3196,9 @@ select:focus-visible {
 .scenario-screen .media-topline {
   grid-area: heading;
 }
-/* Keep the opening picture in its reserved slot, including portrait uploads. */
-.standalone-scenario .scenario-screen {
-  --picture-ratio: calc(16 / 9);
+/* Keep the reserved opening frame in-page. Fullscreen uses the native recording ratio. */
+.standalone-scenario .recorded-stage:not(:fullscreen) .scenario-screen {
+  --picture-ratio: var(--opening-picture-ratio, 1.77777778);
 }
 .standalone-scenario .scenario-screen .media-topline {
   display: none;

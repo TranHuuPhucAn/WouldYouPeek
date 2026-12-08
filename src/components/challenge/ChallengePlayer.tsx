@@ -27,10 +27,10 @@ import { ReviewControls } from "./ReviewControls";
 export function ChallengePlayer({
   initialSession,
   viewer,
-  freshStart = false,
+  startedInPlace = false,
 }: {
   initialSession: SessionSnapshot;
-  freshStart?: boolean;
+  startedInPlace?: boolean;
   viewer: AccountUser;
 }) {
   const session = useChallengeSession(initialSession, viewer.id);
@@ -71,7 +71,7 @@ export function ChallengePlayer({
     answerKey: reviewing ? (item?.answer?.id ?? null) : null,
     mode,
     requireContinue: recorded,
-    autoplayOnMount: freshStart && mode === "setup",
+    autoplayOnMount: startedInPlace && mode === "setup",
   });
   const showResults =
     reviewing && presentation.resultsReady && !presentation.analysisVisible;
@@ -81,8 +81,8 @@ export function ChallengePlayer({
   const focusAnalysis = useRef(false);
   const analysisId = useId();
   useEffect(() => {
-    heading.current?.focus({ preventScroll: freshStart && !terminal });
-  }, [state.currentIndex, terminal, freshStart]);
+    heading.current?.focus({ preventScroll: startedInPlace && !terminal });
+  }, [state.currentIndex, terminal, startedInPlace]);
   useEffect(() => {
     if (focusAnalysis.current && presentation.analysisVisible) {
       focusAnalysis.current = false;
@@ -159,14 +159,14 @@ export function ChallengePlayer({
       ending={session.pendingKind === "end"}
     />
   );
-  const startingInPlace =
-    freshStart &&
+  const showNoticeBelowPlayback =
+    startedInPlace &&
     !terminal &&
     !identityChanged &&
     state.phase !== "auth-required";
   return (
     <div>
-      {!startingInPlace && persistenceNotice}
+      {!showNoticeBelowPlayback && persistenceNotice}
       {competingItem?.answer &&
         !identityChanged &&
         state.phase !== "auth-required" && (
@@ -205,13 +205,7 @@ export function ChallengePlayer({
           />
         </>
       ) : (
-        <main
-          className={
-            freshStart
-              ? "play-shell scenario-player standalone-scenario"
-              : "play-shell scenario-player"
-          }
-        >
+        <main className="play-shell scenario-player">
           {state.phase === "auth-required" || identityChanged ? (
             <div className="status-panel">
               <h1>Sign in to continue.</h1>
@@ -275,7 +269,7 @@ export function ChallengePlayer({
                   onReadAnalysis={showAnalysis}
                 />
               </ScenarioStage>
-              {startingInPlace && persistenceNotice}
+              {showNoticeBelowPlayback && persistenceNotice}
               <ScenarioContext challenge={challenge} />
               {state.phase === "setup" && (
                 <div className="scenario-watch-note">

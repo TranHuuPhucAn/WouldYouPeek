@@ -175,9 +175,15 @@ export async function checkPlaybackSmoke(
   for (const source of ["upload", "youtube"]) {
     const play = source === "upload" ? "Play" : "Play setup";
     const url = origin + "/playback-verification?source=" + source;
-    for (const { width, blocked } of [
+    for (const { width, blocked, portrait } of [
       { width: 390 },
       { width: 1440 },
+      ...(source === "upload"
+        ? [
+            { width: 390, portrait: true },
+            { width: 1440, portrait: true },
+          ]
+        : []),
       { width: 390, blocked: true },
     ]) {
       await send("Emulation.setDeviceMetricsOverride", {
@@ -186,11 +192,19 @@ export async function checkPlaybackSmoke(
         deviceScaleFactor: 1,
         mobile: false,
       });
-      await navigate(url + "&fresh=" + crypto.randomUUID());
+      await navigate(
+        url + "&fresh=" + crypto.randomUUID() + (portrait ? "&portrait=1" : ""),
+      );
       await until(
         "document.readyState === 'complete' && findButton('Start Scenario') && getComputedStyle(document.querySelector('.scenario-backdrop')).display === 'grid'",
         "Fresh Scenario ready",
       );
+      if (portrait) {
+        await until(
+          "document.querySelector('.scenario-backdrop').offsetHeight > document.querySelector('.scenario-backdrop').offsetWidth",
+          "Portrait Backdrop matches the recording",
+        );
+      }
       const backdrop = await evaluate(`(() => {
         const button = findButton("Start Scenario").getBoundingClientRect();
         const box = document.querySelector(".scenario-backdrop").getBoundingClientRect();
@@ -256,6 +270,27 @@ export async function checkPlaybackSmoke(
       );
       assert(Math.abs(times.played - times.start) < 0.2, JSON.stringify(times));
       assert.equal(await evaluate("window.startRequests"), 1);
+      if (portrait) {
+        await click("Fullscreen");
+        await until(
+          "!!document.fullscreenElement",
+          "Fresh portrait player in fullscreen",
+        );
+        const fullscreenRatio = await evaluate(`(() => {
+          const video = document.fullscreenElement.querySelector("video");
+          const box = video.getBoundingClientRect();
+          return Math.abs(box.width - box.height * video.videoWidth / video.videoHeight);
+        })()`);
+        assert(
+          fullscreenRatio < 1,
+          "Fullscreen keeps the upload's native proportions",
+        );
+        await click("Exit fullscreen");
+        await until(
+          "!document.fullscreenElement",
+          "Fresh portrait player back in the page",
+        );
+      }
       console.log(source + " fresh start at " + width + "px passed");
     }
     for (const {

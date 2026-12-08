@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import type { AccountUser } from "@/contracts/auth";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
@@ -13,6 +13,7 @@ import {
   ReportScenarioDialog,
 } from "@/components/reports/ReportScenarioDialog";
 import { analysisLabel } from "./ScenarioCard";
+import { useUploadBackdropRatio } from "@/hooks/use-upload-backdrop-ratio";
 import { ScenarioStart } from "./ScenarioStart";
 
 /** One displayed publication owns its recording, context, and attribution. */
@@ -31,13 +32,31 @@ export function LibraryScenarioDetail({
     setDisplayed,
   );
   const returnTo = encodeURIComponent(`/library/${displayed.id}`);
+  const ratio = useUploadBackdropRatio(
+    displayed.id,
+    displayed.setup.kind === "uploaded-video" ? displayed.setup.assetId : null,
+    !started && !!viewer?.emailVerified,
+  );
+  const pictureStyle = ratio
+    ? ({ "--opening-picture-ratio": ratio } as CSSProperties)
+    : undefined;
+
   if (started && viewer?.emailVerified)
     return (
-      <ChallengePlayer initialSession={started} viewer={viewer} freshStart />
+      <div className="standalone-scenario" style={pictureStyle}>
+        <ChallengePlayer
+          initialSession={started}
+          viewer={viewer}
+          startedInPlace
+        />
+      </div>
     );
 
   return (
-    <main className="play-shell scenario-player standalone-scenario">
+    <main
+      className="play-shell scenario-player standalone-scenario"
+      style={pictureStyle}
+    >
       <ScenarioHeader challenge={displayed} phase="setup" total={1} />
       <ScenarioStart
         scenarioId={displayed.id}
