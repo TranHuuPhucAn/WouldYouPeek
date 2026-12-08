@@ -1,3 +1,4 @@
+import { usesSampleData, requestSampleData } from "./sample-request";
 import { compareSessionDates } from "@/lib/session/compare-session-dates";
 import {
   readSessionSnapshot,
@@ -162,6 +163,13 @@ function mutation(value: unknown, id?: string): SessionMutationResponse {
   };
 }
 async function request(url: string, signal?: AbortSignal, body?: unknown) {
+  if (usesSampleData())
+    return requestSampleData(
+      url,
+      body === undefined ? "GET" : "POST",
+      body,
+      signal,
+    );
   return readApiResponse(
     await fetch(url, {
       cache: "no-store",

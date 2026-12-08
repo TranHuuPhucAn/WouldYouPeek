@@ -1,3 +1,4 @@
+import { isSamplePreview } from "@/lib/sample-preview/mode";
 import Link from "next/link";
 import { getServerAppConfig } from "@/server/config";
 import { getPublicPageMetadata } from "@/server/metadata";
@@ -12,7 +13,9 @@ export function generateMetadata() {
 }
 
 export default function HelpPage() {
-  const { supportEmail, releaseEnvironment } = getServerAppConfig();
+  const { supportEmail, releaseEnvironment } = isSamplePreview()
+    ? { supportEmail: null, releaseEnvironment: "preview" }
+    : getServerAppConfig();
   return (
     <main className="page-shell information-page">
       <div className="page-heading">

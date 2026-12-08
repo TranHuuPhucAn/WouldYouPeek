@@ -1,3 +1,4 @@
+import { usesSampleData, requestSampleData } from "./sample-request";
 import { isOneOf } from "@/lib/validation";
 import type {
   LibraryListResponse,
@@ -145,6 +146,15 @@ export async function listLibraryPlayers(
   const params = new URLSearchParams();
   if (query) params.set("query", query);
   if (cursor) params.set("cursor", cursor);
+  if (usesSampleData())
+    return parsePlayerListResponse(
+      await requestSampleData(
+        `/api/library/players?${params}`,
+        "GET",
+        undefined,
+        signal,
+      ),
+    );
   return parsePlayerListResponse(
     await readApiResponse(
       await fetch(`/api/library/players${params.size ? `?${params}` : ""}`, {
@@ -155,6 +165,16 @@ export async function listLibraryPlayers(
   );
 }
 export async function getLibraryScenario(id: string, signal?: AbortSignal) {
+  if (usesSampleData())
+    return parseLibraryEntry(
+      await requestSampleData(
+        `/api/library/scenarios/${encodeURIComponent(id)}`,
+        "GET",
+        undefined,
+        signal,
+      ),
+      id,
+    );
   return parseLibraryEntry(
     await readApiResponse(
       await fetch(`/api/library/scenarios/${encodeURIComponent(id)}`, {

@@ -1,3 +1,5 @@
+import { isSamplePreview } from "@/lib/sample-preview/mode";
+import { SampleView } from "@/components/preview/SampleView";
 import { getPublicPageMetadata } from "@/server/metadata";
 export function generateMetadata() {
   return getPublicPageMetadata({ title: "Scenario library", path: "/library" });
@@ -17,9 +19,12 @@ export default async function LibraryPage({
 }) {
   const params = await searchParams;
   const query = typeof params.query === "string" ? params.query.trim() : "";
-  const viewer = await getCurrentAccount();
+  const sample = isSamplePreview();
+  const viewer = sample ? null : await getCurrentAccount();
   const [catalogue, saved] = await Promise.allSettled([
-    getPlayers({ query }),
+    sample
+      ? Promise.resolve({ players: [], nextCursor: null })
+      : getPlayers({ query }),
     viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
   ]);
   return (
@@ -50,7 +55,9 @@ export default async function LibraryPage({
           .
         </p>
       )}
-      {catalogue.status === "fulfilled" ? (
+      {sample ? (
+        <SampleView view="library" query={query} />
+      ) : catalogue.status === "fulfilled" ? (
         <PlayerLibrary key={query} initial={catalogue.value} query={query} />
       ) : (
         <section className="surface-card creator-empty" role="alert">
