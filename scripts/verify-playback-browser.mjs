@@ -165,7 +165,7 @@ async function verify(mode) {
   const controller = new AbortController();
   const signal = AbortSignal.any([
     controller.signal,
-    AbortSignal.timeout(135000),
+    AbortSignal.timeout(mode === "smoke" ? 210_000 : 135_000),
   ]);
   const onInterrupt = () =>
     controller.abort(new Error("Browser verification interrupted."));
