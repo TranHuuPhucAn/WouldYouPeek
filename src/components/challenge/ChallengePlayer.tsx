@@ -27,11 +27,19 @@ import { ReviewControls } from "./ReviewControls";
 export function ChallengePlayer({
   initialSession,
   viewer,
+  startedInPlace = false,
+  recapOnSessionPage = false,
 }: {
   initialSession: SessionSnapshot;
+  startedInPlace?: boolean;
+  recapOnSessionPage?: boolean;
   viewer: AccountUser;
 }) {
-  const session = useChallengeSession(initialSession, viewer.id);
+  const session = useChallengeSession(
+    initialSession,
+    viewer.id,
+    recapOnSessionPage,
+  );
   const { state } = session;
   const report = useScenarioReport(viewer.id);
   const [endOpen, setEndOpen] = useState(false);
@@ -69,6 +77,7 @@ export function ChallengePlayer({
     answerKey: reviewing ? (item?.answer?.id ?? null) : null,
     mode,
     requireContinue: recorded,
+    autoplayOnMount: startedInPlace && mode === "setup",
   });
   const showResults =
     reviewing && presentation.resultsReady && !presentation.analysisVisible;
@@ -78,8 +87,8 @@ export function ChallengePlayer({
   const focusAnalysis = useRef(false);
   const analysisId = useId();
   useEffect(() => {
-    heading.current?.focus();
-  }, [state.currentIndex, terminal]);
+    heading.current?.focus({ preventScroll: startedInPlace && !terminal });
+  }, [state.currentIndex, terminal, startedInPlace]);
   useEffect(() => {
     if (focusAnalysis.current && presentation.analysisVisible) {
       focusAnalysis.current = false;
@@ -145,18 +154,26 @@ export function ChallengePlayer({
               ? "results"
               : "continuation"
           : "setup";
+  const persistenceNotice = (
+    <SessionPersistenceNotice
+      pending={state.pending}
+      error={state.error}
+      unresolved={
+        state.unresolved &&
+        !(recorded && isDecision && session.pendingKind === "answer")
+      }
+      onRetry={session.retrySave}
+      ending={session.pendingKind === "end"}
+    />
+  );
+  const showNoticeBelowPlayback =
+    startedInPlace &&
+    !terminal &&
+    !identityChanged &&
+    state.phase !== "auth-required";
   return (
     <div>
-      <SessionPersistenceNotice
-        pending={state.pending}
-        error={state.error}
-        unresolved={
-          state.unresolved &&
-          !(recorded && isDecision && session.pendingKind === "answer")
-        }
-        onRetry={session.retrySave}
-        ending={session.pendingKind === "end"}
-      />
+      {!showNoticeBelowPlayback && persistenceNotice}
       {competingItem?.answer &&
         !identityChanged &&
         state.phase !== "auth-required" && (
@@ -261,8 +278,14 @@ export function ChallengePlayer({
                   onPlaybackEvent={presentation.onPlaybackEvent}
                   onComplete={session.completeSetup}
                   onReadAnalysis={showAnalysis}
+                  setupPlayLabel={
+                    state.snapshot.target.kind === "scenario"
+                      ? "Play setup"
+                      : undefined
+                  }
                 />
               </ScenarioStage>
+              {showNoticeBelowPlayback && persistenceNotice}
               <ScenarioContext challenge={challenge} />
               {state.phase === "setup" && (
                 <div className="scenario-watch-note">

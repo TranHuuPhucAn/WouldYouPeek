@@ -1937,11 +1937,6 @@ fieldset:disabled input {
   font-size: 26px;
   margin: 0 0 20px;
 }
-.preview-context {
-  color: var(--muted);
-  line-height: 1.7;
-  margin: 24px 0;
-}
 .preview-callout {
   display: flex;
   align-items: center;
@@ -2440,15 +2435,6 @@ select:focus-visible {
   color: var(--mint);
   font-size: 12px;
 }
-.library-detail-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr);
-  gap: 32px;
-  align-items: start;
-}
-.library-detail-grid > section {
-  min-width: 0;
-}
 .scenario-start {
   display: grid;
   gap: 22px;
@@ -2464,9 +2450,6 @@ select:focus-visible {
 @media (max-width: 1000px) {
   .creator-savebar {
     flex-wrap: wrap;
-  }
-  .library-detail-grid {
-    grid-template-columns: 1fr;
   }
   .library-grid {
     gap: 16px;
@@ -2714,16 +2697,9 @@ select:focus-visible {
   margin: 12px 0;
   overflow-wrap: anywhere;
 }
-.continue-session p,
-.library-media-gate p {
+.continue-session p {
   color: var(--muted);
   line-height: 1.65;
-}
-.library-media-gate {
-  display: grid;
-  gap: 24px;
-  min-height: 300px;
-  align-content: center;
 }
 @media (max-width: 650px) {
   .player-section-heading {
@@ -3222,7 +3198,19 @@ select:focus-visible {
 .scenario-screen .media-topline {
   grid-area: heading;
 }
-.scenario-screen :is(.uploaded-viewport, .youtube-viewport) {
+/* Keep the reserved opening frame in-page. Fullscreen uses the native recording ratio. */
+.standalone-scenario .recorded-stage:not(:fullscreen) .scenario-screen {
+  --picture-ratio: var(--opening-picture-ratio, 1.77777778);
+}
+.standalone-scenario .scenario-screen .media-topline {
+  display: none;
+}
+.scenario-backdrop {
+  display: grid;
+  place-items: center;
+  background: #080b0e;
+}
+.scenario-screen :is(.uploaded-viewport, .youtube-viewport, .scenario-backdrop) {
   grid-area: picture;
   width: var(--picture-width);
   justify-self: center;

@@ -101,6 +101,48 @@ function reachDecisionPoint(
   });
 }
 
+it("resumes a standalone attempt at this tab’s Decision Point or pauses at the authored start in a fresh tab", async () => {
+  provider.instances.length = 0;
+  sessionStorage.clear();
+  const initial = snapshot();
+  const challenge = getChallenge(listChallenges()[0].id);
+  const setup = challenge.setup;
+  if (setup.kind !== "youtube") throw new Error("Expected YouTube setup");
+  initial.target = { kind: "scenario", scenarioId: challenge.id };
+  initial.title = challenge.title;
+  initial.items = [{ ...initial.items[0], challenge }];
+  const openAttempt = () => (
+    <ChallengePlayer initialSession={initial} viewer={viewer} />
+  );
+
+  const attempt = render(openAttempt());
+  const play = screen.getByRole("button", { name: "Play setup" });
+  await waitFor(() => expect(play).toBeEnabled());
+  await userEvent.click(play);
+  reachDecisionPoint(provider.instances.at(-1)!, setup.endSeconds);
+  expect(
+    screen.getByRole("button", { name: "Lock in your call" }),
+  ).toBeVisible();
+  attempt.unmount();
+
+  const sameTab = render(openAttempt());
+  expect(
+    screen.getByRole("button", { name: "Lock in your call" }),
+  ).toBeVisible();
+  sameTab.unmount();
+
+  // A fresh tab has no Decision Point checkpoint for the saved attempt.
+  sessionStorage.clear();
+  render(openAttempt());
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Play setup" })).toBeEnabled(),
+  );
+  const recording = provider.instances.at(-1)!;
+  expect(recording.state).toBe(5);
+  expect(recording.time).toBe(setup.startSeconds);
+  expect(screen.queryByRole("radio")).toBeNull();
+});
+
 it("completes the actual three-VOD catalogue with persistent decisions, replay, comparison, recap and reset", async () => {
   provider.instances.length = 0;
   let canonical = snapshot();

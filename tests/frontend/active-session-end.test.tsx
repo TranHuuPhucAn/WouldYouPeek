@@ -40,13 +40,34 @@ it("shows the conflict message without a resume link for an invalid session summ
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response));
   const user = userEvent.setup();
   view();
-  await user.click(screen.getByRole("button", { name: /Start scenario/ }));
+  await user.click(screen.getByRole("button", { name: /Start Scenario/ }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Resume or end your current session before starting this scenario.",
   );
   expect(
     screen.queryByRole("link", { name: /Resume current session/ }),
   ).toBeNull();
+});
+
+it("cancels a conflicting start and leaves the same run available to resume", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation(async () => conflict()),
+  );
+  const user = userEvent.setup();
+  view();
+  await user.click(screen.getByRole("button", { name: "Start Scenario" }));
+  const resume = await screen.findByRole("link", {
+    name: /Resume current session/,
+  });
+  expect(resume).toHaveAttribute("href", `/play/${snapshot().id}`);
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  const start = screen.getByRole("button", { name: "Start Scenario" });
+  expect(start).toHaveFocus();
+  await user.click(start);
+  expect(
+    await screen.findByRole("link", { name: /Resume current session/ }),
+  ).toHaveAttribute("href", `/play/${snapshot().id}`);
 });
 
 it("fetches a fresh revision, ends, then requires a separate explicit new start", async () => {
@@ -70,7 +91,7 @@ it("fetches a fresh revision, ends, then requires a separate explicit new start"
   vi.stubGlobal("fetch", fetcher);
   const user = userEvent.setup();
   view();
-  await user.click(screen.getByRole("button", { name: /Start scenario/ }));
+  await user.click(screen.getByRole("button", { name: /Start Scenario/ }));
   await user.click(
     await screen.findByRole("button", { name: "End current session" }),
   );
@@ -79,11 +100,11 @@ it("fetches a fresh revision, ends, then requires a separate explicit new start"
   expect(fetcher.mock.calls[1][0]).toBe(`/api/sessions/${snapshot().id}`);
   await user.click(within(dialog).getByRole("button", { name: "End session" }));
   await screen.findByText(/Your previous session is closed/);
-  expect(screen.getByRole("button", { name: /Start scenario/ })).toHaveFocus();
+  expect(screen.getByRole("button", { name: /Start Scenario/ })).toHaveFocus();
   expect(JSON.parse(fetcher.mock.calls[2][1].body).expectedRevision).toBe(1);
   expect(fetcher).toHaveBeenCalledTimes(3);
   expect(router.push).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: /Start scenario/ }));
+  await user.click(screen.getByRole("button", { name: /Start Scenario/ }));
   expect(fetcher).toHaveBeenCalledTimes(4);
   expect(router.push).toHaveBeenCalledWith(`/play/${selectedSnapshot().id}`);
 });
@@ -95,7 +116,7 @@ it("routes a fully answered current session to Finish instead of ending it", asy
   vi.stubGlobal("fetch", fetcher);
   const user = userEvent.setup();
   view();
-  await user.click(screen.getByRole("button", { name: /Start scenario/ }));
+  await user.click(screen.getByRole("button", { name: /Start Scenario/ }));
   await user.click(
     await screen.findByRole("button", { name: "End current session" }),
   );
@@ -123,7 +144,7 @@ it("keeps the command owner mounted when closing a pending conflict end", async 
   vi.stubGlobal("fetch", fetcher);
   const user = userEvent.setup();
   view();
-  await user.click(screen.getByRole("button", { name: /Start scenario/ }));
+  await user.click(screen.getByRole("button", { name: /Start Scenario/ }));
   await user.click(
     await screen.findByRole("button", { name: "End current session" }),
   );
@@ -154,7 +175,7 @@ it("cancel restores the end trigger and never writes to the session", async () =
   vi.stubGlobal("fetch", fetcher);
   const user = userEvent.setup();
   view();
-  await user.click(screen.getByRole("button", { name: /Start scenario/ }));
+  await user.click(screen.getByRole("button", { name: /Start Scenario/ }));
   await user.click(
     await screen.findByRole("button", { name: "End current session" }),
   );
@@ -166,5 +187,7 @@ it("cancel restores the end trigger and never writes to the session", async () =
   expect(
     screen.getByRole("link", { name: /Resume current session/ }),
   ).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("button", { name: "Start Scenario" })).toHaveFocus();
   expect(fetcher).toHaveBeenCalledTimes(2);
 });

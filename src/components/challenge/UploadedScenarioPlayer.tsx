@@ -24,6 +24,7 @@ type Props = {
   hidePlayButton?: boolean;
   suspended?: boolean;
   hideCaption?: boolean;
+  setupPlayLabel?: string;
 };
 export function UploadedScenarioPlayer({
   setup,
@@ -37,8 +38,13 @@ export function UploadedScenarioPlayer({
   hidePlayButton = false,
   suspended = false,
   hideCaption = false,
+  setupPlayLabel,
 }: Props) {
   const segment = mode === "reveal" ? reveal : setup;
+  const playLabel =
+    mode === "setup"
+      ? (setupPlayLabel ?? (autoplay ? "Play setup" : "Play"))
+      : "Play";
   const activationKey = JSON.stringify([
     playbackKey,
     mode,
@@ -550,7 +556,7 @@ export function UploadedScenarioPlayer({
                   ? "Replay segment"
                   : mode === "reveal"
                     ? "Play continuation"
-                    : "Play"}
+                    : playLabel}
             </button>
           )}
           <label className="volume-control">

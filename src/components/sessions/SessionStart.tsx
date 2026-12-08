@@ -11,6 +11,7 @@ import type {
 } from "@/contracts/session";
 import { createOrResumeSession, getSession } from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
+import { rememberVerificationScenario } from "@/lib/auth/verification-scenario";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import { ActiveSessionEndControl } from "./ActiveSessionEndControl";
 type SessionStartProps = {
@@ -18,6 +19,8 @@ type SessionStartProps = {
   expectedPublicationVersion?: string;
   viewer: AccountUser | null;
   returnTo: string;
+  onStartRequest?: () => void;
+  onFreshStart?: (session: SessionSnapshot) => void;
 };
 export function SessionStart(props: SessionStartProps) {
   // A refreshed preview or account change is a new start context. Never reuse
@@ -35,6 +38,8 @@ function SessionStartState({
   expectedPublicationVersion,
   viewer,
   returnTo,
+  onStartRequest,
+  onFreshStart,
 }: SessionStartProps) {
   const playlist = target.kind === "playlist";
   const identity = JSON.stringify(target);
@@ -45,9 +50,7 @@ function SessionStartState({
   );
   const [closed, setClosed] = useState(false);
   const startButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (closed) startButton.current?.focus();
-  }, [closed]);
+  const restoreStartFocus = useRef(false);
   const router = useRouter(),
     requestId = useRef<string | null>(null),
     request = useRef<AbortController | null>(null),
@@ -57,6 +60,12 @@ function SessionStartState({
     [active, setActive] = useState<SessionSummary | null>(null),
     [unavailable, setUnavailable] = useState(false),
     [identityChanged, setIdentityChanged] = useState(false);
+  useEffect(() => {
+    if (!active && restoreStartFocus.current) {
+      restoreStartFocus.current = false;
+      startButton.current?.focus();
+    }
+  }, [active]);
   useEffect(() => {
     valid.current = true;
     const invalidate = () => {
@@ -75,6 +84,7 @@ function SessionStartState({
   }, [identity, viewer?.id]);
   async function startScenario() {
     if (request.current || !valid.current || !viewer?.emailVerified) return;
+    onStartRequest?.();
     const controller = new AbortController();
     request.current = controller;
     requestId.current ??= crypto.randomUUID();
@@ -97,7 +107,13 @@ function SessionStartState({
         controller.signal,
       );
       if (!controller.signal.aborted && valid.current) {
-        router.push(`/play/${response.session.id}`);
+        if (
+          onFreshStart &&
+          response.created &&
+          response.session.phase === "setup"
+        )
+          onFreshStart(response.session);
+        else router.push(`/play/${response.session.id}`);
         router.refresh();
       }
     } catch (error) {
@@ -184,46 +200,80 @@ function SessionStartState({
       }
     }
   }
-  function handleSessionEnded(id: string) {
-    if (!valid.current || active?.id !== id) return;
+  function clearConflict() {
+    restoreStartFocus.current = true;
     setActive(null);
     setActiveSnapshot(null);
     setError(null);
+  }
+  function handleSessionEnded(id: string) {
+    if (!valid.current || active?.id !== id) return;
+    clearConflict();
     setClosed(true);
   }
+  const requiresFinish =
+    !playlist &&
+    !!active &&
+    (activeSnapshot
+      ? activeSnapshot.items.every((item) => item.answer !== null)
+      : active.answeredCount === active.totalCount);
+  const startControl = identityChanged ? (
+    <p role="status">Your sign-in changed. Refreshing…</p>
+  ) : !viewer?.emailVerified ? (
+    <Link
+      className="button button-primary"
+      href={`${viewer ? "/check-email" : "/sign-in"}?returnTo=${encodeURIComponent(returnTo)}`}
+      onClick={() => {
+        if (viewer && target.kind === "scenario")
+          rememberVerificationScenario(viewer.id, target.scenarioId);
+      }}
+    >
+      {playlist
+        ? viewer
+          ? "Verify email to play →"
+          : "Sign in to play →"
+        : "Start Scenario"}
+    </Link>
+  ) : (
+    !active &&
+    !unavailable &&
+    !changed && (
+      <button
+        ref={startButton}
+        className="button button-primary"
+        disabled={pending}
+        onClick={() => void startScenario()}
+      >
+        {pending
+          ? "Opening…"
+          : error
+            ? `Retry starting ${playlist ? "playlist" : "scenario"}`
+            : playlist
+              ? "Start playlist →"
+              : "Start Scenario"}
+      </button>
+    )
+  );
   return (
-    <section className="scenario-start surface-card">
-      <h2>{playlist ? "Your next session." : "Your next call."}</h2>
-      <p>
-        {playlist
-          ? "Play every scenario in the order shown. Your decisions and progress are saved."
-          : "One scenario. Commit your choice, watch the continuation, then question the analysis."}
-      </p>
-      {identityChanged ? (
-        <p role="status">Your sign-in changed. Refreshing…</p>
-      ) : !viewer?.emailVerified ? (
-        <Link
-          className="button button-primary"
-          href={`${viewer ? "/check-email" : "/sign-in"}?returnTo=${encodeURIComponent(returnTo)}`}
-        >
-          {viewer ? "Verify email to play →" : "Sign in to play →"}
-        </Link>
+    <section
+      className={playlist ? "scenario-start surface-card" : "scenario-start"}
+    >
+      {playlist ? (
+        <>
+          <h2>Your next session.</h2>
+          <p>
+            Play every scenario in the order shown. Your decisions and progress
+            are saved.
+          </p>
+          {startControl}
+        </>
       ) : (
-        !active &&
-        !unavailable &&
-        !changed && (
-          <button
-            ref={startButton}
-            className="button button-primary"
-            disabled={pending}
-            onClick={() => void startScenario()}
-          >
-            {pending
-              ? "Opening…"
-              : error
-                ? `Retry starting ${playlist ? "playlist" : "scenario"}`
-                : `Start ${playlist ? "playlist" : "scenario"} →`}
-          </button>
+        startControl && (
+          <div className="recorded-stage">
+            <div className="scenario-screen">
+              <div className="scenario-backdrop">{startControl}</div>
+            </div>
+          </div>
         )
       )}
       {changed && (
@@ -239,7 +289,9 @@ function SessionStartState({
       )}
       {error && (
         <p className="field-error" role="alert">
-          {error}
+          {requiresFinish
+            ? "Finish your current session before starting this scenario."
+            : error}
         </p>
       )}
       {active && (
@@ -248,23 +300,39 @@ function SessionStartState({
             {active.title} · {active.answeredCount}/{active.totalCount}{" "}
             decisions saved.
           </p>
-          <Link className="button button-primary" href={`/play/${active.id}`}>
-            Resume current session →
-          </Link>
+          {!activeSnapshot && (
+            <Link className="button button-primary" href={`/play/${active.id}`}>
+              {requiresFinish
+                ? "Finish current session"
+                : "Resume current session →"}
+            </Link>
+          )}
           {activeSnapshot && viewer ? (
             <ActiveSessionEndControl
               key={activeSnapshot.id}
               snapshot={activeSnapshot}
               viewerId={viewer.id}
               onEnded={handleSessionEnded}
+              onCancel={playlist ? undefined : clearConflict}
             />
           ) : (
+            !requiresFinish && (
+              <button
+                className="button button-secondary"
+                disabled={pending}
+                onClick={() => void loadActiveSessionForEnd()}
+              >
+                {pending ? "Checking saved session…" : "End current session"}
+              </button>
+            )
+          )}
+          {!playlist && !activeSnapshot && (
             <button
-              className="button button-secondary"
+              className="text-button"
               disabled={pending}
-              onClick={() => void loadActiveSessionForEnd()}
+              onClick={clearConflict}
             >
-              {pending ? "Checking saved session…" : "End current session"}
+              Cancel
             </button>
           )}
         </>
@@ -274,9 +342,11 @@ function SessionStartState({
           View saved sessions
         </Link>
       )}
-      <Link href="/library" className="text-button">
-        Back to library
-      </Link>
+      {(playlist || error) && (
+        <Link href="/library" className="text-button">
+          Back to library
+        </Link>
+      )}
     </section>
   );
 }

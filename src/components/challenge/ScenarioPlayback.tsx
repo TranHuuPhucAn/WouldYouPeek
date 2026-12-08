@@ -23,6 +23,7 @@ export function ScenarioPlayback({
   onPlaybackEvent,
   onComplete,
   onReadAnalysis,
+  setupPlayLabel,
 }: {
   challenge: ChallengeDetail;
   answer?: AnswerResponse | null;
@@ -37,6 +38,7 @@ export function ScenarioPlayback({
   onPlaybackEvent: (event: ScenarioPlaybackEvent) => void;
   onComplete?: () => void;
   onReadAnalysis: () => void;
+  setupPlayLabel?: string;
 }) {
   const reveal = answer?.reveal;
   const hideCaption = mode === "reveal" && !analysisVisible;
@@ -91,6 +93,7 @@ export function ScenarioPlayback({
         context={context}
         {...props}
         hidePlayButton={hidePlayButton}
+        setupPlayLabel={setupPlayLabel}
       />
     ) : (
       <p role="alert">

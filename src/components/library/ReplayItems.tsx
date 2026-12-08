@@ -31,7 +31,10 @@ export function ReplayItems({
     requestId: string;
   } | null>(null);
 
-  async function start(item: ReplayItem, confirmation?: ReplayConfirmation) {
+  async function startPlaylist(
+    item: ReplayItem,
+    confirmation?: ReplayConfirmation,
+  ) {
     if (running.current) return;
     running.current = true;
     setPending(true);
@@ -47,7 +50,7 @@ export function ReplayItems({
     try {
       const response = await replayItem(
         viewerId,
-        item.kind,
+        "playlist",
         item.id,
         command.current.requestId,
         command.current.confirmation,
@@ -74,13 +77,26 @@ export function ReplayItems({
           <span className="eyebrow">
             {item.kind === "playlist" ? "Playlist" : "Scenario"}
           </span>
-          <button
-            className="button button-secondary"
-            disabled={pending}
-            onClick={() => void start(item)}
-          >
-            Replay {item.title}
-          </button>
+          {item.kind === "scenario" ? (
+            <Link
+              className="button button-secondary"
+              href={`/library/${item.id}`}
+              aria-disabled={pending}
+              onNavigate={(event) => {
+                if (pending) event.preventDefault();
+              }}
+            >
+              Replay {item.title}
+            </Link>
+          ) : (
+            <button
+              className="button button-secondary"
+              disabled={pending}
+              onClick={() => void startPlaylist(item)}
+            >
+              Replay {item.title}
+            </button>
+          )}
           {selected === itemKey(item) &&
             (pending ? (
               <p role="status">Opening replay…</p>
@@ -101,7 +117,7 @@ export function ReplayItems({
                     <button
                       className="button button-primary"
                       onClick={() =>
-                        void start(item, {
+                        void startPlaylist(item, {
                           id: result.active.id,
                           revision: result.active.revision,
                         })

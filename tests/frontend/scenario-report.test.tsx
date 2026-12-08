@@ -1,21 +1,11 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
-import { LibraryMediaPreview } from "@/components/library/LibraryMediaPreview";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
-import { SessionStart } from "@/components/sessions/SessionStart";
-import { ScenarioInteractionScope } from "@/components/library/ScenarioInteractionScope";
 import { libraryEntry, creatorId } from "./creator-fixtures";
 import { snapshot, sessionSummary, viewer } from "./session-fixtures";
 import { receipt } from "./moderation-fixtures";
-const media = vi.hoisted(() => vi.fn());
-vi.mock("@/components/challenge/ScenarioMedia", () => ({
-  ScenarioMedia: (props: unknown) => {
-    media(props);
-    return <div data-testid="preview" />;
-  },
-}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
@@ -23,14 +13,13 @@ vi.mock("@/components/auth/AuthStateSync", () => ({
   invalidateAccountView: () =>
     window.dispatchEvent(new Event("wyp:identity-invalidated")),
 }));
-beforeEach(() => media.mockClear());
-function renderPreview() {
+function renderScenario() {
   return render(
-    <LibraryMediaPreview scenario={libraryEntry()} viewer={viewer} />,
+    <LibraryScenarioDetail scenario={libraryEntry()} viewer={viewer} />,
   );
 }
-it("requires guest sign-in but leaves public preview usable", () => {
-  render(<LibraryMediaPreview scenario={libraryEntry()} viewer={null} />);
+it("requires guest sign-in to report the displayed publication", () => {
+  render(<LibraryScenarioDetail scenario={libraryEntry()} viewer={null} />);
   expect(
     screen.getByRole("link", { name: "Sign in to report a problem" }),
   ).toHaveAttribute(
@@ -39,16 +28,15 @@ it("requires guest sign-in but leaves public preview usable", () => {
   );
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
-it("pauses during reporting and preserves the text after validation and retry", async () => {
+it("preserves the report text and publication target through validation and retry", async () => {
   const fetcher = vi
     .fn()
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce(Response.json(receipt()));
   vi.stubGlobal("fetch", fetcher);
   const user = userEvent.setup();
-  renderPreview();
+  renderScenario();
   await user.click(screen.getByRole("button", { name: "Report a problem" }));
-  expect(media.mock.lastCall?.[0]).toMatchObject({ suspended: true });
   await user.selectOptions(screen.getByLabelText("Problem type"), "other");
   await user.click(screen.getByRole("button", { name: "Submit report" }));
   expect(await screen.findByText("Please describe the problem.")).toBeVisible();
@@ -56,9 +44,14 @@ it("pauses during reporting and preserves the text after validation and retry", 
   await user.click(screen.getByRole("button", { name: "Submit report" }));
   await user.click(await screen.findByRole("button", { name: "Retry report" }));
   expect(await screen.findByText(/Report received/)).toBeVisible();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(fetcher.mock.calls[0][1].body).target).toEqual({
+    kind: "publication",
+    scenarioId: creatorId,
+    contentVersion: libraryEntry().contentVersion,
+  });
   expect(fetcher.mock.calls[0][1].body).toBe(fetcher.mock.calls[1][1].body);
   await user.click(screen.getByRole("button", { name: "Close" }));
-  expect(media.mock.lastCall?.[0]).toMatchObject({ suspended: false });
   expect(
     screen.getByRole("button", { name: "Report a problem" }),
   ).toHaveFocus();
@@ -73,7 +66,7 @@ it("keeps an uncertain report alive when its dialog closes", async () => {
   );
   vi.stubGlobal("fetch", fetcher);
   const user = userEvent.setup();
-  renderPreview();
+  renderScenario();
   await user.click(screen.getByRole("button", { name: "Report a problem" }));
   await user.click(screen.getByRole("button", { name: "Submit report" }));
   await user.keyboard("{Escape}");
@@ -148,7 +141,7 @@ it("clears private report text on identity change and ignores a late receipt", a
   );
   vi.stubGlobal("fetch", fetcher);
   const user = userEvent.setup();
-  renderPreview();
+  renderScenario();
   await user.click(screen.getByRole("button", { name: "Report a problem" }));
   await user.type(screen.getByLabelText(/Details/), "Private draft text");
   await user.click(screen.getByRole("button", { name: "Submit report" }));
@@ -158,7 +151,7 @@ it("clears private report text on identity change and ignores a late receipt", a
   expect(screen.queryByText(/Report received/)).not.toBeInTheDocument();
   expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
 });
-it("suspends a sibling Library preview while an active-session End dialog is open", async () => {
+it("leaves the recording unopened while inspecting an active-session conflict", async () => {
   const fetcher = vi
     .fn()
     .mockResolvedValueOnce(
@@ -176,24 +169,18 @@ it("suspends a sibling Library preview while an active-session End dialog is ope
     .mockResolvedValueOnce(Response.json(snapshot()));
   vi.stubGlobal("fetch", fetcher);
   const user = userEvent.setup();
-  render(
-    <ScenarioInteractionScope>
-      <LibraryMediaPreview scenario={libraryEntry()} viewer={viewer} />
-      <SessionStart
-        viewer={viewer}
-        target={{ kind: "scenario", scenarioId: creatorId }}
-        returnTo={`/library/${creatorId}`}
-      />
-    </ScenarioInteractionScope>,
-  );
-  await user.click(screen.getByRole("button", { name: /Start scenario/ }));
+  renderScenario();
+  await user.click(screen.getByRole("button", { name: /Start Scenario/ }));
   await user.click(
     await screen.findByRole("button", { name: "End current session" }),
   );
-  await screen.findByRole("dialog");
-  expect(media.mock.lastCall?.[0]).toMatchObject({ suspended: true });
+  expect(await screen.findByRole("dialog")).toBeVisible();
   await user.keyboard("{Escape}");
-  expect(media.mock.lastCall?.[0]).toMatchObject({ suspended: false });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(
+    screen.getByRole("link", { name: /Resume current session/ }),
+  ).toBeVisible();
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });
 it("reports the owned current item without submitting an answer", async () => {
   const fetcher = vi.fn().mockResolvedValue(Response.json(receipt()));
@@ -248,7 +235,7 @@ it("resets a received report without submitting again until the learner explicit
     .mockImplementation(async () => Response.json(receipt()));
   vi.stubGlobal("fetch", fetcher);
   const user = userEvent.setup();
-  renderPreview();
+  renderScenario();
   await user.click(screen.getByRole("button", { name: "Report a problem" }));
   await user.selectOptions(
     screen.getByLabelText("Problem type"),
