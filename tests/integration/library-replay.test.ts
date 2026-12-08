@@ -4,12 +4,14 @@ import type {
   SessionMutationResponse,
   SessionSnapshot,
 } from "@/contracts/session";
-import type { ReplayScenario } from "@/contracts/library";
+import type { ReplayItem, ReplayScenario } from "@/contracts/library";
 import {
   createVerifiedCreator,
+  finishSession,
   independentClient,
   publishScenarioFixture,
   rpc,
+  startSingle,
 } from "./helpers/creator-scenarios";
 import {
   publishPlaylist,
@@ -146,9 +148,12 @@ it("qualifies whole Playlist runs and keeps each completed run in History during
     const second = selected(await publishScenarioFixture(owner));
     const playlist = await publishPlaylist(owner, [first, second]);
     const client = learner.client;
+    const firstCard = { kind: "scenario", id: first.scenarioId };
+    const secondCard = { kind: "scenario", id: second.scenarioId };
+    const playlistCard = { kind: "playlist", id: playlist.id };
     const list = async () =>
-      (await rpc<ReplayScenario[]>(client, "list_replay_items")).map(
-        (row) => row.id,
+      (await rpc<ReplayItem[]>(client, "list_replay_items")).map(
+        ({ kind, id }) => ({ kind, id }),
       );
     const replay = (confirmation = {}) =>
       rpc<SessionSnapshot>(client, "replay_library_item", {
@@ -187,7 +192,12 @@ it("qualifies whole Playlist runs and keeps each completed run in History during
       p_expected_revision: partial.revision,
       p_request_id: randomUUID(),
     });
-    expect(await list()).toEqual([first.scenarioId]);
+    expect(await list()).toEqual([firstCard]);
+    const single = await finishSession(
+      learner,
+      await startSingle(learner, second.scenarioId),
+    );
+    expect(await list()).toEqual([secondCard, firstCard]);
     expect(
       (
         await client.rpc("replay_library_item", {
@@ -198,10 +208,11 @@ it("qualifies whole Playlist runs and keeps each completed run in History during
       ).error?.message,
     ).toBe("PLAYLIST_UNAVAILABLE");
 
-    const complete = await playItem(
-      await playItem((await startPlaylist(learner, playlist)).session),
+    const complete = await finishSession(
+      learner,
+      (await startPlaylist(learner, playlist)).session,
     );
-    const recent = [playlist.id, second.scenarioId, first.scenarioId];
+    const recent = [playlistCard, secondCard, firstCard];
     expect(await list()).toEqual(recent);
     expect(await rpc(owner.client, "list_replay_items")).toEqual([]);
     const fresh = await replay();
@@ -218,11 +229,7 @@ it("qualifies whole Playlist runs and keeps each completed run in History during
       p_revision: fresh.revision,
     });
     const halfway = await playItem(replacement);
-    expect(await list()).toEqual([
-      first.scenarioId,
-      playlist.id,
-      second.scenarioId,
-    ]);
+    expect(await list()).toEqual([firstCard, playlistCard, secondCard]);
     const finished = await playItem(halfway);
     expect(await list()).toEqual(recent);
     const history = await rpc<{ sessions: { id: string; status: string }[] }>(
@@ -233,6 +240,7 @@ it("qualifies whole Playlist runs and keeps each completed run in History during
       [finished.id, "completed"],
       [fresh.id, "ended"],
       [complete.id, "completed"],
+      [single.id, "completed"],
       [partial.id, "ended"],
     ]);
     expect(

@@ -9,6 +9,10 @@ import type {
   ReplayConfirmation,
 } from "@/contracts/library";
 
+function itemKey(item: ReplayItem) {
+  return `${item.kind}:${item.id}`;
+}
+
 export function ReplayItems({
   items,
   viewerId,
@@ -17,12 +21,12 @@ export function ReplayItems({
   viewerId: string;
 }) {
   const router = useRouter();
-  const [selected, setSelected] = useState<ReplayItem>();
+  const [selected, setSelected] = useState<string>();
   const [result, setResult] = useState<ReplayResult>();
   const [pending, setPending] = useState(false);
   const running = useRef(false);
   const command = useRef<{
-    item: ReplayItem;
+    key: string;
     confirmation?: ReplayConfirmation;
     requestId: string;
   } | null>(null);
@@ -31,16 +35,12 @@ export function ReplayItems({
     if (running.current) return;
     running.current = true;
     setPending(true);
-    setSelected(item);
+    const key = itemKey(item);
+    setSelected(key);
     setResult(undefined);
-    if (
-      !command.current ||
-      command.current.item.kind !== item.kind ||
-      command.current.item.id !== item.id ||
-      confirmation
-    )
+    if (!command.current || command.current.key !== key || confirmation)
       command.current = {
-        item,
+        key,
         confirmation,
         requestId: crypto.randomUUID(),
       };
@@ -70,7 +70,7 @@ export function ReplayItems({
         Replay a Scenario
       </h2>
       {items.map((item) => (
-        <article className="surface-card" key={`${item.kind}:${item.id}`}>
+        <article className="surface-card" key={itemKey(item)}>
           <span className="eyebrow">
             {item.kind === "playlist" ? "Playlist" : "Scenario"}
           </span>
@@ -81,8 +81,7 @@ export function ReplayItems({
           >
             Replay {item.title}
           </button>
-          {selected?.kind === item.kind &&
-            selected.id === item.id &&
+          {selected === itemKey(item) &&
             (pending ? (
               <p role="status">Opening replay…</p>
             ) : (

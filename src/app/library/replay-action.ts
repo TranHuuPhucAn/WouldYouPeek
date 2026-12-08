@@ -43,13 +43,14 @@ export async function replayItem(
       p_revision: confirmation.revision,
     }),
   });
+  if (error?.message === "PLAYLIST_CHANGED")
+    return {
+      error:
+        "The playlist changed. Select Replay again to start its current version.",
+    };
   if (
     error &&
-    [
-      "SCENARIO_UNAVAILABLE",
-      "PLAYLIST_UNAVAILABLE",
-      "PLAYLIST_CHANGED",
-    ].includes(error.message)
+    ["SCENARIO_UNAVAILABLE", "PLAYLIST_UNAVAILABLE"].includes(error.message)
   )
     return { error: `This ${kind} is no longer available to replay.` };
   if (!error && data && typeof data === "object" && "items" in data) {
