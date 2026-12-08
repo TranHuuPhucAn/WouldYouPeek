@@ -191,14 +191,14 @@ describe("public player Library", () => {
     ).toBeVisible();
     expect(listLibraryPlayers).toHaveBeenNthCalledWith(
       1,
-      { query: "en", cursor: "first-cursor" },
+      { query: "en", untouched: false, cursor: "first-cursor" },
       expect.any(AbortSignal),
     );
     fireEvent.click(screen.getByRole("button", { name: "Load more players" }));
     await act(async () => {});
     expect(listLibraryPlayers).toHaveBeenNthCalledWith(
       2,
-      { query: "en", cursor: "second-cursor" },
+      { query: "en", untouched: false, cursor: "second-cursor" },
       expect.any(AbortSignal),
     );
     expect(
@@ -229,8 +229,8 @@ describe("public player Library", () => {
     expect(
       vi.mocked(listLibraryPlayers).mock.calls.map(([input]) => input),
     ).toEqual([
-      { query: "en", cursor: "next" },
-      { query: "en", cursor: "next" },
+      { query: "en", untouched: false, cursor: "next" },
+      { query: "en", untouched: false, cursor: "next" },
     ]);
   });
 

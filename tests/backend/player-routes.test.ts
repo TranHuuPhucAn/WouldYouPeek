@@ -13,7 +13,11 @@ describe("public player route", () => {
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("no-store");
-    expect(getPlayers).toHaveBeenCalledWith({ query: "TenZ", cursor: "abc" });
+    expect(getPlayers).toHaveBeenCalledWith({
+      query: "TenZ",
+      cursor: "abc",
+      untouched: false,
+    });
     expect(await response.json()).toEqual({ players: [], nextCursor: null });
   });
   it.each(["query=a&query=b", "owner=hidden", "playerId=hidden"])(

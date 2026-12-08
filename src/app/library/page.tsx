@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { SampleView } from "@/components/preview/SampleView";
 import { getPublicPageMetadata } from "@/server/metadata";
@@ -28,11 +29,14 @@ export default async function LibraryPage({
     : "/library";
   const sample = isSamplePreview();
   const viewer = sample ? null : await getCurrentAccount();
+  const untouched = viewer?.emailVerified === true;
   const [players, playlists, saved, replay] = await Promise.allSettled([
-    sample ? { players: [], nextCursor: null } : getPlayers({ query }),
+    sample
+      ? { players: [], nextCursor: null }
+      : getPlayers({ query, untouched }),
     sample
       ? { playlists: [], nextCursor: null }
-      : listPublishedPlaylists(query),
+      : listPublishedPlaylists(query, null, null, untouched),
     viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
     viewer?.emailVerified ? getReplayScenarios() : [],
   ]);
@@ -74,7 +78,8 @@ export default async function LibraryPage({
         <SampleView view="library" query={query} />
       ) : players.status === "fulfilled" || playlists.status === "fulfilled" ? (
         <ExploreLibrary
-          key={query}
+          key={untouched ? randomUUID() : query}
+          untouched={untouched}
           initialPlayers={
             players.status === "fulfilled"
               ? players.value

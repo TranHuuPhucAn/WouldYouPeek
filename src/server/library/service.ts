@@ -4,10 +4,13 @@ import { parseLibraryFilters, parseLibraryScenarioId } from "./validation";
 import { toLibraryList, toLibraryPreview } from "./projections";
 import * as repository from "./repository";
 export async function getLibrary(
-  filters: { playerId?: unknown; cursor?: unknown } = {},
+  filters: { untouched?: boolean; playerId?: unknown; cursor?: unknown } = {},
 ) {
   return toLibraryList(
-    await repository.listPublishedScenarios(parseLibraryFilters(filters)),
+    await repository.listPublishedScenarios({
+      ...parseLibraryFilters(filters),
+      untouched: filters.untouched,
+    }),
   );
 }
 export async function getLibraryScenario(rawId: string) {

@@ -69,6 +69,7 @@ describe("playlist route boundaries", () => {
       "TenZ",
       playlistId,
       "abc",
+      false,
     );
     await owner.GET(
       new Request(`${origin}/api/creator/playlists?status=withdrawn`),

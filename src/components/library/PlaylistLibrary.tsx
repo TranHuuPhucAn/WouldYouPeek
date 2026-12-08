@@ -7,11 +7,13 @@ import { PlaylistCard } from "./PlaylistCard";
 export function PlaylistLibrary({
   initial,
   query = "",
+  untouched,
   playerId,
   explore = false,
 }: {
   initial: LibraryPlaylistResponse;
   query?: string;
+  untouched?: boolean;
   playerId?: string;
   explore?: boolean;
 }) {
@@ -28,7 +30,7 @@ export function PlaylistLibrary({
     setError(false);
     try {
       const next = await listLibraryPlaylists(
-        { query, playerId, cursor: list.nextCursor },
+        { query, playerId, cursor: list.nextCursor, untouched },
         controller.signal,
       );
       if (!controller.signal.aborted)

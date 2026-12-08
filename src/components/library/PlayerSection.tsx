@@ -2,7 +2,13 @@ import Link from "next/link";
 import type { PlayerGroup } from "@/contracts/player";
 import { ScenarioLibrary } from "./ScenarioLibrary";
 
-export function PlayerSection({ group }: { group: PlayerGroup }) {
+export function PlayerSection({
+  group,
+  untouched,
+}: {
+  group: PlayerGroup;
+  untouched?: boolean;
+}) {
   return (
     <section
       className="player-section"
@@ -24,6 +30,7 @@ export function PlayerSection({ group }: { group: PlayerGroup }) {
         </Link>
       </div>
       <ScenarioLibrary
+        untouched={untouched}
         showType
         playerId={group.player.id}
         initial={{ scenarios: group.scenarios, nextCursor: null }}

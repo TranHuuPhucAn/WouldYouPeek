@@ -9,11 +9,13 @@ import { PlayerSection } from "./PlayerSection";
 
 export function ExploreLibrary({
   initialPlayers,
+  untouched = false,
   unavailable,
   playlists,
   query = "",
 }: {
   initialPlayers: PlayerListResponse;
+  untouched?: boolean;
   unavailable?: "Scenarios" | "Playlists";
   playlists?: LibraryPlaylistResponse;
   query?: string;
@@ -31,7 +33,7 @@ export function ExploreLibrary({
     setError(false);
     try {
       const next = await listLibraryPlayers(
-        { query, cursor: list.nextCursor },
+        { query, cursor: list.nextCursor, untouched },
         controller.signal,
       );
       if (!controller.signal.aborted)
@@ -94,20 +96,29 @@ export function ExploreLibrary({
         </p>
       )}
       {playlists && playlists.playlists.length > 0 && (
-        <PlaylistLibrary initial={playlists} query={query} explore />
+        <PlaylistLibrary
+          initial={playlists}
+          query={query}
+          untouched={untouched}
+          explore
+        />
       )}
       {!unavailable && !list.players.length && !playlists?.playlists.length && (
         <section className="surface-card creator-empty">
           <h3>
-            {query
-              ? "No players found."
-              : "No scenarios or playlists available yet."}
+            {untouched
+              ? "No untouched scenarios or playlists found."
+              : query
+                ? "No players found."
+                : "No scenarios or playlists available yet."}
           </h3>
-          <p>
-            {query
-              ? "Try another player name or browse all players."
-              : "Published scenarios and playlists will appear here when they are ready."}
-          </p>
+          {(query || !untouched) && (
+            <p>
+              {query
+                ? "Try another player name or browse all players."
+                : "Published scenarios and playlists will appear here when they are ready."}
+            </p>
+          )}
           {query && (
             <Link className="text-button" href="/library">
               Browse all players →
@@ -116,7 +127,11 @@ export function ExploreLibrary({
         </section>
       )}
       {list.players.map((group) => (
-        <PlayerSection key={group.player.id} group={group} />
+        <PlayerSection
+          key={group.player.id}
+          group={group}
+          untouched={untouched}
+        />
       ))}
       {error && (
         <p className="field-error" role="alert">

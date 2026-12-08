@@ -8,11 +8,13 @@ export function ScenarioLibrary({
   initial,
   partialPreview = false,
   showType = false,
+  untouched,
   playerId,
 }: {
   initial: LibraryListResponse;
   partialPreview?: boolean;
   showType?: boolean;
+  untouched?: boolean;
   playerId?: string;
 }) {
   const [list, setList] = useState(initial),
@@ -37,7 +39,7 @@ export function ScenarioLibrary({
     setError(false);
     try {
       const next = await listLibraryScenarios(
-        { cursor: list.nextCursor, playerId },
+        { cursor: list.nextCursor, playerId, untouched },
         controller.signal,
       );
       if (!controller.signal.aborted && valid.current) {

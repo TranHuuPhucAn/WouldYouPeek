@@ -99,6 +99,37 @@ beforeEach(() => {
     .mockResolvedValue(sessionSummary());
 });
 describe("public Library and compatibility pages", () => {
+  it("shows only untouched cards when a returning player searches Explore", async () => {
+    vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+    const touched = libraryEntry();
+    const untouched = { ...touched, id: "unseen", title: "Unseen decision" };
+    vi.mocked(getPlayers).mockImplementation(async (filters) => {
+      const scenarios = filters?.untouched ? [untouched] : [touched, untouched];
+      return {
+        players: [
+          {
+            player: touched.player,
+            scenarios,
+            scenarioCount: scenarios.length,
+          },
+        ],
+        nextCursor: null,
+      };
+    });
+    vi.mocked(listPublishedPlaylists).mockImplementation(
+      async (_query, _player, _cursor, untouchedOnly) => ({
+        playlists: untouchedOnly ? [] : [playlistPreview()],
+        nextCursor: null,
+      }),
+    );
+    render(await page("TenZ"));
+    const explore = within(screen.getByRole("region", { name: "Explore" }));
+    expect(explore.getByRole("link", { name: untouched.title })).toBeVisible();
+    expect(explore.queryByRole("link", { name: touched.title })).toBeNull();
+    expect(
+      explore.queryByRole("link", { name: playlistPreview().title }),
+    ).toBeNull();
+  });
   it.each([false, true])(
     "offers the latest answered Scenarios between Continue and Explore and lets the player keep or replace the run (fully answered: %s)",
     async (fullyAnswered) => {
@@ -204,7 +235,12 @@ describe("public Library and compatibility pages", () => {
       expect(
         screen.getByRole("link", { name: "View all TenZ scenarios →" }),
       ).toHaveAttribute("href", `/library/players/${libraryEntry().player.id}`);
-      expect(listPublishedPlaylists).toHaveBeenCalledWith("TenZ");
+      expect(listPublishedPlaylists).toHaveBeenCalledWith(
+        "TenZ",
+        null,
+        null,
+        !!account,
+      );
     },
   );
   it.each([null, { ...viewer, emailVerified: false }])(
@@ -219,7 +255,10 @@ describe("public Library and compatibility pages", () => {
         screen.getByRole("link", { name: libraryEntry().title }),
       ).toBeVisible();
       expect(getReplayScenarios).not.toHaveBeenCalled();
-      expect(getPlayers).toHaveBeenCalledWith({ query: "TenZ" });
+      expect(getPlayers).toHaveBeenCalledWith({
+        query: "TenZ",
+        untouched: false,
+      });
       expect(getActiveSessionSummary).not.toHaveBeenCalled();
     },
   );

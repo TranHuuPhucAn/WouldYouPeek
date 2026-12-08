@@ -3,14 +3,17 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { databaseError } from "@/server/http";
 export async function listPublishedScenarios({
   playerId,
+  untouched,
   cursor,
 }: {
   playerId: string | null;
+  untouched?: boolean;
   cursor: string | null;
 }) {
   const client = await createServerSupabaseClient();
   const { data, error } = await client.rpc("list_library_previews", {
     ...(cursor ? { p_cursor: cursor } : {}),
+    ...(untouched ? { p_untouched: true } : {}),
     p_limit: 20,
     ...(playerId ? { p_player_id: playerId } : {}),
   });
