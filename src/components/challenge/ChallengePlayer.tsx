@@ -14,6 +14,7 @@ import {
 } from "@/components/reports/ReportScenarioDialog";
 import { useChallengeSession } from "@/hooks/use-challenge-session";
 import { useReviewPresentation } from "@/hooks/use-review-presentation";
+import { takeSetupPlayback } from "@/lib/session/scenario-entry";
 import { DecisionPanel } from "./DecisionPanel";
 import { FeedbackPanel } from "./FeedbackPanel";
 import { ResultsPanel } from "./ResultsPanel";
@@ -72,6 +73,10 @@ export function ChallengePlayer({
   });
   const showResults =
     reviewing && presentation.resultsReady && !presentation.analysisVisible;
+  useEffect(() => {
+    if (takeSetupPlayback(viewer.id, state.snapshot.id) && mode === "setup")
+      presentation.restartPlayback();
+  }, [viewer.id, state.snapshot.id, mode, presentation.restartPlayback]);
   const heading = useRef<HTMLHeadingElement>(null);
   const playbackStage = useRef<HTMLDivElement>(null);
   const analysisHeading = useRef<HTMLHeadingElement>(null);

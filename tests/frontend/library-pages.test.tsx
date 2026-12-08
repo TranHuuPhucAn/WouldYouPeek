@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listLibraryScenarios } from "@/lib/client/library-api";
+import { ScenarioEntry } from "@/components/library/ScenarioEntry";
 import LibraryPage from "@/app/library/page";
 import PlayerPage from "@/app/library/players/[playerId]/page";
 import DemoPage from "@/app/demo/page";
@@ -167,22 +168,41 @@ describe("public Library and compatibility pages", () => {
       );
       expect(section.getAllByText("Scenario", { exact: true })).toHaveLength(2);
       expect(section.getByText("Playlist", { exact: true })).toBeVisible();
-      const cards = section.getAllByRole("button");
-      expect(cards.map((card) => card.textContent)).toEqual([
-        "Replay Five decisions",
-        "Replay Second decision",
-        "Replay First decision",
-      ]);
-      fireEvent.click(cards[kind === "playlist" ? 0 : 2]);
       expect(
-        await section.findByRole("link", { name: "Resume current session" }),
+        section.getByRole("link", { name: "Replay Second decision" }),
+      ).toHaveAttribute("href", "/play/scenario/second?replay=1");
+      expect(
+        section.getByRole("link", { name: "Replay First decision" }),
+      ).toHaveAttribute("href", "/play/scenario/first?replay=1");
+      let actions = section;
+      if (kind === "scenario") {
+        render(
+          <ScenarioEntry
+            scenario={{ ...libraryEntry(), id: "first" }}
+            viewer={viewer}
+            replay
+          />,
+        );
+        actions = within(
+          screen.getByRole("main", { name: libraryEntry().title }),
+        );
+      }
+      expect(replayItem).not.toHaveBeenCalled();
+      const start = actions.getByRole("button", {
+        name: kind === "playlist" ? "Replay Five decisions" : "Start Scenario",
+      });
+      fireEvent.click(start);
+      expect(
+        await actions.findByRole("link", { name: "Resume current session" }),
       ).toHaveAttribute("href", `/play/${active.id}`);
-      fireEvent.click(section.getByRole("button", { name: "Cancel" }));
-      expect(section.queryByRole("link")).toBeNull();
+      fireEvent.click(actions.getByRole("button", { name: "Cancel" }));
+      expect(
+        actions.queryByRole("link", { name: "Resume current session" }),
+      ).toBeNull();
       expect(replayItem).toHaveBeenCalledTimes(1);
-      fireEvent.click(cards[kind === "playlist" ? 0 : 2]);
+      fireEvent.click(start);
       fireEvent.click(
-        await section.findByRole("button", {
+        await actions.findByRole("button", {
           name: fullyAnswered
             ? "Finish session and replay"
             : "End session and replay",
@@ -221,7 +241,7 @@ describe("public Library and compatibility pages", () => {
     );
     expect(
       await screen.findByRole("link", { name: later.title }),
-    ).toHaveAttribute("href", "/library/another-scenario");
+    ).toHaveAttribute("href", "/play/scenario/another-scenario");
     expect(screen.getAllByRole("link", { name: first.title })).toHaveLength(1);
   });
   it.each([null, viewer])(
@@ -235,7 +255,7 @@ describe("public Library and compatibility pages", () => {
       );
       expect(
         screen.getByRole("link", { name: libraryEntry().title }),
-      ).toHaveAttribute("href", `/library/${libraryEntry().id}`);
+      ).toHaveAttribute("href", `/play/scenario/${libraryEntry().id}`);
       expect(screen.getByText("Scenario", { exact: true })).toBeVisible();
       expect(screen.getByText(/(?:curated|creator) playlist/i)).toBeVisible();
       expect(

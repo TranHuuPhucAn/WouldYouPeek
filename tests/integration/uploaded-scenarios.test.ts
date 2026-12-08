@@ -89,10 +89,16 @@ describe("uploaded authoring, publication and pinned learner sessions", () => {
   it("publishes upload segments, hides reveal before an answer, and preserves old media after replacement and withdrawal", async () => {
     const old = await uploadReady(owner, await fixture());
     paths.push(objectPath(owner, old.id));
-    let published = await publishScenarioFixture(
-      owner,
-      uploadedContent(old.id),
+    const content = uploadedContent(old.id);
+    const openingFrame = "data:image/jpeg;base64,/9j/2Q==";
+    content.media.openingFrame = openingFrame;
+    let published = await publishScenarioFixture(owner, content);
+    const publicPreview = await rpc<{ setup: { openingFrame?: string } }>(
+      createLocalTestClient("anonymous"),
+      "get_library_preview",
+      { p_scenario_id: published.id },
     );
+    expect(publicPreview.setup.openingFrame).toBe(openingFrame);
     const shared = await publishScenarioFixture(owner, {
       ...uploadedContent(old.id),
       title: "Another manually selected moment from the same recording",

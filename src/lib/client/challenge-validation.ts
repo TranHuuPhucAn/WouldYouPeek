@@ -12,6 +12,7 @@ import type {
 } from "@/contracts/challenge";
 import { isSafeCreditUrl } from "@/lib/creator/content";
 import { validateSegment } from "@/lib/video/segment-controller";
+import { isOpeningFrame } from "@/lib/video/opening-frame";
 
 import { ApiClientError as ChallengeApiError } from "./api-response";
 
@@ -28,6 +29,7 @@ export function isMedia(value: unknown): value is MediaAsset {
   if (
     !isRecord(value) ||
     !isText(value.alt) ||
+    (value.openingFrame !== undefined && !isOpeningFrame(value.openingFrame)) ||
     (value.caption !== undefined && !isText(value.caption))
   )
     return false;
@@ -55,6 +57,7 @@ export function isMedia(value: unknown): value is MediaAsset {
         [
           "kind",
           "assetId",
+          "openingFrame",
           "startSeconds",
           "endSeconds",
           "alt",

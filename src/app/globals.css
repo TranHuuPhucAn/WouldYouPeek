@@ -3205,6 +3205,49 @@ select:focus-visible {
   --picture-ratio: 1.77777778;
   container-type: inline-size;
 }
+
+.play-shell.scenario-entry {
+  width: min(100% - 2rem, 1200px);
+  margin-inline: auto;
+}
+.scenario-entry-screen {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 16 / 9;
+  background: #10131a;
+  overflow: hidden;
+}
+.opening-frame-field label {
+  display: grid;
+  gap: .5rem;
+}
+.opening-frame-field img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-top: 1rem;
+}
+.scenario-entry-frame {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+}
+.scenario-entry-actions {
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  text-align: center;
+}
+.scenario-entry-actions:has(p) {
+  padding: 1rem;
+  background: #10131a;
+  color: #fff;
+}
 .scenario-screen {
   --picture-width: min(100%, calc(100dvh * var(--picture-ratio)));
   width: min(100%, max(30rem, var(--picture-width)));

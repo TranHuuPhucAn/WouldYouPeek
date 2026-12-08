@@ -26,7 +26,7 @@ export function toPlayerGroup(value: unknown): PlayerGroup {
     v.scenarios.length > Number(v.scenarioCount)
   )
     invalid();
-  const scenarios = v.scenarios.map(toLibraryPreview);
+  const scenarios = v.scenarios.map((item) => toLibraryPreview(item));
   if (
     new Set(scenarios.map((s) => s.id)).size !== scenarios.length ||
     scenarios.some(

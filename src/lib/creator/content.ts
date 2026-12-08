@@ -1,4 +1,5 @@
 import { isUuid } from "@/lib/validation";
+import { isOpeningFrame } from "@/lib/video/opening-frame";
 import type {
   CreatorDraftContent,
   UploadedCreatorSource,
@@ -92,6 +93,7 @@ export function createEmptyDraft(): CreatorDraftContent {
       dateNote: "",
     },
     media: {
+      openingFrame: null,
       startSeconds: null,
       decisionSeconds: null,
       endSeconds: null,
@@ -274,7 +276,22 @@ export function validateDraftContent(value: unknown): ValidationIssue[] {
     )
       issue("source.round", "Use a round from 1 to 100.");
   }
-  if (shape(value.media, mediaKeys, "media")) {
+  const hasFrame =
+    record(value.media) && Object.hasOwn(value.media, "openingFrame");
+  if (
+    shape(
+      value.media,
+      hasFrame ? [...mediaKeys, "openingFrame"] : mediaKeys,
+      "media",
+    )
+  ) {
+    if (
+      hasFrame &&
+      value.media.openingFrame !== null &&
+      (!isOpeningFrame(value.media.openingFrame) ||
+        value.media.startSeconds === null)
+    )
+      issue("media.openingFrame", "Use the captured frame at the Setup start.");
     for (const key of ["setupAlt", "decisionAlt", "revealAlt"])
       text(value.media[key], 300, `media.${key}`);
     for (const key of ["startSeconds", "decisionSeconds", "endSeconds"]) {
@@ -346,6 +363,12 @@ export function validatePublishContent(value: unknown): ValidationIssue[] {
   const issues = validateDraftContent(value);
   if (issues.length) return issues;
   const content = value as CreatorDraftContent;
+  if (content.media.openingFrame === null)
+    issues.push({
+      path: "media.openingFrame",
+      code: "REQUIRED",
+      message: "Capture the Setup opening frame before review.",
+    });
   const required = (text: string | number | null, path: string) => {
     if (text === null || (typeof text === "string" && !text.trim()))
       issues.push({

@@ -291,6 +291,7 @@ describe("public player Library through real Next HTTP routes", () => {
       "/library",
       `/library/players/${TENZ_PLAYER_ID}`,
       `/library/${demos[0].id}`,
+      `/play/scenario/${demos[0].id}`,
     ])
       expect((await page(emptyLearner, path)).response.status).toBe(200);
     expectRedirect(

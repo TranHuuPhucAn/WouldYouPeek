@@ -36,7 +36,11 @@ This process checks uploaded file format, size, duration and codecs using `ffpro
 
 **Home** is your film room: resume unfinished practice, explore a featured published moment, study players with accurate scenario counts, and discover playlists and more scenarios. Cards open the existing previews; visiting Home never starts or replaces a session. Guests get a short introduction, while account-specific links lead to verification, creator access or the Creator workspace. Home uses the live catalogue and keeps healthy sections available when an individual content or saved-progress read fails.
 
-Open **Library** to browse existing scenarios grouped by player, search player names, and view a player's scenarios. The three original TenZ moments are available individually. Guests can view published metadata and YouTube setup clips; playing requires a verified account. Private uploaded videos require verified access even on preview pages.
+Open an individual Scenario card on Home or in the Library to enter the player. **Start Scenario** saves the attempt and plays the Setup. Guests see **Sign in** in the same spot. Opening a card and going back keeps the Scenario in Explore. A Scenario Replay card uses the same start screen. **Continue** opens the saved attempt at its current stage.
+
+The Library also lets you browse by player or search player names. The three original TenZ moments are available individually. Direct publication preview links include the source credit and Setup preview. Playing requires a verified account. Private uploaded videos require verified access even on preview pages.
+
+The player backdrop uses the frame at the authored Setup start. In the editor, select a matching local recording for a YouTube source. The browser captures and saves the still, and playback uses YouTube. For an uploaded source, the editor captures the still from that recording automatically. Changing the source or Setup start requires a fresh frame. Earlier publications without a captured frame show the start button on a plain backdrop.
 
 Switch to **Playlists** to browse ordered collections, search included player names, or view playlists containing a selected player. A mixed-player collection always plays its full sequence. Its detail page shows the ordered scenario metadata and public creator credit; videos play after starting the saved session. The curated TenZ starter groups the three original moments under a Would You Peek editorial credit.
 

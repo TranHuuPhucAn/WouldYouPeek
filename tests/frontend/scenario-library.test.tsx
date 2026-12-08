@@ -8,6 +8,8 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioLibrary } from "@/components/library/ScenarioLibrary";
 import { ScenarioStart } from "@/components/library/ScenarioStart";
+import { ScenarioEntry } from "@/components/library/ScenarioEntry";
+import { takeSetupPlayback } from "@/lib/session/scenario-entry";
 import * as library from "@/lib/client/library-api";
 import * as session from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
@@ -15,6 +17,7 @@ import { libraryEntry, creatorId, commandId } from "./creator-fixtures";
 import { sessionSummary, snapshot, viewer } from "./session-fixtures";
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/app/library/replay-action", () => ({ replayItem: vi.fn() }));
 vi.mock("@/lib/client/library-api", () => ({ listLibraryScenarios: vi.fn() }));
 vi.mock("@/lib/client/session-api", () => ({ createOrResumeSession: vi.fn() }));
 vi.mock("@/components/auth/AuthStateSync", () => ({
@@ -29,6 +32,49 @@ beforeEach(() => {
   vi.mocked(library.listLibraryScenarios).mockReset();
 });
 describe("published library", () => {
+  it.each([null, viewer])(
+    "opens the player on its Setup still before starting a session %#",
+    async (account) => {
+      const scenario = libraryEntry();
+      const openingFrame = "data:image/jpeg;base64,/9j/2Q==";
+      render(
+        <ScenarioEntry
+          scenario={{
+            ...scenario,
+            setup: {
+              kind: "youtube",
+              videoId: "_yPrykaB2nE",
+              startSeconds: 1705,
+              endSeconds: 1713,
+              alt: "Setup",
+              openingFrame,
+            },
+          }}
+          viewer={account}
+        />,
+      );
+      expect(document.querySelector(".scenario-entry-frame")).toHaveAttribute(
+        "src",
+        openingFrame,
+      );
+      expect(screen.queryByText(scenario.title)).toBeNull();
+      expect(screen.queryByText(scenario.context)).toBeNull();
+      expect(session.createOrResumeSession).not.toHaveBeenCalled();
+      if (!account) {
+        expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+          "href",
+          `/sign-in?returnTo=${encodeURIComponent(`/play/scenario/${scenario.id}`)}`,
+        );
+        return;
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Start Scenario" }));
+      await waitFor(() =>
+        expect(router.push).toHaveBeenCalledWith(`/play/${snapshot().id}`),
+      );
+      expect(takeSetupPlayback(account.id, snapshot().id)).toBe(true);
+      expect(takeSetupPlayback(account.id, snapshot().id)).toBe(false);
+    },
+  );
   it("offers all players when a player collection is empty", () => {
     render(<ScenarioLibrary initial={{ scenarios: [], nextCursor: null }} />);
     expect(

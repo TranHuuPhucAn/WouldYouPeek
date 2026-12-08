@@ -175,6 +175,7 @@ export function ScenarioEditor({
       ...state.content,
       source: nextSource,
       media: {
+        openingFrame: null,
         startSeconds: null,
         decisionSeconds: null,
         endSeconds: null,

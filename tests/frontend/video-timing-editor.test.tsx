@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { VideoTimingEditor } from "@/components/creator/VideoTimingEditor";
 import { useAuthoringVideo } from "@/hooks/use-authoring-video";
 import { createEmptyDraft, createUploadedSource } from "@/lib/creator/content";
 import { VIDEO_ID } from "./video-fixtures";
+import * as frames from "@/lib/video/opening-frame";
 vi.mock("@/hooks/use-authoring-video");
 let player: ReturnType<typeof useAuthoringVideo>;
 beforeEach(() => {
@@ -31,6 +32,48 @@ beforeEach(() => {
   vi.mocked(useAuthoringVideo).mockImplementation(() => player);
 });
 describe("manual authoring timeline", () => {
+  it("captures a matching local recording at the authored YouTube timestamp", async () => {
+    const frame = "data:image/jpeg;base64,/9j/2Q==";
+    const change = vi.fn();
+    const capture = vi
+      .spyOn(frames, "captureOpeningFrame")
+      .mockResolvedValue(frame);
+    const createUrl = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:local-recording");
+    const revoke = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => {});
+    player.uploaded = false;
+    const content = createEmptyDraft();
+    const media = { ...content.media, startSeconds: 1705 };
+    const view = render(
+      <VideoTimingEditor
+        source={content.source}
+        media={media}
+        issues={[]}
+        onChange={change}
+        onInputIssues={vi.fn()}
+      />,
+    );
+    const file = new File(["recording"], "recording.mp4", {
+      type: "video/mp4",
+    });
+    fireEvent.change(screen.getByLabelText(/Matching recording/), {
+      target: { files: [file] },
+    });
+    expect(createUrl).toHaveBeenCalledWith(file);
+    await waitFor(() =>
+      expect(change).toHaveBeenCalledWith({ ...media, openingFrame: frame }),
+    );
+    expect(capture).toHaveBeenCalledWith(
+      "blob:local-recording",
+      1705,
+      expect.any(AbortSignal),
+    );
+    view.unmount();
+    expect(revoke).toHaveBeenCalledWith("blob:local-recording");
+  });
   it("marks the live player time and synchronizes typed fields without saving", () => {
     const change = vi.fn(),
       issues = vi.fn(),

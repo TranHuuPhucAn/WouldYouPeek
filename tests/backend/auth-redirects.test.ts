@@ -20,6 +20,7 @@ describe("trusted auth destinations and configuration", () => {
     "/library/playlists/11111111-1111-4111-8111-111111111111?next=//evil",
     "/creator/playlists/11111111-1111-4111-8111-111111111111/review#bad",
     "/play/not-a-uuid",
+    "/play/scenario/bind-clove-utility-window?next=//elsewhere",
     "/creator/scenarios/not-a-uuid",
     "/library/a\n",
     null,
@@ -46,6 +47,8 @@ describe("trusted auth destinations and configuration", () => {
     "/creator/playlists/11111111-1111-4111-8111-111111111111/review",
     "/creator/scenarios/11111111-1111-4111-8111-111111111111/review",
     "/play/11111111-1111-4111-8111-111111111111",
+    "/play/scenario/bind-clove-utility-window",
+    "/play/scenario/bind-clove-utility-window?replay=1",
   ])("keeps %s", (value) => expect(safeReturnTo(value)).toBe(value));
   it("builds callback from configured origin only", () => {
     vi.stubEnv("WYP_DEPLOYMENT_MODE", "local");

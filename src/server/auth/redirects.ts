@@ -22,6 +22,8 @@ function isReturnPath(value: unknown): value is string {
   const parts = value.split("/");
   if (parts[0] !== "") return false;
   if (parts.length === 3 && parts[1] === "play") return isUuid(parts[2]);
+  if (parts.length === 4 && parts[1] === "play" && parts[2] === "scenario")
+    return isScenarioId(parts[3].replace(/\?replay=1$/, ""));
   if (parts.length === 4 && parts[1] === "operator" && parts[2] === "reports")
     return isUuid(parts[3]);
   if (parts.length === 3 && parts[1] === "library")

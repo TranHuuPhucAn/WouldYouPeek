@@ -50,7 +50,7 @@ describe("Home server route", () => {
     ).toHaveAttribute("href", "/sign-in?returnTo=%2Flibrary");
     expect(
       screen.getByRole("link", { name: homeScenario().title }),
-    ).toHaveAttribute("href", `/library/${homeScenario().id}`);
+    ).toHaveAttribute("href", `/play/scenario/${homeScenario().id}`);
   });
 
   it("keeps an unresolved identity failure at the existing error boundary", async () => {

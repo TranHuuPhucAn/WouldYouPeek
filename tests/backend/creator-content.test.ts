@@ -21,6 +21,23 @@ function changed(path: string, value: unknown): unknown {
   return content;
 }
 describe("creator draft and publication content", () => {
+  it("saves unfinished captures and requires an opening frame to review newly timed footage", () => {
+    const pending = changed("media.openingFrame", null);
+    expect(validateDraftContent(pending)).toEqual([]);
+    expect(validatePublishContent(pending)).toEqual([
+      expect.objectContaining({ path: "media.openingFrame", code: "REQUIRED" }),
+    ]);
+    expect(
+      validatePublishContent(
+        changed("media.openingFrame", "data:image/jpeg;base64,/9j/2Q=="),
+      ),
+    ).toEqual([]);
+    expect(
+      validateDraftContent(
+        changed("media.openingFrame", "https://example.com/image"),
+      ),
+    ).toHaveLength(1);
+  });
   it("keeps incomplete drafts valid and rejects publication until complete", () => {
     expect(validateDraftContent(createEmptyDraft())).toEqual([]);
     expect(validatePublishContent(createEmptyDraft()).length).toBeGreaterThan(

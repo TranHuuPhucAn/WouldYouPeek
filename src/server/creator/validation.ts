@@ -4,6 +4,7 @@ import { parseUuid } from "@/server/training/validation";
 import {
   normalizeDraftContent,
   validateDraftContent,
+  CREATOR_LIMITS,
 } from "@/lib/creator/content";
 import {
   REVIEW_CHECKLIST_KEYS,
@@ -110,6 +111,13 @@ export function parseCreateDraft(value: unknown) {
   return { requestId: parseUuid(input.requestId) };
 }
 export function parseSaveDraft(value: unknown): SaveDraftRequest {
+  const textBytes = Buffer.byteLength(
+    JSON.stringify(value, (key, field) =>
+      key === "openingFrame" ? undefined : field,
+    ) ?? "",
+  );
+  if (textBytes > CREATOR_LIMITS.requestBytes)
+    throw new ApiError("PAYLOAD_TOO_LARGE", "This request is too large.");
   const input = commandObject(value, [
     "requestId",
     "expectedRevision",

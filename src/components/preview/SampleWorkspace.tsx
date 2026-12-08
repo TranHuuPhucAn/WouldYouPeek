@@ -11,6 +11,7 @@ import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
 import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 import { ScenarioLibrary } from "@/components/library/ScenarioLibrary";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
+import { ScenarioEntry } from "@/components/library/ScenarioEntry";
 import { HomePageView } from "@/components/home/HomePageView";
 import { sampleCreator as viewer } from "@/lib/sample-preview/account";
 import { creatorList, reviewPreview } from "@/lib/sample-preview/commands";
@@ -30,6 +31,7 @@ type View =
   | "library"
   | "player"
   | "scenario"
+  | "scenario-entry"
   | "session"
   | "history"
   | "resume";
@@ -96,6 +98,15 @@ function SampleContent({
         return (
           <ChallengePlayer
             initialSession={state.runs[id].session}
+            viewer={viewer}
+          />
+        );
+      break;
+    case "scenario-entry":
+      if (Object.hasOwn(state.publications, id))
+        return (
+          <ScenarioEntry
+            scenario={libraryEntry(id, state.publications[id])}
             viewer={viewer}
           />
         );

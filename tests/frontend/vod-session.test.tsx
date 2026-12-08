@@ -14,6 +14,7 @@ import type {
   YouTubePlayer,
 } from "@/lib/video/youtube-api";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
+import { queueSetupPlayback } from "@/lib/session/scenario-entry";
 import {
   getChallenge,
   listChallenges,
@@ -100,6 +101,24 @@ function reachDecisionPoint(
     instance.events.onStateChange({ target: instance.player, data: 1 });
   });
 }
+
+it("plays the Setup on entry from Start Scenario and cues it on a later visit", async () => {
+  const initial = snapshot();
+  initial.items[0].challenge = getChallenge(listChallenges()[0].id);
+  provider.instances.length = 0;
+  queueSetupPlayback(viewer.id, initial.id);
+  const view = render(
+    <ChallengePlayer initialSession={initial} viewer={viewer} />,
+  );
+  await waitFor(() => expect(provider.instances.at(-1)?.state).toBe(1));
+  view.unmount();
+  provider.instances.length = 0;
+  render(<ChallengePlayer initialSession={initial} viewer={viewer} />);
+  await waitFor(() =>
+    expect(provider.instances.at(-1)?.player.cueVideoById).toHaveBeenCalled(),
+  );
+  expect(provider.instances.at(-1)?.state).not.toBe(1);
+});
 
 it("completes the actual three-VOD catalogue with persistent decisions, replay, comparison, recap and reset", async () => {
   provider.instances.length = 0;

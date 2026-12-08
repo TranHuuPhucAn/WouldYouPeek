@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { scenarioEntryPath } from "@/lib/session/scenario-entry";
 import type { HomeScenarioCard, HomeSection } from "@/contracts/home";
 import styles from "./home.module.css";
 
@@ -75,7 +76,7 @@ export function HomeMomentCard({
       <div className={styles.momentBody}>
         <p className={styles.topic}>{moment.topic}</p>
         <h3>
-          <Link href={`/library/${moment.id}`} prefetch={false}>
+          <Link href={scenarioEntryPath(moment.id)} prefetch={false}>
             {moment.title}
           </Link>
         </h3>
@@ -84,7 +85,7 @@ export function HomeMomentCard({
       <div className={styles.momentFooter}>
         <p className={styles.attribution}>{homeAnalysisLabel(moment)}</p>
         <Link
-          href={`/library/${moment.id}`}
+          href={scenarioEntryPath(moment.id)}
           prefetch={false}
           className={featured ? "button button-primary" : styles.textLink}
           aria-label={`Explore moment: ${moment.title}`}

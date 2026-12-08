@@ -7,6 +7,7 @@ import type {
 import { ApiError } from "@/server/http";
 import { toPlayerSummary } from "@/server/players/summary";
 import { isScenarioId } from "@/lib/scenario-id";
+import { isOpeningFrame } from "@/lib/video/opening-frame";
 import { toChallengePreview } from "@/server/training/projections";
 function invalid(): never {
   throw new ApiError(
@@ -18,7 +19,10 @@ function record(v: unknown): Record<string, unknown> {
   if (!v || typeof v !== "object" || Array.isArray(v)) invalid();
   return v as Record<string, unknown>;
 }
-export function toLibraryPreview(value: unknown): LibraryScenarioPreview {
+export function toLibraryPreview(
+  value: unknown,
+  includeOpeningFrame = false,
+): LibraryScenarioPreview {
   const v = record(value);
   if (
     !isScenarioId(v.id) ||
@@ -35,8 +39,20 @@ export function toLibraryPreview(value: unknown): LibraryScenarioPreview {
     )
   )
     invalid();
+  const preview = toChallengePreview(value);
+  if (
+    includeOpeningFrame &&
+    (preview.setup.kind === "youtube" ||
+      preview.setup.kind === "uploaded-video")
+  ) {
+    const frame = record(v.setup).openingFrame;
+    if (frame !== undefined) {
+      if (!isOpeningFrame(frame)) invalid();
+      preview.setup.openingFrame = frame;
+    }
+  }
   return {
-    ...toChallengePreview(value),
+    ...preview,
     contentVersion: v.contentVersion as string,
     player: toPlayerSummary(v.player),
     editorialOrigin:
@@ -54,7 +70,7 @@ export function toLibraryList(value: unknown): LibraryListResponse {
       (typeof v.nextCursor !== "string" || v.nextCursor.length > 1024))
   )
     invalid();
-  const scenarios = v.scenarios.map(toLibraryPreview);
+  const scenarios = v.scenarios.map((item) => toLibraryPreview(item));
   if (new Set(scenarios.map((s) => s.id)).size !== scenarios.length) invalid();
   return { scenarios, nextCursor: v.nextCursor as string | null };
 }

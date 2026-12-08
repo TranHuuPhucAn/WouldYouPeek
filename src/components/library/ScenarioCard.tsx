@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { scenarioEntryPath } from "@/lib/session/scenario-entry";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 
 export function analysisLabel(item: LibraryScenarioPreview) {
@@ -20,7 +21,7 @@ export function ScenarioCard({
     <article className="library-card-container">
       <Link
         className="library-card"
-        href={`/library/${item.id}`}
+        href={scenarioEntryPath(item.id)}
         aria-label={item.title}
       >
         <span className="eyebrow">

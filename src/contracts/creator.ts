@@ -32,6 +32,8 @@ export type CreatorDraftContent = {
   question: string;
   source: CreatorSource;
   media: {
+    /** Older drafts omit this field. Null means the current Setup needs a capture. */
+    openingFrame?: string | null;
     startSeconds: number | null;
     decisionSeconds: number | null;
     endSeconds: number | null;

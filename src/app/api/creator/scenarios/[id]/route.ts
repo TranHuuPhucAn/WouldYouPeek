@@ -1,4 +1,6 @@
 import { findOwnedScenario, saveDraft } from "@/server/creator/service";
+import { maxOpeningFrameLength } from "@/lib/video/opening-frame";
+import { CREATOR_LIMITS } from "@/lib/creator/content";
 import {
   handleRoute,
   requireSameOrigin,
@@ -13,7 +15,10 @@ export async function PUT(request: Request, context: Context) {
     requireSameOrigin(request);
     return saveDraft(
       (await context.params).id,
-      await readLimitedJsonBody(request),
+      await readLimitedJsonBody(
+        request,
+        CREATOR_LIMITS.requestBytes + maxOpeningFrameLength + 32,
+      ),
     );
   });
 }

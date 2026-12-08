@@ -195,11 +195,11 @@ describe("Home through the production Next server and real account cookies", () 
       const output = await page(null, rsc);
       // The punctuation is a separate styled node in HTML and the RSC tree.
       expect(output).toContain("Your film room");
-      expect(output).toContain("/library/bind-clove-smoke-contest");
+      expect(output).toContain("/play/scenario/bind-clove-smoke-contest");
       for (const scenario of catalogue.data.scenarios
         .filter((item) => item.id !== "bind-clove-smoke-contest")
         .slice(0, 3))
-        expect(output).toContain(`/library/${scenario.id}`);
+        expect(output).toContain(`/play/scenario/${scenario.id}`);
       for (const collection of collections.data.playlists.slice(0, 3))
         expect(output).toContain(`/library/playlists/${collection.id}`);
       expect(output).toContain(publicFirst);
@@ -234,7 +234,7 @@ describe("Home through the production Next server and real account cookies", () 
 
   it("keeps public discovery useful when the existing database verification gate denies private progress", async () => {
     const output = await page(dbUnverified);
-    expect(output).toContain("/library/bind-clove-smoke-contest");
+    expect(output).toContain("/play/scenario/bind-clove-smoke-contest");
     expect(output).toContain("/history");
     expect(output).not.toContain(gatedSession.id);
     expectNoPrivatePayload(output);
@@ -279,9 +279,9 @@ describe("Home through the production Next server and real account cookies", () 
     firstScenario = await withdrawScenario(owner, firstScenario);
     const output = await page(null);
     expect(output).not.toContain(publicFirst);
-    expect(output).not.toContain(`/library/${firstScenario.id}`);
+    expect(output).not.toContain(`/play/scenario/${firstScenario.id}`);
     expect(output).not.toContain(`/library/playlists/${playlist.id}`);
-    expect(output).toContain(`/library/${secondScenario.id}`);
+    expect(output).toContain(`/play/scenario/${secondScenario.id}`);
     const collections = await api<LibraryPlaylistResponse>(
       null,
       "/api/library/playlists",
@@ -298,7 +298,7 @@ describe("Home through the production Next server and real account cookies", () 
     firstScenario = await republishScenario(owner, firstScenario);
     const output = await page(null);
     expect(output).toContain(privateEdit);
-    expect(output).toContain(`/library/${firstScenario.id}`);
+    expect(output).toContain(`/play/scenario/${firstScenario.id}`);
     expect(output).not.toContain(`/library/playlists/${playlist.id}`);
     const collections = await api<LibraryPlaylistResponse>(
       null,

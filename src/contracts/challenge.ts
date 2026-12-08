@@ -2,6 +2,7 @@ export type Assessment = "recommended" | "reasonable" | "risky";
 export type MediaStatus = "ready" | "demo";
 
 export type YouTubeSegment = {
+  openingFrame?: string;
   kind: "youtube";
   videoId: string;
   startSeconds: number;
@@ -11,6 +12,7 @@ export type YouTubeSegment = {
 };
 
 export type UploadedVideoSegment = {
+  openingFrame?: string;
   kind: "uploaded-video";
   assetId: string;
   startSeconds: number;

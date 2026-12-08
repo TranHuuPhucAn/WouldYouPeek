@@ -62,7 +62,7 @@ describe("public player Library", () => {
     const card = within(screen.getByRole("article"));
     const link = card.getByRole("link");
     expect(link).toHaveAccessibleName(scenario.title);
-    expect(link).toHaveAttribute("href", `/library/${scenario.id}`);
+    expect(link).toHaveAttribute("href", `/play/scenario/${scenario.id}`);
     expect(link).toContainElement(card.getByText(scenario.context));
     expect(link).toContainElement(card.getByText("Explore scenario →"));
   });
@@ -98,7 +98,7 @@ describe("public player Library", () => {
     for (const scenario of tenz.scenarios) {
       expect(
         within(section).getByRole("link", { name: scenario.title }),
-      ).toHaveAttribute("href", `/library/${scenario.id}`);
+      ).toHaveAttribute("href", `/play/scenario/${scenario.id}`);
     }
     expect(listLibraryPlayers).not.toHaveBeenCalled();
   });

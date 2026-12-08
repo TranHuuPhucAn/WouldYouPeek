@@ -14,7 +14,9 @@ import {
 } from "@/lib/creator/timing-state";
 import { formatTimestampInput } from "@/lib/creator/timestamps";
 import { TimingFields } from "./TimingFields";
+import { fieldId } from "./EditorFields";
 import { validateSegment } from "@/lib/video/segment-controller";
+import { captureOpeningFrame } from "@/lib/video/opening-frame";
 
 export function VideoTimingEditor({
   source,
@@ -30,6 +32,35 @@ export function VideoTimingEditor({
   onInputIssues: (issues: ValidationIssue[]) => void;
 }) {
   const player = useAuthoringVideo(source);
+  const [localRecording, setLocalRecording] = useState<string>();
+  useEffect(() => {
+    return () => {
+      if (localRecording) URL.revokeObjectURL(localRecording);
+    };
+  }, [localRecording]);
+  const recording =
+    source.kind === "uploaded" ? player.sourceUrl : localRecording;
+  const latestMedia = useRef({ media, onChange });
+  latestMedia.current = { media, onChange };
+  const [frameError, setFrameError] = useState(false);
+  const [captureAttempt, setCaptureAttempt] = useState(0);
+  useEffect(() => {
+    const start = media.startSeconds;
+    setFrameError(false);
+    if (!recording || start === null || media.openingFrame) return;
+    const controller = new AbortController();
+    void captureOpeningFrame(recording, start, controller.signal).then(
+      (openingFrame) => {
+        const latest = latestMedia.current;
+        if (!controller.signal.aborted && latest.media.startSeconds === start)
+          latest.onChange({ ...latest.media, openingFrame });
+      },
+      () => {
+        if (!controller.signal.aborted) setFrameError(true);
+      },
+    );
+    return () => controller.abort();
+  }, [recording, media.startSeconds, media.openingFrame, captureAttempt]);
   const [raw, setRaw] = useState(() => createTimingState(media));
   const last = useRef(media);
   const callbacks = useRef({ onInputIssues });
@@ -272,6 +303,53 @@ export function VideoTimingEditor({
           update(applyTypedTime(raw, field, text));
         }}
       />
+      {player.hasSource && (
+        <fieldset className="creator-section opening-frame-field">
+          <legend>Setup opening frame</legend>
+          {source.kind !== "uploaded" && (
+            <label>
+              Matching recording
+              <input
+                type="file"
+                id={fieldId("media.openingFrame")}
+                accept="video/*,.mp4,.webm,.mov"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  setLocalRecording(URL.createObjectURL(file));
+                  onChange({ ...media, openingFrame: null });
+                }}
+              />
+              <small>
+                Choose the same edit as the YouTube video. The editor reads the
+                Setup frame on this device and saves only the image.
+              </small>
+            </label>
+          )}
+          {media.openingFrame ? (
+            <img
+              src={media.openingFrame}
+              width={320}
+              alt="Captured Setup opening frame"
+            />
+          ) : recording && media.startSeconds !== null && !frameError ? (
+            <p role="status">Capturing the Setup opening frame…</p>
+          ) : null}
+        </fieldset>
+      )}
+      {frameError && (
+        <div role="alert">
+          The Setup opening frame could not be captured. Check that the
+          recording plays and includes the Setup start time.
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setCaptureAttempt((attempt) => attempt + 1)}
+          >
+            Retry capture
+          </button>
+        </div>
+      )}
     </div>
   );
 }

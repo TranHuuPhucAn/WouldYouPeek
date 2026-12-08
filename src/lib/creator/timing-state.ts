@@ -77,5 +77,6 @@ export function applyTimingValues(
     const result = parseTimestampInput(state[field]);
     if (!result.error) next[field] = result.value;
   }
+  if (next.startSeconds !== media.startSeconds) next.openingFrame = null;
   return next;
 }

@@ -100,6 +100,7 @@ export function playable(
       startSeconds: c.media.startSeconds!,
       endSeconds: c.media.decisionSeconds!,
       alt: c.media.setupAlt,
+      ...(c.media.openingFrame && { openingFrame: c.media.openingFrame }),
     },
     decision: {
       kind: "paused-video",

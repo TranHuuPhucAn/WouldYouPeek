@@ -22,7 +22,7 @@ export async function getLibraryScenario(rawId: string) {
       "SCENARIO_UNAVAILABLE",
       "This scenario is not available.",
     );
-  const result = toLibraryPreview(data);
+  const result = toLibraryPreview(data, true);
   if (result.id !== id)
     throw new ApiError(
       "STORAGE_UNAVAILABLE",

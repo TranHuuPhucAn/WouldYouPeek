@@ -16,6 +16,20 @@ const media = {
   revealAlt: "Reveal",
 };
 describe("manual timing state", () => {
+  it("invalidates the still only when the Setup start moves", () => {
+    const captured = {
+      ...media,
+      openingFrame: "data:image/jpeg;base64,/9j/2Q==",
+    };
+    const times = createTimingState(captured);
+    expect(
+      applyTimingValues({ ...times, decisionSeconds: "22" }, captured)
+        .openingFrame,
+    ).toBe(captured.openingFrame);
+    expect(
+      applyTimingValues({ ...times, startSeconds: "1" }, captured).openingFrame,
+    ).toBeNull();
+  });
   it("shares marked and typed timestamps without discarding invalid input", () => {
     const initial = createTimingState(media);
     const invalid = applyTypedTime(initial, "decisionSeconds", "not a time");

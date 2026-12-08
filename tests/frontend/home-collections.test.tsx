@@ -37,7 +37,7 @@ describe("Home moments", () => {
     expect(screen.getByText(moment.topic)).toBeVisible();
     expect(
       screen.getByRole("link", { name: `Explore moment: ${moment.title}` }),
-    ).toHaveAttribute("href", `/library/${moment.id}`);
+    ).toHaveAttribute("href", `/play/scenario/${moment.id}`);
     expect(
       container.querySelector("iframe, video, audio, img, time"),
     ).toBeNull();

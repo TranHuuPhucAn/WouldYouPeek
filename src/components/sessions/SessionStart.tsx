@@ -13,11 +13,13 @@ import { createOrResumeSession, getSession } from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import { ActiveSessionEndControl } from "./ActiveSessionEndControl";
+import { queueSetupPlayback } from "@/lib/session/scenario-entry";
 type SessionStartProps = {
   target: Exclude<SessionTarget, { kind: "demo" }>;
   expectedPublicationVersion?: string;
   viewer: AccountUser | null;
   returnTo: string;
+  inPlayer?: boolean;
 };
 export function SessionStart(props: SessionStartProps) {
   // A refreshed preview or account change is a new start context. Never reuse
@@ -35,6 +37,7 @@ function SessionStartState({
   expectedPublicationVersion,
   viewer,
   returnTo,
+  inPlayer = false,
 }: SessionStartProps) {
   const playlist = target.kind === "playlist";
   const identity = JSON.stringify(target);
@@ -97,6 +100,8 @@ function SessionStartState({
         controller.signal,
       );
       if (!controller.signal.aborted && valid.current) {
+        if (inPlayer && response.session.phase === "setup")
+          queueSetupPlayback(viewer.id, response.session.id);
         router.push(`/play/${response.session.id}`);
         router.refresh();
       }
@@ -192,13 +197,21 @@ function SessionStartState({
     setClosed(true);
   }
   return (
-    <section className="scenario-start surface-card">
-      <h2>{playlist ? "Your next session." : "Your next call."}</h2>
-      <p>
-        {playlist
-          ? "Play every scenario in the order shown. Your decisions and progress are saved."
-          : "One scenario. Commit your choice, watch the continuation, then question the analysis."}
-      </p>
+    <section
+      className={
+        inPlayer ? "scenario-entry-actions" : "scenario-start surface-card"
+      }
+    >
+      {!inPlayer && (
+        <>
+          <h2>{playlist ? "Your next session." : "Your next call."}</h2>
+          <p>
+            {playlist
+              ? "Play every scenario in the order shown. Your decisions and progress are saved."
+              : "One scenario. Commit your choice, watch the continuation, then question the analysis."}
+          </p>
+        </>
+      )}
       {identityChanged ? (
         <p role="status">Your sign-in changed. Refreshing…</p>
       ) : !viewer?.emailVerified ? (
@@ -206,7 +219,13 @@ function SessionStartState({
           className="button button-primary"
           href={`${viewer ? "/check-email" : "/sign-in"}?returnTo=${encodeURIComponent(returnTo)}`}
         >
-          {viewer ? "Verify email to play →" : "Sign in to play →"}
+          {inPlayer
+            ? viewer
+              ? "Verify email"
+              : "Sign in"
+            : viewer
+              ? "Verify email to play →"
+              : "Sign in to play →"}
         </Link>
       ) : (
         !active &&
@@ -222,7 +241,9 @@ function SessionStartState({
               ? "Opening…"
               : error
                 ? `Retry starting ${playlist ? "playlist" : "scenario"}`
-                : `Start ${playlist ? "playlist" : "scenario"} →`}
+                : inPlayer
+                  ? "Start Scenario"
+                  : `Start ${playlist ? "playlist" : "scenario"} →`}
           </button>
         )
       )}
@@ -256,7 +277,9 @@ function SessionStartState({
               key={activeSnapshot.id}
               snapshot={activeSnapshot}
               viewerId={viewer.id}
-              onEnded={handleSessionEnded}
+              onEnded={
+                inPlayer ? () => void startScenario() : handleSessionEnded
+              }
             />
           ) : (
             <button
@@ -274,9 +297,11 @@ function SessionStartState({
           View saved sessions
         </Link>
       )}
-      <Link href="/library" className="text-button">
-        Back to library
-      </Link>
+      {(!inPlayer || active || error) && (
+        <Link href="/library" className="text-button">
+          Back to library
+        </Link>
+      )}
     </section>
   );
 }
