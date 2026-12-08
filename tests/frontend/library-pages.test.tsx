@@ -90,6 +90,9 @@ describe("public Library and compatibility pages", () => {
   it("includes only the signed-in learner's saved session and keeps public results when that read fails", async () => {
     vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
     const rendered = render(await page());
+    expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent(
+      "Continue Your Sessions",
+    );
     expect(
       screen.getByRole("link", { name: "Resume session →" }),
     ).toHaveAttribute("href", `/play/${sessionSummary().id}`);

@@ -114,12 +114,17 @@ function SampleContent({
       if (view === "library")
         return (
           <>
-            {active && <ContinueSessionCard session={active} />}
+            {active && <ContinueSessionCard librarySection session={active} />}
             <PlayerLibrary
               key={query}
               query={query}
               initial={{
-                players: groups,
+                players: groups.map((group) => ({
+                  ...group,
+                  scenarios: entries.filter(
+                    (entry) => entry.player.id === group.player.id,
+                  ),
+                })),
                 nextCursor: null,
               }}
             />

@@ -90,3 +90,28 @@ export async function api<T = unknown>(
   expect(response.headers.get("cache-control")).toContain("no-store");
   return { response, data: data as T };
 }
+
+/** Real page requests use the same provider-generated cookie jar as JSON calls. */
+export async function page(browser: Browser | null, path: string) {
+  const headers = new Headers({ Accept: "text/html" });
+  if (browser)
+    headers.set(
+      "Cookie",
+      [...browser.jar].map(([name, value]) => `${name}=${value}`).join("; "),
+    );
+  const response = await fetch(`${appOrigin()}${path}`, {
+    headers,
+    redirect: "manual",
+  });
+  if (browser)
+    for (const header of response.headers.getSetCookie()) {
+      const pair = header.split(";", 1)[0],
+        split = pair.indexOf("=");
+      const name = pair.slice(0, split),
+        value = pair.slice(split + 1);
+      if (value && !/max-age=0(?:;|$)/i.test(header))
+        browser.jar.set(name, value);
+      else browser.jar.delete(name);
+    }
+  return { response, html: await response.text() };
+}
