@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SessionSnapshot } from "@/contracts/session";
 import {
@@ -36,6 +36,37 @@ export function useChallengeSession(
   const valid = useRef(true);
   const current = useRef(state);
   current.current = state;
+  // The server persists a locked choice. The unanswered decision is local to this tab.
+  const checkpointKey =
+    "wyp:decision:" + JSON.stringify([viewerId, state.snapshot.id]);
+  const item = state.snapshot.items[state.currentIndex];
+  const checkpoint = JSON.stringify([item?.id, state.challenge?.contentVersion]);
+  const recorded =
+    state.challenge?.setup.kind === "youtube" ||
+    state.challenge?.setup.kind === "uploaded-video";
+  useLayoutEffect(() => {
+    if (!recorded || !item) return;
+    try {
+      if (state.phase === "review" || item.answer)
+        sessionStorage.removeItem(checkpointKey);
+      else if (
+        state.phase === "setup" &&
+        sessionStorage.getItem(checkpointKey) === checkpoint
+      )
+        dispatch({ type: "SETUP_FINISHED", challengeId: item.challenge.id });
+    } catch {
+      // Playback still works if the browser disallows session storage.
+    }
+  }, [recorded, item, state.phase, checkpointKey, checkpoint]);
+  function rememberDecision(reached: boolean) {
+    if (!recorded) return;
+    try {
+      if (reached) sessionStorage.setItem(checkpointKey, checkpoint);
+      else sessionStorage.removeItem(checkpointKey);
+    } catch {
+      // Storage is optional for in-page playback.
+    }
+  }
   function invalidateIdentity() {
     valid.current = false;
     request.current?.abort();
@@ -282,11 +313,16 @@ export function useChallengeSession(
     createNextSession,
     restart: createNextSession,
     invalidateIdentity,
-    completeSetup: () =>
-      dispatch({ type: "SETUP_FINISHED", challengeId: state.challenge?.id }),
+    completeSetup: () => {
+      rememberDecision(true);
+      dispatch({ type: "SETUP_FINISHED", challengeId: state.challenge?.id });
+    },
     selectOption: (optionId: string) =>
       dispatch({ type: "SELECT_OPTION", optionId }),
-    replaySetup: () => dispatch({ type: "REPLAY_SETUP" }),
+    replaySetup: () => {
+      rememberDecision(false);
+      dispatch({ type: "REPLAY_SETUP" });
+    },
     showReviewSetup: () =>
       dispatch({ type: "SET_REVIEW_MEDIA", media: "setup" }),
     showReviewOutcome: () =>

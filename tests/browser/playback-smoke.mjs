@@ -222,7 +222,7 @@ export async function checkPlaybackSmoke(
       const media = source === "upload" ? "video" : ".youtube-viewport iframe";
       const clearPicture =
         source === "upload"
-          ? "getComputedStyle(document.querySelector('video')).filter === 'none'"
+          ? "document.querySelector('video').checkVisibility({ visibilityProperty: true }) && getComputedStyle(document.querySelector('video')).filter === 'none'"
           : "getComputedStyle(document.querySelector('.youtube-viewport iframe')).visibility === 'visible'";
       const bounds = () =>
         evaluate(`(() => {
@@ -250,13 +250,7 @@ export async function checkPlaybackSmoke(
         })()`,
           phase + " panel placement",
         );
-        assert(
-          await evaluate(
-            source === "youtube"
-              ? "getComputedStyle(document.querySelector('.youtube-viewport iframe')).visibility === 'hidden'"
-              : `getComputedStyle(document.querySelector("video")).filter ${phase === "decision" ? "!==" : "==="} "none"`,
-          ),
-        );
+        await until(clearPicture, phase + " frame visible");
       };
       const pageBounds = await bounds();
       const aspectRatio =
@@ -346,6 +340,27 @@ export async function checkPlaybackSmoke(
       await until("!!findButton('Lock in your call')", "Decision Point");
       assert(await evaluate("findButton('Lock in your call').disabled"));
       await checkPanel("decision");
+      if (width === 1440 && !preview) {
+        const time =
+          source === "upload"
+            ? "document.querySelector('video')?.currentTime"
+            : "window.fixturePlayer?.getCurrentTime()";
+        const paused =
+          source === "upload"
+            ? "document.querySelector('video')?.paused"
+            : "window.fixturePlayer?.getPlayerState() === 2";
+        const decisionTime = await evaluate(time);
+        await navigate(fixtureUrl.href);
+        await until(
+          "!!findButton('Lock in your call')",
+          "Restored Decision Point",
+        );
+        await checkPanel("decision");
+        await until(
+          `(${paused}) && Math.abs((${time}) - ${decisionTime}) < 0.02`,
+          "Restored Setup frame",
+        );
+      }
       assert.deepEqual(await bounds(), pageBounds);
       await evaluate(
         "document.querySelectorAll('.decision-panel input')[0].focus()",

@@ -123,6 +123,18 @@ export async function checkLiveYouTube(browser, origin, report) {
       40000,
     );
     report.phase = "decision-point";
+    await navigate(origin + "/playback-verification?source=youtube");
+    await until(
+      "!!document.querySelector('.decision-panel input')",
+      "Live YouTube restored the Decision Point",
+    );
+    await until(
+      `window.youtubeTimeline.some(sample => sample.state === 2 &&
+        Math.abs(sample.playheadSeconds - ${decision.atSeconds - 0.3}) < 0.15)`,
+      "Live YouTube restored the paused Setup frame",
+      20000,
+    );
+    report.phase = "restored-decision-point";
   } finally {
     try {
       report.timeline = (await evaluate("window.youtubeTimeline")) ?? [];

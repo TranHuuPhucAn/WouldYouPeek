@@ -3265,18 +3265,6 @@ select:focus-visible {
   );
   margin-inline: auto;
 }
-.recorded-stage[data-panel="decision"] video {
-  filter: blur(7px);
-}
-.recorded-stage:is(
-    [data-panel="decision"],
-    [data-panel="results"],
-    [data-panel="closing"][data-overlay]
-  )
-  .youtube-viewport
-  > * {
-  visibility: hidden;
-}
 .scenario-panel {
   z-index: 1;
   grid-area: panel;
