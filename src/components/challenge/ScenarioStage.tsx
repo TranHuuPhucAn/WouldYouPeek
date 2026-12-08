@@ -14,12 +14,16 @@ export function ScenarioStage({
   source,
   decision,
   results,
+  onReplay,
+  replayDisabled = false,
   children,
 }: {
   stageRef: RefObject<HTMLDivElement | null>;
   source: ChallengeDetail["setup"]["kind"];
   decision?: ReactNode;
   results?: ReactNode;
+  onReplay: () => void;
+  replayDisabled?: boolean;
   children: ReactNode;
 }) {
   const [fullscreen, setFullscreen] = useState(false);
@@ -87,6 +91,7 @@ export function ScenarioStage({
   if (source !== "youtube" && source !== "uploaded-video")
     return <div className="scenario-stage">{children}</div>;
   const label = fullscreen ? "Exit fullscreen" : "Fullscreen";
+  const replayLabel = decision ? "Replay setup" : "Replay continuation";
   return (
     <div
       className="scenario-stage recorded-stage"
@@ -122,37 +127,61 @@ export function ScenarioStage({
         {closing && overlay && source === "youtube"
           ? closing.playback
           : children}
-        <button
-          type="button"
-          className="fullscreen-toggle"
-          aria-label={label}
-          onClick={toggleFullscreen}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="22"
-            height="22"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
+        <div className="scenario-player-actions">
+          {(decision || results) && (
+            <button
+              type="button"
+              aria-label={replayLabel}
+              disabled={replayDisabled}
+              onClick={() => {
+                stageRef.current?.focus({ preventScroll: true });
+                onReplay();
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 4v6h6M3.6 9a8.5 8.5 0 1 1 .5 7" />
+              </svg>
+              <span role="tooltip">{replayLabel}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={label}
+            onClick={toggleFullscreen}
           >
-            <path
-              d={
-                fullscreen
-                  ? "M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5"
-                  : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"
-              }
-            />
-          </svg>
-          <span role="tooltip">{label}</span>
-        </button>
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path
+                d={
+                  fullscreen
+                    ? "M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5"
+                    : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"
+                }
+              />
+            </svg>
+            <span role="tooltip">{label}</span>
+          </button>
+        </div>
         {error && <p role="alert">{error}</p>}
         {(decision || results || closing) && (
-          <div
-            className="scenario-panel"
-            inert={!!closing}
-          >
+          <div className="scenario-panel" inert={!!closing}>
             {decision || results || closing?.panel}
           </div>
         )}

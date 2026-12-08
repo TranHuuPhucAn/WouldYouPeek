@@ -525,7 +525,7 @@ export function UploadedScenarioPlayer({
         <div className="media-action">
           <span>
             {mode === "decision"
-              ? "Make your choice before the recording continues."
+              ? "Paused for your decision."
               : finished
                 ? "Segment finished."
                 : playing
