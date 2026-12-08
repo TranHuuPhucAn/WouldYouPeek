@@ -64,7 +64,7 @@ describe("public player Library", () => {
     expect(link).toHaveAccessibleName(scenario.title);
     expect(link).toHaveAttribute("href", `/library/${scenario.id}`);
     expect(link).toContainElement(card.getByText(scenario.context));
-    expect(link).toContainElement(card.getByText("Explore scenario →"));
+    expect(link).toContainElement(card.getByText("Open scenario →"));
   });
   it.each(["Player".repeat(60), normalizePlayerDisplayName("ﷺ".repeat(300))])(
     "retains long canonical display names and UUID navigation without truncating metadata %#",
