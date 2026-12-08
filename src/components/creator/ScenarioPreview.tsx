@@ -167,10 +167,10 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
             phase: mode === "reveal" ? "reveal" : "setup",
           }}
           analysisVisible={presentation.analysisVisible}
+          showingResults={showResults}
           hidePlayButton={showResults || mode === "decision"}
           playbackKey={presentation.playbackKey}
           autoplay={presentation.autoplay}
-          suspended={showResults}
           onPlaybackEvent={presentation.onPlaybackEvent}
           onComplete={() => dispatch({ type: "SETUP_COMPLETE" })}
           onReadAnalysis={showAnalysis}

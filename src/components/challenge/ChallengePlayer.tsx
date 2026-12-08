@@ -243,11 +243,11 @@ export function ChallengePlayer({
                     phase: mode === "reveal" ? "reveal" : "setup",
                   }}
                   analysisVisible={presentation.analysisVisible}
+                  showingResults={showResults}
                   hidePlayButton={showResults || mode === "decision"}
                   playbackKey={presentation.playbackKey}
                   autoplay={presentation.autoplay}
                   suspended={
-                    showResults ||
                     endOpen ||
                     report.open ||
                     (session.pendingKind === "end" &&

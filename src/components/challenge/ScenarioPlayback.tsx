@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import type { AnswerResponse, ChallengeDetail } from "@/contracts/challenge";
 import type { PlaybackContext } from "@/contracts/video";
 import type { PlaybackMode } from "@/lib/video/segment-controller";
@@ -15,6 +16,7 @@ export function ScenarioPlayback({
   context,
   analysisVisible,
   hidePlayButton = false,
+  showingResults = false,
   playbackKey,
   autoplay,
   suspended = false,
@@ -28,6 +30,7 @@ export function ScenarioPlayback({
   context?: PlaybackContext;
   analysisVisible: boolean;
   hidePlayButton?: boolean;
+  showingResults?: boolean;
   playbackKey: string;
   autoplay: boolean;
   suspended?: boolean;
@@ -37,12 +40,24 @@ export function ScenarioPlayback({
 }) {
   const reveal = answer?.reveal;
   const hideCaption = mode === "reveal" && !analysisVisible;
+  const seenContinuation = useRef<string | null>(null);
+  const restoreSetup =
+    showingResults &&
+    mode === "reveal" &&
+    seenContinuation.current !== playbackKey;
   const props = {
-    mode,
+    mode: restoreSetup ? ("decision" as const) : mode,
     playbackKey,
     autoplay,
-    suspended,
-    onPlaybackEvent,
+    suspended: suspended || (showingResults && !restoreSetup),
+    onPlaybackEvent(event: ScenarioPlaybackEvent) {
+      if (
+        event.mode === "reveal" &&
+        (event.type === "started" || event.type === "complete")
+      )
+        seenContinuation.current = event.playbackKey;
+      onPlaybackEvent(event);
+    },
     onComplete,
     hideCaption,
   };

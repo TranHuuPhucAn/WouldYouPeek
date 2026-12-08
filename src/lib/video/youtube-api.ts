@@ -13,6 +13,9 @@ export type YouTubePlayer = {
   getDuration?(): number;
   getVolume?(): number;
   setVolume?(volume: number): void;
+  isMuted?(): boolean;
+  mute?(): void;
+  unMute?(): void;
   getPlayerState(): number;
   getIframe(): HTMLIFrameElement;
   destroy(): void;
