@@ -2418,6 +2418,7 @@ select:focus-visible {
 .library-context {
   display: -webkit-box;
   -webkit-line-clamp: 3;
+  line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -2791,7 +2792,7 @@ select:focus-visible {
   gap: 8px;
   padding: 0;
 }
-.playlist-players a {
+.playlist-players :is(a, span) {
   display: inline-block;
   border: 1px solid var(--line);
   border-radius: 24px;
@@ -2961,7 +2962,7 @@ select:focus-visible {
   min-width: 0;
   max-width: 100%;
 }
-.playlist-players a {
+.playlist-players :is(a, span) {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
