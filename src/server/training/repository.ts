@@ -1,4 +1,5 @@
 import "server-only";
+import { setReplacementHeaders } from "@/server/training/replacement";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { databaseError } from "@/server/http";
 import type {
@@ -12,6 +13,7 @@ export async function startOrResumeSession({
   target,
   expectedPublicationVersion,
   replaceSessionId,
+  rememberReplacement,
 }: StartSessionRequest) {
   const client = await createServerSupabaseClient();
   const rpc =
@@ -29,7 +31,8 @@ export async function startOrResumeSession({
         : client.rpc("start_training_session", {
             p_request_id: requestId,
           });
-  if (replaceSessionId) rpc.setHeader("x-replace-session", replaceSessionId);
+  if (replaceSessionId)
+    setReplacementHeaders(rpc, { replaceSessionId, rememberReplacement });
   const { data, error } = await rpc;
   if (error) databaseError(error);
   return data;

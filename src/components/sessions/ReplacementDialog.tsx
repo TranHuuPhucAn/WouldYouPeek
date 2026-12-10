@@ -9,7 +9,7 @@ export function ReplacementDialog({
   onDismiss,
 }: {
   session: SessionSummary;
-  onContinue: () => void;
+  onContinue: (remember: boolean) => void;
   onDismiss: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -38,8 +38,17 @@ export function ReplacementDialog({
         <Link href="/history" className="button button-secondary">
           To History
         </Link>
-        <button className="button button-primary" onClick={onContinue}>
+        <button
+          className="button button-primary"
+          onClick={() => onContinue(false)}
+        >
           Continue
+        </button>
+        <button
+          className="button button-secondary"
+          onClick={() => onContinue(true)}
+        >
+          Continue and do not warn me again
         </button>
       </div>
     </dialog>

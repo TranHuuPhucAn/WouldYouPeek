@@ -28,7 +28,7 @@ export function ReplayItems({
   const running = useRef(false);
   const command = useRef<{
     key: string;
-    replaceSessionId?: string;
+    replacement?: { replaceSessionId: string; rememberReplacement: boolean };
     confirmation?: ReplayConfirmation;
     requestId: string;
   } | null>(null);
@@ -56,8 +56,8 @@ export function ReplayItems({
         item.id,
         command.current.requestId,
         command.current.confirmation,
-        ...(command.current.replaceSessionId
-          ? ([command.current.replaceSessionId] as const)
+        ...(command.current.replacement
+          ? ([command.current.replacement] as const)
           : []),
       );
       if (!("oldest" in response)) command.current = null;
@@ -114,9 +114,12 @@ export function ReplayItems({
                     command.current = null;
                     setResult(undefined);
                   }}
-                  onContinue={() => {
+                  onContinue={(remember) => {
                     if (!command.current) return;
-                    command.current.replaceSessionId = result.oldest.id;
+                    command.current.replacement = {
+                      replaceSessionId: result.oldest.id,
+                      rememberReplacement: remember,
+                    };
                     void startPlaylist(item);
                   }}
                 />

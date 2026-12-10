@@ -119,12 +119,16 @@ it("admits one last start across clients and keeps every unfinished target resum
     const replace = (id: string) =>
       client
         .rpc("start_selected_training_session", replacement)
-        .setHeader("x-replace-session", id);
+        .setHeader("x-replace-session", id)
+        .setHeader("x-remember-replacement", "true");
     const stale = await replace(runs[1].id);
     expect(JSON.parse(stale.error!.details).activeSession).toMatchObject({
       id: oldest.id,
       answeredCount: 1,
     });
+    expect((await start(secondClient, losingScenario.id)).error?.message).toBe(
+      "SESSION_LIMIT_REACHED",
+    );
     const accepted = await replace(oldest.id);
     expect(accepted.error).toBeNull();
     expect((await replace(oldest.id)).data).toMatchObject({
@@ -135,6 +139,20 @@ it("admits one last start across clients and keeps every unfinished target resum
       (await client.rpc("get_training_session", { p_session_id: oldest.id }))
         .error,
     ).toBeTruthy();
+    // The second device can now start at capacity without naming a run.
+    const automatic = await start(secondClient, scenarios[0].id);
+    expect(automatic.error).toBeNull();
+    expect(
+      (await client.rpc("get_training_session", { p_session_id: runs[1].id }))
+        .error?.message,
+    ).toBe("SESSION_NOT_FOUND");
+    await rpc(secondClient, "restore_capacity_warnings");
+    expect((await replace(oldest.id)).data.session.id).toBe(
+      accepted.data.session.id,
+    );
+    expect((await start(client, scenarios[1].id)).error?.message).toBe(
+      "SESSION_LIMIT_REACHED",
+    );
     await end(accepted.data.session);
     const retired = await client.rpc(
       "start_selected_training_session",

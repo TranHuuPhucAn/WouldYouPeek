@@ -170,7 +170,7 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
       if (!accounts.has(account)) {
         const state = await run(
           process.execPath,
-          ["--import", "tsx", "scripts/ticket-review/sign-in.ts"],
+          ["--import", "tsx", "scripts/ticket-review/sign-in.ts", account],
           { cwd: target.workspace, env, signal, capture: true },
         );
         await docker(

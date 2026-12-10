@@ -13,6 +13,9 @@ import {
 import { ApiError } from "@/server/http";
 import { operatorDetail, reportId } from "./moderation-fixtures";
 import { viewer } from "./session-fixtures";
+vi.mock("@/server/account/service", () => ({
+  usesAutomaticReplacement: async () => false,
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({
   notFound: () => {

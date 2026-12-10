@@ -294,11 +294,12 @@ function SessionStartState({
         <ReplacementDialog
           session={oldest}
           onDismiss={() => setOldest(undefined)}
-          onContinue={() => {
+          onContinue={(remember) => {
             if (!command.current) return;
             command.current = {
               ...command.current,
               replaceSessionId: oldest.id,
+              rememberReplacement: remember || undefined,
             };
             setOldest(undefined);
             void startScenario();

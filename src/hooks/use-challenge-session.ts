@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import type { SessionSnapshot, SessionSummary } from "@/contracts/session";
+import type { SessionSnapshot, SessionSummary, StartSessionRequest } from "@/contracts/session";
 import {
   advanceSession,
   answerSessionItem,
@@ -40,7 +40,7 @@ export function useChallengeSession(
   const request = useRef<AbortController | null>(null);
   const [session] = useState(() => new SessionCommands(initialSession));
   const [oldest, setOldest] = useState<SessionSummary>();
-  const confirmed = useRef<string>(undefined);
+  const confirmed = useRef<Pick<StartSessionRequest, "replaceSessionId" | "rememberReplacement">>({});
   const startId = useRef<string | null>(null);
   const valid = useRef(true);
   const current = useRef(state);
@@ -308,7 +308,7 @@ export function useChallengeSession(
         {
           requestId: startId.current,
           target: state.snapshot.target,
-          ...(confirmed.current && { replaceSessionId: confirmed.current }),
+          ...confirmed.current,
         },
         controller.signal,
       );
@@ -355,9 +355,9 @@ export function useChallengeSession(
     retrySave: () => (session.pending ? execute(session.pending) : undefined),
     oldest,
     dismissReplacement: () => setOldest(undefined),
-    confirmReplacement: () => {
+    confirmReplacement: (remember: boolean) => {
       if (!oldest) return;
-      confirmed.current = oldest.id;
+      confirmed.current = { replaceSessionId: oldest.id, rememberReplacement: remember || undefined };
       setOldest(undefined);
       void createNextSession();
     },

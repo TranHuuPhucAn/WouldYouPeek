@@ -55,14 +55,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"creator_enabled_at": string | null,"email_verified_at": string | null,"role": string,"user_id": string
+                    "automatic_replacement": boolean,"created_at": string,"creator_enabled_at": string | null,"email_verified_at": string | null,"role": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"creator_enabled_at"?: string | null,"email_verified_at"?: string | null,"role"?: string,"user_id": string
+                    "automatic_replacement"?: boolean,"created_at"?: string,"creator_enabled_at"?: string | null,"email_verified_at"?: string | null,"role"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"creator_enabled_at"?: string | null,"email_verified_at"?: string | null,"role"?: string,"user_id"?: string
+                    "automatic_replacement"?: boolean,"created_at"?: string,"creator_enabled_at"?: string | null,"email_verified_at"?: string | null,"role"?: string,"user_id"?: string
                   }
                   Relationships: [
 
@@ -326,6 +326,9 @@ isOneToOne: false
                            },
 "resolve_scenario_report":
 { Args: { "p_expected_revision": number,"p_operator_note": string,"p_report_id": string,"p_request_id": string,"p_resolution": string }; Returns: Json
+                           },
+"restore_capacity_warnings":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "retry_creator_video_validation":
 { Args: { "p_asset_id": string,"p_expected_revision": number,"p_request_id": string }; Returns: Json

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/server/auth/guards";
+import { setReplacementHeaders } from "@/server/training/replacement";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { toSessionSnapshot } from "@/server/training/projections";
 import { SESSION_LIMIT_MESSAGE } from "@/contracts/session";
@@ -20,12 +21,15 @@ export async function replayItem(
   id: string,
   requestId: string,
   confirmation?: ReplayConfirmation,
-  replaceSessionId?: string,
+  replacement?: { replaceSessionId: string; rememberReplacement: boolean },
 ): Promise<ReplayResult> {
   const viewer = await requireVerifiedUser();
   if (
     viewer.id !== viewerId ||
-    (replaceSessionId !== undefined && !isUuid(replaceSessionId)) ||
+    (replacement !== undefined &&
+      (!replacement ||
+        !isUuid(replacement.replaceSessionId) ||
+        typeof replacement.rememberReplacement !== "boolean")) ||
     !(kind === "playlist"
       ? isUuid(id)
       : kind === "scenario" && isScenarioId(id)) ||
@@ -47,7 +51,7 @@ export async function replayItem(
       p_revision: confirmation.revision,
     }),
   });
-  if (replaceSessionId) rpc.setHeader("x-replace-session", replaceSessionId);
+  if (replacement) setReplacementHeaders(rpc, replacement);
   const { data, error } = await rpc;
   if (error?.message === "SESSION_LIMIT_REACHED") {
     let details;
