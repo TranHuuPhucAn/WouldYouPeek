@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
+import { serveBrowserActions } from "./control.mjs";
 import { TEST_APP_ORIGIN } from "../local-target.mjs";
 import { parseTicketPages } from "./scope.mjs";
 
@@ -29,8 +29,7 @@ const commands = new Set([
   "screenshot",
 ]);
 
-function cliArguments(line) {
-  const args = line.startsWith("[") ? JSON.parse(line) : line.split(/\s+/);
+function cliArguments(args) {
   if (
     !Array.isArray(args) ||
     !commands.has(args[0]) ||
@@ -46,7 +45,7 @@ function cliArguments(line) {
     )
   )
     throw new Error(
-      "Use a listed interaction and positional arguments. Use a JSON array for text containing spaces.",
+      "Use a listed Playwright CLI action and its supported arguments.",
     );
   if (["goto", "tab-new"].includes(args[0])) {
     const urls = args.slice(1).filter((arg) => !arg.startsWith("-"));
@@ -159,80 +158,63 @@ export function ticketReview(ticket) {
 async function interact({ browser, docker, target, env, pages, signal, run }) {
   const cli = (...args) => docker(["exec", browser, "playwright-cli", ...args]);
   await cli("open", "--browser=firefox");
-  console.log("Review ready. Allowed pages:", pages.join(", "));
-  console.log("Commands:", [...commands, "sign-in", "done"].join(", "));
-  console.log(
-    'Use goto /path to start. For spaces use a JSON array, e.g. ["fill","e3","two words"].',
-  );
-  const input = createInterface({ input: process.stdin, terminal: false });
-  const cancel = () => input.close();
-  signal?.addEventListener("abort", cancel, { once: true });
-  try {
-    signal?.throwIfAborted();
-    let screenshot = 0;
-    const accounts = new Set();
-    for await (const raw of input) {
-      signal?.throwIfAborted();
-      const line = raw.trim();
-      if (line === "done") return;
-      if (!line) continue;
-      try {
-        const signIn = /^sign-in(?: ([a-zA-Z0-9_-]{1,40}))?$/.exec(line);
-        if (signIn) {
-          const account = signIn[1] ?? "learner";
-          const file = "/tmp/review-user-" + account + ".json";
-          if (!accounts.has(account)) {
-            const state = await run(
-              process.execPath,
-              ["--import", "tsx", "scripts/ticket-review/sign-in.ts"],
-              { cwd: target.workspace, env, signal, capture: true },
-            );
-            await docker(
-              [
-                "exec",
-                "-i",
-                browser,
-                "sh",
-                "-c",
-                'umask 077 && cat > "$1"',
-                "save-state",
-                file,
-              ],
-              { input: state },
-            );
-            accounts.add(account);
-          }
-          await cli("state-load", file);
-          console.log(
-            "Signed in as",
-            account + ". Open or reload a ticket page.",
-          );
-          continue;
-        }
-        const args = cliArguments(line);
-        if (args[0] === "screenshot") {
-          await cli(...args, "--filename=/tmp/review.png");
-          const folder = join(
-            target.sourceRoot,
-            "test-results",
-            "review-" + target.runId,
-          );
-          mkdirSync(folder, { recursive: true });
-          const destination = join(folder, `screenshot-${++screenshot}.png`);
-          await docker(["cp", browser + ":/tmp/review.png", destination]);
-          console.log(destination);
-        } else {
-          console.log((await cli("--raw", ...args)).trim());
-        }
-      } catch (error) {
-        signal?.throwIfAborted();
-        console.error(error.message);
+  const accounts = new Set();
+  let screenshot = 0;
+
+  async function execute(args) {
+    if (args[0] === "sign-in") {
+      const account = args[1] ?? "learner";
+      if (args.length > 2 || !/^[a-zA-Z0-9_-]{1,40}$/.test(account))
+        throw new Error("Use sign-in with an optional account name.");
+      const file = "/tmp/review-user-" + account + ".json";
+      if (!accounts.has(account)) {
+        const state = await run(
+          process.execPath,
+          ["--import", "tsx", "scripts/ticket-review/sign-in.ts"],
+          { cwd: target.workspace, env, signal, capture: true },
+        );
+        await docker(
+          [
+            "exec",
+            "-i",
+            browser,
+            "sh",
+            "-c",
+            'umask 077 && cat > "$1"',
+            "save-state",
+            file,
+          ],
+          { input: state },
+        );
+        accounts.add(account);
       }
+      await cli("state-load", file);
+      return `Signed in as ${account}. Open or reload a ticket page.`;
     }
-    signal?.throwIfAborted();
-    throw new Error("Review input closed before done.");
-  } finally {
-    input.close();
-    signal?.removeEventListener("abort", cancel);
+    cliArguments(args);
+    if (args[0] === "screenshot") {
+      await cli(...args, "--filename=/tmp/review.png");
+      const folder = join(
+        target.sourceRoot,
+        "test-results",
+        "review-" + target.runId,
+      );
+      mkdirSync(folder, { recursive: true });
+      const destination = join(folder, `screenshot-${++screenshot}.png`);
+      await docker(["cp", browser + ":/tmp/review.png", destination]);
+      return destination;
+    }
+    return (await cli("--raw", ...args)).trim();
   }
+
+  await serveBrowserActions(target, signal, execute, () => {
+    console.log("Review ready. Allowed pages:", pages.join(", "));
+    console.log(
+      "Use the playwright-cli skill. Run each action from this checkout:",
+    );
+    console.log(
+      `node scripts/playwright-ticket.mjs ${target.runId} <action> [arguments...]`,
+    );
+    console.log("Commands:", [...commands, "sign-in", "done"].join(", "));
+  });
 }

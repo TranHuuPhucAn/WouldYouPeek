@@ -188,7 +188,7 @@ Keep `--single-transaction`. The script checks the fixed target, original order,
 
 ## Verify
 
-When code tests alone cannot establish a locally reproducible acceptance criterion, the reviewer must personally run `npm run test:ci -- --review <ticket.md>` and exercise that criterion in the Playwright CLI prompt. This applies to marked **Browser proof** criteria and any the ticket author missed. Record each action and observed result. If the reviewer cannot observe the outcome, leave that criterion unverified and name the blocker. [Ticket format and review commands](#review-a-ticket-in-the-running-ci-app)
+When code tests alone cannot establish a locally reproducible acceptance criterion, the reviewer must personally run `npm run test:ci -- --review <ticket.md>` and exercise that criterion with the Playwright CLI skill in the ticket’s scoped browser. This applies to marked **Browser proof** criteria and any the ticket author missed. Record each action and observed result. If the reviewer cannot observe the outcome, leave that criterion unverified and name the blocker. [Ticket format and review commands](#review-a-ticket-in-the-running-ci-app)
 
 During implementation and review, run the affected tests and typecheck. Once review is complete and any fixes are committed, run the full local CI suite once from the clean working tree. The runner copies the source at startup, so report the commit tested alongside the result.
 
@@ -212,15 +212,26 @@ Ticket authors mark each criterion requiring browser observation with **Browser 
 **Pages for testing:** /, /history, /library/[scenarioId]
 ```
 
-Start an interactive terminal in the checkout you intend to review, with Docker running. When delegating, give the reviewer the ticket's absolute path if it lives in another worktree. The reviewer starts and operates the session in their own terminal. The runner snapshots the current checkout, builds the production app, and opens the review prompt after the HTTP suite passes.
+With Docker running, the reviewer starts CI from the checkout under review. When delegating, pass an absolute ticket path if the ticket lives in another worktree. The runner snapshots this checkout, builds the production app, and prints the review attempt ID after the HTTP suite passes.
 
 ```sh
 npm run test:ci -- --review .scratch/active-session-limit/issues/02-continue-from-home.md
 ```
 
-At the prompt, use `goto /`, `snapshot`, and `click e3` to inspect and exercise an allowed page. Use `sign-in` to establish a verified local learner before opening a protected page. For a second device, use `tab-new --isolated-context=device2` and `sign-in` to use the same learner there. Use `sign-in other` for a separate account. For text with spaces, enter a JSON argument array such as `["fill", "e3", "My playlist"]`. Use `snapshot --boxes` for geometry or `screenshot` for a PNG under `test-results/review-<run-id>/`. Record the action and observation for each browser criterion. A completed session indicates that teardown ran. The reviewer decides which criteria the observations establish.
+Leave CI running. Follow the `playwright-cli` skill using the command the runner prints as the CLI for this attempt. Run each action in a separate shell invocation from the same checkout. The command sends the arguments to the existing Firefox session and returns the result to the reviewer. For example, on a ticket that includes the Library, replace `<id>` with the printed ID and use the element references from your own snapshot.
 
-The prompt runs Playwright CLI in a fresh Firefox container. Its loopback connections reach the existing production app and its local Auth and Storage services through a separate gateway that enforces the ticket's pages, including redirects and new tabs. A first review builds the browser image. Type `done` to finish, or interrupt the runner to cancel. It removes the attempt's browser, gateway, worker, app, disposable database, and workspace. Ordinary CI completes automatically.
+```sh
+node scripts/playwright-ticket.mjs <id> goto /library
+node scripts/playwright-ticket.mjs <id> snapshot
+node scripts/playwright-ticket.mjs <id> fill e3 "My playlist"
+node scripts/playwright-ticket.mjs <id> click e4
+node scripts/playwright-ticket.mjs <id> snapshot
+node scripts/playwright-ticket.mjs <id> done
+```
+
+Use `sign-in` for a local learner, `tab-new --isolated-context=device2` followed by `sign-in` for the same learner on a second device, and `sign-in other` for a separate account. Use `snapshot --boxes` for geometry or `screenshot` for a PNG under `test-results/review-<id>/`. Record the action and observation for each browser criterion.
+
+The launcher starts a fresh Firefox container and routes its requests through a gateway that enforces the ticket’s allowed pages across links, redirects and new tabs. The first review builds the browser image. Finish with the scoped `done` command or interrupt the CI runner to cancel. Wait for the runner to finish cleaning up the browser, gateway, app, worker, backend and workspace.
 
 **Database warning.** Review mode applies migrations and writes fixtures to the disposable CI database. The `sign-in` command creates an account there.
 

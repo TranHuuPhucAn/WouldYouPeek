@@ -75,3 +75,88 @@ test("a page with no-referrer can recheck its account without enabling account A
     false,
   );
 });
+
+test(
+  "separate reviewer commands share the scoped browser and expire on done",
+  { timeout: 10000 },
+  async (t) => {
+    const { randomUUID } = await import("node:crypto");
+    const { mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { setTimeout: delay } = await import("node:timers/promises");
+    const { runBrowserAction } =
+      await import("../../scripts/playwright-ticket.mjs");
+    const { ticketReview } =
+      await import("../../scripts/ticket-review/session.mjs");
+    const runId = randomUUID();
+    const target = {
+      sourceRoot: process.cwd(),
+      runId,
+      workspace: join(process.cwd(), ".wyp-test-work", runId),
+    };
+    mkdirSync(join(target.workspace, ".next"), { recursive: true });
+    t.after(() => rmSync(target.workspace, { recursive: true, force: true }));
+    const ticket = join(target.workspace, "ticket.md");
+    writeFileSync(ticket, "**Pages for testing:** /library");
+    writeFileSync(
+      join(target.workspace, ".next/routes-manifest.json"),
+      '{"staticRoutes":[],"dynamicRoutes":[]}',
+    );
+    const controller = new AbortController();
+    const review = ticketReview(ticket)(
+      target,
+      {
+        SUPABASE_TEST_APP_URL: policy.appOrigin,
+        SUPABASE_TEST_URL: policy.apiOrigin,
+      },
+      {
+        signal: controller.signal,
+        async run(command, args) {
+          assert.equal(command, "docker");
+          if (args[0] === "create")
+            return args.includes("none") ? "browser" : "gateway";
+          if (args[0] === "exec") {
+            assert.deepEqual(args.slice(1, 3), ["browser", "playwright-cli"]);
+            return JSON.stringify(args.slice(3));
+          }
+          return "";
+        },
+      },
+    );
+    // Surface startup errors as well as commands reaching a ready runner.
+    t.after(async () => {
+      controller.abort();
+      await Promise.allSettled([review]);
+    });
+    const action = (...args) => runBrowserAction(runId, args);
+    async function firstSnapshot() {
+      for (;;) {
+        try {
+          return await action("snapshot");
+        } catch (error) {
+          if (!error.message.includes("Review is not active")) throw error;
+          await delay(10, undefined, { signal: controller.signal });
+        }
+      }
+    }
+    assert.deepEqual(
+      JSON.parse(await Promise.race([review, firstSnapshot()])),
+      ["--raw", "snapshot"],
+    );
+    assert.deepEqual(JSON.parse(await action("fill", "e3", "My playlist")), [
+      "--raw",
+      "fill",
+      "e3",
+      "My playlist",
+    ]);
+    await assert.rejects(action("open"), /listed Playwright CLI action/);
+    assert.deepEqual(JSON.parse(await action("click", "e4")), [
+      "--raw",
+      "click",
+      "e4",
+    ]);
+    await action("done");
+    await review;
+    await assert.rejects(action("snapshot"), /Review is not active/);
+  },
+);
