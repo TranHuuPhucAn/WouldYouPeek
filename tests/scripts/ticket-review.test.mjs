@@ -52,3 +52,26 @@ test("a Server Action may return a bundled redirect only for a page on the ticke
     true,
   );
 });
+
+test("a page with no-referrer can recheck its account without enabling account API navigation", () => {
+  const policy = {
+    pages: ["/auth/error"],
+    routes,
+    appOrigin: "http://localhost:3100",
+    apiOrigin: "http://127.0.0.1:55321",
+  };
+  const headers = {
+    host: "localhost:3100",
+    "sec-fetch-site": "same-origin",
+    "sec-fetch-dest": "empty",
+  };
+  const req = { url: "/api/account", method: "GET", headers };
+  assert.equal(allowsRequest(policy, req), true);
+  assert.equal(
+    allowsRequest(policy, {
+      ...req,
+      headers: { ...headers, "sec-fetch-dest": "document" },
+    }),
+    false,
+  );
+});

@@ -77,8 +77,15 @@ export function allowsRequest(
       read &&
       ["script", "style", "font", "image", "empty"].includes(destination)
     );
+  // An allowed auth page can deliberately omit Referer. Firefox still supplies
+  // fetch metadata that distinguishes same-origin API calls from navigation.
+  if (pathname.startsWith("/api/"))
+    return (
+      destination === "empty" &&
+      (fromPage ||
+        (!headers.referer && headers["sec-fetch-site"] === "same-origin"))
+    );
   if (!fromPage) return false;
-  if (pathname.startsWith("/api/")) return destination === "empty";
   return (
     read &&
     ["image", "video", "audio", "font"].includes(destination) &&
