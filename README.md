@@ -188,6 +188,8 @@ Keep `--single-transaction`. The script checks the fixed target, original order,
 
 ## Verify
 
+When code tests alone cannot establish a locally reproducible acceptance criterion, the reviewer must personally run `npm run test:ci -- --review <ticket.md>` and exercise that criterion in the Playwright CLI prompt. This applies to marked **Browser proof** criteria and any the ticket author missed. Record each action and observed result. If the reviewer cannot observe the outcome, leave that criterion unverified and name the blocker. [Ticket format and review commands](#review-a-ticket-in-the-running-ci-app)
+
 During implementation and review, run the affected tests and typecheck. Once review is complete and any fixes are committed, run the full local CI suite once from the clean working tree. The runner copies the source at startup, so report the commit tested alongside the result.
 
 ```sh
@@ -204,7 +206,13 @@ For local investigation, `npm run test:ci -- --keep` retains its owned disposabl
 
 ### Review a ticket in the running CI app
 
-From a local terminal with Docker running, pass a ticket with a single **Pages for testing** field. List comma-separated app paths such as `/history, /library/[scenarioId]`. Start from the checkout you intend to review. The runner snapshots its sources, builds the production app, and opens the review prompt after the HTTP suite passes.
+Ticket authors mark each criterion requiring browser observation with **Browser proof.** Describe the visible outcome and include one line listing the allowed app routes, for example:
+
+```md
+**Pages for testing:** /, /history, /library/[scenarioId]
+```
+
+Start an interactive terminal in the checkout you intend to review, with Docker running. When delegating, give the reviewer the ticket's absolute path if it lives in another worktree. The reviewer starts and operates the session in their own terminal. The runner snapshots the current checkout, builds the production app, and opens the review prompt after the HTTP suite passes.
 
 ```sh
 npm run test:ci -- --review .scratch/active-session-limit/issues/02-continue-from-home.md
