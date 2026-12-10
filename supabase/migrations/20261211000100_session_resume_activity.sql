@@ -18,7 +18,7 @@ declare
   replay jsonb;
   snapshot jsonb;
 begin
-  if p_request_id is null or p_expected_revision is null or p_expected_revision < 0 then
+  if p_session_id is null or p_request_id is null or p_expected_revision is null or p_expected_revision < 0 then
     raise exception using errcode = 'P0001', message = 'INVALID_REQUEST';
   end if;
   perform pg_advisory_xact_lock(hashtextextended(actor::text, 0));
@@ -28,8 +28,7 @@ begin
   -- Resume always opens the current checkpoint, including from a stale tab.
   insert into private.session_commands
     (user_id, request_id, operation, payload, payload_fingerprint, session_id, resulting_revision)
-  select actor, p_request_id, 'resume', payload, md5(payload::text), p_session_id, (snapshot->>'revision')::integer
-  where snapshot->>'status' = 'in_progress';
+  values (actor, p_request_id, 'resume', payload, md5(payload::text), p_session_id, (snapshot->>'revision')::integer);
   return jsonb_build_object('session', snapshot, 'replayed', false);
 end $$;
 
