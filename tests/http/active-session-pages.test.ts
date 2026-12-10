@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { chromium, type Page } from "playwright-core";
+import { fixtureSql, sqlLiteral } from "../integration/helpers/database";
 import { expect, it } from "vitest";
 import { appOrigin, loginBrowser } from "./helpers/browser";
 import {
@@ -41,6 +42,66 @@ async function activeHistory(page: Page) {
       links.map((link) => link.getAttribute("href")).sort(),
     );
 }
+
+it("continues the last played unfinished run at its saved position", async () => {
+  const origin = appOrigin();
+  const learner = await createVerifiedTestUser();
+  const browser = await chromium.launch({
+    channel: "chrome",
+    executablePath: process.env.WYP_CHROME_PATH,
+  });
+  try {
+    const older = await startSingle(learner, "bind-clove-utility-window");
+    fixtureSql(`update public.training_sessions set created_at = '2026-01-02'
+      where id = ${sqlLiteral(older.id)}`);
+    const item = older.items[0];
+    await rpc(learner.client, "submit_session_answer", {
+      p_session_id: older.id,
+      p_item_id: item.id,
+      p_option_id: item.challenge.options[0].id,
+      p_expected_revision: older.revision,
+      p_request_id: randomUUID(),
+    });
+    const newer = await startSingle(learner, "bind-clove-smoke-contest");
+    const context = await browser.newContext({ baseURL: origin });
+    const { jar } = await loginBrowser(learner);
+    await context.addCookies(
+      [...jar].map(([name, value]) => ({ name, value, url: origin })),
+    );
+    await context.route("**/*", (route) =>
+      new URL(route.request().url()).origin === origin
+        ? route.continue()
+        : route.abort(),
+    );
+    const page = await context.newPage();
+    const resume = page
+      .getByRole("region", { name: "Saved session" })
+      .getByRole("link", { name: /Resume session/ });
+    const olderRow = page.getByRole("article").filter({ hasText: older.title });
+    await page.goto("/");
+    expect(await resume.getAttribute("href")).toBe(`/play/${newer.id}`);
+    await page.getByRole("link", { name: "History", exact: true }).click();
+    await olderRow.getByRole("link", { name: /Resume session/ }).click();
+    await page.getByRole("heading", { name: older.title }).waitFor();
+    await page.getByRole("link", { name: "Home", exact: true }).click();
+    await resume.click();
+    await page.waitForURL(`**/play/${older.id}`);
+    await page.getByText("DECISION SAVED", { exact: true }).waitFor();
+    await page.getByRole("link", { name: "History", exact: true }).click();
+    await olderRow.getByRole("heading", { name: "January 2, 2026" }).waitFor();
+    await rpc(learner.client, "advance_training_session", {
+      p_session_id: older.id,
+      p_from_item_id: item.id,
+      p_expected_revision: older.revision + 1,
+      p_request_id: randomUUID(),
+    });
+    await page.goto("/");
+    expect(await resume.getAttribute("href")).toBe(`/play/${newer.id}`);
+  } finally {
+    await browser.close();
+    await cleanupTestUsers([learner]);
+  }
+}, 60_000);
 
 it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps every saved run at capacity", async () => {
   const origin = appOrigin();

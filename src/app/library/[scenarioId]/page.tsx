@@ -6,6 +6,7 @@ import { getLibraryScenario } from "@/server/library/service";
 import { getActiveSessionSummary, getSession } from "@/server/training/service";
 import { ApiError } from "@/server/http";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
+import { RecordSessionResume } from "@/components/sessions/RecordSessionResume";
 import { isScenarioId, normalizeScenarioId } from "@/lib/scenario-id";
 import {
   getPublicPageMetadata,
@@ -51,12 +52,15 @@ export default async function LibraryScenarioPage({
     const session = await getSession(active.id);
     if (session.status === "in_progress")
       return (
-        <LibraryScenarioDetail
-          key={playerKey}
-          scenario={null}
-          viewer={viewer}
-          initialSession={session}
-        />
+        <>
+          <LibraryScenarioDetail
+            key={playerKey}
+            scenario={null}
+            viewer={viewer}
+            initialSession={session}
+          />
+          <RecordSessionResume key={session.id} sessionId={session.id} />
+        </>
       );
   }
   try {
