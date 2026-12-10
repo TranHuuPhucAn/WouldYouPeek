@@ -1,5 +1,6 @@
 "use client";
 
+import { replayActiveScenario } from "@/lib/client/library-api";
 import { useRef, useState } from "react";
 
 export function ReplayScenario({
@@ -27,10 +28,8 @@ export function ReplayScenario({
     setError("");
     requestId.current ??= crypto.randomUUID();
     try {
-      const { replayItem } = await import("@/app/library/replay-action");
-      const result = await replayItem(
+      const result = await replayActiveScenario(
         viewerId,
-        "scenario",
         scenarioId,
         requestId.current,
         { id: sessionId, revision },

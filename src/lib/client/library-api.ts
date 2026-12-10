@@ -1,3 +1,4 @@
+import type { ReplayConfirmation, ReplayResult } from "@/contracts/library";
 import { usesSampleData, requestSampleData } from "./sample-request";
 import { isOneOf } from "@/lib/validation";
 import type {
@@ -188,4 +189,22 @@ export async function getLibraryScenario(id: string, signal?: AbortSignal) {
     ),
     id,
   );
+}
+
+export async function replayActiveScenario(
+  viewerId: string,
+  scenarioId: string,
+  requestId: string,
+  active: ReplayConfirmation,
+): Promise<ReplayResult> {
+  if (usesSampleData()) {
+    await requestSampleData(`/api/sessions/${active.id}/replay`, "POST", {
+      requestId,
+      expectedRevision: active.revision,
+      scenarioId,
+    });
+    return { sessionId: active.id };
+  }
+  const { replayItem } = await import("@/app/library/replay-action");
+  return replayItem(viewerId, "scenario", scenarioId, requestId, active);
 }

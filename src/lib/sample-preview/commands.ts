@@ -62,6 +62,7 @@ type Command = {
   reviewId?: string;
   optionId?: string;
   fromItemId?: string;
+  scenarioId?: string;
 };
 
 function creatorCommand(
@@ -224,6 +225,15 @@ function sessionCommand(
     session.phase = session.status = "completed";
     session.completedAt = now;
     session.currentIndex = null;
+  } else if (
+    action === "replay" &&
+    item.answer &&
+    body.scenarioId === item.challenge.id
+  ) {
+    item.answer = null;
+    session.phase = "setup";
+    session.createdAt = now;
+    session.replayRevisions = (session.replayRevisions ?? 0) + 2;
   } else if (action === "end" && !item.answer) {
     session.phase = session.status = "ended";
     session.endedAt = now;
