@@ -52,6 +52,7 @@ export function useChallengeSession(
   const checkpoint = JSON.stringify([
     item?.id,
     state.challenge?.contentVersion,
+    ...(state.snapshot.replayRevisions ? [state.snapshot.replayRevisions] : []),
   ]);
   const recorded =
     state.challenge?.setup.kind === "youtube" ||

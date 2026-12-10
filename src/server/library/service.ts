@@ -51,6 +51,29 @@ export async function getReplayItems(): Promise<ReplayItem[]> {
         "STORAGE_UNAVAILABLE",
         "Replay items could not be loaded.",
       );
-    return { kind: row.kind, id: row.id, title: row.title };
+    const active = row.active;
+    if (
+      active !== undefined &&
+      (!active ||
+        typeof active !== "object" ||
+        Array.isArray(active) ||
+        typeof active.id !== "string" ||
+        typeof active.revision !== "number")
+    )
+      throw new ApiError(
+        "STORAGE_UNAVAILABLE",
+        "Replay items could not be loaded.",
+      );
+    return {
+      kind: row.kind,
+      id: row.id,
+      title: row.title,
+      ...(active && {
+        active: {
+          id: active.id as string,
+          revision: active.revision as number,
+        },
+      }),
+    };
   });
 }

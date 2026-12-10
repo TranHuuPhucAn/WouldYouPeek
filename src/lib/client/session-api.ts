@@ -98,9 +98,19 @@ export function validateSessionContinuity(
   next: SessionSnapshot,
   previous: SessionSnapshot,
 ): void {
+  const replayed =
+    (next.replayRevisions ?? 0) > (previous.replayRevisions ?? 0) &&
+    next.revision > previous.revision &&
+    previous.status === "in_progress";
   if (
+    (next.replayRevisions ?? 0) < (previous.replayRevisions ?? 0) ||
     next.id !== previous.id ||
-    next.createdAt !== previous.createdAt ||
+    (next.createdAt !== previous.createdAt &&
+      !(
+        replayed &&
+        next.target.kind === "scenario" &&
+        compareSessionDates(next.createdAt, previous.updatedAt) >= 0
+      )) ||
     next.revision < previous.revision ||
     compareSessionDates(next.updatedAt, previous.updatedAt) < 0 ||
     (next.revision === previous.revision &&
@@ -127,6 +137,7 @@ export function validateSessionContinuity(
         item.challenge.contentVersion !== before.challenge.contentVersion ||
         !sameJsonValue(item.challenge, before.challenge) ||
         (before.answer !== null &&
+          !(replayed && index === previous.currentIndex) &&
           !sameJsonValue(item.answer, before.answer)) ||
         (next.revision === previous.revision &&
           !sameJsonValue(item.answer, before.answer)) ||
@@ -226,7 +237,8 @@ export async function createOrResumeSession(
     result.session.target.kind !== "scenario" &&
     result.session.status === "in_progress" &&
     result.session.currentIndex !== null &&
-    result.session.items[result.session.currentIndex].challenge.id === input.target.scenarioId;
+    result.session.items[result.session.currentIndex].challenge.id ===
+      input.target.scenarioId;
   if (
     input.target &&
     !resumesCurrentScenario &&

@@ -23,6 +23,7 @@ import { ScenarioHeader, type ScenarioPhase } from "./ScenarioHeader";
 import { ScenarioContext } from "./ScenarioContext";
 import { ScenarioPlayback } from "./ScenarioPlayback";
 import { ScenarioStage } from "@/components/challenge/ScenarioStage";
+import { ReplayScenario } from "./ReplayScenario";
 import { ReviewControls } from "./ReviewControls";
 
 export function ChallengePlayer({
@@ -339,6 +340,16 @@ export function ChallengePlayer({
                     />
                   )}
                 </>
+              )}
+              {reviewing && (
+                <ReplayScenario
+                  key={item.answer?.id}
+                  viewerId={viewer.id}
+                  sessionId={state.snapshot.id}
+                  scenarioId={challenge.id}
+                  revision={state.snapshot.revision}
+                  disabled={decisionPending || endOpen || report.open}
+                />
               )}
               {answeredCount < state.snapshot.items.length && (
                 <div className="session-end-action" tabIndex={-1}>

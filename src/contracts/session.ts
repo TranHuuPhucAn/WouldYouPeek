@@ -27,6 +27,7 @@ export type SessionSnapshot = {
   status: "in_progress" | "completed" | "ended";
   phase: "setup" | "review" | "completed" | "ended";
   revision: number;
+  replayRevisions?: number;
   currentIndex: number | null;
   createdAt: string;
   updatedAt: string;

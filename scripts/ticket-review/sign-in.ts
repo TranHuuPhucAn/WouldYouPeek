@@ -2,6 +2,8 @@
 import {
   createVerifiedCreator,
   publishScenarioFixture,
+  finishSession,
+  rpc,
   startSingle,
   validContent,
 } from "../../tests/integration/helpers/creator-scenarios";
@@ -9,6 +11,16 @@ import {
   fixtureSql,
   sqlLiteral,
 } from "../../tests/integration/helpers/database";
+import {
+  publishPlaylist,
+  saveProfile,
+  selected,
+  startPlaylist,
+} from "../../tests/integration/helpers/playlists";
+import type {
+  SessionMutationResponse,
+  SessionSnapshot,
+} from "../../src/contracts/session";
 import { createServerClient } from "@supabase/ssr";
 import { createVerifiedTestUser } from "../../tests/integration/helpers/test-users";
 import { getLocalTestConfig } from "../../tests/integration/helpers/local-supabase";
@@ -49,6 +61,51 @@ if (
         execute function private.review_opt_out_response();
     `);
   }
+}
+if (account === "replay-at-capacity") {
+  const creator = await createVerifiedCreator();
+  await saveProfile(creator, "Replay coach");
+  const publish = (title: string) =>
+    publishScenarioFixture(creator, { ...validContent(), title });
+  async function answer(session: SessionSnapshot) {
+    const item = session.items[session.currentIndex!];
+    return (
+      await rpc<SessionMutationResponse>(user.client, "submit_session_answer", {
+        p_request_id: crypto.randomUUID(),
+        p_expected_revision: session.revision,
+        p_session_id: session.id,
+        p_item_id: item.id,
+        p_option_id: item.challenge.options[0].id,
+      })
+    ).session;
+  }
+  const standalone = await publish("Standalone replay");
+  await finishSession(user, await startSingle(user, standalone.id));
+  const active = await answer(await startSingle(user, standalone.id));
+  const playlist = await publishPlaylist(
+    creator,
+    [
+      selected(await publish("Earlier decision")),
+      selected(await publish("Current decision")),
+    ],
+    "Playlist replay",
+  );
+  const first = await answer((await startPlaylist(user, playlist)).session);
+  const second = await rpc<SessionMutationResponse>(
+    user.client,
+    "advance_training_session",
+    {
+      p_request_id: crypto.randomUUID(),
+      p_expected_revision: first.revision,
+      p_session_id: first.id,
+      p_from_item_id: first.items[0].id,
+    },
+  );
+  await answer(second.session);
+  fixtureSql(`update public.training_sessions set created_at = created_at - interval '7 days'
+    where id in (${sqlLiteral(active.id)}::uuid, ${sqlLiteral(first.id)}::uuid)`);
+  for (let index = 1; index <= 48; index++)
+    await startSingle(user, (await publish(`Unrelated run ${index}`)).id);
 }
 const cookies = new Map<string, string>();
 const client = createServerClient(config.url, config.publishableKey, {

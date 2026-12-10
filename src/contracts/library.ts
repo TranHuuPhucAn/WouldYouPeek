@@ -13,7 +13,10 @@ export type LibraryListResponse = {
 };
 
 export type ReplayScenario = Pick<LibraryScenarioPreview, "id" | "title">;
-export type ReplayItem = ReplayScenario & { kind: "playlist" | "scenario" };
+export type ReplayItem = ReplayScenario & {
+  kind: "playlist" | "scenario";
+  active?: ReplayConfirmation;
+};
 export type ReplayConfirmation = { id: string; revision: number };
 export type ReplayResult =
   | { oldest: import("./session").SessionSummary }

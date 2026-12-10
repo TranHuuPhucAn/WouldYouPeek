@@ -1,5 +1,6 @@
 "use client";
 import type { ReplacementConfirmation } from "@/contracts/session";
+import { ReplayScenario } from "@/components/challenge/ReplayScenario";
 import { ReplacementDialog } from "@/components/sessions/ReplacementDialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -83,7 +84,19 @@ export function ReplayItems({
           <span className="eyebrow">
             {item.kind === "playlist" ? "Playlist" : "Scenario"}
           </span>
-          {item.kind === "scenario" ? (
+          {item.kind === "scenario" && item.active ? (
+            <>
+              <h3>{item.title}</h3>
+              <ReplayScenario
+                key={item.active.revision}
+                sessionId={item.active.id}
+                scenarioId={item.id}
+                viewerId={viewerId}
+                revision={item.active.revision}
+                disabled={pending}
+              />
+            </>
+          ) : item.kind === "scenario" ? (
             <Link
               className="button button-secondary"
               href={`/library/${item.id}`}

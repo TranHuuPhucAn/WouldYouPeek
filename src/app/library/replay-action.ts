@@ -66,6 +66,10 @@ export async function replayItem(
       ? { oldest: details.activeSession }
       : { error: SESSION_LIMIT_MESSAGE };
   }
+  if (error?.message === "SESSION_CONFLICT")
+    return {
+      error: "Your session changed. Reload to see your current progress.",
+    };
   if (error?.message === "PLAYLIST_CHANGED")
     return {
       error:
