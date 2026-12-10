@@ -10,26 +10,27 @@ create index session_commands_by_activity
 
 create function public.record_session_resume(
   p_session_id uuid, p_request_id uuid, p_expected_revision integer
-) returns boolean
+) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   actor uuid := private.require_verified_user();
   payload jsonb := jsonb_build_object('sessionId', p_session_id, 'expectedRevision', p_expected_revision);
+  replay jsonb;
+  snapshot jsonb;
 begin
   if p_request_id is null or p_expected_revision is null or p_expected_revision < 0 then
     raise exception using errcode = 'P0001', message = 'INVALID_REQUEST';
   end if;
   perform pg_advisory_xact_lock(hashtextextended(actor::text, 0));
-  if private.match_session_command(actor, p_request_id, 'resume', payload) is not null then
-    return false;
-  end if;
+  replay := private.match_session_command(actor, p_request_id, 'resume', payload);
+  if replay is not null then return replay; end if;
+  snapshot := private.read_session_snapshot(p_session_id);
+  -- Resume always opens the current checkpoint, including from a stale tab.
   insert into private.session_commands
     (user_id, request_id, operation, payload, payload_fingerprint, session_id, resulting_revision)
-  select actor, p_request_id, 'resume', payload, md5(payload::text), id, revision
-  from public.training_sessions
-  where id = p_session_id and user_id = actor and revision = p_expected_revision
-    and phase in ('setup', 'review');
-  return found;
+  select actor, p_request_id, 'resume', payload, md5(payload::text), p_session_id, (snapshot->>'revision')::integer
+  where snapshot->>'status' = 'in_progress';
+  return jsonb_build_object('session', snapshot, 'replayed', false);
 end $$;
 
 grant create on schema public to wyp_rpc;

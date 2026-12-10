@@ -13,11 +13,11 @@ export async function recordSessionResume(
 ) {
   await requireVerifiedUser();
   const client = await createServerSupabaseClient();
-  const { data: recorded, error } = await client.rpc("record_session_resume", {
+  const { error } = await client.rpc("record_session_resume", {
     p_session_id: parseUuid(sessionId),
     p_request_id: parseUuid(requestId),
     p_expected_revision: revision,
   });
   if (error) databaseError(error);
-  if (recorded) refresh();
+  refresh();
 }

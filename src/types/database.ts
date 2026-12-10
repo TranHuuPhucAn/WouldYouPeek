@@ -307,7 +307,7 @@ isOneToOne: false
 { Args: { "p_expected_revision": number,"p_request_id": string,"p_review_id": string,"p_scenario_id": string }; Returns: Json
                            },
 "record_session_resume":
-{ Args: { "p_expected_revision": number,"p_request_id": string,"p_session_id": string }; Returns: boolean
+{ Args: { "p_expected_revision": number,"p_request_id": string,"p_session_id": string }; Returns: Json
                            },
 "release_creator_video_upload_session":
 { Args: { "p_asset_id": string,"p_fence": string }; Returns: boolean

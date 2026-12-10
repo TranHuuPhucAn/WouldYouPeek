@@ -78,13 +78,22 @@ it("continues the most recently played Active Session at its saved position", as
     });
     const visit = {
       p_session_id: older.id,
-      p_expected_revision: older.revision + 1,
+      p_expected_revision: older.revision,
       p_request_id: randomUUID(),
     };
-    await rpc(learner.client, "record_session_resume", visit);
+    const resumed = await rpc(learner.client, "record_session_resume", visit);
+    expect(resumed).toMatchObject({
+      session: { id: older.id, phase: "review", revision: older.revision + 1 },
+      replayed: false,
+    });
     const newer = await startSingle(learner, "bind-clove-smoke-contest");
     // A delayed retry of the first visit must leave the newer session first.
-    await rpc(learner.client, "record_session_resume", visit);
+    expect(
+      await rpc(learner.client, "record_session_resume", visit),
+    ).toMatchObject({
+      session: { id: older.id, phase: "review" },
+      replayed: true,
+    });
     const context = await signedInContext(browser, learner, origin);
     await context.route("**/*", (route) =>
       new URL(route.request().url()).origin === origin
