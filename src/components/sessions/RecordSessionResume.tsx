@@ -1,14 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { recordSessionResume } from "@/app/play/resume-action";
 
 // A prefetched player has not been visited. Only record a resume on mount.
-export function RecordSessionResume({ sessionId }: { sessionId: string }) {
+export function RecordSessionResume({
+  sessionId,
+  revision,
+}: {
+  sessionId: string;
+  revision: number;
+}) {
   const [failed, setFailed] = useState(false);
+  const recordVisit = useEffectEvent(() =>
+    recordSessionResume(sessionId, crypto.randomUUID(), revision),
+  );
   useEffect(() => {
     let mounted = true;
-    recordSessionResume(sessionId).catch(() => {
+    setFailed(false);
+    recordVisit().catch(() => {
       if (mounted) setFailed(true);
     });
     return () => {

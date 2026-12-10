@@ -59,7 +59,11 @@ export default async function LibraryScenarioPage({
             viewer={viewer}
             initialSession={session}
           />
-          <RecordSessionResume key={session.id} sessionId={session.id} />
+          <RecordSessionResume
+            key={session.id}
+            sessionId={session.id}
+            revision={session.revision}
+          />
         </>
       );
   }

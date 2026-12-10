@@ -1,24 +1,42 @@
 begin;
 
-alter table public.training_sessions add column last_resumed_at timestamptz;
-grant update (last_resumed_at) on public.training_sessions to wyp_rpc;
+alter table private.session_commands drop constraint session_commands_operation_check;
+alter table private.session_commands add constraint session_commands_operation_check check (
+  operation in ('start', 'selected-start', 'playlist-start', 'answer', 'advance',
+                'end', 'scenario-replay', 'playlist-replay', 'resume')
+);
+create index session_commands_by_activity
+  on private.session_commands (session_id, created_at desc);
 
-create function public.record_session_resume(p_session_id uuid) returns boolean
+create function public.record_session_resume(
+  p_session_id uuid, p_request_id uuid, p_expected_revision integer
+) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
   actor uuid := private.require_verified_user();
+  payload jsonb := jsonb_build_object('sessionId', p_session_id, 'expectedRevision', p_expected_revision);
 begin
-  update public.training_sessions
-  set last_resumed_at = greatest(last_resumed_at, statement_timestamp())
-  where id = p_session_id and user_id = actor and phase in ('setup', 'review');
+  if p_request_id is null or p_expected_revision is null or p_expected_revision < 0 then
+    raise exception using errcode = 'P0001', message = 'INVALID_REQUEST';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(actor::text, 0));
+  if private.match_session_command(actor, p_request_id, 'resume', payload) is not null then
+    return false;
+  end if;
+  insert into private.session_commands
+    (user_id, request_id, operation, payload, payload_fingerprint, session_id, resulting_revision)
+  select actor, p_request_id, 'resume', payload, md5(payload::text), id, revision
+  from public.training_sessions
+  where id = p_session_id and user_id = actor and revision = p_expected_revision
+    and phase in ('setup', 'review');
   return found;
 end $$;
 
 grant create on schema public to wyp_rpc;
-alter function public.record_session_resume(uuid) owner to wyp_rpc;
+alter function public.record_session_resume(uuid, uuid, integer) owner to wyp_rpc;
 revoke create on schema public from wyp_rpc;
-revoke all on function public.record_session_resume(uuid) from public, anon;
-grant execute on function public.record_session_resume(uuid) to authenticated;
+revoke all on function public.record_session_resume(uuid, uuid, integer) from public, anon;
+grant execute on function public.record_session_resume(uuid, uuid, integer) to authenticated;
 
 create or replace function public.get_active_training_session() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -27,9 +45,12 @@ declare
   session_id uuid;
 begin
   select id into session_id
-  from public.training_sessions
+  from public.training_sessions s
   where user_id = actor and phase in ('setup', 'review')
-  order by greatest(updated_at, last_resumed_at) desc, created_at desc, id desc
+  order by greatest(s.updated_at, (
+    select max(c.created_at) from private.session_commands c
+    where c.session_id = s.id and c.user_id = actor
+  )) desc, s.created_at desc, s.id desc
   limit 1;
   if not found then return null; end if;
   return private.session_summary(session_id);

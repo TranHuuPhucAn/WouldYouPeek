@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Browser, type Page } from "playwright-core";
 import { fixtureSql, sqlLiteral } from "../integration/helpers/database";
 import { expect, it } from "vitest";
 import { appOrigin, loginBrowser } from "./helpers/browser";
@@ -18,9 +18,23 @@ import {
   startPlaylist,
 } from "../integration/helpers/playlists";
 import {
+  type TestUser,
   cleanupTestUsers,
   createVerifiedTestUser,
 } from "../integration/helpers/test-users";
+
+async function signedInContext(
+  browser: Browser,
+  learner: TestUser,
+  origin: string,
+) {
+  const context = await browser.newContext({ baseURL: origin });
+  const { jar } = await loginBrowser(learner);
+  await context.addCookies(
+    [...jar].map(([name, value]) => ({ name, value, url: origin })),
+  );
+  return context;
+}
 
 async function activeHistory(page: Page) {
   await page.goto("/history");
@@ -43,7 +57,7 @@ async function activeHistory(page: Page) {
     );
 }
 
-it("continues the last played unfinished run at its saved position", async () => {
+it("continues the most recently played Active Session at its saved position", async () => {
   const origin = appOrigin();
   const learner = await createVerifiedTestUser();
   const browser = await chromium.launch({
@@ -62,12 +76,16 @@ it("continues the last played unfinished run at its saved position", async () =>
       p_expected_revision: older.revision,
       p_request_id: randomUUID(),
     });
+    const visit = {
+      p_session_id: older.id,
+      p_expected_revision: older.revision + 1,
+      p_request_id: randomUUID(),
+    };
+    await rpc(learner.client, "record_session_resume", visit);
     const newer = await startSingle(learner, "bind-clove-smoke-contest");
-    const context = await browser.newContext({ baseURL: origin });
-    const { jar } = await loginBrowser(learner);
-    await context.addCookies(
-      [...jar].map(([name, value]) => ({ name, value, url: origin })),
-    );
+    // A delayed retry of the first visit must leave the newer session first.
+    await rpc(learner.client, "record_session_resume", visit);
+    const context = await signedInContext(browser, learner, origin);
     await context.route("**/*", (route) =>
       new URL(route.request().url()).origin === origin
         ? route.continue()
@@ -134,11 +152,7 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
     for (const scenario of scenarios.slice(0, 49))
       await startSingle(learner, scenario.id);
 
-    const context = await browser.newContext({ baseURL: origin });
-    const { jar } = await loginBrowser(learner);
-    await context.addCookies(
-      [...jar].map(([name, value]) => ({ name, value, url: origin })),
-    );
+    const context = await signedInContext(browser, learner, origin);
     await context.route("**/*", (route) => {
       const request = route.request();
       const url = new URL(request.url());
