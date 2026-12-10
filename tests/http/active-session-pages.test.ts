@@ -113,15 +113,13 @@ it("continues the most recently played Active Session at its saved position", as
     await page.getByRole("link", { name: "Home", exact: true }).click();
     await resume.click();
     await page.waitForURL(`**/play/${older.id}`);
-    await page.getByText("DECISION SAVED", { exact: true }).waitFor();
+    const finish = page.getByRole("button", { name: /Finish session/ });
+    await finish.waitFor();
     await page.getByRole("link", { name: "History", exact: true }).click();
     await olderRow.getByRole("heading", { name: "January 2, 2026" }).waitFor();
-    await rpc(learner.client, "advance_training_session", {
-      p_session_id: older.id,
-      p_from_item_id: item.id,
-      p_expected_revision: older.revision + 1,
-      p_request_id: randomUUID(),
-    });
+    await olderRow.getByRole("link", { name: /Resume session/ }).click();
+    await finish.click();
+    await page.getByText("SESSION COMPLETE", { exact: true }).waitFor();
     await page.goto("/");
     expect(await resume.getAttribute("href")).toBe(`/play/${newer.id}`);
   } finally {
