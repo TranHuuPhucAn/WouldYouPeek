@@ -13,6 +13,7 @@ import { createOrResumeSession, getSession } from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { rememberVerificationScenario } from "@/lib/auth/verification-scenario";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
+import { ReplacementDialog } from "./ReplacementDialog";
 import { ActiveSessionEndControl } from "./ActiveSessionEndControl";
 type SessionStartProps = {
   target: SessionTarget;
@@ -41,6 +42,7 @@ function SessionStartState({
   onStartRequest,
   onFreshStart,
 }: SessionStartProps) {
+  const [oldest, setOldest] = useState<SessionSummary>();
   const playlist = target.kind === "playlist";
   const identity = JSON.stringify(target);
   const command = useRef<StartSessionRequest | null>(null);
@@ -73,6 +75,7 @@ function SessionStartState({
       request.current?.abort();
       setActive(null);
       setActiveSnapshot(null);
+      setOldest(undefined);
       setIdentityChanged(true);
     };
     window.addEventListener("wyp:identity-invalidated", invalidate);
@@ -143,7 +146,9 @@ function SessionStartState({
         error instanceof ApiClientError &&
         error.code === "SESSION_LIMIT_REACHED"
       ) {
-        setError(error.message);
+        if (error.details && "activeSession" in error.details)
+          setOldest(error.details.activeSession);
+        else setError(error.message);
       } else if (
         error instanceof ApiClientError &&
         ["SCENARIO_UNAVAILABLE", "PLAYLIST_UNAVAILABLE"].includes(error.code)
@@ -284,6 +289,21 @@ function SessionStartState({
             </div>
           </div>
         )
+      )}
+      {oldest && (
+        <ReplacementDialog
+          session={oldest}
+          onDismiss={() => setOldest(undefined)}
+          onContinue={() => {
+            if (!command.current) return;
+            command.current = {
+              ...command.current,
+              replaceSessionId: oldest.id,
+            };
+            setOldest(undefined);
+            void startScenario();
+          }}
+        />
       )}
       {changed && (
         <a className="button button-secondary" href={returnTo}>

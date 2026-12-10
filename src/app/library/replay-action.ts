@@ -5,6 +5,7 @@ import { requireVerifiedUser } from "@/server/auth/guards";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { toSessionSnapshot } from "@/server/training/projections";
 import { SESSION_LIMIT_MESSAGE } from "@/contracts/session";
+import { safeErrorDetails } from "@/server/http";
 import { isUuid } from "@/lib/validation";
 import { isScenarioId } from "@/lib/scenario-id";
 import type {
@@ -19,10 +20,12 @@ export async function replayItem(
   id: string,
   requestId: string,
   confirmation?: ReplayConfirmation,
+  replaceSessionId?: string,
 ): Promise<ReplayResult> {
   const viewer = await requireVerifiedUser();
   if (
     viewer.id !== viewerId ||
+    (replaceSessionId !== undefined && !isUuid(replaceSessionId)) ||
     !(kind === "playlist"
       ? isUuid(id)
       : kind === "scenario" && isScenarioId(id)) ||
@@ -35,7 +38,7 @@ export async function replayItem(
   )
     return { error: "Refresh the Library before replaying." };
   const client = await createServerSupabaseClient();
-  const { data, error } = await client.rpc("replay_library_item", {
+  const rpc = client.rpc("replay_library_item", {
     p_request_id: requestId,
     p_kind: kind,
     p_id: id,
@@ -44,8 +47,19 @@ export async function replayItem(
       p_revision: confirmation.revision,
     }),
   });
-  if (error?.message === "SESSION_LIMIT_REACHED")
-    return { error: SESSION_LIMIT_MESSAGE };
+  if (replaceSessionId) rpc.setHeader("x-replace-session", replaceSessionId);
+  const { data, error } = await rpc;
+  if (error?.message === "SESSION_LIMIT_REACHED") {
+    let details;
+    try {
+      details = safeErrorDetails(error.message, JSON.parse(error.details));
+    } catch {
+      /* Use the capacity message if diagnostics are unavailable. */
+    }
+    return details && "activeSession" in details
+      ? { oldest: details.activeSession }
+      : { error: SESSION_LIMIT_MESSAGE };
+  }
   if (error?.message === "PLAYLIST_CHANGED")
     return {
       error:

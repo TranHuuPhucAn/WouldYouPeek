@@ -50,6 +50,13 @@ export function parseStartSession(value: unknown): StartSessionRequest {
     value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
+  if (Object.hasOwn(raw, "replaceSessionId")) {
+    const { replaceSessionId, ...command } = raw;
+    return {
+      ...parseStartSession(command),
+      replaceSessionId: parseUuid(replaceSessionId).toLowerCase(),
+    };
+  }
   if (!Object.hasOwn(raw, "target")) {
     const input = object(value, ["requestId"]);
     return { requestId: parseUuid(input.requestId) };

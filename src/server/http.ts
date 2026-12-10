@@ -5,7 +5,10 @@ import type {
   ApiErrorResponse,
   ApiErrorDetails,
 } from "@/contracts/challenge";
-import { SESSION_LIMIT_MESSAGE, type SessionSummary } from "@/contracts/session";
+import {
+  SESSION_LIMIT_MESSAGE,
+  type SessionSummary,
+} from "@/contracts/session";
 import { createRequestId, logOperationalEvent } from "@/server/observability";
 
 const ERROR_STATUS: Record<ApiErrorCode, number> = {
@@ -135,7 +138,10 @@ export function safeErrorDetails(
     });
     if (issues.every((v) => v !== null)) return { issues };
   }
-  if (code === "ACTIVE_SESSION_EXISTS" && "activeSession" in value) {
+  if (
+    (code === "ACTIVE_SESSION_EXISTS" || code === "SESSION_LIMIT_REACHED") &&
+    "activeSession" in value
+  ) {
     const s = value.activeSession;
     if (!s || typeof s !== "object" || Array.isArray(s)) return;
     const v = s as Record<string, unknown>;

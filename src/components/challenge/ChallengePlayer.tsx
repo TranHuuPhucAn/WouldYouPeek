@@ -1,4 +1,5 @@
 "use client";
+import { ReplacementDialog } from "@/components/sessions/ReplacementDialog";
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
@@ -173,6 +174,13 @@ export function ChallengePlayer({
     state.phase !== "auth-required";
   return (
     <div>
+      {session.oldest && (
+        <ReplacementDialog
+          session={session.oldest}
+          onContinue={session.confirmReplacement}
+          onDismiss={session.dismissReplacement}
+        />
+      )}
       {!showNoticeBelowPlayback && persistenceNotice}
       {competingItem?.answer &&
         !identityChanged &&

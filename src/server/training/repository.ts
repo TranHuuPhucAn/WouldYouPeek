@@ -11,23 +11,26 @@ export async function startOrResumeSession(
   requestId: string,
   target?: SessionTarget,
   expectedPublicationVersion?: string,
+  replaceSessionId?: string,
 ) {
   const client = await createServerSupabaseClient();
-  const { data, error } =
+  const rpc =
     target?.kind === "playlist"
-      ? await client.rpc("start_playlist_training_session", {
+      ? client.rpc("start_playlist_training_session", {
           p_request_id: requestId,
           p_playlist_id: target.playlistId,
           p_expected_publication_version: expectedPublicationVersion!,
         })
       : target
-        ? await client.rpc("start_selected_training_session", {
+        ? client.rpc("start_selected_training_session", {
             p_request_id: requestId,
             p_target: target,
           })
-        : await client.rpc("start_training_session", {
+        : client.rpc("start_training_session", {
             p_request_id: requestId,
           });
+  if (replaceSessionId) rpc.setHeader("x-replace-session", replaceSessionId);
+  const { data, error } = await rpc;
   if (error) databaseError(error);
   return data;
 }

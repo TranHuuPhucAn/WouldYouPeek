@@ -58,7 +58,7 @@ export type SessionHistoryResponse = {
   sessions: SessionSummary[];
   nextCursor: string | null;
 };
-export type StartSessionRequest =
+export type StartSessionRequest = { replaceSessionId?: string } & (
   | {
       requestId: string;
       target?: Exclude<SessionTarget, { kind: "playlist" }>;
@@ -68,7 +68,8 @@ export type StartSessionRequest =
       requestId: string;
       target: Extract<SessionTarget, { kind: "playlist" }>;
       expectedPublicationVersion: string;
-    };
+    }
+);
 export type AnswerSessionRequest = {
   optionId: string;
   requestId: string;

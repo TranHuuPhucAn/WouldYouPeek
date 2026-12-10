@@ -21,11 +21,12 @@ export async function startSession(input: unknown) {
   await requireVerifiedUser();
   const command = parseStartSession(input);
   return toCreateResponse(
-    await (command.target
+    await (command.target || command.replaceSessionId
       ? repository.startOrResumeSession(
           command.requestId,
           command.target,
           command.expectedPublicationVersion,
+          command.replaceSessionId,
         )
       : repository.startOrResumeSession(command.requestId)),
   );

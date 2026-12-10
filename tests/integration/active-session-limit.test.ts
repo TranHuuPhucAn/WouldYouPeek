@@ -102,6 +102,31 @@ it("admits one last start across clients and keeps every unfinished target resum
     });
     expect(saved.items[0].answer).toBeTruthy();
     expect((await startSingle(other, first.id)).phase).toBe("setup");
+    const losingScenario = winner.target.scenarioId === first.id ? last : first;
+    const replacement = {
+      p_request_id: randomUUID(),
+      p_target: { kind: "scenario", scenarioId: losingScenario.id },
+    };
+    const replace = (id: string) =>
+      client
+        .rpc("start_selected_training_session", replacement)
+        .setHeader("x-replace-session", id);
+    const stale = await replace(runs[1].id);
+    expect(JSON.parse(stale.error!.details).activeSession).toMatchObject({
+      id: oldest.id,
+      answeredCount: 1,
+    });
+    const accepted = await replace(oldest.id);
+    expect(accepted.error).toBeNull();
+    expect((await replace(oldest.id)).data).toMatchObject({
+      replayed: true,
+      session: { id: accepted.data.session.id },
+    });
+    expect(
+      (await client.rpc("get_training_session", { p_session_id: oldest.id }))
+        .error,
+    ).toBeTruthy();
+    await end(accepted.data.session);
     await end(winner);
     const same = await Promise.all([
       start(client, first.id),

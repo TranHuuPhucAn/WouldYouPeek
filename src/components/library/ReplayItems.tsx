@@ -1,4 +1,5 @@
 "use client";
+import { ReplacementDialog } from "@/components/sessions/ReplacementDialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -27,6 +28,7 @@ export function ReplayItems({
   const running = useRef(false);
   const command = useRef<{
     key: string;
+    replaceSessionId?: string;
     confirmation?: ReplayConfirmation;
     requestId: string;
   } | null>(null);
@@ -54,8 +56,11 @@ export function ReplayItems({
         item.id,
         command.current.requestId,
         command.current.confirmation,
+        ...(command.current.replaceSessionId
+          ? ([command.current.replaceSessionId] as const)
+          : []),
       );
-      command.current = null;
+      if (!("oldest" in response)) command.current = null;
       if ("sessionId" in response) router.push(`/play/${response.sessionId}`);
       else setResult(response);
     } catch {
@@ -102,7 +107,20 @@ export function ReplayItems({
               <p role="status">Opening replay…</p>
             ) : (
               result &&
-              ("active" in result ? (
+              ("oldest" in result ? (
+                <ReplacementDialog
+                  session={result.oldest}
+                  onDismiss={() => {
+                    command.current = null;
+                    setResult(undefined);
+                  }}
+                  onContinue={() => {
+                    if (!command.current) return;
+                    command.current.replaceSessionId = result.oldest.id;
+                    void startPlaylist(item);
+                  }}
+                />
+              ) : "active" in result ? (
                 <>
                   <p>
                     {result.active.title} is in progress.{" "}

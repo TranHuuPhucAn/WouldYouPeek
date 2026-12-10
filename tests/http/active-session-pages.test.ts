@@ -194,8 +194,8 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
       await page.goto(`/library/${scenarios[50].id}`);
       await page.getByRole("button", { name: "Start Scenario" }).click();
       await page
-        .getByRole("alert")
-        .filter({ hasText: "50 unfinished sessions" })
+        .getByRole("dialog", { name: "Replace your oldest run?" })
+        .filter({ hasText: "Slot decision 0" })
         .waitFor();
       expect(await activeHistory(history)).toEqual(atCapacity);
       await rpc(learner.client, "end_training_session", {
