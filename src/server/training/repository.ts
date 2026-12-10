@@ -5,14 +5,14 @@ import type {
   AnswerSessionRequest,
   AdvanceSessionRequest,
   EndSessionRequest,
-  SessionTarget,
+  StartSessionRequest,
 } from "@/contracts/session";
-export async function startOrResumeSession(
-  requestId: string,
-  target?: SessionTarget,
-  expectedPublicationVersion?: string,
-  replaceSessionId?: string,
-) {
+export async function startOrResumeSession({
+  requestId,
+  target,
+  expectedPublicationVersion,
+  replaceSessionId,
+}: StartSessionRequest) {
   const client = await createServerSupabaseClient();
   const rpc =
     target?.kind === "playlist"
