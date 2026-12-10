@@ -212,7 +212,7 @@ Ticket authors mark each criterion requiring browser observation with **Browser 
 **Pages for testing:** /, /history, /library/[scenarioId]
 ```
 
-With Docker running, the reviewer starts CI from the checkout under review. When delegating, pass an absolute ticket path if the ticket lives in another worktree. The runner snapshots this checkout, builds the production app, and prints the review attempt ID after the HTTP suite passes.
+With Docker running, start CI in an interactive terminal from the checkout under review. When delegating, pass an absolute ticket path if the ticket lives in another worktree. The runner snapshots this checkout, builds the production app, and prints the review attempt ID after the HTTP suite passes.
 
 ```sh
 npm run test:ci -- --review .scratch/active-session-limit/issues/02-continue-from-home.md

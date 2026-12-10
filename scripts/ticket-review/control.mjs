@@ -1,9 +1,10 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { join, relative } from "node:path";
+import { UUID } from "../local-target.mjs";
 
 export function reviewSocket(runId, checkout = process.cwd()) {
-  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(runId))
+  if (!UUID.test(runId))
     throw new Error("Expected the review attempt ID printed by the runner.");
   if (process.platform === "win32") return `\\\\.\\pipe\\wyp-review-${runId}`;
   // A relative socket name fits Unix path limits even in deeply nested checkouts.

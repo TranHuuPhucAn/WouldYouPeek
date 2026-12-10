@@ -60,7 +60,7 @@ function cliArguments(args) {
       url.password
     )
       throw new Error("Use a local app path.");
-    args[index] = url.href;
+    return args.with(index, url.href);
   }
   return args;
 }
@@ -191,9 +191,9 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
       await cli("state-load", file);
       return `Signed in as ${account}. Open or reload a ticket page.`;
     }
-    cliArguments(args);
-    if (args[0] === "screenshot") {
-      await cli(...args, "--filename=/tmp/review.png");
+    const browserArgs = cliArguments(args);
+    if (browserArgs[0] === "screenshot") {
+      await cli(...browserArgs, "--filename=/tmp/review.png");
       const folder = join(
         target.sourceRoot,
         "test-results",
@@ -204,7 +204,7 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
       await docker(["cp", browser + ":/tmp/review.png", destination]);
       return destination;
     }
-    return (await cli("--raw", ...args)).trim();
+    return (await cli("--raw", ...browserArgs)).trim();
   }
 
   await serveBrowserActions(target, signal, execute, () => {
