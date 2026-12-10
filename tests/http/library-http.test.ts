@@ -368,10 +368,9 @@ describe("public player Library through real Next HTTP routes", () => {
       `/library/${demos[0].id}`,
     ])
       expect((await page(emptyLearner, path)).response.status).toBe(200);
-    expectRedirect(
-      await page(emptyLearner, "/demo"),
-      `/library/players/${TENZ_PLAYER_ID}`,
-    );
+    const demoPage = await page(emptyLearner, "/demo");
+    expect(demoPage.response.status).toBe(200);
+    expect(demoPage.html).toContain("Start or resume demo");
     expectRedirect(await page(emptyLearner, "/play"), "/library");
     const after = await api<SessionHistoryResponse>(
       emptyLearner,

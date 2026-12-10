@@ -6,12 +6,13 @@ drop index public.one_active_session_per_user;
 create index active_sessions_by_player on public.training_sessions(user_id)
   where phase in ('setup','review');
 
-create function private.active_scenario_session(p_user uuid, p_scenario text) returns uuid
+create function private.active_scenario_session(p_user uuid, p_scenario text, p_exclude uuid default null) returns uuid
 language sql stable set search_path = '' as $$
   select s.id from public.training_sessions s
   join public.training_session_items i on i.session_id = s.id and i.position = s.current_index
   join public.scenario_versions v on v.id = i.scenario_version_id
   where s.user_id = p_user and s.phase in ('setup','review') and v.scenario_id = p_scenario
+    and s.id is distinct from p_exclude
 $$;
 
 create function private.check_session_capacity() returns trigger
@@ -40,15 +41,12 @@ begin
   else
     run_id := new.id;
   end if;
-  select other.id into competing
-    from public.training_sessions current_run
-    join public.training_session_items item on item.session_id = current_run.id and item.position = current_run.current_index
-    join public.scenario_versions version on version.id = item.scenario_version_id
-    join public.training_sessions other on other.user_id = current_run.user_id and other.id <> current_run.id
-    join public.training_session_items other_item on other_item.session_id = other.id and other_item.position = other.current_index
-    join public.scenario_versions other_version on other_version.id = other_item.scenario_version_id
-    where current_run.id = run_id and other.phase in ('setup','review') and other_version.scenario_id = version.scenario_id;
-  if found then
+  select private.active_scenario_session(s.user_id, v.scenario_id, s.id) into competing
+    from public.training_sessions s
+    join public.training_session_items i on i.session_id = s.id and i.position = s.current_index
+    join public.scenario_versions v on v.id = i.scenario_version_id
+    where s.id = run_id;
+  if competing is not null then
     raise exception using errcode = 'P0001', message = 'ACTIVE_SESSION_EXISTS',
       detail = jsonb_build_object('activeSession', private.session_summary(competing))::text;
   end if;
@@ -67,8 +65,8 @@ begin
   if run_id is null then return null; end if;
   return private.session_summary(run_id);
 end $$;
-alter function private.active_scenario_session(uuid,text) owner to wyp_rpc;
-revoke all on function private.active_scenario_session(uuid,text), private.check_session_capacity(),
+alter function private.active_scenario_session(uuid,text,uuid) owner to wyp_rpc;
+revoke all on function private.active_scenario_session(uuid,text,uuid), private.check_session_capacity(),
   private.check_current_scenario() from public, anon, authenticated;
 alter function public.get_active_scenario_session(text) owner to wyp_rpc;
 revoke all on function public.get_active_scenario_session(text) from public, anon;

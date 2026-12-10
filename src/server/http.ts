@@ -5,7 +5,7 @@ import type {
   ApiErrorResponse,
   ApiErrorDetails,
 } from "@/contracts/challenge";
-import type { SessionSummary } from "@/contracts/session";
+import { SESSION_LIMIT_MESSAGE, type SessionSummary } from "@/contracts/session";
 import { createRequestId, logOperationalEvent } from "@/server/observability";
 
 const ERROR_STATUS: Record<ApiErrorCode, number> = {
@@ -293,8 +293,7 @@ export function databaseError(error: {
     DRAFT_NOT_READY: "Complete the indicated fields before reviewing.",
     REVIEW_REQUIRED: "Review the current saved draft before publishing.",
     SCENARIO_UNAVAILABLE: "This scenario is not available for a new session.",
-    SESSION_LIMIT_REACHED:
-      "You have 50 unfinished sessions. Resume or finish one from History.",
+    SESSION_LIMIT_REACHED: SESSION_LIMIT_MESSAGE,
     ACTIVE_SESSION_EXISTS:
       "Finish your current session before starting different training.",
     PAYLOAD_TOO_LARGE: "This request is too large.",

@@ -42,8 +42,9 @@ export default function HelpPage() {
         <h2>Your decisions stay with you.</h2>
         <p>
           Leaving a page keeps an unfinished session available to resume from
-          Home, Library or <Link href="/history">History</Link>. One session can
-          be active at a time. Ending it early permanently closes that run and
+          Home, Library or <Link href="/history">History</Link>. You can keep up
+          to 50 sessions unfinished. Each Playlist uses one slot. Ending a
+          session early permanently closes that run and
           keeps the answers you submitted. Unanswered scenarios remain
           unanswered.
         </p>

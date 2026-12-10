@@ -1,5 +1,8 @@
 import type { AnswerResponse, ChallengeDetail } from "./challenge";
 import type { PlaylistSessionMetadata } from "./playlist";
+export const SESSION_LIMIT_MESSAGE =
+  "You have 50 unfinished sessions. Resume or finish one from History.";
+
 export type SessionTarget =
   | { kind: "demo" }
   | { kind: "scenario"; scenarioId: string }

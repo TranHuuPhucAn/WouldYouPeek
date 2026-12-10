@@ -69,13 +69,12 @@ it("replays only locked choices across visits, preserving playlist and standalon
       (await owner.client.rpc("replay_answered_scenario", start)).error
         ?.message,
     ).toBe("SCENARIO_UNAVAILABLE");
-    const confirm = start;
     const replay = await rpc<SessionSnapshot>(
       fresh,
       "replay_answered_scenario",
-      confirm,
+      start,
     );
-    expect(await rpc(fresh, "replay_answered_scenario", confirm)).toEqual(
+    expect(await rpc(fresh, "replay_answered_scenario", start)).toEqual(
       replay,
     );
     const read = (id: string) =>
@@ -107,7 +106,7 @@ it("replays only locked choices across visits, preserving playlist and standalon
       status: "completed",
       items: locked.items,
     });
-    expect(await rpc(fresh, "replay_answered_scenario", confirm)).toEqual(
+    expect(await rpc(fresh, "replay_answered_scenario", start)).toEqual(
       await read(replay.id),
     );
     await rpc(fresh, "end_training_session", {

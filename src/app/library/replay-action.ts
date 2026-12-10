@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/server/auth/guards";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { toSessionSnapshot } from "@/server/training/projections";
+import { SESSION_LIMIT_MESSAGE } from "@/contracts/session";
 import { isUuid } from "@/lib/validation";
 import { isScenarioId } from "@/lib/scenario-id";
 import type {
@@ -44,10 +45,7 @@ export async function replayItem(
     }),
   });
   if (error?.message === "SESSION_LIMIT_REACHED")
-    return {
-      error:
-        "You have 50 unfinished sessions. Resume or finish one from History.",
-    };
+    return { error: SESSION_LIMIT_MESSAGE };
   if (error?.message === "PLAYLIST_CHANGED")
     return {
       error:

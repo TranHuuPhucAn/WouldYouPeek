@@ -15,7 +15,7 @@ import { rememberVerificationScenario } from "@/lib/auth/verification-scenario";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import { ActiveSessionEndControl } from "./ActiveSessionEndControl";
 type SessionStartProps = {
-  target: Exclude<SessionTarget, { kind: "demo" }>;
+  target: SessionTarget;
   expectedPublicationVersion?: string;
   viewer: AccountUser | null;
   returnTo: string;
@@ -135,7 +135,7 @@ function SessionStartState({
             : null,
         );
         setError(
-          `Resume or end your current session before starting this ${playlist ? "playlist" : "scenario"}.`,
+          `Resume or end your current session before starting this ${target.kind}.`,
         );
         command.current = null;
         requestId.current = null;
@@ -150,7 +150,7 @@ function SessionStartState({
       ) {
         setUnavailable(true);
         setError(
-          `This ${playlist ? "playlist" : "scenario"} is no longer available for new sessions. Your saved sessions remain available.`,
+          `This ${target.kind} is no longer available for new sessions. Your saved sessions remain available.`,
         );
       } else if (
         error instanceof ApiClientError &&
@@ -252,10 +252,12 @@ function SessionStartState({
         {pending
           ? "Opening…"
           : error
-            ? `Retry starting ${playlist ? "playlist" : "scenario"}`
-            : playlist
-              ? "Start playlist →"
-              : "Start Scenario"}
+            ? `Retry starting ${target.kind}`
+            : {
+                playlist: "Start playlist →",
+                demo: "Start or resume demo",
+                scenario: "Start Scenario",
+              }[target.kind]}
       </button>
     )
   );
@@ -263,7 +265,9 @@ function SessionStartState({
     <section
       className={playlist ? "scenario-start surface-card" : "scenario-start"}
     >
-      {playlist ? (
+      {target.kind === "demo" ? (
+        startControl
+      ) : playlist ? (
         <>
           <h2>Your next session.</h2>
           <p>
@@ -289,7 +293,7 @@ function SessionStartState({
       {closed && (
         <p role="status">
           Your previous session is closed. Saved decisions remain in History.
-          Start this {playlist ? "playlist" : "scenario"} when you’re ready.
+          Start this {target.kind} when you’re ready.
         </p>
       )}
       {error && (
