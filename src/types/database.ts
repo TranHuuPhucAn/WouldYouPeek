@@ -210,6 +210,9 @@ isOneToOne: false
 "finish_creator_video_upload_session":
 { Args: { "p_asset_id": string,"p_fence": string,"p_upload_url": string }; Returns: Json
                            },
+"get_active_scenario_session":
+{ Args: { "p_scenario_id": string }; Returns: Json
+                           },
 "get_active_training_session":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },

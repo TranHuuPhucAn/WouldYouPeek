@@ -64,9 +64,9 @@ export async function advanceSession(sessionId: string, input: unknown) {
   );
 }
 
-export async function getActiveSessionSummary() {
+export async function getActiveSessionSummary(scenarioId?: string) {
   await requireVerifiedUser();
-  const data = await repository.findActiveSessionSummary();
+  const data = await repository.findActiveSessionSummary(scenarioId);
   if (data === null) return null;
   const summary = toSessionSummary(data);
   if (summary.status !== "in_progress") {

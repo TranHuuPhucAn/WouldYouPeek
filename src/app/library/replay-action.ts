@@ -43,6 +43,11 @@ export async function replayItem(
       p_revision: confirmation.revision,
     }),
   });
+  if (error?.message === "SESSION_LIMIT_REACHED")
+    return {
+      error:
+        "You have 50 unfinished sessions. Resume or finish one from History.",
+    };
   if (error?.message === "PLAYLIST_CHANGED")
     return {
       error:

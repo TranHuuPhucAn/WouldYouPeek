@@ -79,9 +79,13 @@ export async function advanceSession(
   return data;
 }
 
-export async function findActiveSessionSummary() {
+export async function findActiveSessionSummary(scenarioId?: string) {
   const client = await createServerSupabaseClient();
-  const { data, error } = await client.rpc("get_active_training_session");
+  const { data, error } = scenarioId
+    ? await client.rpc("get_active_scenario_session", {
+        p_scenario_id: scenarioId,
+      })
+    : await client.rpc("get_active_training_session");
   if (error) databaseError(error);
   return data;
 }

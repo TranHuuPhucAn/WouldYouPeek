@@ -112,11 +112,15 @@ describe("public Library and compatibility pages", () => {
     vi.mocked(getLibraryScenario).mockResolvedValue(scenario);
     vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
     vi.mocked(getSession).mockResolvedValue(session);
-    vi.mocked(getActiveSessionSummary).mockResolvedValue({
-      ...sessionSummary(),
-      id: session.id,
-      target: { kind: "scenario", scenarioId: scenario.id },
-    });
+    vi.mocked(getActiveSessionSummary).mockImplementation(async (id) =>
+      id === scenario.id
+        ? {
+            ...sessionSummary(),
+            id: session.id,
+            target: { kind: "scenario", scenarioId: scenario.id },
+          }
+        : sessionSummary(),
+    );
     const open = (scenarioId = scenario.id) =>
       ScenarioPage({ params: Promise.resolve({ scenarioId }) });
     const resume = render(await open(scenario.id.toUpperCase()));

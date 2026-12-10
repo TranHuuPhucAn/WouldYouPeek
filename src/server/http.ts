@@ -8,7 +8,6 @@ import type {
 import type { SessionSummary } from "@/contracts/session";
 import { createRequestId, logOperationalEvent } from "@/server/observability";
 
-
 const ERROR_STATUS: Record<ApiErrorCode, number> = {
   OPERATOR_REQUIRED: 403,
   REPORT_NOT_FOUND: 404,
@@ -38,6 +37,7 @@ const ERROR_STATUS: Record<ApiErrorCode, number> = {
   DRAFT_NOT_READY: 422,
   REVIEW_REQUIRED: 409,
   SCENARIO_UNAVAILABLE: 404,
+  SESSION_LIMIT_REACHED: 409,
   ACTIVE_SESSION_EXISTS: 409,
   PAYLOAD_TOO_LARGE: 413,
   RATE_LIMITED: 429,
@@ -293,6 +293,8 @@ export function databaseError(error: {
     DRAFT_NOT_READY: "Complete the indicated fields before reviewing.",
     REVIEW_REQUIRED: "Review the current saved draft before publishing.",
     SCENARIO_UNAVAILABLE: "This scenario is not available for a new session.",
+    SESSION_LIMIT_REACHED:
+      "You have 50 unfinished sessions. Resume or finish one from History.",
     ACTIVE_SESSION_EXISTS:
       "Finish your current session before starting different training.",
     PAYLOAD_TOO_LARGE: "This request is too large.",

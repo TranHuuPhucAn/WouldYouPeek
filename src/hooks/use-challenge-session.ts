@@ -303,12 +303,15 @@ export function useChallengeSession(
           type: "COMMAND_FAILED",
           message:
             error instanceof ApiClientError &&
-            error.code === "SCENARIO_UNAVAILABLE"
-              ? "This scenario is no longer available for new sessions. Your saved history is still here. Choose another in the library."
+            error.code === "SESSION_LIMIT_REACHED"
+              ? error.message
               : error instanceof ApiClientError &&
-                  error.code === "ACTIVE_SESSION_EXISTS"
-                ? "Another session is active. Open Library to resume it before starting again."
-                : "Your new session couldn’t open. Please try again.",
+                  error.code === "SCENARIO_UNAVAILABLE"
+                ? "This scenario is no longer available for new sessions. Your saved history is still here. Choose another in the library."
+                : error instanceof ApiClientError &&
+                    error.code === "ACTIVE_SESSION_EXISTS"
+                  ? "Another session is active. Open Library to resume it before starting again."
+                  : "Your new session couldn’t open. Please try again.",
           unresolved: false,
         });
     } finally {

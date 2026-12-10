@@ -141,6 +141,11 @@ function SessionStartState({
         requestId.current = null;
       } else if (
         error instanceof ApiClientError &&
+        error.code === "SESSION_LIMIT_REACHED"
+      ) {
+        setError(error.message);
+      } else if (
+        error instanceof ApiClientError &&
         ["SCENARIO_UNAVAILABLE", "PLAYLIST_UNAVAILABLE"].includes(error.code)
       ) {
         setUnavailable(true);

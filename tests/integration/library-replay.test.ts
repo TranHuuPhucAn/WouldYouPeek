@@ -65,22 +65,11 @@ it("replays only locked choices across visits, preserving playlist and standalon
     expect(run.currentIndex).toBe(2);
     expect(await rpc(owner.client, "list_replay_scenarios")).toEqual([]);
     const start = { p_request_id: randomUUID(), p_scenario_id: first };
-    expect(await rpc(fresh, "replay_answered_scenario", start)).toMatchObject({
-      id: run.id,
-      revision: run.revision,
-    });
     expect(
       (await owner.client.rpc("replay_answered_scenario", start)).error
         ?.message,
     ).toBe("SCENARIO_UNAVAILABLE");
-    expect(
-      await rpc(fresh, "replay_answered_scenario", {
-        ...start,
-        p_active_id: run.id,
-        p_revision: run.revision - 1,
-      }),
-    ).toMatchObject({ id: run.id, revision: run.revision });
-    const confirm = { ...start, p_active_id: run.id, p_revision: run.revision };
+    const confirm = start;
     const replay = await rpc<SessionSnapshot>(
       fresh,
       "replay_answered_scenario",
@@ -92,7 +81,7 @@ it("replays only locked choices across visits, preserving playlist and standalon
     const read = (id: string) =>
       rpc<SessionSnapshot>(fresh, "get_training_session", { p_session_id: id });
     expect(await read(run.id)).toMatchObject({
-      status: "ended",
+      status: "in_progress",
       items: run.items,
     });
     expect(await list()).toEqual([second, first]);

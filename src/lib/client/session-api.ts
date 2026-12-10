@@ -220,8 +220,16 @@ export async function createOrResumeSession(
   const value = await request("/api/sessions", signal, input);
   if (!isRecord(value) || typeof value.created !== "boolean") invalidResponse();
   const result = { ...mutation(value), created: value.created };
+  const resumesCurrentScenario =
+    !result.created &&
+    input.target?.kind === "scenario" &&
+    result.session.target.kind !== "scenario" &&
+    result.session.status === "in_progress" &&
+    result.session.currentIndex !== null &&
+    result.session.items[result.session.currentIndex].challenge.id === input.target.scenarioId;
   if (
     input.target &&
+    !resumesCurrentScenario &&
     JSON.stringify(input.target) !== JSON.stringify(result.session.target)
   )
     invalidResponse();

@@ -25,7 +25,6 @@ import {
   uploadReady,
 } from "./helpers/videos";
 import {
-  expectMetadataOnly,
   publishPlaylist,
   publishReviewed,
   republishScenario,
@@ -305,18 +304,14 @@ describe("immutable playlist sessions and uploaded playback", () => {
         )
       ).error?.message,
     ).toBe("IDEMPOTENCY_CONFLICT");
-    const conflict = await learner.client.rpc("start_training_session", {
-      p_request_id: randomUUID(),
-    });
-    expect(conflict.error?.message).toBe("ACTIVE_SESSION_EXISTS");
-    const active = JSON.parse(conflict.error!.details).activeSession;
-    expect(active).toMatchObject({
-      id: started.session.id,
-      target: started.session.target,
-      playlist: started.session.playlist,
-      totalCount: 1,
-    });
-    expectMetadataOnly(active);
+    const demo = await rpc<{ session: SessionSnapshot }>(
+      learner.client,
+      "start_training_session",
+      {
+        p_request_id: randomUUID(),
+      },
+    );
+    expect(demo.session.id).not.toBe(started.session.id);
     const complete = await finishSession(learner, started.session);
     expect((await startPlaylist(learner, newer, requestId)).session).toEqual(
       complete,

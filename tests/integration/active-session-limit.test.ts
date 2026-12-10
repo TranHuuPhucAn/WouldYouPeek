@@ -1,0 +1,115 @@
+import { randomUUID } from "node:crypto";
+import { expect, it } from "vitest";
+import type {
+  CreateSessionResponse,
+  SessionSnapshot,
+} from "@/contracts/session";
+import {
+  createVerifiedCreator,
+  finishSession,
+  independentClient,
+  publishScenarioFixture,
+  rpc,
+  startSingle,
+} from "./helpers/creator-scenarios";
+import {
+  publishPlaylist,
+  saveProfile,
+  selected,
+  startPlaylist,
+} from "./helpers/playlists";
+import { cleanupTestUsers, createVerifiedTestUser } from "./helpers/test-users";
+
+it("admits one last start across clients and keeps every unfinished target resumable", async () => {
+  const owner = await createVerifiedCreator();
+  const learner = await createVerifiedTestUser();
+  const other = await createVerifiedTestUser();
+  try {
+    await saveProfile(owner);
+    const client = learner.client;
+    const secondClient = await independentClient(learner);
+    const scenarios = [];
+    for (let n = 0; n < 51; n++)
+      scenarios.push(await publishScenarioFixture(owner));
+    const [first, last] = scenarios.slice(49);
+    const playlist = await publishPlaylist(owner, [
+      selected(first),
+      selected(last),
+    ]);
+    const end = (s: SessionSnapshot) =>
+      rpc(client, "end_training_session", {
+        p_session_id: s.id,
+        p_expected_revision: s.revision,
+        p_request_id: randomUUID(),
+      });
+
+    await finishSession(learner, await startSingle(learner, first.id));
+    await end(await startSingle(learner, last.id));
+    const runs = [];
+    for (const scenario of scenarios.slice(0, 49))
+      runs.push(await startSingle(learner, scenario.id));
+    const oldest = runs[0];
+    await rpc(client, "submit_session_answer", {
+      p_session_id: oldest.id,
+      p_item_id: oldest.items[0].id,
+      p_option_id: oldest.items[0].challenge.options[0].id,
+      p_expected_revision: 0,
+      p_request_id: randomUUID(),
+    });
+    const demo = await rpc<CreateSessionResponse>(
+      client,
+      "start_training_session",
+      { p_request_id: randomUUID() },
+    );
+    expect(demo.created).toBe(true);
+    await end(demo.session);
+    const replay = await rpc<SessionSnapshot>(
+      client,
+      "replay_answered_scenario",
+      {
+        p_scenario_id: first.id,
+        p_request_id: randomUUID(),
+      },
+    );
+    expect(replay.phase).toBe("setup");
+    await end(replay);
+    const list = await startPlaylist(learner, playlist);
+    expect(list.created).toBe(true);
+    expect((await startPlaylist(learner, playlist)).session.id).toBe(
+      list.session.id,
+    );
+    await end(list.session);
+
+    const start = (c: typeof client, id: string) =>
+      c.rpc("start_selected_training_session", {
+        p_request_id: randomUUID(),
+        p_target: { kind: "scenario", scenarioId: id },
+      });
+    const race = await Promise.all([
+      start(client, first.id),
+      start(secondClient, last.id),
+    ]);
+    expect(race.filter((r) => r.error === null)).toHaveLength(1);
+    expect(race.find((r) => r.error)?.error?.message).toBe(
+      "SESSION_LIMIT_REACHED",
+    );
+    const winner = race.find((r) => r.data)!.data.session;
+    const saved = await startSingle(learner, oldest.items[0].challenge.id);
+    expect(saved).toMatchObject({
+      id: oldest.id,
+      createdAt: oldest.createdAt,
+      phase: "review",
+    });
+    expect(saved.items[0].answer).toBeTruthy();
+    expect((await startSingle(other, first.id)).phase).toBe("setup");
+    await end(winner);
+    const same = await Promise.all([
+      start(client, first.id),
+      start(secondClient, first.id),
+    ]);
+    expect(same.map((r) => r.error)).toEqual([null, null]);
+    expect(same[0].data.session.id).toBe(same[1].data.session.id);
+  } finally {
+    await cleanupTestUsers([learner, other]);
+  }
+});
