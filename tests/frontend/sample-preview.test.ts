@@ -105,6 +105,13 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     expectedRevision: restarted.revision,
     optionId: item.challenge.options[1].id,
   });
+  expect(
+    await replayActiveScenario("sample", draftId, requestId(), {
+      id: session.id,
+      revision: answered.session.revision,
+    }),
+  ).toEqual({ error: "The session changed. Reload to continue." });
+  expect(await getSession(session.id)).toEqual(replayed.session);
   await advanceSession(session.id, {
     requestId: requestId(),
     expectedRevision: replayed.session.revision,
