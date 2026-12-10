@@ -2,7 +2,7 @@
 // network=none leaves loopback as its only interface.
 import { createConnection, createServer } from "node:net";
 
-for (const port of [3100, 55321]) {
+for (const port of process.argv.slice(2).map(Number)) {
   createServer((client) => {
     const gateway = createConnection(`/connections/${port}.sock`);
     gateway.on("error", () => client.destroy());

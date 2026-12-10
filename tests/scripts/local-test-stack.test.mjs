@@ -48,7 +48,7 @@ test("refresh removes deleted sources while preserving explicit run state", (t) 
   assert.equal(readFileSync(join(target.workspace, "node_modules/sentinel"), "utf8"), "keep");
 });
 
-for (const signal of ["SIGINT", "SIGTERM"]) test(`${signal} cancels owned commands and reaches cleanup`, { timeout: 10_000 }, async (t) => {
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) test(`${signal} cancels owned commands and reaches cleanup`, { timeout: 10_000 }, async (t) => {
   const root = fixtureProject(t), marker = join(root, "cleanup-ran");
   const moduleUrl = new URL("../../scripts/local-test-stack.mjs", import.meta.url).href;
   const script = `

@@ -1,23 +1,25 @@
 // The browser reaches only these Unix sockets. Each listener has one fixed upstream.
 import { chmodSync } from "node:fs";
 import { createServer, request } from "node:http";
-import { allowsRequest } from "./scope.mjs";
+import { allowsRequest, allowsActionRedirect } from "./scope.mjs";
 
 const [hostname, config] = process.argv.slice(2);
-const { pages, routes } = JSON.parse(config);
+const policy = JSON.parse(config);
 
-for (const [port, host] of [
-  [3100, "localhost:3100"],
-  [55321, "127.0.0.1:55321"],
-]) {
+function deny(res) {
+  res.writeHead(403, {
+    "content-type": "text/plain",
+    "cache-control": "no-store",
+  });
+  res.end("Outside this ticket's allowed pages.");
+}
+
+for (const origin of [policy.appOrigin, policy.apiOrigin]) {
+  const { host, port } = new URL(origin);
   const socket = `/connections/${port}.sock`;
   createServer((req, res) => {
-    if (req.headers.host !== host || !allowsRequest(pages, routes, req)) {
-      res.writeHead(403, {
-        "content-type": "text/plain",
-        "cache-control": "no-store",
-      });
-      res.end("Outside this ticket's allowed pages.");
+    if (req.headers.host !== host || !allowsRequest(policy, req)) {
+      deny(res);
       return;
     }
     const upstream = request(
@@ -29,11 +31,14 @@ for (const [port, host] of [
         headers: req.headers,
       },
       (reply) => {
-        // Preserve the source page on local cross-origin storage and Auth requests.
-        res.writeHead(reply.statusCode, {
-          ...reply.headers,
-          "referrer-policy": "unsafe-url",
-        });
+        // Next can bundle the destination page into a Server Action response.
+        const redirect = reply.headers["x-action-redirect"];
+        if (redirect && !allowsActionRedirect(policy, req.url, redirect)) {
+          reply.destroy();
+          deny(res);
+          return;
+        }
+        res.writeHead(reply.statusCode, reply.headers);
         reply.on("error", () => res.destroy());
         reply.pipe(res);
       },

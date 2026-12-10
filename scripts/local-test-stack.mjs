@@ -365,12 +365,15 @@ export async function withVerificationSignals(run) {
   const controller = new AbortController();
   const interrupt = (name) => controller.abort(new Error(`Verification cancelled by ${name}.`));
   const sigint = () => interrupt("SIGINT"), sigterm = () => interrupt("SIGTERM");
+  const sighup = () => interrupt("SIGHUP");
+  process.on("SIGHUP", sighup);
   process.on("SIGINT", sigint); process.on("SIGTERM", sigterm);
   try {
     const result = await run(controller.signal);
     controller.signal.throwIfAborted();
     return result;
   } finally {
+    process.off("SIGHUP", sighup);
     process.off("SIGINT", sigint); process.off("SIGTERM", sigterm);
   }
 }

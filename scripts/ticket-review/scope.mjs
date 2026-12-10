@@ -1,4 +1,3 @@
-const app = "http://localhost:3100";
 const pagePattern = /^\/(?:[\w-]+|\[\w+\])(?:\/(?:[\w-]+|\[\w+\]))*$/;
 
 export function parseTicketPages(markdown) {
@@ -23,11 +22,32 @@ function matchesPage(pages, routes, path) {
   return Boolean(match && pages.includes(match.page));
 }
 
-export function allowsRequest(pages, routes, { url, headers, method }) {
+export function allowsActionRedirect(
+  { pages, routes, appOrigin },
+  requestPath,
+  redirect,
+) {
+  try {
+    const target = new URL(
+      redirect.split(";")[0],
+      new URL(requestPath, appOrigin),
+    );
+    return (
+      target.origin === appOrigin && matchesPage(pages, routes, target.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function allowsRequest(
+  { pages, routes, appOrigin, apiOrigin },
+  { url, headers, method },
+) {
   if (!url.startsWith("/") || url.startsWith("//")) return false;
   const rawPath = url.split("?")[0];
   if (/%(?:2e|2f|5c|25)|\\|\/\.{1,2}(?:\/|$)/i.test(rawPath)) return false;
-  const { pathname } = new URL(url, app);
+  const { pathname } = new URL(url, appOrigin);
   const destination = headers["sec-fetch-dest"];
   const read = method === "GET" || method === "HEAD";
   let referrer;
@@ -37,27 +57,28 @@ export function allowsRequest(pages, routes, { url, headers, method }) {
     /* Direct navigation. */
   }
   const fromPage =
-    referrer?.origin === app && matchesPage(pages, routes, referrer.pathname);
-  if (headers.host === "127.0.0.1:55321") {
+    referrer?.origin === appOrigin &&
+    matchesPage(pages, routes, referrer.pathname);
+  if (headers.host === new URL(apiOrigin).host) {
     return (
-      fromPage &&
+      (headers.origin === appOrigin || referrer?.origin === appOrigin) &&
       ["empty", "video", "audio", "image"].includes(destination) &&
       /^\/(?:auth|storage)\/v1\//.test(pathname)
     );
   }
-  if (headers.host !== "localhost:3100") return false;
+  if (headers.host !== new URL(appOrigin).host) return false;
   if (matchesPage(pages, routes, pathname))
     return (
       (read || method === "POST") &&
       ["document", "iframe", "empty"].includes(destination)
     );
-  if (!fromPage) return false;
-  if (pathname.startsWith("/api/")) return destination === "empty";
   if (pathname.startsWith("/_next/static/"))
     return (
       read &&
       ["script", "style", "font", "image", "empty"].includes(destination)
     );
+  if (!fromPage) return false;
+  if (pathname.startsWith("/api/")) return destination === "empty";
   return (
     read &&
     ["image", "video", "audio", "font"].includes(destination) &&

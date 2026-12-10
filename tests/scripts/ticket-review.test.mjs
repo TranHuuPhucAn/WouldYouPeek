@@ -10,13 +10,19 @@ const routes = [
   { page: "/library/players", regex: "^/library/players/?$" },
   { page: "/library/[scenarioId]", regex: "^/library/([^/]+)/?$" },
 ];
+const policy = {
+  pages,
+  routes,
+  appOrigin: "http://localhost:3100",
+  apiOrigin: "http://127.0.0.1:55321",
+};
 test("ticket pages admit their concrete routes and exclude unlisted pages, including static siblings", () => {
   assert.deepEqual(
     parseTicketPages("**Pages for testing:** /library, /library/[scenarioId]"),
     pages,
   );
   const request = (path, dest = "document") =>
-    allowsRequest(pages, routes, {
+    allowsRequest(policy, {
       url: path,
       method: "GET",
       headers: {
@@ -32,4 +38,17 @@ test("ticket pages admit their concrete routes and exclude unlisted pages, inclu
   assert.equal(request("/history", "empty"), false);
   assert.equal(request("/api/library/scenarios"), false);
   assert.throws(() => parseTicketPages("**Pages for testing:** /*"));
+});
+
+test("a Server Action may return a bundled redirect only for a page on the ticket", async () => {
+  const { allowsActionRedirect } =
+    await import("../../scripts/ticket-review/scope.mjs");
+  assert.equal(
+    allowsActionRedirect(policy, "/library", "/history;push"),
+    false,
+  );
+  assert.equal(
+    allowsActionRedirect(policy, "/library", "/library/a;replace"),
+    true,
+  );
 });

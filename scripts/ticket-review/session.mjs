@@ -37,14 +37,23 @@ function cliArguments(line) {
     args.some(
       (arg) =>
         typeof arg !== "string" ||
-        (arg.startsWith("-") && !(args[0] === "snapshot" && arg === "--boxes")),
+        (arg.startsWith("-") &&
+          !(args[0] === "snapshot" && arg === "--boxes") &&
+          !(
+            args[0] === "tab-new" &&
+            /^--isolated-context=[a-zA-Z0-9_-]+$/.test(arg)
+          )),
     )
   )
     throw new Error(
       "Use a listed interaction and positional arguments. Use a JSON array for text containing spaces.",
     );
-  if (["goto", "tab-new"].includes(args[0]) && args[1]) {
-    const url = new URL(args[1], TEST_APP_ORIGIN);
+  if (["goto", "tab-new"].includes(args[0])) {
+    const urls = args.slice(1).filter((arg) => !arg.startsWith("-"));
+    if (!urls.length) return args;
+    if (urls.length > 1) throw new Error("Expected a single local page.");
+    const index = args.findIndex((arg, i) => i > 0 && !arg.startsWith("-"));
+    const url = new URL(urls[0], TEST_APP_ORIGIN);
     if (
       url.protocol !== "http:" ||
       url.origin !== TEST_APP_ORIGIN ||
@@ -52,7 +61,7 @@ function cliArguments(line) {
       url.password
     )
       throw new Error("Use a local app path.");
-    args[1] = url.href;
+    args[index] = url.href;
   }
   return args;
 }
@@ -66,7 +75,13 @@ export function ticketReview(ticket) {
       readFileSync(join(workspace, ".next/routes-manifest.json"), "utf8"),
     );
     const routes = [...manifest.staticRoutes, ...manifest.dynamicRoutes];
-    const policy = JSON.stringify({ pages, routes });
+    const origins = [env.SUPABASE_TEST_APP_URL, env.SUPABASE_TEST_URL];
+    const policy = JSON.stringify({
+      pages,
+      routes,
+      appOrigin: origins[0],
+      apiOrigin: origins[1],
+    });
     const docker = (args, options = {}) =>
       run("docker", args, { capture: true, signal, ...options });
     const containers = [];
@@ -117,79 +132,9 @@ export function ticketReview(ticket) {
         image,
         "node",
         "/review/loopback.mjs",
+        ...origins.map((origin) => new URL(origin).port),
       ]);
-      const cli = (...args) =>
-        docker(["exec", browser, "playwright-cli", ...args]);
-      await cli("open", "--browser=firefox");
-      console.log("Review ready. Allowed pages:", pages.join(", "));
-      console.log("Commands:", [...commands, "sign-in", "done"].join(", "));
-      console.log(
-        'Use goto /path to start. For spaces use a JSON array, e.g. ["fill","e3","two words"].',
-      );
-      const input = createInterface({ input: process.stdin, terminal: false });
-      const cancel = () => input.close();
-      signal?.addEventListener("abort", cancel, { once: true });
-      try {
-        signal?.throwIfAborted();
-        let screenshot = 0;
-        for await (const raw of input) {
-          signal?.throwIfAborted();
-          const line = raw.trim();
-          if (line === "done") return;
-          if (!line) continue;
-          try {
-            if (line === "sign-in") {
-              const state = await run(
-                process.execPath,
-                ["--import", "tsx", "scripts/ticket-review/sign-in.ts"],
-                { cwd: workspace, env, signal, capture: true },
-              );
-              await docker(
-                [
-                  "exec",
-                  "-i",
-                  browser,
-                  "sh",
-                  "-c",
-                  "umask 077 && cat > /tmp/learner.json",
-                ],
-                { input: state },
-              );
-              await cli("state-load", "/tmp/learner.json");
-              console.log(
-                "Signed in as a fresh local learner. Open or reload a ticket page.",
-              );
-              continue;
-            }
-            const args = cliArguments(line);
-            if (args[0] === "screenshot") {
-              await cli(...args, "--filename=/tmp/review.png");
-              const folder = join(
-                target.sourceRoot,
-                "test-results",
-                "review-" + target.runId,
-              );
-              mkdirSync(folder, { recursive: true });
-              const destination = join(
-                folder,
-                `screenshot-${++screenshot}.png`,
-              );
-              await docker(["cp", browser + ":/tmp/review.png", destination]);
-              console.log(destination);
-            } else {
-              console.log((await cli("--raw", ...args)).trim());
-            }
-          } catch (error) {
-            signal?.throwIfAborted();
-            console.error(error.message);
-          }
-        }
-        signal?.throwIfAborted();
-        throw new Error("Review input closed before done.");
-      } finally {
-        input.close();
-        signal?.removeEventListener("abort", cancel);
-      }
+      await interact({ browser, docker, target, env, pages, signal, run });
     } finally {
       // Remove the consumer first so Docker can release the gateway's anonymous volume.
       const errors = [];
@@ -209,4 +154,85 @@ export function ticketReview(ticket) {
         );
     }
   };
+}
+
+async function interact({ browser, docker, target, env, pages, signal, run }) {
+  const cli = (...args) => docker(["exec", browser, "playwright-cli", ...args]);
+  await cli("open", "--browser=firefox");
+  console.log("Review ready. Allowed pages:", pages.join(", "));
+  console.log("Commands:", [...commands, "sign-in", "done"].join(", "));
+  console.log(
+    'Use goto /path to start. For spaces use a JSON array, e.g. ["fill","e3","two words"].',
+  );
+  const input = createInterface({ input: process.stdin, terminal: false });
+  const cancel = () => input.close();
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    signal?.throwIfAborted();
+    let screenshot = 0;
+    const accounts = new Set();
+    for await (const raw of input) {
+      signal?.throwIfAborted();
+      const line = raw.trim();
+      if (line === "done") return;
+      if (!line) continue;
+      try {
+        const signIn = /^sign-in(?: ([a-zA-Z0-9_-]{1,40}))?$/.exec(line);
+        if (signIn) {
+          const account = signIn[1] ?? "learner";
+          const file = "/tmp/review-user-" + account + ".json";
+          if (!accounts.has(account)) {
+            const state = await run(
+              process.execPath,
+              ["--import", "tsx", "scripts/ticket-review/sign-in.ts"],
+              { cwd: target.workspace, env, signal, capture: true },
+            );
+            await docker(
+              [
+                "exec",
+                "-i",
+                browser,
+                "sh",
+                "-c",
+                'umask 077 && cat > "$1"',
+                "save-state",
+                file,
+              ],
+              { input: state },
+            );
+            accounts.add(account);
+          }
+          await cli("state-load", file);
+          console.log(
+            "Signed in as",
+            account + ". Open or reload a ticket page.",
+          );
+          continue;
+        }
+        const args = cliArguments(line);
+        if (args[0] === "screenshot") {
+          await cli(...args, "--filename=/tmp/review.png");
+          const folder = join(
+            target.sourceRoot,
+            "test-results",
+            "review-" + target.runId,
+          );
+          mkdirSync(folder, { recursive: true });
+          const destination = join(folder, `screenshot-${++screenshot}.png`);
+          await docker(["cp", browser + ":/tmp/review.png", destination]);
+          console.log(destination);
+        } else {
+          console.log((await cli("--raw", ...args)).trim());
+        }
+      } catch (error) {
+        signal?.throwIfAborted();
+        console.error(error.message);
+      }
+    }
+    signal?.throwIfAborted();
+    throw new Error("Review input closed before done.");
+  } finally {
+    input.close();
+    signal?.removeEventListener("abort", cancel);
+  }
 }
