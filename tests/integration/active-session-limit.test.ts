@@ -45,8 +45,17 @@ it("admits one last start across clients and keeps every unfinished target resum
 
     await finishSession(learner, await startSingle(learner, first.id));
     await end(await startSingle(learner, last.id));
-    const runs = [];
-    for (const scenario of scenarios.slice(0, 49))
+    const originalStart = {
+      p_request_id: randomUUID(),
+      p_target: { kind: "scenario", scenarioId: scenarios[0].id },
+    };
+    const original = await rpc<CreateSessionResponse>(
+      client,
+      "start_selected_training_session",
+      originalStart,
+    );
+    const runs = [original.session];
+    for (const scenario of scenarios.slice(1, 49))
       runs.push(await startSingle(learner, scenario.id));
     const oldest = runs[0];
     await rpc(client, "submit_session_answer", {
@@ -127,6 +136,11 @@ it("admits one last start across clients and keeps every unfinished target resum
         .error,
     ).toBeTruthy();
     await end(accepted.data.session);
+    const retired = await client.rpc(
+      "start_selected_training_session",
+      originalStart,
+    );
+    expect(retired.error?.message).toBe("SESSION_NOT_FOUND");
     await end(winner);
     const same = await Promise.all([
       start(client, first.id),
