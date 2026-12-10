@@ -1,5 +1,6 @@
 "use server";
 
+import type { ReplacementConfirmation } from "@/contracts/session";
 import { revalidatePath } from "next/cache";
 import { requireVerifiedUser } from "@/server/auth/guards";
 import { setReplacementHeaders } from "@/server/training/replacement";
@@ -21,7 +22,7 @@ export async function replayItem(
   id: string,
   requestId: string,
   confirmation?: ReplayConfirmation,
-  replacement?: { replaceSessionId: string; rememberReplacement: boolean },
+  replacement?: ReplacementConfirmation,
 ): Promise<ReplayResult> {
   const viewer = await requireVerifiedUser();
   if (
@@ -29,7 +30,8 @@ export async function replayItem(
     (replacement !== undefined &&
       (!replacement ||
         !isUuid(replacement.replaceSessionId) ||
-        typeof replacement.rememberReplacement !== "boolean")) ||
+        (replacement.rememberReplacement !== undefined &&
+          typeof replacement.rememberReplacement !== "boolean"))) ||
     !(kind === "playlist"
       ? isUuid(id)
       : kind === "scenario" && isScenarioId(id)) ||

@@ -1,4 +1,5 @@
 "use client";
+import type { ReplacementConfirmation } from "@/contracts/session";
 import { ReplacementDialog } from "@/components/sessions/ReplacementDialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,7 +29,7 @@ export function ReplayItems({
   const running = useRef(false);
   const command = useRef<{
     key: string;
-    replacement?: { replaceSessionId: string; rememberReplacement: boolean };
+    replacement?: ReplacementConfirmation;
     confirmation?: ReplayConfirmation;
     requestId: string;
   } | null>(null);

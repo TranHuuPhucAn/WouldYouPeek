@@ -58,10 +58,14 @@ export type SessionHistoryResponse = {
   sessions: SessionSummary[];
   nextCursor: string | null;
 };
-export type StartSessionRequest = {
-  replaceSessionId?: string;
+export type ReplacementConfirmation = {
+  replaceSessionId: string;
   rememberReplacement?: boolean;
-} & (
+};
+export type StartSessionRequest = (
+  | ReplacementConfirmation
+  | { replaceSessionId?: never; rememberReplacement?: never }
+) & (
   | {
       requestId: string;
       target?: Exclude<SessionTarget, { kind: "playlist" }>;

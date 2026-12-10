@@ -1,6 +1,7 @@
+import type { ReplacementConfirmation } from "@/contracts/session";
 export function setReplacementHeaders(
   rpc: { setHeader(name: string, value: string): unknown },
-  replacement: { replaceSessionId: string; rememberReplacement?: boolean },
+  replacement: ReplacementConfirmation,
 ) {
   rpc.setHeader("x-replace-session", replacement.replaceSessionId);
   if (replacement.rememberReplacement)

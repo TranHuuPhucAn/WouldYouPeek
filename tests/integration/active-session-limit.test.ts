@@ -139,6 +139,10 @@ it("admits one last start across clients and keeps every unfinished target resum
       (await client.rpc("get_training_session", { p_session_id: oldest.id }))
         .error,
     ).toBeTruthy();
+    const changedChoice = await client
+      .rpc("start_selected_training_session", replacement)
+      .setHeader("x-replace-session", oldest.id);
+    expect(changedChoice.error?.message).toBe("IDEMPOTENCY_CONFLICT");
     // The second device can now start at capacity without naming a run.
     const automatic = await start(secondClient, scenarios[0].id);
     expect(automatic.error).toBeNull();

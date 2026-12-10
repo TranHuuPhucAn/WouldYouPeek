@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import type { SessionSnapshot, SessionSummary, StartSessionRequest } from "@/contracts/session";
+import type { SessionSnapshot, SessionSummary, ReplacementConfirmation } from "@/contracts/session";
 import {
   advanceSession,
   answerSessionItem,
@@ -40,7 +40,7 @@ export function useChallengeSession(
   const request = useRef<AbortController | null>(null);
   const [session] = useState(() => new SessionCommands(initialSession));
   const [oldest, setOldest] = useState<SessionSummary>();
-  const confirmed = useRef<Pick<StartSessionRequest, "replaceSessionId" | "rememberReplacement">>({});
+  const confirmed = useRef<ReplacementConfirmation | { replaceSessionId?: never }>({});
   const startId = useRef<string | null>(null);
   const valid = useRef(true);
   const current = useRef(state);

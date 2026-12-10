@@ -1,24 +1,53 @@
 // Executed only in the runner-owned workspace. The browser receives learner cookies.
-import { randomUUID } from "node:crypto";
-import { fixtureSql } from "../../tests/integration/helpers/database";
+import {
+  createVerifiedCreator,
+  publishScenarioFixture,
+  startSingle,
+  validContent,
+} from "../../tests/integration/helpers/creator-scenarios";
+import {
+  fixtureSql,
+  sqlLiteral,
+} from "../../tests/integration/helpers/database";
 import { createServerClient } from "@supabase/ssr";
 import { createVerifiedTestUser } from "../../tests/integration/helpers/test-users";
 import { getLocalTestConfig } from "../../tests/integration/helpers/local-supabase";
 
 const config = getLocalTestConfig();
 const user = await createVerifiedTestUser();
-// The HTTP suite publishes these distinguishable Scenarios in the disposable catalogue.
-if (["at-capacity", "other-at-capacity"].includes(process.argv[2])) {
-  const ids = fixtureSql(`select id from public.scenarios
-    where is_published and title ~ '^Slot decision [0-9]+$'
-    order by substring(title from '[0-9]+$')::int limit 50`).split("\n");
-  if (ids.length !== 50) throw new Error("Capacity review needs 50 published Scenarios.");
-  for (const scenarioId of ids) {
-    const { error } = await user.client.rpc("start_selected_training_session", {
-      p_request_id: randomUUID(),
-      p_target: { kind: "scenario", scenarioId },
+const account = process.argv[2];
+if (
+  ["at-capacity", "other-at-capacity", "retry-at-capacity"].includes(account)
+) {
+  const creator = await createVerifiedCreator();
+  for (let index = 0; index < 50; index++) {
+    const scenario = await publishScenarioFixture(creator, {
+      ...validContent(),
+      title: `Capacity ${account} run ${index + 1}`,
     });
-    if (error) throw new Error("Could not prepare the capacity review account.");
+    await startSingle(user, scenario.id);
+  }
+  if (account === "retry-at-capacity") {
+    // Fail after the replacement, then lose the acknowledgment of the next
+    // committed start. Sequence increments survive the intentional rollback.
+    fixtureSql(`
+      create sequence private.review_opt_out_attempt;
+      grant usage on sequence private.review_opt_out_attempt to wyp_rpc;
+      create function private.review_opt_out_response() returns trigger
+      language plpgsql set search_path = '' as $$
+      begin
+        case nextval('private.review_opt_out_attempt')
+          when 1 then raise exception 'Simulated start failure';
+          when 2 then perform set_config('response.status', '503', true);
+          else null;
+        end case;
+        return new;
+      end $$;
+      create trigger review_opt_out_response after insert on public.training_sessions
+        for each row when (new.user_id = ${sqlLiteral(user.id)}::uuid
+          and current_setting('request.headers', true)::jsonb ->> 'x-remember-replacement' = 'true')
+        execute function private.review_opt_out_response();
+    `);
   }
 }
 const cookies = new Map<string, string>();
