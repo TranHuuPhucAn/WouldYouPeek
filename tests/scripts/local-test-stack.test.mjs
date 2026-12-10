@@ -290,3 +290,14 @@ test("failed launch preservation stops before reset or local upload enabling", a
   assert.equal(fake.calls.includes("db reset --yes"), false);
   assert.equal(fake.calls.includes("configure-local-capabilities"), false);
 });
+
+test("a ticket review uses the running HTTP app and cancellation still tears it down", async (t) => {
+  const target = prepareTestWorkspace(fixtureProject(t));
+  const fake = pipelineFakes(target);
+  const review = async () => {
+    assert.equal(fake.calls.at(-1), "test:http");
+    throw new Error("review interrupted");
+  };
+  await assert.rejects(runVerificationPipeline(target, { ...fake.options, review }), /review interrupted/);
+  assert.deepEqual(fake.calls.slice(-2), ["stop-app", "stop-worker"]);
+});

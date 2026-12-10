@@ -202,6 +202,21 @@ The runner first verifies additive upgrades from milestone three to four, four t
 
 For local investigation, `npm run test:ci -- --keep` retains its owned disposable database/workspace after the run; the app and validator still stop. Record the printed workspace and clean it up with the validated `stopTestStack()` and `cleanupTestWorkspace()` helpers after investigation. Never substitute the normal project identity. CI uses the default automatic cleanup.
 
+### Review a ticket in the running CI app
+
+From a local terminal with Docker running, pass a ticket with a single **Pages for testing** field. List comma-separated app paths such as `/history, /library/[scenarioId]`. Start from the checkout you intend to review. The runner snapshots its sources, builds the production app, and opens the review prompt after the HTTP suite passes.
+
+```sh
+npm run test:ci -- --review .scratch/active-session-limit/issues/02-continue-from-home.md
+```
+
+At the prompt, use `goto /`, `snapshot`, and `click e3` to inspect and exercise an allowed page. Use `sign-in` to establish a fresh verified local learner before opening a protected page. For text with spaces, enter a JSON argument array such as `["fill", "e3", "My playlist"]`. Use `snapshot --boxes` for geometry or `screenshot` for a PNG under `test-results/review-<run-id>/`. Record the action and observation for each browser criterion. A completed session indicates that teardown ran. The reviewer decides which criteria the observations establish.
+
+The prompt runs Playwright CLI in a fresh Firefox container. Its loopback connections reach the existing production app and its local Auth and Storage services through a separate gateway that enforces the ticket's pages, including redirects and new tabs. A first review builds the browser image. Type `done` to finish, or interrupt the runner to cancel. It removes the attempt's browser, gateway, worker, app, disposable database, and workspace. Ordinary CI completes automatically.
+
+**Database warning.** Review mode applies migrations and writes fixtures to the disposable CI database. The `sign-in` command creates an account there.
+
+
 `db:seed:generate` regenerates SQL from the canonical fixtures; `db:types` regenerates TypeScript from the local schema. Their `:check` counterparts detect drift. These scripts accept no extra remote-target arguments. Type checking generates Next.js route types and checks without the incremental cache. Builds use Webpack; development uses Turbopack.
 
 The GitHub Actions workflow runs clean installation, migration/seed/type checks, unit/component tests, real database/integration tests, type checking and a production build for pull requests into `dev` and `main`, and pushes to those branches. GitHub execution begins when you push; local container checks are recorded separately.

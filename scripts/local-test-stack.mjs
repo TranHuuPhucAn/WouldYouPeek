@@ -1,3 +1,4 @@
+import { ticketReview } from "./ticket-review/session.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:net";
@@ -276,7 +277,7 @@ function assertMediaWorkerRunning(worker) {
 export async function runVerificationPipeline(target, {
   run = runTestCommand, environment = readTestEnvironment, cli = runCli,
   startApp = startTestApp, stopApp = stopTestApp,
-  startWorker = startTestMediaWorker, stopWorker = stopTestApp, signal,
+  startWorker = startTestMediaWorker, stopWorker = stopTestApp, signal, review,
   configureCapabilities = configureLocalCapabilities,
   verifyHostedReadiness = assertLocalHostedReady,
 } = {}) {
@@ -316,6 +317,7 @@ export async function runVerificationPipeline(target, {
     assertMediaWorkerRunning(worker);
     app = await startApp(owned, env, { signal });
     await run("npm", ["run", "test:http"], options);
+    if (review) await review(owned, env, { signal, run });
     assertMediaWorkerRunning(worker);
   } finally {
     try { if (app) await stopApp(app); }
@@ -323,7 +325,7 @@ export async function runVerificationPipeline(target, {
   }
 }
 
-export async function runFullVerification(source = sourceDefault, { keep = false, signal } = {}) {
+export async function runFullVerification(source = sourceDefault, { keep = false, signal, review } = {}) {
   signal?.throwIfAborted();
   const target = prepareTestWorkspace(source);
   let started = false, succeeded = false;
@@ -333,7 +335,7 @@ export async function runFullVerification(source = sourceDefault, { keep = false
     await assertPortsFree();
     started = true; // A failed start may still have created owned resources.
     await startTestStack(target, { signal });
-    await runVerificationPipeline(target, { signal });
+    await runVerificationPipeline(target, { signal, review });
     succeeded = true;
     console.log("[verify] All isolated verification phases passed.");
     return target;
@@ -375,7 +377,13 @@ export async function withVerificationSignals(run) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    if (process.argv.length > 3 || (process.argv.length === 3 && process.argv[2] !== "--keep")) throw new Error("Use npm run test:ci, optionally -- --keep, without target overrides.");
-    await withVerificationSignals((signal) => runFullVerification(sourceDefault, { signal, keep: process.argv[2] === "--keep" }));
+    const args = process.argv.slice(2);
+    let review;
+    if (args.length === 2 && args[0] === "--review") {
+      review = ticketReview(args[1]);
+    } else if (args.length && !(args.length === 1 && args[0] === "--keep")) {
+      throw new Error("Use npm run test:ci, optionally with -- --keep or -- --review <ticket.md>.");
+    }
+    await withVerificationSignals((signal) => runFullVerification(sourceDefault, { signal, review, keep: args[0] === "--keep" }));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
