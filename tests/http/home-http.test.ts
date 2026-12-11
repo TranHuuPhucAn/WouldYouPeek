@@ -237,6 +237,8 @@ describe("Home through the production Next server and real account cookies", () 
     expect(output).toContain("/library/bind-clove-smoke-contest");
     expect(output).toContain("/history");
     expect(output).not.toContain(gatedSession.id);
+    expect(output).not.toContain("New here? Take the Tutorial");
+    expect(output).toContain("/tutorial");
     expectNoPrivatePayload(output);
   });
 

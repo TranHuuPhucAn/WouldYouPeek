@@ -45,11 +45,11 @@ export async function findSession(sessionId: string) {
   if (error) databaseError(error);
   return data;
 }
-export async function listSessions(cursor: string | null) {
+export async function listSessions(cursor: string | null, limit: number) {
   const client = await createServerSupabaseClient();
   const { data, error } = await client.rpc("list_training_sessions", {
     ...(cursor ? { p_cursor: cursor } : {}),
-    p_limit: 20,
+    p_limit: limit,
   });
   if (error) databaseError(error);
   return data;

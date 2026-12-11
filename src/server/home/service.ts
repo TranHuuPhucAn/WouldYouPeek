@@ -17,7 +17,7 @@ import { ApiError } from "@/server/http";
 import { getLibrary, getLibraryScenario } from "@/server/library/service";
 import { getPlayers } from "@/server/players/service";
 import { listPublishedPlaylists } from "@/server/playlists/service";
-import { getActiveSessionSummary } from "@/server/training/service";
+import { getActiveSessionSummary, getHistory } from "@/server/training/service";
 import { HOME_LIMITS, PREFERRED_HOME_SCENARIO_ID } from "./config";
 import { toHomePlayerCard, toHomeScenarioCard } from "./projections";
 
@@ -101,13 +101,14 @@ function selectHomeResume(
 export async function getHomePageData(
   viewer: AccountUser | null,
 ): Promise<HomePageData> {
-  const [library, players, playlists, preferred, active] =
+  const [library, players, playlists, preferred, active, history] =
     await Promise.allSettled([
       getLibrary(),
       getPlayers(),
       listPublishedPlaylists(),
       loadPreferredScenario(),
       viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
+      viewer?.emailVerified ? getHistory(null, 1) : null,
     ]);
   const featured = selectFeaturedScenario(preferred, library);
   return {
@@ -115,6 +116,9 @@ export async function getHomePageData(
     moments: selectHomeMoments(library, featured),
     players: selectHomePlayers(players),
     playlists: selectHomePlaylists(playlists),
+    recommendTutorial:
+      !viewer ||
+      (history.status === "fulfilled" && history.value?.sessions.length === 0),
     resume: selectHomeResume(viewer, active),
   };
 }

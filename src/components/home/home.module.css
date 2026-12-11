@@ -21,6 +21,13 @@
   gap: 24px;
 }
 
+.introActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
 .intro h1 {
   margin: 12px 0 10px;
   font-size: clamp(36px, 4vw, 58px);
@@ -372,48 +379,6 @@
   margin-top: 10px;
 }
 
-.nextSteps {
-  display: grid;
-  gap: 40px;
-}
-
-.guide {
-  border-top: 1px solid var(--line);
-  padding-top: 40px;
-}
-
-.guideSteps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 26px;
-  list-style: none;
-  padding: 0;
-  margin: 26px 0;
-}
-
-.guideSteps li {
-  display: flex;
-  gap: 16px;
-}
-
-.stepNumber {
-  color: var(--coral);
-  font: 13px/1.6 var(--font-mono);
-}
-
-.guideSteps h3 {
-  font-size: 16px;
-  line-height: 1.4;
-  margin-bottom: 8px;
-}
-
-.guideSteps p,
-.guideNote {
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.75;
-}
-
 .creatorInvitation {
   flex-wrap: wrap;
   border: 1px solid var(--line);
@@ -448,9 +413,6 @@
   .featuredMoment {
     padding: 24px;
   }
-  .guideSteps {
-    gap: 18px;
-  }
 }
 
 @media (max-width: 760px) {
@@ -481,10 +443,6 @@
   }
   .featuredMoment h3 {
     font-size: 36px;
-  }
-  .guideSteps {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
   }
   .creatorInvitation {
     padding: 24px;

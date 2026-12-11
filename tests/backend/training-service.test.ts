@@ -132,7 +132,7 @@ describe("training service boundaries", () => {
       sessions: [],
       nextCursor: null,
     });
-    expect(mocks.listSessions).toHaveBeenCalledWith(null);
+    expect(mocks.listSessions).toHaveBeenCalledWith(null, 20);
   });
   it("loads only a verified active summary and does not start a session", async () => {
     mocks.findActiveSessionSummary.mockResolvedValue(null);

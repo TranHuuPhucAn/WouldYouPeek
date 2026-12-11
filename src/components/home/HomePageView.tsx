@@ -11,7 +11,7 @@ import {
   HomePlaylistSection,
   HomeMomentSection,
 } from "./HomeCollections";
-import { HomeNextSteps } from "./HomeNextSteps";
+import { HomeCreatorInvitation } from "./HomeCreatorInvitation";
 import styles from "./home.module.css";
 
 export type HomeViewer = Pick<AccountUser, "role" | "emailVerified"> | null;
@@ -37,16 +37,23 @@ export function HomePageView({
             Study a real moment. Make your call. Compare.
           </p>
         </div>
-        <Link href="/library" prefetch={false} className={styles.browseLink}>
-          Browse Library <span aria-hidden="true">↗</span>
-        </Link>
+        <div className={styles.introActions}>
+          <Link href="/library" prefetch={false} className={styles.browseLink}>
+            Browse Library <span aria-hidden="true">↗</span>
+          </Link>
+          {data.recommendTutorial && (
+            <Link href="/tutorial" prefetch={false} className={styles.textLink}>
+              New here? Take the Tutorial <span aria-hidden="true">→</span>
+            </Link>
+          )}
+        </div>
       </header>
       <HomeResume resume={data.resume} />
       <HomeHero featured={data.featured} />
       <HomePlayerSection section={data.players} />
       <HomePlaylistSection section={data.playlists} />
       <HomeMomentSection section={data.moments} />
-      <HomeNextSteps viewer={viewer} />
+      <HomeCreatorInvitation viewer={viewer} />
       <footer className={styles.footer}>
         <span>MAKE THE CALL. THEN LEARN WHY.</span>
         <span>Would You Peek?</span>
