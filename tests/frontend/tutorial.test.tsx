@@ -1,21 +1,30 @@
-import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import Tutorial from "@/pages/tutorial";
 
-it("lets a reader move between the two illustrated guides by keyboard", async () => {
-  const user = userEvent.setup();
+it("opens directly on the Scenario Card and follows TenZ through the Debrief", () => {
   render(<Tutorial indexable={false} />);
-  const [navigating, scenario] = screen.getAllByRole("tab");
-  expect(navigating).toHaveAccessibleName("Navigating");
-  expect(navigating).toHaveAttribute("aria-selected", "true");
-  expect(scenario).toHaveAccessibleName("Scenario");
-  navigating.focus();
-  await user.keyboard("{ArrowRight}");
-  expect(scenario).toHaveFocus();
-  expect(scenario).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Scenario");
-  await user.keyboard("{ArrowLeft}");
-  expect(navigating).toHaveFocus();
-  expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Navigating");
+  const guide = within(screen.getByRole("main"));
+  expect(guide.queryByRole("tablist")).not.toBeInTheDocument();
+  expect(
+    guide
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent),
+  ).toEqual([
+    "Open the Scenario Card",
+    "Start the attempt",
+    "Use the playback controls",
+    "Watch the Setup",
+    "Read the Decision Point",
+    "Select an answer",
+    "Lock in your call",
+    "Watch the Continuation",
+    "Read the result",
+    "Continue to the Debrief",
+    "Read the reasoning",
+    "Explore other choices",
+    "Revisit the play",
+    "Finish the session",
+    "You’re ready to practice making your own calls.",
+  ]);
 });

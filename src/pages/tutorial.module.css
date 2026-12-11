@@ -1,51 +1,64 @@
-.tabs {
-  display: flex;
-  gap: 24px;
-  border-bottom: 1px solid var(--line);
-}
-.tabs button {
-  padding: 10px 0;
-  background: transparent;
-  font-weight: 700;
-  border-bottom: 2px solid transparent;
-}
-.tabs button[aria-selected="true"] {
-  border-bottom-color: var(--mint);
-}
-.intro {
-  max-width: 65ch;
-  margin: 24px 0 32px;
-  line-height: 1.6;
-}
-.grid {
+.stop {
+  border-top: 1px solid var(--line);
+  padding-block: clamp(1.5rem, 4vw, 3rem);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 24px;
+  gap: 1rem;
 }
-.card {
-  margin: 0;
-  border: 1px solid var(--line);
+.caption {
+  max-width: 70ch;
+}
+.caption h2 {
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  margin: 0.25rem 0 0.5rem;
+}
+.caption p {
+  line-height: 1.55;
+}
+.counter {
+  color: var(--mint);
+  font-weight: 700;
 }
 .picture {
-  background: var(--bg);
-  min-height: 96px;
-  display: grid;
-  place-items: center;
+  position: relative;
 }
-.picture img {
-  max-width: 100%;
-  width: auto;
+.picture img,
+.stop video {
+  display: block;
+  width: 100%;
   height: auto;
 }
-.card figcaption {
-  border-top: 1px solid var(--line);
-  padding: 20px;
+.highlight {
+  position: absolute;
+  border: 3px solid #ffca55;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px #191a1a;
 }
-.card h2 {
-  font-size: 20px;
-  margin-bottom: 8px;
+.highlight b {
+  position: absolute;
+  bottom: 100%;
+  left: -3px;
+  padding: 0 0.35rem;
+  color: #151717;
+  background: #ffca55;
+  font: bold 14px/1.4 system-ui;
 }
-.card p {
-  color: var(--muted);
-  line-height: 1.6;
+.detail {
+  display: none;
+}
+@media (max-width: 700px) {
+  .stop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail {
+    display: block;
+    overflow-x: auto;
+    width: fit-content;
+    max-width: 100%;
+    border: 2px solid #ffca55;
+    border-radius: 4px;
+  }
+  .detail svg {
+    display: block;
+    max-width: none;
+  }
 }
