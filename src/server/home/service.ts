@@ -117,7 +117,7 @@ export async function getHomePageData(
     players: selectHomePlayers(players),
     playlists: selectHomePlaylists(playlists),
     recommendTutorial:
-      !viewer ||
+      !viewer?.emailVerified ||
       (history.status === "fulfilled" && history.value?.sessions.length === 0),
     resume: selectHomeResume(viewer, active),
   };

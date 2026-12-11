@@ -32,7 +32,13 @@ import {
   createVerifiedTestUser,
   type TestUser,
 } from "../integration/helpers/test-users";
-import { api, appOrigin, loginBrowser, type Browser } from "./helpers/browser";
+import {
+  api,
+  appOrigin,
+  loginBrowser,
+  page as visitPage,
+  type Browser,
+} from "./helpers/browser";
 
 function expectPrivateNoStore(response: Response) {
   expect(response.headers.get("cache-control")).toContain("private");
@@ -76,6 +82,7 @@ async function page(browser: Browser | null, rsc = false) {
 }
 
 describe("Home through the production Next server and real account cookies", () => {
+  const tutorialHeading = "Learn how to make your first call.";
   const users: TestUser[] = [];
   const marker = randomUUID();
   const privateAnalysis = `Home private analysis ${marker}`;
@@ -86,7 +93,11 @@ describe("Home through the production Next server and real account cookies", () 
   const publicPlaylist = `Home ordered collection ${marker}`;
   const privateEdit = `Home unpublished edit ${marker}`;
   let owner: TestUser;
-  let a: Browser, b: Browser, empty: Browser, dbUnverified: Browser;
+  let a: Browser,
+    b: Browser,
+    empty: Browser,
+    dbUnverified: Browser,
+    awaitingVerification: Browser;
   let aSession: SessionSnapshot,
     bSession: SessionSnapshot,
     gatedSession: SessionSnapshot;
@@ -118,9 +129,15 @@ describe("Home through the production Next server and real account cookies", () 
       publicPlaylist,
     );
 
-    for (let index = 0; index < 4; index++)
+    for (let index = 0; index < 5; index++)
       users.push(await createVerifiedTestUser());
-    [a, b, empty, dbUnverified] = await Promise.all(users.map(loginBrowser));
+    [a, b, empty, dbUnverified, awaitingVerification] = await Promise.all(
+      users.map(loginBrowser),
+    );
+    // Retain a real signed-in cookie while exercising the Auth email verification gate.
+    fixtureSql(
+      `update auth.users set email_confirmed_at=null where id=${sqlLiteral(users[4].id)};`,
+    );
     const firstStart = await api<CreateSessionResponse>(a, "/api/sessions", {
       requestId: randomUUID(),
       target: { kind: "playlist", playlistId: playlist.id },
@@ -195,6 +212,7 @@ describe("Home through the production Next server and real account cookies", () 
       const output = await page(null, rsc);
       // The punctuation is a separate styled node in HTML and the RSC tree.
       expect(output).toContain("Your film room");
+      expect(output).toContain(tutorialHeading);
       expect(output).toContain("/library/bind-clove-smoke-contest");
       for (const scenario of catalogue.data.scenarios
         .filter((item) => item.id !== "bind-clove-smoke-contest")
@@ -217,6 +235,7 @@ describe("Home through the production Next server and real account cookies", () 
     async (rsc) => {
       const first = await page(a, rsc);
       expect(first).toContain(`/play/${aSession.id}`);
+      expect(first).not.toContain(tutorialHeading);
       expect(first).not.toContain(bSession.id);
       expect(first).not.toContain(gatedSession.id);
       expectNoPrivatePayload(first);
@@ -237,7 +256,7 @@ describe("Home through the production Next server and real account cookies", () 
     expect(output).toContain("/library/bind-clove-smoke-contest");
     expect(output).toContain("/history");
     expect(output).not.toContain(gatedSession.id);
-    expect(output).not.toContain("New here? Take the Tutorial");
+    expect(output).not.toContain(tutorialHeading);
     expect(output).toContain("/tutorial");
     expectNoPrivatePayload(output);
   });
@@ -266,6 +285,49 @@ describe("Home through the production Next server and real account cookies", () 
     const saved = await api<SessionSnapshot>(a, `/api/sessions/${aSession.id}`);
     expect(saved.response.status).toBe(200);
     expect(saved.data).toEqual(aSession);
+  });
+
+  it("offers the Tutorial while a signed-in player awaits verification", async () => {
+    const home = await page(awaitingVerification);
+    expect(home).toContain("Verify your email");
+    expect(home).toContain(tutorialHeading);
+  });
+
+  it("keeps the invitation through previews and retires it from the first start through completion", async () => {
+    expect(await page(empty)).toContain(tutorialHeading);
+    for (const path of ["/tutorial", `/library/${secondScenario.id}`]) {
+      expect((await visitPage(empty, path)).response.status).toBe(200);
+      expect(await page(empty)).toContain(tutorialHeading);
+    }
+    const start = await api<CreateSessionResponse>(empty, "/api/sessions", {
+      requestId: randomUUID(),
+      target: { kind: "scenario", scenarioId: secondScenario.id },
+    });
+    expect(start.response.status).toBe(200);
+    expect(await page(empty)).not.toContain(tutorialHeading);
+    const session = start.data.session;
+    const item = session.items[0];
+    const answer = await api<SessionMutationResponse>(
+      empty,
+      `/api/sessions/${session.id}/items/${item.id}/answer`,
+      {
+        requestId: randomUUID(),
+        expectedRevision: session.revision,
+        optionId: item.challenge.options[0].id,
+      },
+    );
+    expect(answer.response.status).toBe(200);
+    const finish = await api<SessionMutationResponse>(
+      empty,
+      `/api/sessions/${session.id}/advance`,
+      {
+        requestId: randomUUID(),
+        expectedRevision: answer.data.session.revision,
+        fromItemId: item.id,
+      },
+    );
+    expect(finish.data.session.phase).toBe("completed");
+    expect(await page(empty)).not.toContain(tutorialHeading);
   });
 
   it("keeps a creator's unpublished edits out of Home while displaying the current publication", async () => {

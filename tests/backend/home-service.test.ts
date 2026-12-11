@@ -334,6 +334,7 @@ describe("Home bounded read composition", () => {
         emailVerified: false,
       });
       expect(result.resume).toEqual({ status: "unverified" });
+      expect(result.recommendTutorial).toBe(true);
       expect(mocks.getActiveSessionSummary).not.toHaveBeenCalled();
       expect(result.featured.status).toBe("ready");
     },
