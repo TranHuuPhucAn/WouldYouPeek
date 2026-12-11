@@ -1,10 +1,21 @@
 import Link from "next/link";
 import type { AccountUser } from "@/contracts/auth";
 import { NavigationLinks } from "./NavigationLinks";
-export function SiteHeader({ viewer }: { viewer: AccountUser | null }) {
+export function SiteHeader({
+  viewer,
+  tutorial = false,
+}: {
+  viewer: AccountUser | null;
+  tutorial?: boolean;
+}) {
   return (
     <header className="site-header">
-      <Link className="brand" href="/" aria-label="Would You Peek home">
+      <Link
+        prefetch={tutorial ? false : undefined}
+        className="brand"
+        href="/"
+        aria-label="Would You Peek home"
+      >
         <span className="brand-mark" aria-hidden="true">
           +
         </span>
@@ -13,6 +24,7 @@ export function SiteHeader({ viewer }: { viewer: AccountUser | null }) {
         </span>
       </Link>
       <NavigationLinks
+        tutorial={tutorial}
         signedIn={!!viewer}
         creator={viewer?.role === "creator"}
       />

@@ -1,0 +1,46 @@
+.tabs {
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  padding: 10px 0;
+  background: transparent;
+  font-weight: 700;
+  border-bottom: 2px solid var(--mint);
+}
+.intro {
+  max-width: 65ch;
+  margin: 24px 0 32px;
+  line-height: 1.6;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 24px;
+}
+.card {
+  margin: 0;
+  border: 1px solid var(--line);
+}
+.picture {
+  background: var(--bg);
+  min-height: 96px;
+  display: grid;
+  place-items: center;
+}
+.picture img {
+  max-width: 100%;
+  width: auto;
+  height: auto;
+}
+.card figcaption {
+  border-top: 1px solid var(--line);
+  padding: 20px;
+}
+.card h2 {
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+.card p {
+  color: var(--muted);
+  line-height: 1.6;
+}
