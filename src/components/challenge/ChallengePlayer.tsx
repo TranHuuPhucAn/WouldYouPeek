@@ -23,6 +23,7 @@ import { ScenarioHeader, type ScenarioPhase } from "./ScenarioHeader";
 import { ScenarioContext } from "./ScenarioContext";
 import { ScenarioPlayback } from "./ScenarioPlayback";
 import { ScenarioStage } from "@/components/challenge/ScenarioStage";
+import { ScenarioCollision } from "./ScenarioCollision";
 import { ReplayScenario } from "./ReplayScenario";
 import { ReviewControls } from "./ReviewControls";
 
@@ -173,6 +174,12 @@ export function ChallengePlayer({
     !terminal &&
     !identityChanged &&
     state.phase !== "auth-required";
+  if (
+    !identityChanged &&
+    state.phase !== "auth-required" &&
+    state.snapshot.scenarioOwner !== undefined
+  )
+    return <ScenarioCollision snapshot={state.snapshot} viewerId={viewer.id} />;
   return (
     <div>
       {session.oldest && (

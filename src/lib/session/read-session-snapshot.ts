@@ -46,6 +46,31 @@ export function readSessionSnapshot(
   )
     return invalid();
 
+  let scenarioOwner: SessionSnapshot["scenarioOwner"];
+  if (input.scenarioOwner !== undefined) {
+    if (phase !== "setup" || metadata.target.kind === "scenario")
+      return invalid();
+    const owner = input.scenarioOwner;
+    if (owner === null) scenarioOwner = null;
+    else if (
+      typeof owner === "object" &&
+      "id" in owner &&
+      isUuid(owner.id) &&
+      owner.id !== id &&
+      "title" in owner &&
+      typeof owner.title === "string" &&
+      "revision" in owner &&
+      typeof owner.revision === "number" &&
+      Number.isSafeInteger(owner.revision) &&
+      owner.revision >= 0
+    )
+      scenarioOwner = {
+        id: owner.id,
+        title: owner.title,
+        revision: owner.revision,
+      };
+    else return invalid();
+  }
   const total = input.items.length;
   if (!hasValidScenarioCount(total, metadata)) return invalid();
 
@@ -141,6 +166,7 @@ export function readSessionSnapshot(
   return {
     id,
     ...metadata,
+    ...(scenarioOwner !== undefined && { scenarioOwner }),
     ...(replayRevisions && { replayRevisions }),
     createdAt,
     updatedAt,

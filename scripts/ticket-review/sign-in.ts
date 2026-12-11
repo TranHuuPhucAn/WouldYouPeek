@@ -62,23 +62,24 @@ if (
     `);
   }
 }
+async function answer(session: SessionSnapshot) {
+  const item = session.items[session.currentIndex!];
+  return (
+    await rpc<SessionMutationResponse>(user.client, "submit_session_answer", {
+      p_request_id: crypto.randomUUID(),
+      p_expected_revision: session.revision,
+      p_session_id: session.id,
+      p_item_id: item.id,
+      p_option_id: item.challenge.options[0].id,
+    })
+  ).session;
+}
+
 if (account === "replay-at-capacity") {
   const creator = await createVerifiedCreator();
   await saveProfile(creator, "Replay coach");
   const publish = (title: string) =>
     publishScenarioFixture(creator, { ...validContent(), title });
-  async function answer(session: SessionSnapshot) {
-    const item = session.items[session.currentIndex!];
-    return (
-      await rpc<SessionMutationResponse>(user.client, "submit_session_answer", {
-        p_request_id: crypto.randomUUID(),
-        p_expected_revision: session.revision,
-        p_session_id: session.id,
-        p_item_id: item.id,
-        p_option_id: item.challenge.options[0].id,
-      })
-    ).session;
-  }
   const standalone = await publish("Standalone replay");
   await finishSession(user, await startSingle(user, standalone.id));
   const active = await answer(await startSingle(user, standalone.id));
@@ -106,6 +107,39 @@ if (account === "replay-at-capacity") {
     where id in (${sqlLiteral(active.id)}::uuid, ${sqlLiteral(first.id)}::uuid)`);
   for (let index = 1; index <= 48; index++)
     await startSingle(user, (await publish(`Unrelated run ${index}`)).id);
+}
+if (
+  ["scenario-collision", "playlist-transfer", "playlist-race"].includes(account)
+) {
+  const creator = await createVerifiedCreator();
+  await saveProfile(creator, "Decision coach");
+  const publish = (title: string) =>
+    publishScenarioFixture(creator, { ...validContent(), title });
+  const shared = await publish("Shared decision");
+  for (const name of ["North", "South"]) {
+    const first = await publish(name + " opening");
+    const playlist = await publishPlaylist(
+      creator,
+      [selected(first), selected(shared)],
+      name + " Playlist",
+    );
+    const opening = await answer((await startPlaylist(user, playlist)).session);
+    if (account === "playlist-transfer" && name === "North") {
+      const next = await rpc<SessionMutationResponse>(
+        user.client,
+        "advance_training_session",
+        {
+          p_session_id: opening.id,
+          p_expected_revision: opening.revision,
+          p_request_id: crypto.randomUUID(),
+          p_from_item_id: opening.items[0].id,
+        },
+      );
+      await answer(next.session);
+    }
+  }
+  if (account === "scenario-collision")
+    await answer(await startSingle(user, shared.id));
 }
 const cookies = new Map<string, string>();
 const client = createServerClient(config.url, config.publishableKey, {
