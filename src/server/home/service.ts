@@ -108,7 +108,7 @@ export async function getHomePageData(
       listPublishedPlaylists(),
       loadPreferredScenario(),
       viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
-      viewer?.emailVerified ? getHistory() : null,
+      viewer?.emailVerified ? getHistory(null, 1) : null,
     ]);
   const featured = selectFeaturedScenario(preferred, library);
   return {

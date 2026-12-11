@@ -27,10 +27,10 @@ export async function getSession(sessionId: string) {
   await requireVerifiedUser();
   return toSessionSnapshot(await repository.findSession(parseUuid(sessionId)));
 }
-export async function getHistory(cursor?: string | null) {
+export async function getHistory(cursor?: string | null, limit = 20) {
   await requireVerifiedUser();
   return toHistoryResponse(
-    await repository.listSessions(parseHistoryCursor(cursor)),
+    await repository.listSessions(parseHistoryCursor(cursor), limit),
   );
 }
 export async function answerSessionItem(
