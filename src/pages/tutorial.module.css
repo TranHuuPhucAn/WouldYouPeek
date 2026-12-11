@@ -1,51 +1,178 @@
-.tabs {
-  display: flex;
-  gap: 24px;
-  border-bottom: 1px solid var(--line);
+.stop {
+  --caption-height: 8rem;
+  --media-gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+  padding-block: clamp(1.5rem, 4vw, 3rem);
+  display: grid;
+  gap: var(--media-gap);
 }
-.tabs button {
-  padding: 10px 0;
-  background: transparent;
+.caption {
+  min-height: var(--caption-height);
+}
+.caption h2 {
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  line-height: 1.15;
+  margin: 0.25rem 0 0.5rem;
+}
+.caption p {
+  line-height: 1.55;
+}
+.counter {
+  color: var(--mint);
   font-weight: 700;
-  border-bottom: 2px solid transparent;
 }
-.tabs button[aria-selected="true"] {
-  border-bottom-color: var(--mint);
-}
-.intro {
-  max-width: 65ch;
-  margin: 24px 0 32px;
-  line-height: 1.6;
-}
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 24px;
-}
-.card {
-  margin: 0;
-  border: 1px solid var(--line);
-}
-.picture {
-  background: var(--bg);
-  min-height: 96px;
-  display: grid;
-  place-items: center;
-}
-.picture img {
-  max-width: 100%;
-  width: auto;
+.picture img:not([hidden]),
+.stop video {
+  display: block;
+  width: 100%;
   height: auto;
 }
-.card figcaption {
-  border-top: 1px solid var(--line);
-  padding: 20px;
+.highlight {
+  position: absolute;
+  border: 3px solid #ffca55;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px #191a1a;
 }
-.card h2 {
-  font-size: 20px;
-  margin-bottom: 8px;
+.highlight b {
+  position: absolute;
+  bottom: 100%;
+  left: -3px;
+  padding: 0 0.35rem;
+  color: #151717;
+  background: #ffca55;
+  font: bold 14px/1.4 system-ui;
 }
-.card p {
-  color: var(--muted);
-  line-height: 1.6;
+.detail {
+  display: none;
+}
+@media (max-width: 700px) {
+  .detail {
+    display: block;
+    overflow-x: auto;
+    width: fit-content;
+    max-width: 100%;
+    border: 2px solid #ffca55;
+    border-radius: 4px;
+  }
+  .crop {
+    position: relative;
+    overflow: hidden;
+  }
+  .crop img {
+    position: absolute;
+    display: block;
+    max-width: none;
+  }
+}
+
+.walkthrough {
+  width: min(100%, calc(100vw - 10rem));
+  margin: 1.25rem auto 3rem;
+}
+.walkthrough > header {
+  margin-bottom: 1rem;
+}
+.closingActions {
+  display: flex;
+  gap: 0.75rem;
+}
+.mediaRow {
+  position: relative;
+  --arrow-size: 36px;
+  --arrow-gap: 6px;
+  /* Leave room below the picture when the count is scrolled into view. */
+  width: min(
+    100%,
+    max(
+      16rem,
+      calc(
+        (100svh - var(--caption-height) - var(--media-gap) - 1rem) *
+          var(--capture-ratio)
+      )
+    )
+  );
+  margin-inline: auto;
+}
+.picture {
+  width: 100%;
+  display: block;
+  position: relative;
+  aspect-ratio: var(--capture-ratio);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.previous,
+.next {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--arrow-size);
+  height: var(--arrow-size);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid white;
+  border-radius: 50%;
+  background: var(--bg);
+  color: white;
+  cursor: pointer;
+}
+.previous {
+  right: calc(100% + var(--arrow-gap));
+}
+.next {
+  left: calc(100% + var(--arrow-gap));
+}
+.previous:disabled,
+.next:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mediaRow svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (min-width: 701px) and (max-width: 900px) {
+  .stop {
+    --caption-height: 10rem;
+  }
+}
+@media (max-width: 700px) {
+  .walkthrough,
+  .mediaRow {
+    width: 100%;
+  }
+  .previous {
+    inset: 0 auto 0 0;
+    transform: none;
+    width: 50%;
+    height: 100%;
+    background: transparent;
+    color: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+  .next {
+    display: none;
+  }
+  .stop {
+    --caption-height: 13.5rem;
+    margin-inline: calc(-1 * var(--page-gutter));
+  }
+  .caption {
+    margin-inline: var(--page-gutter);
+  }
+  .detail {
+    max-width: calc(100% - 4rem);
+    justify-self: center;
+  }
 }
