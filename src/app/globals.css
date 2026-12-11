@@ -3182,10 +3182,13 @@ select:focus-visible {
   --picture-ratio: 1.77777778;
   container-type: inline-size;
 }
-.scenario-screen {
-  --picture-width: min(100%, calc(100dvh * var(--picture-ratio)));
+.scenario-screen,
+.scenario-screen-width {
+  --picture-width: min(100%, calc(100dvh * var(--picture-ratio, 1.77777778)));
   width: min(100%, max(30rem, var(--picture-width)));
   margin-inline: auto;
+}
+.scenario-screen {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:

@@ -148,10 +148,22 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
         </header>
 
         <section className={styles.stop}>
+          <div className={styles.caption} aria-live="polite" aria-atomic="true">
+            <p className={styles.counter}>
+              Stop {index + 1} of {stops.length}
+            </p>
+            <h2>{stop.title}</h2>
+            {stop.caption && <p>{stop.caption}</p>}
+            {index === stops.length - 1 && (
+              <Link href="/library" className="button button-primary">
+                Explore
+              </Link>
+            )}
+          </div>
           <button
             hidden={!stop.image && !stop.video}
             type="button"
-            className={styles.picture}
+            className={`scenario-screen-width ${styles.picture}`}
             style={
               {
                 "--capture-ratio": captureSize.width / captureSize.height,
@@ -191,18 +203,6 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
             )}
             {stop.video && <DebriefScroll video={stop.video} alt={stop.alt} />}
           </button>
-          <div className={styles.caption} aria-live="polite" aria-atomic="true">
-            <p className={styles.counter}>
-              Stop {index + 1} of {stops.length}
-            </p>
-            <h2>{stop.title}</h2>
-            {stop.caption && <p>{stop.caption}</p>}
-            {index === stops.length - 1 && (
-              <Link href="/library" className="button button-primary">
-                Explore
-              </Link>
-            )}
-          </div>
           {stop.showCloseUp && (
             <CloseUp key={stop.image} stop={stop} pictureReady={pictureReady} />
           )}

@@ -26,9 +26,14 @@ it("opens directly on the Scenario Card and follows TenZ through the Debrief", a
     "You’re ready to practice making your own calls.",
   ];
   for (const [index, title] of titles.entries()) {
-    expect(guide.getByRole("heading", { level: 2 })).toHaveTextContent(title);
+    const heading = guide.getByRole("heading", { level: 2 });
+    expect(heading).toHaveTextContent(title);
     expect(guide.getByText(`Stop ${index + 1} of 15`)).toBeVisible();
     if (index < titles.length - 1) {
+      const picture = guide.getByRole("button", {
+        name: /Advance to next stop/,
+      });
+      expect(heading).toAppearBefore(picture);
       expect(guide.queryByRole("link", { name: "Explore" })).toBeNull();
       await user.click(guide.getByRole("button", { name: "Next stop" }));
     }

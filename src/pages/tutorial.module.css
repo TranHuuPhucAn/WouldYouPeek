@@ -72,16 +72,13 @@
   background: var(--bg);
 }
 .walkthrough {
-  max-width: 1000px;
   margin: 1.25rem auto 3rem;
-  padding-inline: 2.5rem;
 }
 .walkthrough > header {
   margin-bottom: 1rem;
 }
 .picture {
   position: relative;
-  width: min(100%, max(300px, calc((100svh - 23rem) * var(--capture-ratio))));
   justify-self: center;
   aspect-ratio: var(--capture-ratio);
   padding: 0;
@@ -119,11 +116,10 @@
   cursor: default;
 }
 @media (max-width: 700px) {
-  .walkthrough {
-    padding-inline: 0;
+  .stop {
+    margin-inline: calc(-1 * var(--page-gutter));
   }
   .caption,
-  .picture,
   .detail {
     max-width: calc(100% - 4rem);
     justify-self: center;
