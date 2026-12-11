@@ -35,7 +35,7 @@ export function ScenarioCollision({
     }
   }
   return (
-    <main className="play-shell">
+    <section className="status-panel">
       <span className="eyebrow">
         {snapshot.title} · Scenario {snapshot.currentIndex! + 1} of{" "}
         {snapshot.items.length}
@@ -75,6 +75,6 @@ export function ScenarioCollision({
         </>
       )}
       {error && <p role="alert">{error}</p>}
-    </main>
+    </section>
   );
 }

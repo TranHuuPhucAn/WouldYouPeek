@@ -126,6 +126,9 @@ it("offers Resume and Restart when the current Scenario is already active elsewh
   expect(screen.getByRole("button", { name: "Resume" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Restart" })).toBeVisible();
   expect(
+    screen.getByRole("button", { name: "End session early" }),
+  ).toBeVisible();
+  expect(
     screen.queryByRole("button", { name: /Continue to decision/ }),
   ).toBeNull();
 });

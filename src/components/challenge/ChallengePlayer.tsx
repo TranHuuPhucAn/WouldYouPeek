@@ -174,12 +174,6 @@ export function ChallengePlayer({
     !terminal &&
     !identityChanged &&
     state.phase !== "auth-required";
-  if (
-    !identityChanged &&
-    state.phase !== "auth-required" &&
-    state.snapshot.scenarioOwner !== undefined
-  )
-    return <ScenarioCollision snapshot={state.snapshot} viewerId={viewer.id} />;
   return (
     <div>
       {session.oldest && (
@@ -237,6 +231,8 @@ export function ChallengePlayer({
                 Sign in
               </Link>
             </div>
+          ) : state.snapshot.scenarioOwner !== undefined ? (
+            <ScenarioCollision snapshot={state.snapshot} viewerId={viewer.id} />
           ) : challenge && item ? (
             <>
               <ScenarioHeader
@@ -358,22 +354,6 @@ export function ChallengePlayer({
                   disabled={decisionPending || endOpen || report.open}
                 />
               )}
-              {answeredCount < state.snapshot.items.length && (
-                <div className="session-end-action" tabIndex={-1}>
-                  <button
-                    className="text-button"
-                    disabled={state.pending || state.unresolved || report.open}
-                    onClick={() => setEndOpen(true)}
-                  >
-                    End session early
-                  </button>
-                  {(state.pending || state.unresolved) && (
-                    <p className="quiet-note">
-                      Confirm the pending save before ending this session.
-                    </p>
-                  )}
-                </div>
-              )}
               <div className="report-entry">
                 <button
                   className="text-button"
@@ -396,6 +376,24 @@ export function ChallengePlayer({
               </div>
             </>
           ) : null}
+          {!identityChanged &&
+            state.phase !== "auth-required" &&
+            answeredCount < state.snapshot.items.length && (
+              <div className="session-end-action" tabIndex={-1}>
+                <button
+                  className="text-button"
+                  disabled={state.pending || state.unresolved || report.open}
+                  onClick={() => setEndOpen(true)}
+                >
+                  End session early
+                </button>
+                {(state.pending || state.unresolved) && (
+                  <p className="quiet-note">
+                    Confirm the pending save before ending this session.
+                  </p>
+                )}
+              </div>
+            )}
         </main>
       )}
       <EndSessionDialog
