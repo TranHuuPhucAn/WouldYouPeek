@@ -152,12 +152,16 @@
   flex-wrap: wrap;
   gap: 12px;
   padding: 16px 20px;
+}
+
+.tutorialFooter > span {
   color: var(--muted);
   font: 11px/1.7 var(--font-mono);
 }
 
 .tutorialFooter a {
   margin-left: auto;
+  gap: 4px;
 }
 
 .heroNote {

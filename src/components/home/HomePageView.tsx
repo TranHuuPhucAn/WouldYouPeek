@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import type { AccountUser } from "@/contracts/auth";
 import type {
@@ -72,11 +71,10 @@ function HomeTutorial() {
       </div>
       <figure className={styles.tutorialCard}>
         <div className={styles.tutorialFrame}>
-          <Image
+          <img
             src="/tutorial/decision.png"
             width={1280}
             height={900}
-            sizes="(max-width: 760px) 100vw, 55vw"
             alt="TenZ on Bind. You are finishing your reload while your team takes A. What do you do next?"
           />
         </div>
