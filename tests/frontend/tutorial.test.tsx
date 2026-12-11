@@ -44,6 +44,12 @@ it("retraces stops with the picture, keyboard and previous arrow", async () => {
   expect(screen.getByText("Stop 2 of 15")).toBeVisible();
   await user.keyboard("{ArrowRight}");
   expect(screen.getByText("Stop 3 of 15")).toBeVisible();
+  screen
+    .getByRole("region", {
+      name: /Close-up of Use the playback controls/,
+      hidden: true,
+    })
+    .focus();
   await user.keyboard("{ArrowLeft}");
   expect(screen.getByText("Stop 2 of 15")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Previous stop" }));

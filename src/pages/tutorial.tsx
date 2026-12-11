@@ -140,11 +140,6 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
               role="region"
               aria-label={`Close-up of ${stop.title}`}
               tabIndex={0}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-                  event.stopPropagation();
-                }
-              }}
             >
               <svg
                 aria-hidden="true"
