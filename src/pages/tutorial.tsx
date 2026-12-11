@@ -42,6 +42,44 @@ function DebriefScroll({ video, alt }: { video: string; alt: string }) {
   );
 }
 
+function CloseUp({
+  stop,
+  pictureReady,
+}: {
+  stop: Extract<(typeof stops)[number], { image: string }>;
+  pictureReady: boolean;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div
+      className={styles.detail}
+      style={{
+        visibility: pictureReady && loaded ? "visible" : "hidden",
+      }}
+      role="region"
+      aria-label={`Close-up of ${stop.title}`}
+      tabIndex={0}
+    >
+      <div
+        className={styles.crop}
+        style={{ width: stop.highlight.width, height: stop.highlight.height }}
+      >
+        <img
+          alt=""
+          ref={(node) => {
+            if (node?.complete && node.naturalWidth) setLoaded(true);
+          }}
+          src={`/tutorial/${stop.image}`}
+          onLoad={() => setLoaded(true)}
+          width={captureSize.width}
+          height={captureSize.height}
+          style={{ left: -stop.highlight.x, top: -stop.highlight.y }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function getStaticProps() {
   return {
     props: { indexable: process.env.WYP_RELEASE_ENVIRONMENT === "production" },
@@ -51,6 +89,23 @@ export function getStaticProps() {
 export default function Tutorial({ indexable }: { indexable: boolean }) {
   const [index, setIndex] = useState(0);
   const stop = stops[index];
+  const [readyImages, setReadyImages] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const pictureReady = !!stop.image && readyImages.has(stop.image);
+  const images = new Set(readyImages);
+  if (stop.image) images.add(stop.image);
+  if (pictureReady) {
+    const upcoming = stops
+      .slice(index + 1)
+      .find((item) => item.image && item.image !== stop.image);
+    if (upcoming?.image) images.add(upcoming.image);
+  }
+  function markReady(image: string) {
+    setReadyImages((ready) =>
+      ready.has(image) ? ready : new Set(ready).add(image),
+    );
+  }
   function next() {
     setIndex((current) => Math.min(current + 1, stops.length - 1));
   }
@@ -103,24 +158,39 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
             >
               {stop.image && (
                 <>
-                  <img
-                    src={`/tutorial/${stop.image}`}
-                    alt={stop.alt}
-                    width={captureSize.width}
-                    height={captureSize.height}
-                  />
-                  <span
-                    aria-hidden="true"
-                    className={styles.highlight}
-                    style={{
-                      left: `${(stop.highlight.x / captureSize.width) * 100}%`,
-                      top: `${(stop.highlight.y / captureSize.height) * 100}%`,
-                      width: `${(stop.highlight.width / captureSize.width) * 100}%`,
-                      height: `${(stop.highlight.height / captureSize.height) * 100}%`,
-                    }}
-                  >
-                    <b>{index + 1}</b>
-                  </span>
+                  {[...images].map((image) => (
+                    <img
+                      key={image}
+                      src={`/tutorial/${image}`}
+                      alt={image === stop.image ? stop.alt : ""}
+                      hidden={image !== stop.image || !pictureReady}
+                      width={captureSize.width}
+                      height={captureSize.height}
+                      onLoad={() => markReady(image)}
+                      ref={(node) => {
+                        if (
+                          node?.complete &&
+                          node.naturalWidth &&
+                          !readyImages.has(image)
+                        )
+                          markReady(image);
+                      }}
+                    />
+                  ))}
+                  {pictureReady && (
+                    <span
+                      aria-hidden="true"
+                      className={styles.highlight}
+                      style={{
+                        left: `${(stop.highlight.x / captureSize.width) * 100}%`,
+                        top: `${(stop.highlight.y / captureSize.height) * 100}%`,
+                        width: `${(stop.highlight.width / captureSize.width) * 100}%`,
+                        height: `${(stop.highlight.height / captureSize.height) * 100}%`,
+                      }}
+                    >
+                      <b>{index + 1}</b>
+                    </span>
+                  )}
                 </>
               )}
               {stop.video && (
@@ -141,25 +211,7 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
             )}
           </div>
           {stop.showCloseUp && (
-            <div
-              className={styles.detail}
-              role="region"
-              aria-label={`Close-up of ${stop.title}`}
-              tabIndex={0}
-            >
-              <svg
-                aria-hidden="true"
-                width={stop.highlight.width}
-                height={stop.highlight.height}
-                viewBox={`${stop.highlight.x} ${stop.highlight.y} ${stop.highlight.width} ${stop.highlight.height}`}
-              >
-                <image
-                  href={`/tutorial/${stop.image}`}
-                  width={captureSize.width}
-                  height={captureSize.height}
-                />
-              </svg>
-            </div>
+            <CloseUp key={stop.image} stop={stop} pictureReady={pictureReady} />
           )}
         </section>
         <button

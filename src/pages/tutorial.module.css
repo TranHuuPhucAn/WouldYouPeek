@@ -18,7 +18,7 @@
   color: var(--mint);
   font-weight: 700;
 }
-.picture img,
+.picture img:not([hidden]),
 .stop video {
   display: block;
   width: 100%;
@@ -54,7 +54,12 @@
     border: 2px solid #ffca55;
     border-radius: 4px;
   }
-  .detail svg {
+  .crop {
+    position: relative;
+    overflow: hidden;
+  }
+  .crop img {
+    position: absolute;
     display: block;
     max-width: none;
   }
@@ -78,6 +83,7 @@
   position: relative;
   width: min(100%, max(300px, calc((100svh - 23rem) * var(--capture-ratio))));
   justify-self: center;
+  aspect-ratio: var(--capture-ratio);
   padding: 0;
   border: 0;
   background: transparent;

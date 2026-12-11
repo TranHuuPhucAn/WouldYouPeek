@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import Tutorial from "@/pages/tutorial";
@@ -45,10 +45,22 @@ it("retraces stops with the picture, keyboard and previous arrow", async () => {
   render(<Tutorial indexable={false} />);
   await user.keyboard("{ArrowLeft}");
   expect(screen.getByText("Stop 1 of 15")).toBeVisible();
-  await user.click(screen.getByRole("img", { name: /Library card/ }));
+  await user.click(
+    screen.getByRole("button", { name: /Advance to next stop/ }),
+  );
   expect(screen.getByText("Stop 2 of 15")).toBeVisible();
   await user.keyboard("{ArrowRight}");
   expect(screen.getByText("Stop 3 of 15")).toBeVisible();
+  const crop = screen.getByLabelText("Close-up of Use the playback controls");
+  expect(crop).not.toBeVisible();
+  fireEvent.load(
+    screen
+      .getByRole("button", { name: /Advance to next stop/ })
+      .querySelector('img[src="/tutorial/setup-controls.png"]')!,
+  );
+  expect(crop).not.toBeVisible();
+  fireEvent.load(crop.querySelector("img")!);
+  expect(crop).toBeVisible();
   screen
     .getByRole("region", {
       name: /Close-up of Use the playback controls/,
@@ -59,4 +71,54 @@ it("retraces stops with the picture, keyboard and previous arrow", async () => {
   expect(screen.getByText("Stop 2 of 15")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Previous stop" }));
   expect(screen.getByText("Stop 1 of 15")).toBeVisible();
+});
+
+it("reveals the selected frame only when its screenshot loads", async () => {
+  const user = userEvent.setup();
+  render(<Tutorial indexable={false} />);
+  const picture = screen.getByRole("button", { name: /Advance to next stop/ });
+  const first = picture.querySelector('img[src="/tutorial/library.png"]')!;
+  expect(screen.queryByText("1")).toBeNull();
+  await user.click(picture);
+  expect(screen.getByText("Start the attempt")).toBeVisible();
+  fireEvent.load(first);
+  expect(screen.queryByText("1")).toBeNull();
+  expect(screen.queryByText("2")).toBeNull();
+  fireEvent.load(picture.querySelector('img[src="/tutorial/start.png"]')!);
+  expect(screen.getByText("2")).toBeVisible();
+});
+
+it("loads the next distinct screenshot ahead of navigation and reuses ready pictures", async () => {
+  const user = userEvent.setup();
+  render(<Tutorial indexable={false} />);
+  await user.keyboard("{ArrowRight}{ArrowRight}");
+  const picture = screen.getByRole("button", { name: /Advance to next stop/ });
+  const setup = picture.querySelector(
+    'img[src="/tutorial/setup-controls.png"]',
+  )!;
+  fireEvent.load(setup);
+  const decision = picture.querySelector('img[src="/tutorial/decision.png"]');
+  expect(decision).toBeInTheDocument();
+  fireEvent.load(decision!);
+  expect(decision).not.toBeVisible();
+  await user.keyboard("{ArrowRight}");
+  expect(setup).toBeVisible();
+  expect(screen.getByText("4")).toBeVisible();
+  await user.keyboard("{ArrowRight}");
+  expect(decision).toBeVisible();
+  expect(screen.getByText("5")).toBeVisible();
+  await user.keyboard("{ArrowLeft}");
+  expect(setup).toBeVisible();
+  expect(screen.getByText("4")).toBeVisible();
+});
+
+it("keeps the caption and navigation available after a screenshot fails", async () => {
+  const user = userEvent.setup();
+  render(<Tutorial indexable={false} />);
+  const picture = screen.getByRole("button", { name: /Advance to next stop/ });
+  fireEvent.error(picture.querySelector("img")!);
+  expect(screen.getByText(/You can read the situation/)).toBeVisible();
+  expect(screen.queryByText("1")).toBeNull();
+  await user.click(picture);
+  expect(screen.getByText("Start the attempt")).toBeVisible();
 });
