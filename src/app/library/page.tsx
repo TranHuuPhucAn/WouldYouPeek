@@ -16,7 +16,7 @@ import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
 
 import { ReplayItems } from "@/components/library/ReplayItems";
 import {
-  getActivePlaylistScenarios,
+  getActiveScenarios,
   getReplayItems,
 } from "@/server/library/service";
 
@@ -43,7 +43,7 @@ export default async function LibraryPage({
         : listPublishedPlaylists({ query, untouched }),
       viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
       viewer?.emailVerified ? getReplayItems() : [],
-      viewer?.emailVerified ? getActivePlaylistScenarios() : [],
+      viewer?.emailVerified ? getActiveScenarios() : [],
     ]);
   return (
     <main className="page-shell">
@@ -68,8 +68,8 @@ export default async function LibraryPage({
       )}
       {currentScenarios.status === "fulfilled" &&
         currentScenarios.value.length > 0 && (
-          <nav className="surface-card" aria-label="Current Playlist Scenarios">
-            <h2>Current Playlist Scenarios</h2>
+          <nav className="surface-card" aria-label="Active Scenarios">
+            <h2>Active Scenarios</h2>
             <ul>
               {currentScenarios.value.map(({ id, title }) => (
                 <li key={id}>
@@ -81,7 +81,7 @@ export default async function LibraryPage({
         )}
       {currentScenarios.status === "rejected" && (
         <p role="status">
-          Your current Playlist Scenarios couldn’t load.{" "}
+          Your active Scenarios couldn’t load.{" "}
           <a href={retryHref}>Try again</a>.
         </p>
       )}

@@ -79,12 +79,12 @@ export async function getReplayItems(): Promise<ReplayItem[]> {
   });
 }
 
-export async function getActivePlaylistScenarios() {
-  const rows = await repository.listActivePlaylistScenarios();
+export async function getActiveScenarios() {
+  const rows = await repository.listActiveScenarios();
   const invalid = () =>
     new ApiError(
       "STORAGE_UNAVAILABLE",
-      "Current Playlist Scenarios could not be loaded.",
+      "Active Scenarios could not be loaded.",
     );
   if (!Array.isArray(rows)) throw invalid();
   return rows.map((row) => {

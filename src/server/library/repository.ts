@@ -36,9 +36,9 @@ export async function listReplayItems() {
   return data;
 }
 
-export async function listActivePlaylistScenarios() {
+export async function listActiveScenarios() {
   const client = await createServerSupabaseClient();
-  const { data, error } = await client.rpc("list_active_playlist_scenarios");
+  const { data, error } = await client.rpc("list_active_scenarios");
   if (error) databaseError(error);
   return data;
 }

@@ -264,7 +264,7 @@ isOneToOne: false
 "get_training_session":
 { Args: { "p_session_id": string }; Returns: Json
                            },
-"list_active_playlist_scenarios":
+"list_active_scenarios":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "list_creator_playlist_scenarios":
