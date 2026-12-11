@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import Head from "next/head";
 import { SiteHeader } from "@/components/navigation/SiteHeader";
-import { stops } from "@/components/tutorial/stops";
+import { captureSize, stops } from "@/components/tutorial/stops";
 import styles from "./tutorial.module.css";
 
 function DebriefScroll({ video, alt }: { video: string; alt: string }) {
@@ -33,8 +33,8 @@ function DebriefScroll({ video, alt }: { video: string; alt: string }) {
       muted
       playsInline
       preload="metadata"
-      width="1280"
-      height="900"
+      width={captureSize.width}
+      height={captureSize.height}
       src={`/tutorial/${video}`}
       aria-label={alt}
     />
@@ -74,25 +74,25 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
                 <img
                   src={`/tutorial/${stop.image}`}
                   alt={stop.alt}
-                  width="1280"
-                  height="900"
+                  width={captureSize.width}
+                  height={captureSize.height}
                   loading={index === 0 ? "eager" : "lazy"}
                 />
                 <span
                   aria-hidden="true"
                   className={styles.highlight}
                   style={{
-                    left: `${(stop.highlight.x / 1280) * 100}%`,
-                    top: `${(stop.highlight.y / 900) * 100}%`,
-                    width: `${(stop.highlight.width / 1280) * 100}%`,
-                    height: `${(stop.highlight.height / 900) * 100}%`,
+                    left: `${(stop.highlight.x / captureSize.width) * 100}%`,
+                    top: `${(stop.highlight.y / captureSize.height) * 100}%`,
+                    width: `${(stop.highlight.width / captureSize.width) * 100}%`,
+                    height: `${(stop.highlight.height / captureSize.height) * 100}%`,
                   }}
                 >
                   <b>{index + 1}</b>
                 </span>
               </div>
             )}
-            {stop.image && stop.highlight.height < 400 && (
+            {stop.showCloseUp && (
               <div
                 className={styles.detail}
                 role="region"
@@ -107,8 +107,8 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
                 >
                   <image
                     href={`/tutorial/${stop.image}`}
-                    width="1280"
-                    height="900"
+                    width={captureSize.width}
+                    height={captureSize.height}
                   />
                 </svg>
               </div>
