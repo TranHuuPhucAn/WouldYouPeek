@@ -42,6 +42,10 @@ function DebriefScroll({ video, alt }: { video: string; alt: string }) {
   );
 }
 
+function hasLoaded(image: HTMLImageElement | null) {
+  return image?.complete && image.naturalWidth > 0;
+}
+
 function CloseUp({
   stop,
   pictureReady,
@@ -67,7 +71,7 @@ function CloseUp({
         <img
           alt=""
           ref={(node) => {
-            if (node?.complete && node.naturalWidth) setLoaded(true);
+            if (hasLoaded(node)) setLoaded(true);
           }}
           src={`/tutorial/${stop.image}`}
           onLoad={() => setLoaded(true)}
@@ -144,60 +148,49 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
         </header>
 
         <section className={styles.stop}>
-          {(stop.image || stop.video) && (
-            <button
-              type="button"
-              className={styles.picture}
-              style={
-                {
-                  "--capture-ratio": captureSize.width / captureSize.height,
-                } as CSSProperties
-              }
-              onClick={next}
-              aria-label={`Advance to next stop. ${stop.alt}`}
-            >
-              {stop.image && (
-                <>
-                  {[...images].map((image) => (
-                    <img
-                      key={image}
-                      src={`/tutorial/${image}`}
-                      alt={image === stop.image ? stop.alt : ""}
-                      hidden={image !== stop.image || !pictureReady}
-                      width={captureSize.width}
-                      height={captureSize.height}
-                      onLoad={() => markReady(image)}
-                      ref={(node) => {
-                        if (
-                          node?.complete &&
-                          node.naturalWidth &&
-                          !readyImages.has(image)
-                        )
-                          markReady(image);
-                      }}
-                    />
-                  ))}
-                  {pictureReady && (
-                    <span
-                      aria-hidden="true"
-                      className={styles.highlight}
-                      style={{
-                        left: `${(stop.highlight.x / captureSize.width) * 100}%`,
-                        top: `${(stop.highlight.y / captureSize.height) * 100}%`,
-                        width: `${(stop.highlight.width / captureSize.width) * 100}%`,
-                        height: `${(stop.highlight.height / captureSize.height) * 100}%`,
-                      }}
-                    >
-                      <b>{index + 1}</b>
-                    </span>
-                  )}
-                </>
-              )}
-              {stop.video && (
-                <DebriefScroll video={stop.video} alt={stop.alt} />
-              )}
-            </button>
-          )}
+          <button
+            hidden={!stop.image && !stop.video}
+            type="button"
+            className={styles.picture}
+            style={
+              {
+                "--capture-ratio": captureSize.width / captureSize.height,
+              } as CSSProperties
+            }
+            onClick={next}
+            aria-label={`Advance to next stop. ${stop.alt}`}
+          >
+            {[...images].map((image) => (
+              <img
+                key={image}
+                src={`/tutorial/${image}`}
+                alt={image === stop.image ? stop.alt : ""}
+                hidden={image !== stop.image || !pictureReady}
+                width={captureSize.width}
+                height={captureSize.height}
+                onLoad={() => markReady(image)}
+                ref={(node) => {
+                  if (hasLoaded(node) && !readyImages.has(image))
+                    markReady(image);
+                }}
+              />
+            ))}
+            {stop.image && pictureReady && (
+              <span
+                aria-hidden="true"
+                className={styles.highlight}
+                style={{
+                  left: `${(stop.highlight.x / captureSize.width) * 100}%`,
+                  top: `${(stop.highlight.y / captureSize.height) * 100}%`,
+                  width: `${(stop.highlight.width / captureSize.width) * 100}%`,
+                  height: `${(stop.highlight.height / captureSize.height) * 100}%`,
+                }}
+              >
+                <b>{index + 1}</b>
+              </span>
+            )}
+            {stop.video && <DebriefScroll video={stop.video} alt={stop.alt} />}
+          </button>
           <div className={styles.caption} aria-live="polite" aria-atomic="true">
             <p className={styles.counter}>
               Stop {index + 1} of {stops.length}
