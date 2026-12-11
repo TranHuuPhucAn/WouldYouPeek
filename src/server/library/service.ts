@@ -1,7 +1,8 @@
-import type { ReplayItem } from "@/contracts/library";
 import "server-only";
 import { isScenarioId } from "@/lib/scenario-id";
+import type { ReplayCardItem, ReplayItem } from "@/contracts/library";
 import { ApiError } from "@/server/http";
+import { getPublishedPlaylist } from "@/server/playlists/service";
 import { parseLibraryFilters, parseLibraryScenarioId } from "./validation";
 import { toLibraryList, toLibraryPreview } from "./projections";
 import * as repository from "./repository";
@@ -32,14 +33,14 @@ export async function getLibraryScenario(rawId: string) {
   return result;
 }
 
-export async function getReplayItems(): Promise<ReplayItem[]> {
+export async function getReplayItems(): Promise<ReplayCardItem[]> {
   const data = await repository.listReplayItems();
   if (!Array.isArray(data))
     throw new ApiError(
       "STORAGE_UNAVAILABLE",
       "Replay items could not be loaded.",
     );
-  return data.map((row) => {
+  const entries = data.map((row): ReplayItem => {
     if (
       !row ||
       typeof row !== "object" ||
@@ -77,6 +78,17 @@ export async function getReplayItems(): Promise<ReplayItem[]> {
       }),
     };
   });
+
+  const cards: ReplayCardItem[] = [];
+  // Replay is unpaginated. Limit concurrent catalogue reads without changing its order.
+  const batchSize = 12;
+  for (let start = 0; start < entries.length; start += batchSize) {
+    const batch = await Promise.all(
+      entries.slice(start, start + batchSize).map(getReplayCard),
+    );
+    cards.push(...batch.filter((card) => card !== null));
+  }
+  return cards;
 }
 
 export async function getActiveScenarios() {
@@ -98,4 +110,30 @@ export async function getActiveScenarios() {
       throw invalid();
     return { id: row.id, title: row.title };
   });
+}
+
+async function getReplayCard({
+  kind,
+  id,
+  active,
+}: ReplayItem): Promise<ReplayCardItem | null> {
+  try {
+    if (kind === "scenario")
+      return {
+        kind,
+        scenario: await getLibraryScenario(id),
+        ...(active && { active }),
+      };
+    const { items: _items, ...playlist } = await getPublishedPlaylist(id);
+    return { kind, playlist };
+  } catch (error) {
+    // An item can be withdrawn between the replay list and its catalogue read.
+    if (
+      error instanceof ApiError &&
+      (error.code === "SCENARIO_UNAVAILABLE" ||
+        error.code === "PLAYLIST_UNAVAILABLE")
+    )
+      return null;
+    throw error;
+  }
 }

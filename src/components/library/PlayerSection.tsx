@@ -31,7 +31,7 @@ export function PlayerSection({
       </div>
       <ScenarioLibrary
         untouched={untouched}
-        showType
+        exploreCard
         playerId={group.player.id}
         initial={{ scenarios: group.scenarios, nextCursor: null }}
         partialPreview={group.scenarioCount > group.scenarios.length}

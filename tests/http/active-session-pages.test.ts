@@ -180,7 +180,7 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
     const starts = [
       ["/demo", "Start or resume demo"],
       [`/library/playlists/${playlist.id}`, "Start playlist →"],
-      ["/library", "Replay Last-slot playlist"],
+      ["/library", "Replay playlist → Last-slot playlist"],
     ] as const;
     for (const [url, label] of starts) {
       await page.goto(url);
