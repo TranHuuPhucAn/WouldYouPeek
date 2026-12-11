@@ -84,6 +84,7 @@
 .mediaRow {
   position: relative;
   --arrow-size: 44px;
+  --arrow-gap: 2px;
 }
 .picture {
   width: 100%;
@@ -114,10 +115,10 @@
   cursor: pointer;
 }
 .previous {
-  right: calc(100% + var(--arrow-gap, 2px));
+  right: calc(100% + var(--arrow-gap));
 }
 .next {
-  left: calc(100% + var(--arrow-gap, 2px));
+  left: calc(100% + var(--arrow-gap));
 }
 .previous:disabled,
 .next:disabled {
