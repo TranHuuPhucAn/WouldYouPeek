@@ -33,11 +33,18 @@ const menus = [
   },
 ];
 
-export default function Tutorial() {
+export function getStaticProps() {
+  return {
+    props: { indexable: process.env.WYP_RELEASE_ENVIRONMENT === "production" },
+  };
+}
+
+export default function Tutorial({ indexable }: { indexable: boolean }) {
   return (
     <div className="app-shell" lang="en">
       <Head>
         <title>Tutorial · Would You Peek?</title>
+        {!indexable && <meta name="robots" content="noindex,nofollow" />}
       </Head>
       <SiteHeader viewer={null} tutorial />
       <main className="page-shell">

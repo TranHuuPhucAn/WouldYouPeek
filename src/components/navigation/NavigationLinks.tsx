@@ -23,31 +23,22 @@ export function NavigationLinks({
   return (
     <nav className="site-nav" aria-label="Main navigation">
       {links.map(({ href, label }) => {
-        if (tutorial) {
-          return (
-            <a
-              key={href}
-              href={href}
-              aria-current={href === "/tutorial" ? "page" : undefined}
-            >
-              {label}
-            </a>
-          );
-        }
+        const NavLink = tutorial || href === "/tutorial" ? "a" : Link;
+        const currentPath = tutorial ? "/tutorial" : pathname;
         const active =
           href === "/"
-            ? pathname === "/"
-            : pathname === href ||
-              pathname?.startsWith(`${href}/`) ||
-              (href === "/library" && pathname?.startsWith("/play/"));
+            ? currentPath === "/"
+            : currentPath === href ||
+              currentPath?.startsWith(`${href}/`) ||
+              (href === "/library" && currentPath?.startsWith("/play/"));
         return (
-          <Link
+          <NavLink
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
           >
             {label}
-          </Link>
+          </NavLink>
         );
       })}
       {!signedIn && !tutorial && (

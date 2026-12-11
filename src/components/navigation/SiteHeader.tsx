@@ -8,21 +8,17 @@ export function SiteHeader({
   viewer: AccountUser | null;
   tutorial?: boolean;
 }) {
+  const BrandLink = tutorial ? "a" : Link;
   return (
     <header className="site-header">
-      <Link
-        prefetch={tutorial ? false : undefined}
-        className="brand"
-        href="/"
-        aria-label="Would You Peek home"
-      >
+      <BrandLink className="brand" href="/" aria-label="Would You Peek home">
         <span className="brand-mark" aria-hidden="true">
           +
         </span>
         <span>
           WOULD YOU <strong>PEEK?</strong>
         </span>
-      </Link>
+      </BrandLink>
       <NavigationLinks
         tutorial={tutorial}
         signedIn={!!viewer}
