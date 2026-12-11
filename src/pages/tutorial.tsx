@@ -135,7 +135,7 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
     return () => window.removeEventListener("keydown", handleKey);
   }, []);
   return (
-    <div className={`app-shell ${styles.shell}`} lang="en">
+    <div className="app-shell" lang="en">
       <Head>
         <title>Tutorial · Would You Peek?</title>
         {!indexable && <meta name="robots" content="noindex,nofollow" />}
@@ -166,17 +166,17 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
             )}
           </div>
           <div
-            className={`scenario-screen-width ${styles.mediaRow}`}
+            className={styles.mediaRow}
+            style={
+              {
+                "--capture-ratio": captureSize.width / captureSize.height,
+              } as CSSProperties
+            }
             hidden={!stop.image && !stop.video}
           >
             <button
               type="button"
               className={styles.picture}
-              style={
-                {
-                  "--capture-ratio": captureSize.width / captureSize.height,
-                } as CSSProperties
-              }
               onClick={next}
               aria-label={`Advance to next stop. ${stop.alt}`}
             >
@@ -220,7 +220,9 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
               disabled={index === 0}
               onClick={previous}
             >
-              ←
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M21 12H3m8-8-8 8 8 8" />
+              </svg>
             </button>
             <button
               type="button"
@@ -229,7 +231,9 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
               disabled={index === stops.length - 1}
               onClick={next}
             >
-              →
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path d="M3 12h18m-8-8 8 8-8 8" />
+              </svg>
             </button>
           </div>
           {stop.showCloseUp && (

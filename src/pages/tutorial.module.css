@@ -1,14 +1,18 @@
 .stop {
+  --caption-height: 8rem;
+  --media-gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
   border-top: 1px solid var(--line);
   padding-block: clamp(1.5rem, 4vw, 3rem);
   display: grid;
-  gap: 1rem;
+  gap: var(--media-gap);
 }
 .caption {
-  max-width: 70ch;
+  min-height: var(--caption-height);
 }
 .caption h2 {
   font-size: clamp(1.5rem, 3vw, 2.25rem);
+  line-height: 1.15;
   margin: 0.25rem 0 0.5rem;
 }
 .caption p {
@@ -43,9 +47,6 @@
   display: none;
 }
 @media (max-width: 700px) {
-  .stop {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .detail {
     display: block;
     overflow-x: auto;
@@ -65,13 +66,8 @@
   }
 }
 
-.shell > header {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background: var(--bg);
-}
 .walkthrough {
+  width: min(100%, calc(100vw - 10rem));
   margin: 1.25rem auto 3rem;
 }
 .walkthrough > header {
@@ -83,8 +79,20 @@
 }
 .mediaRow {
   position: relative;
-  --arrow-size: 44px;
-  --arrow-gap: 2px;
+  --arrow-size: 36px;
+  --arrow-gap: 6px;
+  /* Leave room below the picture when the count is scrolled into view. */
+  width: min(
+    100%,
+    max(
+      16rem,
+      calc(
+        (100svh - var(--caption-height) - var(--media-gap) - 1rem) *
+          var(--capture-ratio)
+      )
+    )
+  );
+  margin-inline: auto;
 }
 .picture {
   width: 100%;
@@ -107,11 +115,10 @@
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--mint);
+  border: 1px solid white;
   border-radius: 50%;
   background: var(--bg);
-  color: var(--mint);
-  font-size: 1.5rem;
+  color: white;
   cursor: pointer;
 }
 .previous {
@@ -125,18 +132,25 @@
   opacity: 0.45;
   cursor: default;
 }
-@media (max-width: 1100px) {
-  .mediaRow {
-    --arrow-size: 32px;
-  }
+.mediaRow svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-@media (max-width: 800px) {
-  .mediaRow {
-    --arrow-size: 24px;
-    --arrow-gap: 0px;
+@media (min-width: 701px) and (max-width: 900px) {
+  .stop {
+    --caption-height: 10rem;
   }
 }
 @media (max-width: 700px) {
+  .walkthrough,
+  .mediaRow {
+    width: 100%;
+  }
   .previous {
     inset: 0 auto 0 0;
     transform: none;
@@ -151,9 +165,12 @@
     display: none;
   }
   .stop {
+    --caption-height: 13.5rem;
     margin-inline: calc(-1 * var(--page-gutter));
   }
-  .caption,
+  .caption {
+    margin-inline: var(--page-gutter);
+  }
   .detail {
     max-width: calc(100% - 4rem);
     justify-self: center;
