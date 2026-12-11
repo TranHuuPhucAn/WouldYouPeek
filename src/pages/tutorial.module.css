@@ -77,9 +77,18 @@
 .walkthrough > header {
   margin-bottom: 1rem;
 }
-.picture {
+.closingActions {
+  display: flex;
+  gap: 0.75rem;
+}
+.mediaRow {
   position: relative;
-  justify-self: center;
+  --arrow-size: 44px;
+}
+.picture {
+  width: 100%;
+  display: block;
+  position: relative;
   aspect-ratio: var(--capture-ratio);
   padding: 0;
   border: 0;
@@ -88,12 +97,12 @@
 }
 .previous,
 .next {
-  position: fixed;
+  position: absolute;
   z-index: 2;
   top: 50%;
   transform: translateY(-50%);
-  width: 44px;
-  height: 44px;
+  width: var(--arrow-size);
+  height: var(--arrow-size);
   display: grid;
   place-items: center;
   padding: 0;
@@ -105,17 +114,41 @@
   cursor: pointer;
 }
 .previous {
-  left: max(4px, env(safe-area-inset-left));
+  right: calc(100% + var(--arrow-gap, 2px));
 }
 .next {
-  right: max(4px, env(safe-area-inset-right));
+  left: calc(100% + var(--arrow-gap, 2px));
 }
 .previous:disabled,
 .next:disabled {
   opacity: 0.45;
   cursor: default;
 }
+@media (max-width: 1100px) {
+  .mediaRow {
+    --arrow-size: 32px;
+  }
+}
+@media (max-width: 800px) {
+  .mediaRow {
+    --arrow-size: 24px;
+    --arrow-gap: 0px;
+  }
+}
 @media (max-width: 700px) {
+  .previous {
+    inset: 0 auto 0 0;
+    transform: none;
+    width: 50%;
+    height: 100%;
+    background: transparent;
+    color: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+  .next {
+    display: none;
+  }
   .stop {
     margin-inline: calc(-1 * var(--page-gutter));
   }

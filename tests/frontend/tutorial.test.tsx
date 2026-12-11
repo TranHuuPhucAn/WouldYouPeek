@@ -42,7 +42,11 @@ it("opens directly on the Scenario Card and follows TenZ through the Debrief", a
     "href",
     "/library",
   );
-  expect(guide.getByRole("button", { name: "Next stop" })).toBeDisabled();
+  expect(guide.queryByRole("button", { name: "Next stop" })).toBeNull();
+  await user.keyboard("{ArrowRight}");
+  expect(guide.getByText("Stop 15 of 15")).toBeVisible();
+  await user.click(guide.getByRole("button", { name: "Back" }));
+  expect(guide.getByText("Stop 14 of 15")).toBeVisible();
 });
 
 it("retraces stops with the picture, keyboard and previous arrow", async () => {

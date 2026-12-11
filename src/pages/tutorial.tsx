@@ -155,76 +155,87 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
             <h2>{stop.title}</h2>
             {stop.caption && <p>{stop.caption}</p>}
             {index === stops.length - 1 && (
-              <Link href="/library" className="button button-primary">
-                Explore
-              </Link>
+              <div className={styles.closingActions}>
+                <button type="button" className="button" onClick={previous}>
+                  Back
+                </button>
+                <Link href="/library" className="button button-primary">
+                  Explore
+                </Link>
+              </div>
             )}
           </div>
-          <button
+          <div
+            className={`scenario-screen-width ${styles.mediaRow}`}
             hidden={!stop.image && !stop.video}
-            type="button"
-            className={`scenario-screen-width ${styles.picture}`}
-            style={
-              {
-                "--capture-ratio": captureSize.width / captureSize.height,
-              } as CSSProperties
-            }
-            onClick={next}
-            aria-label={`Advance to next stop. ${stop.alt}`}
           >
-            {[...images].map((image) => (
-              <img
-                key={image}
-                src={`/tutorial/${image}`}
-                alt={image === stop.image ? stop.alt : ""}
-                hidden={image !== stop.image || !pictureReady}
-                width={captureSize.width}
-                height={captureSize.height}
-                onLoad={() => markReady(image)}
-                ref={(node) => {
-                  if (hasLoaded(node) && !readyImages.has(image))
-                    markReady(image);
-                }}
-              />
-            ))}
-            {stop.image && pictureReady && (
-              <span
-                aria-hidden="true"
-                className={styles.highlight}
-                style={{
-                  left: `${(stop.highlight.x / captureSize.width) * 100}%`,
-                  top: `${(stop.highlight.y / captureSize.height) * 100}%`,
-                  width: `${(stop.highlight.width / captureSize.width) * 100}%`,
-                  height: `${(stop.highlight.height / captureSize.height) * 100}%`,
-                }}
-              >
-                <b>{index + 1}</b>
-              </span>
-            )}
-            {stop.video && <DebriefScroll video={stop.video} alt={stop.alt} />}
-          </button>
+            <button
+              type="button"
+              className={styles.picture}
+              style={
+                {
+                  "--capture-ratio": captureSize.width / captureSize.height,
+                } as CSSProperties
+              }
+              onClick={next}
+              aria-label={`Advance to next stop. ${stop.alt}`}
+            >
+              {[...images].map((image) => (
+                <img
+                  key={image}
+                  src={`/tutorial/${image}`}
+                  alt={image === stop.image ? stop.alt : ""}
+                  hidden={image !== stop.image || !pictureReady}
+                  width={captureSize.width}
+                  height={captureSize.height}
+                  onLoad={() => markReady(image)}
+                  ref={(node) => {
+                    if (hasLoaded(node) && !readyImages.has(image))
+                      markReady(image);
+                  }}
+                />
+              ))}
+              {stop.image && pictureReady && (
+                <span
+                  aria-hidden="true"
+                  className={styles.highlight}
+                  style={{
+                    left: `${(stop.highlight.x / captureSize.width) * 100}%`,
+                    top: `${(stop.highlight.y / captureSize.height) * 100}%`,
+                    width: `${(stop.highlight.width / captureSize.width) * 100}%`,
+                    height: `${(stop.highlight.height / captureSize.height) * 100}%`,
+                  }}
+                >
+                  <b>{index + 1}</b>
+                </span>
+              )}
+              {stop.video && (
+                <DebriefScroll video={stop.video} alt={stop.alt} />
+              )}
+            </button>
+            <button
+              type="button"
+              className={styles.previous}
+              aria-label="Previous stop"
+              disabled={index === 0}
+              onClick={previous}
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              className={styles.next}
+              aria-label="Next stop"
+              disabled={index === stops.length - 1}
+              onClick={next}
+            >
+              →
+            </button>
+          </div>
           {stop.showCloseUp && (
             <CloseUp key={stop.image} stop={stop} pictureReady={pictureReady} />
           )}
         </section>
-        <button
-          type="button"
-          className={styles.previous}
-          aria-label="Previous stop"
-          disabled={index === 0}
-          onClick={previous}
-        >
-          ←
-        </button>
-        <button
-          type="button"
-          className={styles.next}
-          aria-label="Next stop"
-          disabled={index === stops.length - 1}
-          onClick={next}
-        >
-          →
-        </button>
       </main>
     </div>
   );
