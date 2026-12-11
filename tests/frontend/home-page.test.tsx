@@ -46,8 +46,8 @@ describe("Home server route", () => {
     render(await HomePage());
     expect(getHomePageData).toHaveBeenCalledExactlyOnceWith(null);
     expect(
-      screen.getByRole("link", { name: /Sign in to play/ }),
-    ).toHaveAttribute("href", "/sign-in?returnTo=%2Flibrary");
+      screen.getByRole("link", { name: /New here\? Take the Tutorial/ }),
+    ).toHaveAttribute("href", "/tutorial");
     expect(
       screen.getByRole("link", { name: homeScenario().title }),
     ).toHaveAttribute("href", `/library/${homeScenario().id}`);
@@ -115,9 +115,8 @@ describe("Home account states and saved practice", () => {
         screen.getByRole("link", { name: homeScenario().title }),
       ).toBeVisible();
       expect(
-        screen.queryByRole("heading", { name: "Watch. Decide. Compare." }) !==
-          null,
-      ).toBe(!account);
+        screen.queryByRole("heading", { name: "Watch. Decide. Compare." }),
+      ).not.toBeInTheDocument();
       expect(fetch).not.toHaveBeenCalled();
     },
   );
@@ -246,6 +245,5 @@ describe("Home account states and saved practice", () => {
     expect(
       container.querySelector('a[href="/demo"], a[href="/play"]'),
     ).toBeNull();
-    expect(screen.getByText(/Several choices can be defensible/)).toBeVisible();
   });
 });

@@ -160,6 +160,7 @@ function SampleContent({
             moments: { status: "ready", data: moments },
             players: { status: "ready", data: groups },
             playlists: { status: "ready", data: [] },
+            recommendTutorial: sessions.length === 0,
             resume: { status: "ready", data: active ?? null },
           }}
         />
