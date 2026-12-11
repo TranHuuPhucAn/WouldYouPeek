@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import { SiteHeader } from "@/components/navigation/SiteHeader";
 import { captureSize, stops } from "@/components/tutorial/stops";
@@ -29,7 +29,7 @@ function DebriefScroll({ video, alt }: { video: string; alt: string }) {
   return (
     <video
       ref={ref}
-      controls
+      poster="/tutorial/reasoning.jpg"
       muted
       playsInline
       preload="metadata"
@@ -48,74 +48,132 @@ export function getStaticProps() {
 }
 
 export default function Tutorial({ indexable }: { indexable: boolean }) {
+  const [index, setIndex] = useState(0);
+  const stop = stops[index];
+  function next() {
+    setIndex((current) => Math.min(current + 1, stops.length - 1));
+  }
+  function previous() {
+    setIndex((current) => Math.max(current - 1, 0));
+  }
+  useEffect(() => {
+    function handleKey(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      )
+        return;
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      event.preventDefault();
+      if (event.key === "ArrowRight") next();
+      else previous();
+    }
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, []);
   return (
-    <div className="app-shell" lang="en">
+    <div className={`app-shell ${styles.shell}`} lang="en">
       <Head>
         <title>Tutorial · Would You Peek?</title>
         {!indexable && <meta name="robots" content="noindex,nofollow" />}
       </Head>
       <SiteHeader viewer={null} tutorial />
-      <main className="page-shell">
+      <main className={styles.walkthrough}>
         <header className="page-heading">
           <h1>Tutorial</h1>
           <p>Utility before the next fight · TenZ as Clove on Bind</p>
         </header>
-        {stops.map((stop, index) => (
-          <section key={stop.title} className={styles.stop}>
-            <div className={styles.caption}>
-              <p className={styles.counter}>
-                Stop {index + 1} of {stops.length}
-              </p>
-              <h2>{stop.title}</h2>
-              {stop.caption && <p>{stop.caption}</p>}
-            </div>
-            {stop.image && (
-              <div className={styles.picture}>
-                <img
-                  src={`/tutorial/${stop.image}`}
-                  alt={stop.alt}
-                  width={captureSize.width}
-                  height={captureSize.height}
-                  loading={index === 0 ? "eager" : "lazy"}
-                />
-                <span
-                  aria-hidden="true"
-                  className={styles.highlight}
-                  style={{
-                    left: `${(stop.highlight.x / captureSize.width) * 100}%`,
-                    top: `${(stop.highlight.y / captureSize.height) * 100}%`,
-                    width: `${(stop.highlight.width / captureSize.width) * 100}%`,
-                    height: `${(stop.highlight.height / captureSize.height) * 100}%`,
-                  }}
-                >
-                  <b>{index + 1}</b>
-                </span>
-              </div>
-            )}
-            {stop.showCloseUp && (
-              <div
-                className={styles.detail}
-                role="region"
-                aria-label={`Close-up of ${stop.title}`}
-                tabIndex={0}
-              >
-                <svg
-                  aria-hidden="true"
-                  width={stop.highlight.width}
-                  height={stop.highlight.height}
-                  viewBox={`${stop.highlight.x} ${stop.highlight.y} ${stop.highlight.width} ${stop.highlight.height}`}
-                >
-                  <image
-                    href={`/tutorial/${stop.image}`}
+
+        <section className={styles.stop}>
+          {(stop.image || stop.video) && (
+            <button
+              type="button"
+              className={styles.picture}
+              onClick={next}
+              aria-label={`Advance to next stop. ${stop.alt}`}
+            >
+              {stop.image && (
+                <>
+                  <img
+                    src={`/tutorial/${stop.image}`}
+                    alt={stop.alt}
                     width={captureSize.width}
                     height={captureSize.height}
                   />
-                </svg>
-              </div>
-            )}
-            {stop.video && <DebriefScroll video={stop.video} alt={stop.alt} />}
-          </section>
-        ))}
+                  <span
+                    aria-hidden="true"
+                    className={styles.highlight}
+                    style={{
+                      left: `${(stop.highlight.x / captureSize.width) * 100}%`,
+                      top: `${(stop.highlight.y / captureSize.height) * 100}%`,
+                      width: `${(stop.highlight.width / captureSize.width) * 100}%`,
+                      height: `${(stop.highlight.height / captureSize.height) * 100}%`,
+                    }}
+                  >
+                    <b>{index + 1}</b>
+                  </span>
+                </>
+              )}
+              {stop.video && (
+                <DebriefScroll video={stop.video} alt={stop.alt} />
+              )}
+            </button>
+          )}
+          <div className={styles.caption} aria-live="polite" aria-atomic="true">
+            <p className={styles.counter}>
+              Stop {index + 1} of {stops.length}
+            </p>
+            <h2>{stop.title}</h2>
+            {stop.caption && <p>{stop.caption}</p>}
+          </div>
+          {stop.showCloseUp && (
+            <div
+              className={styles.detail}
+              role="region"
+              aria-label={`Close-up of ${stop.title}`}
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                  event.stopPropagation();
+                }
+              }}
+            >
+              <svg
+                aria-hidden="true"
+                width={stop.highlight.width}
+                height={stop.highlight.height}
+                viewBox={`${stop.highlight.x} ${stop.highlight.y} ${stop.highlight.width} ${stop.highlight.height}`}
+              >
+                <image
+                  href={`/tutorial/${stop.image}`}
+                  width={captureSize.width}
+                  height={captureSize.height}
+                />
+              </svg>
+            </div>
+          )}
+        </section>
+        <button
+          type="button"
+          className={styles.previous}
+          aria-label="Previous stop"
+          disabled={index === 0}
+          onClick={previous}
+        >
+          ←
+        </button>
+        <button
+          type="button"
+          className={styles.next}
+          aria-label="Next stop"
+          disabled={index === stops.length - 1}
+          onClick={next}
+        >
+          →
+        </button>
       </main>
     </div>
   );
