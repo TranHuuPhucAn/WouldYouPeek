@@ -28,6 +28,9 @@ import { getLocalTestConfig } from "../../tests/integration/helpers/local-supaba
 const config = getLocalTestConfig();
 const user = await createVerifiedTestUser();
 const account = process.argv[2];
+if (account === "completed-history") {
+  await finishSession(user, await startSingle(user, "bind-clove-smoke-contest"));
+}
 if (
   ["at-capacity", "other-at-capacity", "retry-at-capacity"].includes(account)
 ) {
