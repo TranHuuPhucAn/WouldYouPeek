@@ -35,3 +35,10 @@ export async function listReplayItems() {
   if (error) databaseError(error);
   return data;
 }
+
+export async function listActiveScenarios() {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("list_active_scenarios");
+  if (error) databaseError(error);
+  return data;
+}

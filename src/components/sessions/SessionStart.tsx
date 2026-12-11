@@ -13,9 +13,10 @@ import { createOrResumeSession, getSession } from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { rememberVerificationScenario } from "@/lib/auth/verification-scenario";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
+import { ReplacementDialog } from "./ReplacementDialog";
 import { ActiveSessionEndControl } from "./ActiveSessionEndControl";
 type SessionStartProps = {
-  target: Exclude<SessionTarget, { kind: "demo" }>;
+  target: SessionTarget;
   expectedPublicationVersion?: string;
   viewer: AccountUser | null;
   returnTo: string;
@@ -41,6 +42,7 @@ function SessionStartState({
   onStartRequest,
   onFreshStart,
 }: SessionStartProps) {
+  const [oldest, setOldest] = useState<SessionSummary>();
   const playlist = target.kind === "playlist";
   const identity = JSON.stringify(target);
   const command = useRef<StartSessionRequest | null>(null);
@@ -73,6 +75,7 @@ function SessionStartState({
       request.current?.abort();
       setActive(null);
       setActiveSnapshot(null);
+      setOldest(undefined);
       setIdentityChanged(true);
     };
     window.addEventListener("wyp:identity-invalidated", invalidate);
@@ -135,17 +138,24 @@ function SessionStartState({
             : null,
         );
         setError(
-          `Resume or end your current session before starting this ${playlist ? "playlist" : "scenario"}.`,
+          `Resume or end your current session before starting this ${target.kind}.`,
         );
         command.current = null;
         requestId.current = null;
+      } else if (
+        error instanceof ApiClientError &&
+        error.code === "SESSION_LIMIT_REACHED"
+      ) {
+        if (error.details && "activeSession" in error.details)
+          setOldest(error.details.activeSession);
+        else setError(error.message);
       } else if (
         error instanceof ApiClientError &&
         ["SCENARIO_UNAVAILABLE", "PLAYLIST_UNAVAILABLE"].includes(error.code)
       ) {
         setUnavailable(true);
         setError(
-          `This ${playlist ? "playlist" : "scenario"} is no longer available for new sessions. Your saved sessions remain available.`,
+          `This ${target.kind} is no longer available for new sessions. Your saved sessions remain available.`,
         );
       } else if (
         error instanceof ApiClientError &&
@@ -247,10 +257,12 @@ function SessionStartState({
         {pending
           ? "Opening…"
           : error
-            ? `Retry starting ${playlist ? "playlist" : "scenario"}`
-            : playlist
-              ? "Start playlist →"
-              : "Start Scenario"}
+            ? `Retry starting ${target.kind}`
+            : {
+                playlist: "Start playlist →",
+                demo: "Start or resume demo",
+                scenario: "Start Scenario",
+              }[target.kind]}
       </button>
     )
   );
@@ -258,7 +270,9 @@ function SessionStartState({
     <section
       className={playlist ? "scenario-start surface-card" : "scenario-start"}
     >
-      {playlist ? (
+      {target.kind === "demo" ? (
+        startControl
+      ) : playlist ? (
         <>
           <h2>Your next session.</h2>
           <p>
@@ -276,6 +290,22 @@ function SessionStartState({
           </div>
         )
       )}
+      {oldest && (
+        <ReplacementDialog
+          session={oldest}
+          onDismiss={() => setOldest(undefined)}
+          onContinue={(remember) => {
+            if (!command.current) return;
+            command.current = {
+              ...command.current,
+              replaceSessionId: oldest.id,
+              rememberReplacement: remember || undefined,
+            };
+            setOldest(undefined);
+            void startScenario();
+          }}
+        />
+      )}
       {changed && (
         <a className="button button-secondary" href={returnTo}>
           Refresh playlist preview
@@ -284,7 +314,7 @@ function SessionStartState({
       {closed && (
         <p role="status">
           Your previous session is closed. Saved decisions remain in History.
-          Start this {playlist ? "playlist" : "scenario"} when you’re ready.
+          Start this {target.kind} when you’re ready.
         </p>
       )}
       {error && (

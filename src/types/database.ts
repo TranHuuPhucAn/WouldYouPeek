@@ -55,14 +55,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"creator_enabled_at": string | null,"email_verified_at": string | null,"role": string,"user_id": string
+                    "automatic_replacement": boolean,"created_at": string,"creator_enabled_at": string | null,"email_verified_at": string | null,"role": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"creator_enabled_at"?: string | null,"email_verified_at"?: string | null,"role"?: string,"user_id": string
+                    "automatic_replacement"?: boolean,"created_at"?: string,"creator_enabled_at"?: string | null,"email_verified_at"?: string | null,"role"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"creator_enabled_at"?: string | null,"email_verified_at"?: string | null,"role"?: string,"user_id"?: string
+                    "automatic_replacement"?: boolean,"created_at"?: string,"creator_enabled_at"?: string | null,"email_verified_at"?: string | null,"role"?: string,"user_id"?: string
                   }
                   Relationships: [
 
@@ -135,14 +135,14 @@ isOneToOne: false
                   ]
                 },"training_sessions": {
                   Row: {
-                    "completed_at": string | null,"created_at": string,"current_index": number | null,"ended_at": string | null,"id": string,"phase": string,"revision": number,"target_kind": string,"target_playlist_id": string | null,"target_playlist_metadata": Json | null,"target_playlist_version_id": string | null,"target_scenario_id": string | null,"target_title": string,"updated_at": string,"user_id": string
+                    "completed_at": string | null,"created_at": string,"current_index": number | null,"ended_at": string | null,"id": string,"phase": string,"replay_revisions": number,"revision": number,"target_kind": string,"target_playlist_id": string | null,"target_playlist_metadata": Json | null,"target_playlist_version_id": string | null,"target_scenario_id": string | null,"target_title": string,"updated_at": string,"user_id": string,"waiting_for_scenario": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "completed_at"?: string | null,"created_at"?: string,"current_index"?: number | null,"ended_at"?: string | null,"id"?: string,"phase"?: string,"revision"?: number,"target_kind"?: string,"target_playlist_id"?: string | null,"target_playlist_metadata"?: Json | null,"target_playlist_version_id"?: string | null,"target_scenario_id"?: string | null,"target_title"?: string,"updated_at"?: string,"user_id": string
+                    "completed_at"?: string | null,"created_at"?: string,"current_index"?: number | null,"ended_at"?: string | null,"id"?: string,"phase"?: string,"replay_revisions"?: number,"revision"?: number,"target_kind"?: string,"target_playlist_id"?: string | null,"target_playlist_metadata"?: Json | null,"target_playlist_version_id"?: string | null,"target_scenario_id"?: string | null,"target_title"?: string,"updated_at"?: string,"user_id": string,"waiting_for_scenario"?: boolean
                   }
                   Update: {
-                    "completed_at"?: string | null,"created_at"?: string,"current_index"?: number | null,"ended_at"?: string | null,"id"?: string,"phase"?: string,"revision"?: number,"target_kind"?: string,"target_playlist_id"?: string | null,"target_playlist_metadata"?: Json | null,"target_playlist_version_id"?: string | null,"target_scenario_id"?: string | null,"target_title"?: string,"updated_at"?: string,"user_id"?: string
+                    "completed_at"?: string | null,"created_at"?: string,"current_index"?: number | null,"ended_at"?: string | null,"id"?: string,"phase"?: string,"replay_revisions"?: number,"revision"?: number,"target_kind"?: string,"target_playlist_id"?: string | null,"target_playlist_metadata"?: Json | null,"target_playlist_version_id"?: string | null,"target_scenario_id"?: string | null,"target_title"?: string,"updated_at"?: string,"user_id"?: string,"waiting_for_scenario"?: boolean
                   }
                   Relationships: [
                     {
@@ -210,6 +210,9 @@ isOneToOne: false
 "finish_creator_video_upload_session":
 { Args: { "p_asset_id": string,"p_fence": string,"p_upload_url": string }; Returns: Json
                            },
+"get_active_scenario_session":
+{ Args: { "p_scenario_id": string }; Returns: Json
+                           },
 "get_active_training_session":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -261,6 +264,9 @@ isOneToOne: false
 "get_training_session":
 { Args: { "p_session_id": string }; Returns: Json
                            },
+"list_active_scenarios":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "list_creator_playlist_scenarios":
 { Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string }; Returns: Json
                            },
@@ -303,6 +309,9 @@ isOneToOne: false
 "publish_creator_scenario":
 { Args: { "p_expected_revision": number,"p_request_id": string,"p_review_id": string,"p_scenario_id": string }; Returns: Json
                            },
+"record_session_resume":
+{ Args: { "p_expected_revision": number,"p_request_id": string,"p_session_id": string }; Returns: Json
+                           },
 "release_creator_video_upload_session":
 { Args: { "p_asset_id": string,"p_fence": string }; Returns: boolean
                            },
@@ -318,8 +327,14 @@ isOneToOne: false
 "report_video_validator_heartbeat":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"resolve_active_scenario":
+{ Args: { "p_action": string,"p_owner": Json,"p_revision": number,"p_session_id": string }; Returns: string
+                           },
 "resolve_scenario_report":
 { Args: { "p_expected_revision": number,"p_operator_note": string,"p_report_id": string,"p_request_id": string,"p_resolution": string }; Returns: Json
+                           },
+"restore_capacity_warnings":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "retry_creator_video_validation":
 { Args: { "p_asset_id": string,"p_expected_revision": number,"p_request_id": string }; Returns: Json

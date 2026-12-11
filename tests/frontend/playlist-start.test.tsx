@@ -65,6 +65,34 @@ describe("preview-bound playlist starts", () => {
     );
     expect(api.createOrResumeSession).not.toHaveBeenCalled();
   });
+  it.each(["Continue", "Continue and do not warn me again"])(
+    "confirms the named oldest run with %s",
+    async (action) => {
+      const oldest = sessionSummary("review");
+      vi.mocked(api.createOrResumeSession).mockRejectedValueOnce(
+        new ApiClientError("SESSION_LIMIT_REACHED", "At capacity", 409, {
+          activeSession: oldest,
+        }),
+      );
+      setup();
+      fireEvent.click(screen.getByRole("button", { name: /Start playlist/ }));
+      const warning = await screen.findByRole("dialog");
+      expect(warning).toHaveTextContent(oldest.title);
+      expect(screen.getByRole("link", { name: "To History" })).toHaveAttribute(
+        "href",
+        "/history",
+      );
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      const calls = vi.mocked(api.createOrResumeSession).mock.calls;
+      expect(calls[1][0]).toEqual({
+        ...calls[0][0],
+        replaceSessionId: oldest.id,
+        ...(action !== "Continue" && { rememberReplacement: true }),
+      });
+      await waitFor(() => expect(router.push).toHaveBeenCalled());
+    },
+  );
+
   it("freezes target and expected publication through an unknown retry", async () => {
     vi.mocked(api.createOrResumeSession).mockRejectedValueOnce(
       new Error("Offline"),

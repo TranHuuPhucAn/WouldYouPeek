@@ -65,34 +65,20 @@ it("replays only locked choices across visits, preserving playlist and standalon
     expect(run.currentIndex).toBe(2);
     expect(await rpc(owner.client, "list_replay_scenarios")).toEqual([]);
     const start = { p_request_id: randomUUID(), p_scenario_id: first };
-    expect(await rpc(fresh, "replay_answered_scenario", start)).toMatchObject({
-      id: run.id,
-      revision: run.revision,
-    });
     expect(
       (await owner.client.rpc("replay_answered_scenario", start)).error
         ?.message,
     ).toBe("SCENARIO_UNAVAILABLE");
-    expect(
-      await rpc(fresh, "replay_answered_scenario", {
-        ...start,
-        p_active_id: run.id,
-        p_revision: run.revision - 1,
-      }),
-    ).toMatchObject({ id: run.id, revision: run.revision });
-    const confirm = { ...start, p_active_id: run.id, p_revision: run.revision };
     const replay = await rpc<SessionSnapshot>(
       fresh,
       "replay_answered_scenario",
-      confirm,
+      start,
     );
-    expect(await rpc(fresh, "replay_answered_scenario", confirm)).toEqual(
-      replay,
-    );
+    expect(await rpc(fresh, "replay_answered_scenario", start)).toEqual(replay);
     const read = (id: string) =>
       rpc<SessionSnapshot>(fresh, "get_training_session", { p_session_id: id });
     expect(await read(run.id)).toMatchObject({
-      status: "ended",
+      status: "in_progress",
       items: run.items,
     });
     expect(await list()).toEqual([second, first]);
@@ -112,13 +98,17 @@ it("replays only locked choices across visits, preserving playlist and standalon
       p_revision: locked.revision,
     });
     fresh = await independentClient(learner);
-    expect(await list()).toEqual([first, second]);
+    expect(last.id).toBe(replay.id);
+    expect(Date.parse(last.createdAt)).toBeGreaterThan(
+      Date.parse(locked.createdAt),
+    );
+    expect(await list()).toEqual([second, first]);
     expect((await read(last.id)).items[0].answer).toBeNull();
     expect(await read(replay.id)).toMatchObject({
-      status: "completed",
-      items: locked.items,
+      phase: "setup",
+      revision: locked.revision + 1,
     });
-    expect(await rpc(fresh, "replay_answered_scenario", confirm)).toEqual(
+    expect(await rpc(fresh, "replay_answered_scenario", start)).toEqual(
       await read(replay.id),
     );
     await rpc(fresh, "end_training_session", {
@@ -134,6 +124,29 @@ it("replays only locked choices across visits, preserving playlist and standalon
     expect(direct.target).toEqual({ kind: "scenario", scenarioId: second });
     expect(direct.items[0].answer).toBeNull();
     expect((await read(run.id)).items[0].answer).toEqual(run.items[0].answer);
+    const current = await answer(run);
+    const replayCurrent = {
+      p_scenario_id: current.items[2].challenge.id,
+      p_active_id: current.id,
+      p_revision: current.revision,
+      p_request_id: randomUUID(),
+    };
+    const restarted = await rpc<SessionSnapshot>(
+      fresh,
+      "replay_answered_scenario",
+      replayCurrent,
+    );
+    expect(restarted).toMatchObject({
+      id: current.id,
+      phase: "setup",
+      currentIndex: 2,
+      createdAt: current.createdAt,
+    });
+    expect(restarted.items).toEqual(run.items);
+    const answeredAgain = await answer(restarted, 1);
+    expect(await rpc(fresh, "replay_answered_scenario", replayCurrent)).toEqual(
+      answeredAgain,
+    );
   } finally {
     await cleanupTestUsers([learner]);
   }

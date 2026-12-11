@@ -1,4 +1,7 @@
 "use client";
+import type { ReplacementConfirmation } from "@/contracts/session";
+import { ReplayScenario } from "@/components/challenge/ReplayScenario";
+import { ReplacementDialog } from "@/components/sessions/ReplacementDialog";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -26,6 +29,7 @@ export function ReplayItems({
   const running = useRef(false);
   const command = useRef<{
     playlistId: string;
+    replacement?: ReplacementConfirmation;
     confirmation?: ReplayConfirmation;
     requestId: string;
   } | null>(null);
@@ -56,8 +60,11 @@ export function ReplayItems({
         playlistId,
         command.current.requestId,
         command.current.confirmation,
+        ...(command.current.replacement
+          ? ([command.current.replacement] as const)
+          : []),
       );
-      command.current = null;
+      if (!("oldest" in response)) command.current = null;
       if ("sessionId" in response) router.push(`/play/${response.sessionId}`);
       else setResult(response);
     } catch {
@@ -83,7 +90,18 @@ export function ReplayItems({
                 scenario={item.scenario}
                 sharedCard
                 navigationPending={pending}
-              />
+              >
+                {item.active && (
+                  <ReplayScenario
+                    key={item.active.revision}
+                    sessionId={item.active.id}
+                    scenarioId={item.scenario.id}
+                    viewerId={viewerId}
+                    revision={item.active.revision}
+                    disabled={pending}
+                  />
+                )}
+              </ScenarioCard>
             );
           const { playlist } = item;
           const feedback =
@@ -92,7 +110,23 @@ export function ReplayItems({
               <p role="status">Opening replay…</p>
             ) : (
               result &&
-              ("active" in result ? (
+              ("oldest" in result ? (
+                <ReplacementDialog
+                  session={result.oldest}
+                  onDismiss={() => {
+                    command.current = null;
+                    setResult(undefined);
+                  }}
+                  onContinue={(remember) => {
+                    if (!command.current) return;
+                    command.current.replacement = {
+                      replaceSessionId: result.oldest.id,
+                      rememberReplacement: remember,
+                    };
+                    void startPlaylist(playlist.id);
+                  }}
+                />
+              ) : "active" in result ? (
                 <>
                   <p>
                     {result.active.title} is in progress.{" "}

@@ -244,16 +244,21 @@ describe("playlist lifecycle through production Next HTTP routes and SSR cookies
     expect(session.playlist?.publicationVersion).toBe(
       playlist.publication.currentVersion,
     );
-    const conflict = await api<ApiErrorResponse>(learner, "/api/sessions", {
+    const demo = await api<CreateSessionResponse>(learner, "/api/sessions", {
       requestId: randomUUID(),
       target: { kind: "demo" },
     });
-    expect(conflict.response.status).toBe(409);
-    expect(conflict.data.error.code).toBe("ACTIVE_SESSION_EXISTS");
-    expect(conflict.data.error.details).toMatchObject({
-      activeSession: { id: session.id },
-    });
-    expectMetadataOnly(conflict.data.error.details);
+    expect(demo.response.status).toBe(200);
+    expect(demo.data.created).toBe(true);
+    expect(demo.data.session.id).not.toBe(session.id);
+    expect(
+      (
+        await api(learner, `/api/sessions/${demo.data.session.id}/end`, {
+          requestId: randomUUID(),
+          expectedRevision: demo.data.session.revision,
+        })
+      ).response.status,
+    ).toBe(200);
     expect(
       (await api(other, `/api/sessions/${session.id}`)).response.status,
     ).toBe(404);

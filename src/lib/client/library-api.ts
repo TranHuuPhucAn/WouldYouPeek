@@ -1,10 +1,11 @@
+import type { ReplayConfirmation, ReplayResult } from "@/contracts/library";
 import { usesSampleData, requestSampleData } from "./sample-request";
 import { isOneOf } from "@/lib/validation";
 import type {
   LibraryListResponse,
   LibraryScenarioPreview,
 } from "@/contracts/library";
-import { readApiResponse } from "./api-response";
+import { ApiClientError, readApiResponse } from "./api-response";
 import {
   invalidResponse,
   isRecord,
@@ -188,4 +189,28 @@ export async function getLibraryScenario(id: string, signal?: AbortSignal) {
     ),
     id,
   );
+}
+
+export async function replayActiveScenario(
+  viewerId: string,
+  scenarioId: string,
+  requestId: string,
+  active: ReplayConfirmation,
+): Promise<ReplayResult> {
+  if (usesSampleData()) {
+    try {
+      await requestSampleData(`/api/sessions/${active.id}/replay`, "POST", {
+        requestId,
+        expectedRevision: active.revision,
+        scenarioId,
+      });
+    } catch (error) {
+      if (error instanceof ApiClientError && error.code === "SESSION_CONFLICT")
+        return { error: error.message };
+      throw error;
+    }
+    return { sessionId: active.id };
+  }
+  const { replayItem } = await import("@/app/library/replay-action");
+  return replayItem(viewerId, "scenario", scenarioId, requestId, active);
 }

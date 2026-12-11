@@ -1,4 +1,5 @@
 import "server-only";
+import { isScenarioId } from "@/lib/scenario-id";
 import type { ReplayCardItem, ReplayItem } from "@/contracts/library";
 import { ApiError } from "@/server/http";
 import { getPublishedPlaylist } from "@/server/playlists/service";
@@ -52,7 +53,30 @@ export async function getReplayItems(): Promise<ReplayCardItem[]> {
         "STORAGE_UNAVAILABLE",
         "Replay items could not be loaded.",
       );
-    return { kind: row.kind, id: row.id, title: row.title };
+    const active = row.active;
+    if (
+      active !== undefined &&
+      (!active ||
+        typeof active !== "object" ||
+        Array.isArray(active) ||
+        typeof active.id !== "string" ||
+        typeof active.revision !== "number")
+    )
+      throw new ApiError(
+        "STORAGE_UNAVAILABLE",
+        "Replay items could not be loaded.",
+      );
+    return {
+      kind: row.kind,
+      id: row.id,
+      title: row.title,
+      ...(active && {
+        active: {
+          id: active.id as string,
+          revision: active.revision as number,
+        },
+      }),
+    };
   });
 
   const cards: ReplayCardItem[] = [];
@@ -67,13 +91,39 @@ export async function getReplayItems(): Promise<ReplayCardItem[]> {
   return cards;
 }
 
+export async function getActiveScenarios() {
+  const rows = await repository.listActiveScenarios();
+  const invalid = () =>
+    new ApiError(
+      "STORAGE_UNAVAILABLE",
+      "Active Scenarios could not be loaded.",
+    );
+  if (!Array.isArray(rows)) throw invalid();
+  return rows.map((row) => {
+    if (
+      !row ||
+      typeof row !== "object" ||
+      Array.isArray(row) ||
+      !isScenarioId(row.id) ||
+      typeof row.title !== "string"
+    )
+      throw invalid();
+    return { id: row.id, title: row.title };
+  });
+}
+
 async function getReplayCard({
   kind,
   id,
+  active,
 }: ReplayItem): Promise<ReplayCardItem | null> {
   try {
     if (kind === "scenario")
-      return { kind, scenario: await getLibraryScenario(id) };
+      return {
+        kind,
+        scenario: await getLibraryScenario(id),
+        ...(active && { active }),
+      };
     const { items: _items, ...playlist } = await getPublishedPlaylist(id);
     return { kind, playlist };
   } catch (error) {

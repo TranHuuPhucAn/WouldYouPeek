@@ -1,7 +1,13 @@
 "use client";
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/navigation";
-import type { SessionSnapshot } from "@/contracts/session";
+import type { SessionSnapshot, SessionSummary, ReplacementConfirmation } from "@/contracts/session";
 import {
   advanceSession,
   answerSessionItem,
@@ -33,6 +39,8 @@ export function useChallengeSession(
   );
   const request = useRef<AbortController | null>(null);
   const [session] = useState(() => new SessionCommands(initialSession));
+  const [oldest, setOldest] = useState<SessionSummary>();
+  const confirmed = useRef<ReplacementConfirmation | { replaceSessionId?: never }>({});
   const startId = useRef<string | null>(null);
   const valid = useRef(true);
   const current = useRef(state);
@@ -41,7 +49,11 @@ export function useChallengeSession(
   const checkpointKey =
     "wyp:decision:" + JSON.stringify([viewerId, state.snapshot.id]);
   const item = state.snapshot.items[state.currentIndex];
-  const checkpoint = JSON.stringify([item?.id, state.challenge?.contentVersion]);
+  const checkpoint = JSON.stringify([
+    item?.id,
+    state.challenge?.contentVersion,
+    ...(state.snapshot.replayRevisions ? [state.snapshot.replayRevisions] : []),
+  ]);
   const recorded =
     state.challenge?.setup.kind === "youtube" ||
     state.challenge?.setup.kind === "uploaded-video";
@@ -72,6 +84,7 @@ export function useChallengeSession(
     valid.current = false;
     request.current?.abort();
     request.current = null;
+    setOldest(undefined);
     session.clearPending();
     dispatch({ type: "AUTH_REQUIRED" });
   }
@@ -86,7 +99,10 @@ export function useChallengeSession(
     };
   }, []);
   function adoptSnapshot(snapshot: SessionSnapshot, conflict = false) {
-    const { reconfirmEnd, competingAnswerItemId } = session.accept(snapshot, conflict);
+    const { reconfirmEnd, competingAnswerItemId } = session.accept(
+      snapshot,
+      conflict,
+    );
     dispatch({
       type: "HYDRATE",
       snapshot,
@@ -290,7 +306,11 @@ export function useChallengeSession(
     dispatch({ type: "COMMAND_STARTED" });
     try {
       const response = await createOrResumeSession(
-        { requestId: startId.current, target: state.snapshot.target },
+        {
+          requestId: startId.current,
+          target: state.snapshot.target,
+          ...confirmed.current,
+        },
         controller.signal,
       );
       if (!controller.signal.aborted && valid.current) {
@@ -298,17 +318,28 @@ export function useChallengeSession(
         router.refresh();
       }
     } catch (error) {
+      if (
+        !controller.signal.aborted &&
+        error instanceof ApiClientError &&
+        error.code === "SESSION_LIMIT_REACHED" &&
+        error.details &&
+        "activeSession" in error.details
+      )
+        setOldest(error.details.activeSession);
       if (!controller.signal.aborted && !authFailure(error))
         dispatch({
           type: "COMMAND_FAILED",
           message:
             error instanceof ApiClientError &&
-            error.code === "SCENARIO_UNAVAILABLE"
-              ? "This scenario is no longer available for new sessions. Your saved history is still here. Choose another in the library."
+            error.code === "SESSION_LIMIT_REACHED"
+              ? error.message
               : error instanceof ApiClientError &&
-                  error.code === "ACTIVE_SESSION_EXISTS"
-                ? "Another session is active. Open Library to resume it before starting again."
-                : "Your new session couldn’t open. Please try again.",
+                  error.code === "SCENARIO_UNAVAILABLE"
+                ? "This scenario is no longer available for new sessions. Your saved history is still here. Choose another in the library."
+                : error instanceof ApiClientError &&
+                    error.code === "ACTIVE_SESSION_EXISTS"
+                  ? "Another session is active. Open Library to resume it before starting again."
+                  : "Your new session couldn’t open. Please try again.",
           unresolved: false,
         });
     } finally {
@@ -323,6 +354,14 @@ export function useChallengeSession(
     endSessionEarly,
     pendingKind: session.pending?.kind ?? null,
     retrySave: () => (session.pending ? execute(session.pending) : undefined),
+    oldest,
+    dismissReplacement: () => setOldest(undefined),
+    confirmReplacement: (remember: boolean) => {
+      if (!oldest) return;
+      confirmed.current = { replaceSessionId: oldest.id, rememberReplacement: remember || undefined };
+      setOldest(undefined);
+      void createNextSession();
+    },
     createNextSession,
     restart: createNextSession,
     invalidateIdentity,

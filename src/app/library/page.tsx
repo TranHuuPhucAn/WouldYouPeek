@@ -15,7 +15,10 @@ import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
 
 import { ReplayItems } from "@/components/library/ReplayItems";
-import { getReplayItems } from "@/server/library/service";
+import {
+  getActiveScenarios,
+  getReplayItems,
+} from "@/server/library/service";
 
 export default async function LibraryPage({
   searchParams,
@@ -30,16 +33,18 @@ export default async function LibraryPage({
   const sample = isSamplePreview();
   const viewer = sample ? null : await getCurrentAccount();
   const untouched = viewer?.emailVerified === true;
-  const [players, playlists, saved, replay] = await Promise.allSettled([
-    sample
-      ? { players: [], nextCursor: null }
-      : getPlayers({ query, untouched }),
-    sample
-      ? { playlists: [], nextCursor: null }
-      : listPublishedPlaylists({ query, untouched }),
-    viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
-    viewer?.emailVerified ? getReplayItems() : [],
-  ]);
+  const [players, playlists, saved, replay, currentScenarios] =
+    await Promise.allSettled([
+      sample
+        ? { players: [], nextCursor: null }
+        : getPlayers({ query, untouched }),
+      sample
+        ? { playlists: [], nextCursor: null }
+        : listPublishedPlaylists({ query, untouched }),
+      viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
+      viewer?.emailVerified ? getReplayItems() : [],
+      viewer?.emailVerified ? getActiveScenarios() : [],
+    ]);
   return (
     <main className="page-shell">
       <div className="page-heading">
@@ -61,6 +66,25 @@ export default async function LibraryPage({
           <a href={retryHref}>try again</a>.
         </p>
       )}
+      {currentScenarios.status === "fulfilled" &&
+        currentScenarios.value.length > 0 && (
+          <nav className="surface-card" aria-label="Active Scenarios">
+            <h2>Active Scenarios</h2>
+            <ul>
+              {currentScenarios.value.map(({ id, title }) => (
+                <li key={id}>
+                  <Link href={`/library/${id}`}>Resume {title}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+      {currentScenarios.status === "rejected" && (
+        <p role="status">
+          Your active Scenarios couldn’t load.{" "}
+          <a href={retryHref}>Try again</a>.
+        </p>
+      )}
       {viewer && replay.status === "fulfilled" && replay.value.length > 0 && (
         <ReplayItems
           key={viewer.id}
@@ -70,8 +94,7 @@ export default async function LibraryPage({
       )}
       {replay.status === "rejected" && (
         <p role="status">
-          Your replay items couldn’t load. <a href={retryHref}>Try again</a>
-          .
+          Your replay items couldn’t load. <a href={retryHref}>Try again</a>.
         </p>
       )}
       {sample ? (

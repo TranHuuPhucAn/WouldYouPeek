@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 
@@ -16,10 +17,12 @@ export function ScenarioCard({
   scenario: item,
   sharedCard = false,
   navigationPending = false,
+  children,
 }: {
   scenario: LibraryScenarioPreview;
   sharedCard?: boolean;
   navigationPending?: boolean;
+  children?: ReactNode;
 }) {
   return (
     <article
@@ -63,6 +66,7 @@ export function ScenarioCard({
           </span>
         </div>
       </Link>
+      {children}
     </article>
   );
 }

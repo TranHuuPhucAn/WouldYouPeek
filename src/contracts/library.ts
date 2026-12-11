@@ -14,12 +14,20 @@ export type LibraryListResponse = {
 };
 
 export type ReplayScenario = Pick<LibraryScenarioPreview, "id" | "title">;
-export type ReplayItem = ReplayScenario & { kind: "playlist" | "scenario" };
+export type ReplayItem = ReplayScenario & {
+  kind: "playlist" | "scenario";
+  active?: ReplayConfirmation;
+};
 export type ReplayCardItem =
-  | { kind: "scenario"; scenario: LibraryScenarioPreview }
+  | {
+      kind: "scenario";
+      scenario: LibraryScenarioPreview;
+      active?: ReplayConfirmation;
+    }
   | { kind: "playlist"; playlist: PlaylistPreview };
 export type ReplayConfirmation = { id: string; revision: number };
 export type ReplayResult =
+  | { oldest: import("./session").SessionSummary }
   | { sessionId: string }
   | { active: ReplayConfirmation & { title: string; fullyAnswered: boolean } }
   | { error: string };

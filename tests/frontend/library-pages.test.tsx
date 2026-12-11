@@ -30,6 +30,7 @@ import {
 } from "@/server/library/repository";
 import { replayItem } from "@/app/library/replay-action";
 import {
+  getActiveScenarios,
   getReplayItems,
   getLibrary,
   getLibraryScenario,
@@ -81,6 +82,7 @@ vi.mock("@/server/library/service", async (importOriginal) => ({
     (await importOriginal<typeof import("@/server/library/service")>())
       .getReplayItems,
   ),
+  getActiveScenarios: vi.fn(),
 }));
 vi.mock("@/server/training/service", () => ({
   getActiveSessionSummary: vi.fn(),
@@ -101,6 +103,7 @@ const page = (query?: string) =>
   LibraryPage({ searchParams: Promise.resolve({ query }) });
 beforeEach(() => {
   vi.mocked(listReplayItems).mockResolvedValue([]);
+  vi.mocked(getActiveScenarios).mockResolvedValue([]);
   vi.mocked(getCurrentAccount).mockReset().mockResolvedValue(null);
   vi.mocked(getPlayers)
     .mockReset()
@@ -126,17 +129,30 @@ beforeEach(() => {
     .mockResolvedValue(sessionSummary());
 });
 describe("public Library and compatibility pages", () => {
+  it("offers a Scenario-specific Resume when a different Playlist was visited last", async () => {
+    vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+    const { id, title } = libraryEntry();
+    vi.mocked(getActiveScenarios).mockResolvedValue([{ id, title }]);
+    render(await page());
+    expect(
+      screen.getByRole("link", { name: `Resume ${title}` }),
+    ).toHaveAttribute("href", `/library/${id}`);
+  });
   it("opens the owner's matching standalone attempt from its Scenario URL", async () => {
     const scenario = libraryEntry();
     const session = selectedSnapshot();
     vi.mocked(getLibraryScenario).mockResolvedValue(scenario);
     vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
     vi.mocked(getSession).mockResolvedValue(session);
-    vi.mocked(getActiveSessionSummary).mockResolvedValue({
-      ...sessionSummary(),
-      id: session.id,
-      target: { kind: "scenario", scenarioId: scenario.id },
-    });
+    vi.mocked(getActiveSessionSummary).mockImplementation(async (id) =>
+      id === scenario.id
+        ? {
+            ...sessionSummary(),
+            id: session.id,
+            target: { kind: "scenario", scenarioId: scenario.id },
+          }
+        : sessionSummary(),
+    );
     const open = (scenarioId = scenario.id) =>
       ScenarioPage({ params: Promise.resolve({ scenarioId }) });
     const resume = render(await open(scenario.id.toUpperCase()));
@@ -212,7 +228,12 @@ describe("public Library and compatibility pages", () => {
           id: "withdrawn-scenario",
           title: "Withdrawn scenario",
         },
-        { kind: "scenario", id: first.id, title: first.title },
+        {
+          kind: "scenario",
+          id: first.id,
+          title: first.title,
+          active: { id: sessionSummary().id, revision: 3 },
+        },
       ]);
       vi.mocked(findPublishedScenario).mockImplementation(async (id) => {
         if (id === first.id) return first;
@@ -254,6 +275,9 @@ describe("public Library and compatibility pages", () => {
         expect(link).toHaveTextContent(scenario.context);
         expect(link).toHaveTextContent("Creator-reviewed");
       }
+      expect(
+        section.getByRole("button", { name: "Replay Scenario" }),
+      ).toBeVisible();
       expect(section.getByText("Creator playlist")).toBeVisible();
       expect(section.getByText("2 decisions")).toBeVisible();
       expect(section.getByText(playlist.description)).toBeVisible();

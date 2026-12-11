@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 describe("caller-scoped RPC repository", () => {
   it("uses only bound narrow commands without a caller-supplied owner", async () => {
-    await repository.startOrResumeSession("r");
+    await repository.startOrResumeSession({ requestId: "r" });
     expect(rpc).toHaveBeenLastCalledWith("start_training_session", {
       p_request_id: "r",
     });

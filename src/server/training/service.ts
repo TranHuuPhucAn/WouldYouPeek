@@ -19,15 +19,8 @@ import {
 } from "./projections";
 export async function startSession(input: unknown) {
   await requireVerifiedUser();
-  const command = parseStartSession(input);
   return toCreateResponse(
-    await (command.target
-      ? repository.startOrResumeSession(
-          command.requestId,
-          command.target,
-          command.expectedPublicationVersion,
-        )
-      : repository.startOrResumeSession(command.requestId)),
+    await repository.startOrResumeSession(parseStartSession(input)),
   );
 }
 export async function getSession(sessionId: string) {
@@ -64,9 +57,9 @@ export async function advanceSession(sessionId: string, input: unknown) {
   );
 }
 
-export async function getActiveSessionSummary() {
+export async function getActiveSessionSummary(scenarioId?: string) {
   await requireVerifiedUser();
-  const data = await repository.findActiveSessionSummary();
+  const data = await repository.findActiveSessionSummary(scenarioId);
   if (data === null) return null;
   const summary = toSessionSummary(data);
   if (summary.status !== "in_progress") {

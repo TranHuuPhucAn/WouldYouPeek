@@ -12,7 +12,10 @@ import {
   reviewCreatorScenario,
   publishCreatorScenario,
 } from "@/lib/client/creator-api";
-import { getLibraryScenario } from "@/lib/client/library-api";
+import {
+  getLibraryScenario,
+  replayActiveScenario,
+} from "@/lib/client/library-api";
 import {
   createOrResumeSession,
   answerSessionItem,
@@ -90,9 +93,28 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     expectedRevision: session.revision,
     optionId: item.challenge.options[0].id,
   });
+  await replayActiveScenario("sample", draftId, requestId(), {
+    id: session.id,
+    revision: answered.session.revision,
+  });
+  const restarted = await getSession(session.id);
+  expect(restarted.phase).toBe("setup");
+  expect(restarted.items[0].answer).toBeNull();
+  const replayed = await answerSessionItem(session.id, item.id, {
+    requestId: requestId(),
+    expectedRevision: restarted.revision,
+    optionId: item.challenge.options[1].id,
+  });
+  expect(
+    await replayActiveScenario("sample", draftId, requestId(), {
+      id: session.id,
+      revision: answered.session.revision,
+    }),
+  ).toEqual({ error: "The session changed. Reload to continue." });
+  expect(await getSession(session.id)).toEqual(replayed.session);
   await advanceSession(session.id, {
     requestId: requestId(),
-    expectedRevision: answered.session.revision,
+    expectedRevision: replayed.session.revision,
     fromItemId: item.id,
   });
   expect((await getSession(session.id)).phase).toBe("completed");

@@ -44,11 +44,13 @@ Choose **Start Scenario** on a Scenario or **Sign in to play** on a Playlist, th
 
 After verification, press **Start Scenario** to begin a fresh attempt. The recording opens in place and plays up to the Decision Point. Uploaded recordings use their own proportions when the browser can read their dimensions before starting. Otherwise the opening frame is 16:9 and fullscreen uses the recording’s proportions. If your browser pauses playback, press **Play setup** to continue in the same attempt. Select an answer card and **Lock in your call**. Replay setup keeps your selection. The answer is saved before the pro’s continuation plays; analysis appears below after that continuation finishes. The debrief separates your decision assessment from whether you matched the pro, with expandable conditions, risks and other choices. If playback is blocked or unavailable, use **Read saved analysis** to continue reviewing your saved choice. **Finish session** completes the review.
 
+Verified players can start or resume the three-Scenario demo at `/demo`.
+
 Home and Library offer **Continue your session** when you have unfinished practice. Leaving a page keeps the session resumable. **End session early** permanently closes it after confirmation and preserves submitted decisions in History, labelled **Ended early** with the saved count. Unanswered scenarios receive no saved answer or continuation access through that ended session. A session with no saved decisions can also be ended. Once every decision is saved, use **Finish session** instead.
 
-Refreshing an unanswered scenario restarts setup; reopening a saved answer shows its analysis immediately without autoplay. Completed and early-ended recaps offer optional setup and continuation replay for saved answers, with only one video active at a time. Replay never changes your saved answer or restarts the session. Unsubmitted selections and video time are not persisted. Opening an end confirmation pauses playback; closing it does not resume the video or cancel a request already submitted.
+Refreshing an unanswered scenario restarts setup; reopening a saved answer shows its analysis immediately without autoplay. Completed and early-ended recaps offer optional setup and continuation replay for saved answers, with only one video active at a time. Replaying either clip preserves your saved answer. **Replay Scenario** starts the current Scenario again at Setup and clears its saved choice. A standalone replay resets the start date in the same slot. A Playlist replay keeps the Playlist’s start date, position, and earlier choices. Unsubmitted selections and video time are not persisted. Opening an end confirmation pauses playback; closing it does not resume the video or cancel a request already submitted.
 
-A playlist uses the same saved flow with **Next scenario** between items and **Finish session** at the end. Only one session is active at a time. Starting the same playlist resumes its saved version; a different target offers **Resume current session** or **End current session**. After ending, explicitly start the selected target. If a playlist changes after its preview loads, refresh the preview before starting a new run. From a completed Playlist’s recap, **View latest playlist** opens its current preview. In the Library, Replay starts a fresh run of a completed Playlist. If a session is active, you can resume it or confirm closing it before starting the replay. History retains each run’s original order, versions and credit.
+A playlist uses the same saved flow with **Next scenario** between items and **Finish session** at the end. Each player can have 50 unfinished sessions. A whole playlist occupies one slot, including during final review. Starting the same playlist resumes its saved version. At capacity, open History to resume a run, finish it, or end it early. If a playlist changes after its preview loads, refresh the preview before starting a new run. From a completed Playlist’s recap, **View latest playlist** opens its current preview. In the Library, Replay starts a fresh run of a completed Playlist. If that Playlist already has an active run, you can resume it or confirm closing it before replaying. History retains each run’s original order, versions and credit.
 
 Under **Account**, any verified learner can enable creator access. Creators retain learner access. Open **Creator studio** to create a private draft, choose a YouTube source or an owned uploaded recording, write context, choices and analysis, and explicitly save. Incomplete drafts can be saved. Preview uses only the saved draft and does not create a learner session.
 
@@ -58,7 +60,7 @@ Cancelling an unfinished upload prevents it from becoming a usable recording. St
 
 In the scenario editor, watch and seek through either source, then use **Set setup start**, **Set decision pause**, and **Set continuation end**, or enter precise timestamps. You choose every moment; there is no automatic extraction. Marking changes the working draft until you save. Replacing a source asks for confirmation and clears its old timing marks and media descriptions. One uploaded recording can support several scenarios without duplicating its bytes.
 
-When the draft is complete, preview it, review the source and explanations, and record the checklist. **Publish** makes that exact reviewed content visible in **Library**, under the source player's name. The editor suggests existing player names; case and whitespace variants share one player group. Drafts do not create public player entries. Learners start one scenario at a time. If another session is active, resume it or explicitly end it before starting a different target.
+When the draft is complete, preview it, review the source and explanations, and record the checklist. **Publish** makes that exact reviewed content visible in **Library**, under the source player's name. The editor suggests existing player names; case and whitespace variants share one player group. Drafts do not create public player entries. Learners can pause one Scenario and start another. History opens each run at its saved position.
 
 Editing a published scenario leaves its previous version available until a new reviewed version is published. Content changes invalidate the review. **Unpublish** removes the scenario from discovery and new starts; existing sessions and history retain their original version. Republishing requires another review. Creator review is self-review; the separate operator controls below handle reported problems.
 
@@ -186,6 +188,8 @@ Keep `--single-transaction`. The script checks the fixed target, original order,
 
 ## Verify
 
+When code tests alone cannot establish a locally reproducible acceptance criterion, the reviewer must personally run `npm run test:ci -- --review <ticket.md>` and exercise that criterion with the Playwright CLI skill in the ticket’s scoped browser. This applies to marked **Browser proof** criteria and any the ticket author missed. Record each action and observed result. If the reviewer cannot observe the outcome, leave that criterion unverified and name the blocker. [Ticket format and review commands](#review-a-ticket-in-the-running-ci-app)
+
 During implementation and review, run the affected tests and typecheck. Once review is complete and any fixes are committed, run the full local CI suite once from the clean working tree. The runner copies the source at startup, so report the commit tested alongside the result.
 
 ```sh
@@ -199,6 +203,38 @@ The runner first verifies additive upgrades from milestone three to four, four t
 `npm test` runs fast backend/frontend tests; `test:backend` and `test:frontend` select a suite. `npm run test:scripts` checks isolation, cleanup and pipeline failure handling without Docker. Database, integration and HTTP suites refuse the normal development project and hosted targets; run them through `test:ci` so publication fixtures remain isolated. Test administrator credentials are never passed to the web app. Administrative public-table fixtures use the ownership-validated disposable PostgreSQL connection; ordinary browser/API assertions retain their scoped clients. The recovery rehearsal uses real `pg_dump`, PostgreSQL COPY and age encryption, checks every restored table plus password hashes, history and permissions, and refuses a target populated during preparation. It models remote transport and provider schema comparison; actual hosted login and provider recovery remain separate release acceptance checks.
 
 For local investigation, `npm run test:ci -- --keep` retains its owned disposable database/workspace after the run; the app and validator still stop. Record the printed workspace and clean it up with the validated `stopTestStack()` and `cleanupTestWorkspace()` helpers after investigation. Never substitute the normal project identity. CI uses the default automatic cleanup.
+
+### Review a ticket in the running CI app
+
+Ticket authors mark each criterion requiring browser observation with **Browser proof.** Describe the visible outcome and include one line listing the allowed app routes, for example:
+
+```md
+**Pages for testing:** /, /history, /library/[scenarioId]
+```
+
+With Docker running, start CI in an interactive terminal from the checkout under review. When delegating, pass an absolute ticket path if the ticket lives in another worktree. The runner snapshots this checkout, builds the production app, and prints the review attempt ID after the HTTP suite passes.
+
+```sh
+npm run test:ci -- --review .scratch/active-session-limit/issues/02-continue-from-home.md
+```
+
+Leave CI running. Follow the `playwright-cli` skill using the command the runner prints as the CLI for this attempt. Run each action in a separate shell invocation from the same checkout. The command sends the arguments to the existing Firefox session and returns the result to the reviewer. For example, on a ticket that includes the Library, replace `<id>` with the printed ID and use the element references from your own snapshot.
+
+```sh
+node scripts/playwright-ticket.mjs <id> goto /library
+node scripts/playwright-ticket.mjs <id> snapshot
+node scripts/playwright-ticket.mjs <id> fill e3 "My playlist"
+node scripts/playwright-ticket.mjs <id> click e4
+node scripts/playwright-ticket.mjs <id> snapshot
+node scripts/playwright-ticket.mjs <id> done
+```
+
+Use `sign-in` for a local learner, `tab-new --isolated-context=device2` followed by `sign-in` for the same learner on a second device, and `sign-in other` for a separate account. Use `snapshot --boxes` for geometry or `screenshot` for a PNG under `test-results/review-<id>/`. Record the action and observation for each browser criterion.
+
+The launcher starts a fresh Firefox container and routes its requests through a gateway that enforces the ticket’s allowed pages across links, redirects and new tabs. The first review builds the browser image. Finish with the scoped `done` command or interrupt the CI runner to cancel. Wait for the runner to finish cleaning up the browser, gateway, app, worker, backend and workspace.
+
+**Database warning.** Review mode applies migrations and writes fixtures to the disposable CI database. The `sign-in` command creates an account there.
+
 
 `db:seed:generate` regenerates SQL from the canonical fixtures; `db:types` regenerates TypeScript from the local schema. Their `:check` counterparts detect drift. These scripts accept no extra remote-target arguments. Type checking generates Next.js route types and checks without the incremental cache. Builds use Webpack; development uses Turbopack.
 
@@ -255,11 +291,11 @@ The app uses Next.js App Router, React, TypeScript, Supabase Auth, Postgres and 
 
 Guests can browse published player groups and setup-only scenario previews. Verified accounts can play and read their own history. Public responses exclude questions, choices, outcomes, private drafts, account details and private video URLs. Creator enrollment affects only the current account and grants no access to others' private drafts or learner records. Private answer keys cannot be read directly through the public Data API. Session and authoring functions use separate restricted non-login roles that do not own application tables or bypass row-level security. A trigger-only role synchronizes trusted email confirmation into a protected profile column; runtime roles need no direct auth-table access.
 
-The player catalogue maps immutable scenario versions to stable player records. Only current published versions contribute to groups and counts; historical attribution is preserved for saved sessions. Player names use Unicode normalization, collapsed whitespace and ASCII case folding, without fuzzy matching different spellings. The curated TenZ scenarios retain their original IDs and AI-analysis attribution. Old `/demo` links redirect to TenZ; `/play` resumes the caller's active session or opens Library, without creating a session.
+The player catalogue maps immutable scenario versions to stable player records. Only current published versions contribute to groups and counts; historical attribution is preserved for saved sessions. Player names use Unicode normalization, collapsed whitespace and ASCII case folding, without fuzzy matching different spellings. The curated TenZ scenarios retain their original IDs and AI-analysis attribution. Guests following old `/demo` links reach TenZ’s catalogue. Verified players see the demo start control. Visiting `/play` opens an unfinished run or the Library.
 
 Playlist filters use their frozen player membership. A player remains reachable through a playlist even when no current standalone scenario names them. Public playlist data contains ordered metadata only, with no questions, answers, media credentials or account identifiers. Withdrawal generations prevent a restored source from silently reactivating an older playlist publication or stale review.
 
-Each session pins immutable scenario versions. Answers and review checkpoints commit together. One account has at most one active session. Commands carry a request UUID and expected revision; retrying an identical command returns the current canonical snapshot of its original session, even after completion. Reusing the UUID with different input fails. Losing a response or encountering a stale tab triggers reconciliation rather than another attempt.
+Each session pins immutable scenario versions. Answers and review checkpoints commit together. Each account can have up to 50 active sessions and one active attempt per Scenario. Commands carry a request UUID and expected revision; retrying an identical command returns the current canonical snapshot of its original session, even after completion. Reusing the UUID with different input fails. Losing a response or encountering a stale tab triggers reconciliation rather than another attempt.
 
 ## API
 
@@ -324,7 +360,7 @@ The original system-owned demo remains in the canonical JSON fixture. To maintai
 
 Each scenario needs player-visible context, unknowns, bounded setup/decision/continuation times, options with independent assessments, an observed action, conditional explanations and review evidence. Evaluate choices using information available before the pause. Do not infer a player’s intent or unavailable team communications. AI drafts and source audio need editorial review before publication.
 
-The official YouTube iframe remains mounted through setup and decision. Playback pauses with a 0.30-second margin; browser scheduling and seeking are not frame-perfect. Replaying setup preserves an unsubmitted selection. Post-answer replay is read-only. Errors and blocked autoplay have explicit retry/play controls. The original public video and repository fixture remain inspectable; this is an educational reveal sequence, not an anti-cheating mechanism.
+The official YouTube iframe remains mounted through setup and decision. Playback pauses with a 0.30-second margin; browser scheduling and seeking are not frame-perfect. Replaying setup preserves an unsubmitted selection. Watching the setup or continuation again preserves the Locked Choice. Errors and blocked autoplay have explicit retry/play controls. The original public video and repository fixture remain inspectable; this is an educational reveal sequence, not an anti-cheating mechanism.
 
 The seven `artifacts/vod-review/scenario-*.jpg` images preserve visual source evidence. Simulated player tests establish application behavior, not normal-speed audio quality or tactical correctness. Automated upload tests generate original small video files under ignored `test-results/`; no real VODs or uploaded user files belong in Git.
 
@@ -446,6 +482,8 @@ Take protected backups daily while operating and before every populated migratio
 `npm run hosted:release -- smoke` accepts the same explicit target/SHA flags as preflight and performs read-only page/readiness checks. It does not create accounts or replace real playback/email testing. `/api/health` returns only bounded readiness; application errors avoid private payloads and credentials. Use the providers' free dashboards to review usage and failures; no paid monitoring service or learner analytics integration is added.
 
 Keep the previous verified application build and its compatible schema range. Routine rollback changes the application deployment, not saved user data. Use additive migrations and forward fixes. Do not run down migrations, database reset or an old seed as rollback. Emergency data recovery restores privately into another target, validates it, and reviews cutover while preserving the original database and newer writes for reconciliation.
+
+The active-session migration (`20261210000100`) preserves existing runs and allows multiple unfinished runs per player. Apply it before deploying the matching application. Once a player has multiple runs, use a build that supports them for rollback or roll forward with a fix.
 
 ## Project progression
 

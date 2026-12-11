@@ -1,11 +1,12 @@
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { SampleView } from "@/components/preview/SampleView";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentAccount } from "@/server/auth/guards";
 import { getLibraryScenario } from "@/server/library/service";
 import { getActiveSessionSummary, getSession } from "@/server/training/service";
 import { ApiError } from "@/server/http";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
+import { RecordSessionResume } from "@/components/sessions/RecordSessionResume";
 import { isScenarioId, normalizeScenarioId } from "@/lib/scenario-id";
 import {
   getPublicPageMetadata,
@@ -42,17 +43,28 @@ export default async function LibraryScenarioPage({
   const id = normalizeScenarioId(scenarioId);
   const viewer = await getCurrentAccount();
   const playerKey = `${viewer?.id ?? "guest"}-${id}`;
-  const active = viewer?.emailVerified ? await getActiveSessionSummary() : null;
+  const active = viewer?.emailVerified
+    ? await getActiveSessionSummary(id)
+    : null;
+  if (active && active.target.kind !== "scenario")
+    redirect(`/play/${active.id}`);
   if (active?.target.kind === "scenario" && active.target.scenarioId === id) {
     const session = await getSession(active.id);
     if (session.status === "in_progress")
       return (
-        <LibraryScenarioDetail
-          key={playerKey}
-          scenario={null}
-          viewer={viewer}
-          initialSession={session}
-        />
+        <>
+          <LibraryScenarioDetail
+            key={playerKey}
+            scenario={null}
+            viewer={viewer}
+            initialSession={session}
+          />
+          <RecordSessionResume
+            key={session.id}
+            sessionId={session.id}
+            revision={session.revision}
+          />
+        </>
       );
   }
   try {

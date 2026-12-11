@@ -1,4 +1,5 @@
 "use client";
+import { ReplacementDialog } from "@/components/sessions/ReplacementDialog";
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
@@ -22,6 +23,8 @@ import { ScenarioHeader, type ScenarioPhase } from "./ScenarioHeader";
 import { ScenarioContext } from "./ScenarioContext";
 import { ScenarioPlayback } from "./ScenarioPlayback";
 import { ScenarioStage } from "@/components/challenge/ScenarioStage";
+import { ScenarioCollision } from "./ScenarioCollision";
+import { ReplayScenario } from "./ReplayScenario";
 import { ReviewControls } from "./ReviewControls";
 
 export function ChallengePlayer({
@@ -173,6 +176,13 @@ export function ChallengePlayer({
     state.phase !== "auth-required";
   return (
     <div>
+      {session.oldest && (
+        <ReplacementDialog
+          session={session.oldest}
+          onContinue={session.confirmReplacement}
+          onDismiss={session.dismissReplacement}
+        />
+      )}
       {!showNoticeBelowPlayback && persistenceNotice}
       {competingItem?.answer &&
         !identityChanged &&
@@ -221,6 +231,8 @@ export function ChallengePlayer({
                 Sign in
               </Link>
             </div>
+          ) : state.snapshot.scenarioOwner !== undefined ? (
+            <ScenarioCollision snapshot={state.snapshot} viewerId={viewer.id} />
           ) : challenge && item ? (
             <>
               <ScenarioHeader
@@ -332,21 +344,15 @@ export function ChallengePlayer({
                   )}
                 </>
               )}
-              {answeredCount < state.snapshot.items.length && (
-                <div className="session-end-action" tabIndex={-1}>
-                  <button
-                    className="text-button"
-                    disabled={state.pending || state.unresolved || report.open}
-                    onClick={() => setEndOpen(true)}
-                  >
-                    End session early
-                  </button>
-                  {(state.pending || state.unresolved) && (
-                    <p className="quiet-note">
-                      Confirm the pending save before ending this session.
-                    </p>
-                  )}
-                </div>
+              {reviewing && (
+                <ReplayScenario
+                  key={item.answer?.id}
+                  viewerId={viewer.id}
+                  sessionId={state.snapshot.id}
+                  scenarioId={challenge.id}
+                  revision={state.snapshot.revision}
+                  disabled={decisionPending || endOpen || report.open}
+                />
               )}
               <div className="report-entry">
                 <button
@@ -370,6 +376,24 @@ export function ChallengePlayer({
               </div>
             </>
           ) : null}
+          {!identityChanged &&
+            state.phase !== "auth-required" &&
+            answeredCount < state.snapshot.items.length && (
+              <div className="session-end-action" tabIndex={-1}>
+                <button
+                  className="text-button"
+                  disabled={state.pending || state.unresolved || report.open}
+                  onClick={() => setEndOpen(true)}
+                >
+                  End session early
+                </button>
+                {(state.pending || state.unresolved) && (
+                  <p className="quiet-note">
+                    Confirm the pending save before ending this session.
+                  </p>
+                )}
+              </div>
+            )}
         </main>
       )}
       <EndSessionDialog
