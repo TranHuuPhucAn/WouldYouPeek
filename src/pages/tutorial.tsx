@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import Head from "next/head";
 import { SiteHeader } from "@/components/navigation/SiteHeader";
 import { captureSize, stops } from "@/components/tutorial/stops";
@@ -92,6 +92,11 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
             <button
               type="button"
               className={styles.picture}
+              style={
+                {
+                  "--capture-ratio": captureSize.width / captureSize.height,
+                } as CSSProperties
+              }
               onClick={next}
               aria-label={`Advance to next stop. ${stop.alt}`}
             >

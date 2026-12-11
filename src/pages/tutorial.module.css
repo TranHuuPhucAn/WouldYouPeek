@@ -18,9 +18,6 @@
   color: var(--mint);
   font-weight: 700;
 }
-.picture {
-  position: relative;
-}
 .picture img,
 .stop video {
   display: block;
@@ -78,7 +75,8 @@
   margin-bottom: 1rem;
 }
 .picture {
-  width: min(100%, max(300px, calc((100svh - 23rem) * 1.4222)));
+  position: relative;
+  width: min(100%, max(300px, calc((100svh - 23rem) * var(--capture-ratio))));
   justify-self: center;
   padding: 0;
   border: 0;
