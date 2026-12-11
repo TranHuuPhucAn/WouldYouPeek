@@ -124,6 +124,19 @@ begin
   return arriving.id;
 end $$;
 alter function public.resolve_active_scenario(uuid,integer,jsonb,text) owner to wyp_rpc;
+create function public.list_active_playlist_scenarios() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', v.scenario_id, 'title', v.challenge->>'title')
+    order by s.updated_at desc, s.id), '[]'::jsonb)
+  from public.training_sessions s
+  join public.training_session_items i on i.session_id = s.id and i.position = s.current_index
+  join public.scenario_versions v on v.id = i.scenario_version_id
+  where s.user_id = (select private.require_verified_user()) and s.target_kind = 'playlist'
+    and s.phase in ('setup', 'review') and not s.waiting_for_scenario
+$$;
+alter function public.list_active_playlist_scenarios() owner to wyp_rpc;
+revoke all on function public.list_active_playlist_scenarios() from public, anon;
+grant execute on function public.list_active_playlist_scenarios() to authenticated;
 revoke create on schema private, public from wyp_rpc;
 revoke all on function public.resolve_active_scenario(uuid,integer,jsonb,text) from public, anon;
 grant execute on function public.resolve_active_scenario(uuid,integer,jsonb,text) to authenticated;

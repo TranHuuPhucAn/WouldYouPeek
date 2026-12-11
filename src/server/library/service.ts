@@ -1,5 +1,6 @@
 import type { ReplayItem } from "@/contracts/library";
 import "server-only";
+import { isScenarioId } from "@/lib/scenario-id";
 import { ApiError } from "@/server/http";
 import { parseLibraryFilters, parseLibraryScenarioId } from "./validation";
 import { toLibraryList, toLibraryPreview } from "./projections";
@@ -75,5 +76,26 @@ export async function getReplayItems(): Promise<ReplayItem[]> {
         },
       }),
     };
+  });
+}
+
+export async function getActivePlaylistScenarios() {
+  const rows = await repository.listActivePlaylistScenarios();
+  const invalid = () =>
+    new ApiError(
+      "STORAGE_UNAVAILABLE",
+      "Current Playlist Scenarios could not be loaded.",
+    );
+  if (!Array.isArray(rows)) throw invalid();
+  return rows.map((row) => {
+    if (
+      !row ||
+      typeof row !== "object" ||
+      Array.isArray(row) ||
+      !isScenarioId(row.id) ||
+      typeof row.title !== "string"
+    )
+      throw invalid();
+    return { id: row.id, title: row.title };
   });
 }

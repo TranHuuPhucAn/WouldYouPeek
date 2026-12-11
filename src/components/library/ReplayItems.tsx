@@ -87,7 +87,6 @@ export function ReplayItems({
           {item.kind === "scenario" && item.active ? (
             <>
               <h3>{item.title}</h3>
-              <Link href={`/library/${item.id}`}>Resume {item.title}</Link>
               <ReplayScenario
                 key={item.active.revision}
                 sessionId={item.active.id}

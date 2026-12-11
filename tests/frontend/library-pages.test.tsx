@@ -21,6 +21,7 @@ import { preview as playlistPreview } from "./playlist-fixtures";
 import { listPublishedPlaylists } from "@/server/playlists/service";
 import { replayItem } from "@/app/library/replay-action";
 import {
+  getActivePlaylistScenarios,
   getReplayItems,
   getLibrary,
   getLibraryScenario,
@@ -61,6 +62,7 @@ vi.mock("@/server/library/service", () => ({
   getLibrary: vi.fn(),
   getLibraryScenario: vi.fn(),
   getReplayItems: vi.fn(),
+  getActivePlaylistScenarios: vi.fn(),
 }));
 vi.mock("@/server/training/service", () => ({
   getActiveSessionSummary: vi.fn(),
@@ -81,6 +83,7 @@ const page = (query?: string) =>
   LibraryPage({ searchParams: Promise.resolve({ query }) });
 beforeEach(() => {
   vi.mocked(getReplayItems).mockResolvedValue([]);
+  vi.mocked(getActivePlaylistScenarios).mockResolvedValue([]);
   vi.mocked(getCurrentAccount).mockReset().mockResolvedValue(null);
   vi.mocked(getPlayers)
     .mockReset()
@@ -106,6 +109,15 @@ beforeEach(() => {
     .mockResolvedValue(sessionSummary());
 });
 describe("public Library and compatibility pages", () => {
+  it("offers a Scenario-specific Resume when a different Playlist was visited last", async () => {
+    vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+    const { id, title } = libraryEntry();
+    vi.mocked(getActivePlaylistScenarios).mockResolvedValue([{ id, title }]);
+    render(await page());
+    expect(
+      screen.getByRole("link", { name: `Resume ${title}` }),
+    ).toHaveAttribute("href", `/library/${id}`);
+  });
   it("opens the owner's matching standalone attempt from its Scenario URL", async () => {
     const scenario = libraryEntry();
     const session = selectedSnapshot();

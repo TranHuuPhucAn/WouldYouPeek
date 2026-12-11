@@ -56,14 +56,14 @@ from unnest(array[
 ]) app(table_name);
 
 select ok((
-  select count(*) = 69 and bool_and(not has_function_privilege('service_role', p.oid, 'EXECUTE'))
+  select count(*) = 70 and bool_and(not has_function_privilege('service_role', p.oid, 'EXECUTE'))
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.prokind = 'f' and p.proowner in (
     'wyp_rpc'::regrole, 'wyp_auth_sync'::regrole, 'wyp_creator_rpc'::regrole,
     'wyp_video_rpc'::regrole, 'wyp_media_validator'::regrole, 'wyp_player_registry'::regrole,
     'wyp_playlist_fence'::regrole, 'wyp_moderation_rpc'::regrole, 'wyp_deployment_rpc'::regrole
   )
-), 'all 69 application-owned public functions deny service-role execution');
+), 'all 70 application-owned public functions deny service-role execution');
 
 select ok(has_table_privilege('authenticated', 'public.profiles', 'SELECT'), 'explicit authenticated profile access remains');
 select ok(has_function_privilege('anon', 'public.list_scenario_previews()', 'EXECUTE'), 'explicit guest preview RPC access remains');
