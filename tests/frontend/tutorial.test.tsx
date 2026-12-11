@@ -29,9 +29,14 @@ it("opens directly on the Scenario Card and follows TenZ through the Debrief", a
     expect(guide.getByRole("heading", { level: 2 })).toHaveTextContent(title);
     expect(guide.getByText(`Stop ${index + 1} of 15`)).toBeVisible();
     if (index < titles.length - 1) {
+      expect(guide.queryByRole("link", { name: "Explore" })).toBeNull();
       await user.click(guide.getByRole("button", { name: "Next stop" }));
     }
   }
+  expect(guide.getByRole("link", { name: "Explore" })).toHaveAttribute(
+    "href",
+    "/library",
+  );
   expect(guide.getByRole("button", { name: "Next stop" })).toBeDisabled();
 });
 

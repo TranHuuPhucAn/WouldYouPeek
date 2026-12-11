@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import Head from "next/head";
+import Link from "next/link";
 import { SiteHeader } from "@/components/navigation/SiteHeader";
 import { captureSize, stops } from "@/components/tutorial/stops";
 import styles from "./tutorial.module.css";
@@ -133,6 +134,11 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
             </p>
             <h2>{stop.title}</h2>
             {stop.caption && <p>{stop.caption}</p>}
+            {index === stops.length - 1 && (
+              <Link href="/library" className="button button-primary">
+                Explore
+              </Link>
+            )}
           </div>
           {stop.showCloseUp && (
             <div
