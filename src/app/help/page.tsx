@@ -1,3 +1,4 @@
+import { isSamplePreview } from "@/lib/sample-preview/mode";
 import Link from "next/link";
 import { getServerAppConfig } from "@/server/config";
 import { getPublicPageMetadata } from "@/server/metadata";
@@ -12,7 +13,9 @@ export function generateMetadata() {
 }
 
 export default function HelpPage() {
-  const { supportEmail, releaseEnvironment } = getServerAppConfig();
+  const { supportEmail, releaseEnvironment } = isSamplePreview()
+    ? { supportEmail: null, releaseEnvironment: "preview" }
+    : getServerAppConfig();
   return (
     <main className="page-shell information-page">
       <div className="page-heading">
@@ -39,8 +42,9 @@ export default function HelpPage() {
         <h2>Your decisions stay with you.</h2>
         <p>
           Leaving a page keeps an unfinished session available to resume from
-          Home, Library or <Link href="/history">History</Link>. One session can
-          be active at a time. Ending it early permanently closes that run and
+          Home, Library or <Link href="/history">History</Link>. You can keep up
+          to 50 sessions unfinished. Each Playlist uses one slot. Ending a
+          session early permanently closes that run and
           keeps the answers you submitted. Unanswered scenarios remain
           unanswered.
         </p>

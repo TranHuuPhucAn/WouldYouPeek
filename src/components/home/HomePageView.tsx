@@ -11,7 +11,7 @@ import {
   HomePlaylistSection,
   HomeMomentSection,
 } from "./HomeCollections";
-import { HomeNextSteps } from "./HomeNextSteps";
+import { HomeCreatorInvitation } from "./HomeCreatorInvitation";
 import styles from "./home.module.css";
 
 export type HomeViewer = Pick<AccountUser, "role" | "emailVerified"> | null;
@@ -41,17 +41,55 @@ export function HomePageView({
           Browse Library <span aria-hidden="true">↗</span>
         </Link>
       </header>
+      {data.recommendTutorial && <HomeTutorial />}
       <HomeResume resume={data.resume} />
       <HomeHero featured={data.featured} />
       <HomePlayerSection section={data.players} />
       <HomePlaylistSection section={data.playlists} />
       <HomeMomentSection section={data.moments} />
-      <HomeNextSteps viewer={viewer} />
+      <HomeCreatorInvitation viewer={viewer} />
       <footer className={styles.footer}>
         <span>MAKE THE CALL. THEN LEARN WHY.</span>
         <span>Would You Peek?</span>
       </footer>
     </main>
+  );
+}
+
+function HomeTutorial() {
+  return (
+    <section className={styles.hero} aria-labelledby="home-tutorial-heading">
+      <div className={styles.heroCopy}>
+        <p className={styles.kicker}>
+          <span className={styles.coralLine} aria-hidden="true" /> TUTORIAL
+        </p>
+        <h2 id="home-tutorial-heading">Learn how to make your first call.</h2>
+        <p>
+          Follow one Scenario from the player’s point of view, through the
+          decision, to the debrief.
+        </p>
+      </div>
+      <figure className={styles.tutorialCard}>
+        <div className={styles.tutorialFrame}>
+          <img
+            src="/tutorial/decision.png"
+            width={1280}
+            height={900}
+            alt="TenZ on Bind. You are finishing your reload while your team takes A. What do you do next?"
+          />
+        </div>
+        <figcaption className={styles.tutorialFooter}>
+          <span>TenZ · Clove · Bind</span>
+          <Link
+            href="/tutorial"
+            prefetch={false}
+            className="button button-primary"
+          >
+            Take the Tutorial <span aria-hidden="true">→</span>
+          </Link>
+        </figcaption>
+      </figure>
+    </section>
   );
 }
 

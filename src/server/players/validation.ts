@@ -29,6 +29,10 @@ export function parsePlayerQuery(value?: unknown): string {
     );
   }
 }
-export function parsePlayerCursor(value: unknown, query = "") {
-  return parseCatalogueCursor(value, "players", query);
+export function parsePlayerCursor(
+  value: unknown,
+  query = "",
+  untouched = false,
+) {
+  return parseCatalogueCursor(value, "players", query, untouched);
 }

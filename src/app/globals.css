@@ -1937,11 +1937,6 @@ fieldset:disabled input {
   font-size: 26px;
   margin: 0 0 20px;
 }
-.preview-context {
-  color: var(--muted);
-  line-height: 1.7;
-  margin: 24px 0;
-}
 .preview-callout {
   display: flex;
   align-items: center;
@@ -2423,6 +2418,7 @@ select:focus-visible {
 .library-context {
   display: -webkit-box;
   -webkit-line-clamp: 3;
+  line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -2440,15 +2436,6 @@ select:focus-visible {
   color: var(--mint);
   font-size: 12px;
 }
-.library-detail-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr);
-  gap: 32px;
-  align-items: start;
-}
-.library-detail-grid > section {
-  min-width: 0;
-}
 .scenario-start {
   display: grid;
   gap: 22px;
@@ -2464,9 +2451,6 @@ select:focus-visible {
 @media (max-width: 1000px) {
   .creator-savebar {
     flex-wrap: wrap;
-  }
-  .library-detail-grid {
-    grid-template-columns: 1fr;
   }
   .library-grid {
     gap: 16px;
@@ -2714,16 +2698,9 @@ select:focus-visible {
   margin: 12px 0;
   overflow-wrap: anywhere;
 }
-.continue-session p,
-.library-media-gate p {
+.continue-session p {
   color: var(--muted);
   line-height: 1.65;
-}
-.library-media-gate {
-  display: grid;
-  gap: 24px;
-  min-height: 300px;
-  align-content: center;
 }
 @media (max-width: 650px) {
   .player-section-heading {
@@ -2782,7 +2759,20 @@ select:focus-visible {
   gap: 16px;
   min-width: 0;
 }
-.playlist-card h2 {
+.player-library .playlist-card {
+  position: relative;
+}
+.player-library .playlist-card h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.player-library .playlist-card .playlist-players a,
+.player-library .playlist-card > .text-button {
+  position: relative;
+}
+.playlist-card h2,
+.player-library .playlist-card h3 {
   font-size: 27px;
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -2802,7 +2792,7 @@ select:focus-visible {
   gap: 8px;
   padding: 0;
 }
-.playlist-players a {
+.playlist-players :is(a, span) {
   display: inline-block;
   border: 1px solid var(--line);
   border-radius: 24px;
@@ -2972,7 +2962,7 @@ select:focus-visible {
   min-width: 0;
   max-width: 100%;
 }
-.playlist-players a {
+.playlist-players :is(a, span) {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
@@ -3192,13 +3182,21 @@ select:focus-visible {
   --picture-ratio: 1.77777778;
   container-type: inline-size;
 }
-.scenario-screen {
-  --picture-width: min(100%, calc(100dvh * var(--picture-ratio)));
-  width: min(100%, max(30rem, var(--picture-width)));
+.scenario-screen,
+.scenario-screen-width {
+  --picture-width: min(100%, calc(100dvh * var(--picture-ratio, 1.77777778)));
   margin-inline: auto;
+}
+.scenario-screen-width {
+  width: var(--picture-width);
+}
+.scenario-screen {
+  width: min(100%, max(30rem, var(--picture-width)));
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "heading" "picture" "controls" "panel" "caption";
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "heading heading" "picture picture" "controls actions"
+    "panel panel" "caption caption";
   background: var(--panel);
 }
 .scenario-screen .media-card {
@@ -3207,7 +3205,19 @@ select:focus-visible {
 .scenario-screen .media-topline {
   grid-area: heading;
 }
-.scenario-screen :is(.uploaded-viewport, .youtube-viewport) {
+/* Keep the reserved opening frame in-page. Fullscreen uses the native recording ratio. */
+.standalone-scenario .recorded-stage:not(:fullscreen) .scenario-screen {
+  --picture-ratio: var(--opening-picture-ratio, 1.77777778);
+}
+.standalone-scenario .scenario-screen .media-topline {
+  display: none;
+}
+.scenario-backdrop {
+  display: grid;
+  place-items: center;
+  background: #080b0e;
+}
+.scenario-screen :is(.uploaded-viewport, .youtube-viewport, .scenario-backdrop) {
   grid-area: picture;
   width: var(--picture-width);
   justify-self: center;
@@ -3222,23 +3232,26 @@ select:focus-visible {
 .scenario-screen
   :is(.media-action, .video-controls, .video-message, .media-error) {
   grid-area: controls;
-  padding-right: 68px;
 }
 .scenario-screen .media-caption {
   grid-area: caption;
 }
-.fullscreen-toggle {
-  grid-area: controls;
+.scenario-player-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+  border-top: 1px solid var(--line);
+}
+.scenario-player-actions button {
   position: relative;
-  justify-self: end;
-  align-self: center;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  margin-right: 10px;
 }
-.fullscreen-toggle span {
+.scenario-player-actions [role="tooltip"] {
   position: absolute;
   right: 0;
   bottom: 100%;
@@ -3250,7 +3263,7 @@ select:focus-visible {
   visibility: hidden;
   font-size: 13px;
 }
-.fullscreen-toggle:is(:hover, :focus-visible) span {
+.scenario-player-actions button:is(:hover, :focus-visible) [role="tooltip"] {
   visibility: visible;
 }
 .recorded-stage:fullscreen {
@@ -3264,18 +3277,6 @@ select:focus-visible {
     calc(max(120px, 100dvh - 10rem) * var(--picture-ratio))
   );
   margin-inline: auto;
-}
-.recorded-stage[data-panel="decision"] video {
-  filter: blur(7px);
-}
-.recorded-stage:is(
-    [data-panel="decision"],
-    [data-panel="results"],
-    [data-panel="closing"][data-overlay]
-  )
-  .youtube-viewport
-  > * {
-  visibility: hidden;
 }
 .scenario-panel {
   z-index: 1;
@@ -3754,3 +3755,28 @@ select:focus-visible {
 }
 
 .site-information-footer a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.page-shell.history-shell {
+  max-width: 1472px;
+}
+.history-group {
+  margin-block: 36px;
+}
+.history-group > h2 {
+  font-size: clamp(32px, 5vw, 48px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.history-group > h3 {
+  margin: 24px 0 12px;
+  font-size: 22px;
+  font-weight: 600;
+}
+.history-cards {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(248px, 86%);
+  gap: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}

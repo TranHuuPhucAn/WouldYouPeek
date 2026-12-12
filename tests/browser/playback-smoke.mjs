@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { findButtons } from "./chrome.mjs";
+import { findButtons, startSessionFixture } from "./chrome.mjs";
 
 function installSmokeFixture() {
   if (location.pathname !== "/playback-verification") return;
@@ -13,6 +13,14 @@ function installSmokeFixture() {
   };
   const fetchOriginal = window.fetch;
   window.answerRequests = 0;
+  document.addEventListener(
+    "play",
+    ({ target }) => {
+      if (target instanceof HTMLVideoElement)
+        window.firstPlaybackTime ??= target.currentTime;
+    },
+    true,
+  );
   window.panelMotion = [];
   document.addEventListener("animationstart", ({ target }) => {
     if (!target.querySelector(".decision-panel")) return;
@@ -25,6 +33,21 @@ function installSmokeFixture() {
   });
   window.fetch = async (input, init) => {
     const path = String(input);
+    if (new URLSearchParams(location.search).has("lateMetadata")) {
+      if (path === "/api/sessions" && init?.method === "POST")
+        await new Promise((resolve) => {
+          window.releaseStart = resolve;
+        });
+      if (
+        path === "/api/media/playback" &&
+        JSON.parse(init.body).kind === "library-scenario"
+      ) {
+        await new Promise((resolve) => {
+          window.metadataRequest = init.signal;
+          window.releaseMetadata = resolve;
+        });
+      }
+    }
     // Returning to the fixture tab rechecks the guest account.
     if (path === "/api/account")
       return Response.json(
@@ -98,6 +121,12 @@ function installSmokeFixture() {
         this.playVideo();
       }
       playVideo() {
+        if (window.blockFirstPlay) {
+          window.blockFirstPlay = false;
+          this.events.onAutoplayBlocked({ target: this });
+          return;
+        }
+        window.firstPlaybackTime ??= this.time;
         if (getComputedStyle(this.frame).visibility !== "visible")
           window.playedHiddenEmbed = true;
         this.update(1);
@@ -140,12 +169,16 @@ function installSmokeFixture() {
 
 const entryDuration = 220;
 const exitDuration = 160;
-const bootstrap = findButtons + `(${installSmokeFixture.toString()})();`;
+const bootstrap =
+  findButtons + startSessionFixture + `(${installSmokeFixture.toString()})();`;
 export async function checkPlaybackSmoke(
   { send, evaluate, until, navigate, click, key },
   origin,
+  openTab,
 ) {
-  await send("Page.addScriptToEvaluateOnNewDocument", { source: bootstrap });
+  await send("Page.addScriptToEvaluateOnNewDocument", {
+    source: bootstrap,
+  });
   async function clickLockIn() {
     await until(
       `(() => {
@@ -159,6 +192,152 @@ export async function checkPlaybackSmoke(
   for (const source of ["upload", "youtube"]) {
     const play = source === "upload" ? "Play" : "Play setup";
     const url = origin + "/playback-verification?source=" + source;
+    for (const { width, blocked, portrait, lateMetadata } of [
+      { width: 390 },
+      { width: 1440 },
+      ...(source === "upload"
+        ? [
+            { width: 390, portrait: true },
+            { width: 1440, portrait: true },
+            { width: 390, portrait: true, lateMetadata: true },
+          ]
+        : []),
+      { width: 390, blocked: true },
+    ]) {
+      await send("Emulation.setDeviceMetricsOverride", {
+        width,
+        height: 720,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await navigate(
+        url +
+          "&fresh=" +
+          crypto.randomUUID() +
+          (portrait ? "&portrait=1" : "") +
+          (lateMetadata ? "&lateMetadata=1" : ""),
+      );
+      await until(
+        "document.readyState === 'complete' && findButton('Start Scenario') && getComputedStyle(document.querySelector('.scenario-backdrop')).display === 'grid'",
+        "Fresh Scenario ready",
+      );
+      if (lateMetadata) {
+        await until(
+          "!!window.releaseMetadata",
+          "Backdrop metadata request pending",
+        );
+      } else if (portrait) {
+        await until(
+          "document.querySelector('.scenario-backdrop').offsetHeight > document.querySelector('.scenario-backdrop').offsetWidth",
+          "Portrait Backdrop matches the recording",
+        );
+      }
+      const backdrop = await evaluate(`(() => {
+        const button = findButton("Start Scenario").getBoundingClientRect();
+        const box = document.querySelector(".scenario-backdrop").getBoundingClientRect();
+        return {
+          centered: Math.abs(button.x + button.width/2 - box.x - box.width/2) < 1 &&
+            Math.abs(button.y + button.height/2 - box.y - box.height/2) < 1,
+          bounds: [box.x, box.y + scrollY, box.width, box.height].map(Math.round),
+        };
+      })()`);
+      assert(backdrop.centered, JSON.stringify(backdrop));
+      if (lateMetadata)
+        assert(
+          backdrop.bounds[2] > backdrop.bounds[3],
+          "Landscape fallback before Start",
+        );
+      assert.equal(
+        await evaluate(
+          "!!document.querySelector('.scenario-player :is(video, iframe)')",
+        ),
+        false,
+      );
+      assert.equal(await evaluate("window.startRequests"), 0);
+      await until(
+        "!!window.scrollToHitTarget(findButton('Start Scenario'))",
+        "Start Scenario reachable",
+      );
+      if (blocked)
+        await evaluate(`(() => {
+          window.blockFirstPlay = true;
+          const play = HTMLMediaElement.prototype.play;
+          HTMLMediaElement.prototype.play = function () {
+            if (window.blockFirstPlay) {
+              window.blockFirstPlay = false;
+              return Promise.reject(new DOMException("Playback blocked", "NotAllowedError"));
+            }
+            return play.call(this);
+          };
+        })()`);
+      await click("Start Scenario");
+      if (lateMetadata) {
+        await until("!!window.releaseStart", "Start request pending");
+        await evaluate("window.releaseMetadata()");
+        await until(
+          "window.metadataRequest.aborted",
+          "Backdrop metadata request settled",
+        );
+        await evaluate("window.releaseStart()");
+      }
+      if (blocked) {
+        await until(
+          "window.blockFirstPlay === false && findButton('Play setup') && !findButton('Play setup').disabled",
+          "Play setup after blocked playback",
+        );
+        assert.equal(await evaluate("window.startRequests"), 1);
+        await click("Play setup");
+      }
+
+      await until(
+        "!!findButton('Lock in your call')",
+        "One press reaches the Decision Point",
+      );
+      await until(
+        "document.querySelector('#verification-data').dataset.active === 'true'",
+        "Scenario refresh finds the active attempt",
+      );
+      const picture = await evaluate(`(() => {
+        const box = document.querySelector(".scenario-player :is(video, iframe)").getBoundingClientRect();
+        return [box.x, box.y + scrollY, box.width, box.height].map(Math.round);
+      })()`);
+      assert.deepEqual(picture, backdrop.bounds);
+      const times = await evaluate(`(() => {
+        const { setup } = JSON.parse(document.querySelector("#verification-data").textContent);
+        const video = document.querySelector(".scenario-player video");
+        return { start: setup.startSeconds, end: setup.endSeconds, played: window.firstPlaybackTime,
+          paused: video ? video.paused : fixturePlayer.getPlayerState() === 2,
+          stopped: video ? video.currentTime : fixturePlayer.getCurrentTime() };
+      })()`);
+      assert(
+        times.paused && Math.abs(times.stopped - times.end) < 0.4,
+        JSON.stringify(times),
+      );
+      assert(Math.abs(times.played - times.start) < 0.2, JSON.stringify(times));
+      assert.equal(await evaluate("window.startRequests"), 1);
+      if (portrait) {
+        await click("Fullscreen");
+        await until(
+          "!!document.fullscreenElement",
+          "Fresh portrait player in fullscreen",
+        );
+        const fullscreenRatio = await evaluate(`(() => {
+          const video = document.fullscreenElement.querySelector("video");
+          const box = video.getBoundingClientRect();
+          return Math.abs(box.width - box.height * video.videoWidth / video.videoHeight);
+        })()`);
+        assert(
+          fullscreenRatio < 1,
+          "Fullscreen keeps the upload's native proportions",
+        );
+        await click("Exit fullscreen");
+        await until(
+          "!document.fullscreenElement",
+          "Fresh portrait player back in the page",
+        );
+      }
+      console.log(source + " fresh start at " + width + "px passed");
+    }
     for (const {
       width,
       height = 720,
@@ -222,7 +401,7 @@ export async function checkPlaybackSmoke(
       const media = source === "upload" ? "video" : ".youtube-viewport iframe";
       const clearPicture =
         source === "upload"
-          ? "getComputedStyle(document.querySelector('video')).filter === 'none'"
+          ? "document.querySelector('video').checkVisibility({ visibilityProperty: true }) && getComputedStyle(document.querySelector('video')).filter === 'none'"
           : "getComputedStyle(document.querySelector('.youtube-viewport iframe')).visibility === 'visible'";
       const bounds = () =>
         evaluate(`(() => {
@@ -250,13 +429,7 @@ export async function checkPlaybackSmoke(
         })()`,
           phase + " panel placement",
         );
-        assert(
-          await evaluate(
-            source === "youtube"
-              ? "getComputedStyle(document.querySelector('.youtube-viewport iframe')).visibility === 'hidden'"
-              : `getComputedStyle(document.querySelector("video")).filter ${phase === "decision" ? "!==" : "==="} "none"`,
-          ),
-        );
+        await until(clearPicture, phase + " frame visible");
       };
       const pageBounds = await bounds();
       const aspectRatio =
@@ -346,6 +519,27 @@ export async function checkPlaybackSmoke(
       await until("!!findButton('Lock in your call')", "Decision Point");
       assert(await evaluate("findButton('Lock in your call').disabled"));
       await checkPanel("decision");
+      if (width === 1440 && !preview) {
+        const time =
+          source === "upload"
+            ? "document.querySelector('video')?.currentTime"
+            : "window.fixturePlayer?.getCurrentTime()";
+        const paused =
+          source === "upload"
+            ? "document.querySelector('video')?.paused"
+            : "window.fixturePlayer?.getPlayerState() === 2";
+        const decisionTime = await evaluate(time);
+        await navigate(fixtureUrl.href);
+        await until(
+          "!!findButton('Lock in your call')",
+          "Restored Decision Point",
+        );
+        await checkPanel("decision");
+        await until(
+          `(${paused}) && Math.abs((${time}) - ${decisionTime}) < 0.02`,
+          "Restored Setup frame",
+        );
+      }
       assert.deepEqual(await bounds(), pageBounds);
       await evaluate(
         "document.querySelectorAll('.decision-panel input')[0].focus()",
@@ -415,7 +609,7 @@ export async function checkPlaybackSmoke(
         "Keyboard fullscreen",
       );
       await until(
-        "findButton('Exit fullscreen').matches(':focus-visible') && getComputedStyle(document.querySelector('[role=tooltip]')).visibility === 'visible'",
+        "findButton('Exit fullscreen').matches(':focus-visible') && getComputedStyle(findButton('Exit fullscreen').querySelector('[role=tooltip]')).visibility === 'visible'",
         "Keyboard tooltip",
       );
       await checkPanel("decision");
@@ -481,6 +675,11 @@ export async function checkPlaybackSmoke(
       await until(
         "document.querySelector('.decision-panel input')?.checked",
         "Replay retains selection",
+      );
+      assert(
+        await evaluate(
+          "document.fullscreenElement.contains(findButton('Replay setup'))",
+        ),
       );
       if (failSave) await evaluate("window.failSave = true");
       function checkMotion(motion, durations) {
@@ -562,7 +761,10 @@ export async function checkPlaybackSmoke(
         lockInPage ? pageBounds : fullscreenBounds,
       );
       checkMotion(await evaluate("window.panelMotion"), [exitDuration]);
-      assert(await evaluate(clearPicture), "Visible Continuation");
+      await until(
+        `!document.querySelector(".results-panel") && ${clearPicture}`,
+        "Visible Continuation",
+      );
       await until(
         "!!document.querySelector('.results-panel')",
         "Results",
@@ -609,6 +811,30 @@ export async function checkPlaybackSmoke(
         assert.deepEqual(await bounds(), pageBounds);
         await click("Fullscreen");
         await until("!!document.fullscreenElement", "Fullscreen Results");
+      }
+      if ((width === 1440 && !preview) || (width === 390 && preview)) {
+        await click("Replay continuation");
+        await until(
+          source === "upload"
+            ? "document.querySelector('video') && !document.querySelector('video').paused && document.querySelector('video').currentTime >= 3 && document.querySelector('video').currentTime < 4"
+            : "fixturePlayer.getPlayerState() === 1 && fixturePlayer.getCurrentTime() === fixturePlayer.bounds.startSeconds",
+          "Continuation plays again from the Decision Point",
+        );
+        assert(
+          await evaluate(
+            "!!document.fullscreenElement && !document.querySelector('.results-panel')",
+          ),
+        );
+        await until(
+          "!!document.fullscreenElement?.querySelector('.results-panel')",
+          "Results return in fullscreen",
+        );
+        assert(
+          await evaluate(
+            "document.querySelector('.results-panel li').textContent.includes('You')",
+          ),
+        );
+        assert.equal(await evaluate("window.answerRequests"), preview ? 0 : 1);
       }
       if (source === "upload") {
         await until(
@@ -676,5 +902,45 @@ export async function checkPlaybackSmoke(
           "px: layout, keyboard selection, replay, Results, Debrief scroll/focus, and no autoplay on resume passed",
       );
     }
+  }
+
+  let tab = { navigate, until, click };
+  const ready =
+    "findButton('Play setup') && !findButton('Play setup').disabled";
+  const choices = "!!findButton('Lock in your call')";
+  const setupStart =
+    "JSON.parse(document.querySelector('#verification-data').textContent).setup.startSeconds";
+  for (const source of ["upload", "youtube"]) {
+    const resumeUrl = `${origin}/playback-verification?source=${source}&resume=${crypto.randomUUID()}`;
+    await tab.navigate(resumeUrl);
+    await tab.until(ready, "Saved Setup ready");
+    await tab.click("Play setup");
+    await tab.until(choices, "Saved attempt at the Decision Point");
+    await tab.navigate(`${resumeUrl}&return=1`);
+    const paused =
+      source === "upload"
+        ? "document.querySelector('video')?.paused"
+        : "window.fixturePlayer?.getPlayerState() === 2";
+    await tab.until(
+      `${choices} && ${paused}`,
+      "Same tab remembers the Decision Point",
+    );
+
+    const freshTab = await openTab();
+    await freshTab.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: bootstrap,
+    });
+    await freshTab.navigate(resumeUrl);
+    const cued =
+      source === "upload"
+        ? `${paused} && document.querySelector('video').currentTime === ${setupStart}`
+        : `window.fixturePlayer?.getPlayerState() === 5 && window.fixturePlayer.getCurrentTime() === ${setupStart}`;
+    await freshTab.until(
+      `${ready} && ${cued}`,
+      "Fresh tab pauses at the authored Setup start",
+    );
+    assert.equal(await freshTab.evaluate(choices), false);
+    console.log(source + " same-tab and fresh-tab standalone resume passed");
+    tab = freshTab;
   }
 }

@@ -34,7 +34,7 @@ describe("training service boundaries", () => {
       created: false,
       replayed: true,
     });
-    expect(mocks.startOrResumeSession).toHaveBeenCalledWith(requestId);
+    expect(mocks.startOrResumeSession).toHaveBeenCalledWith({ requestId });
   });
   it("never touches storage before authorization", async () => {
     mocks.guard.mockRejectedValue(new ApiError("AUTH_REQUIRED", "Sign in"));
@@ -132,7 +132,7 @@ describe("training service boundaries", () => {
       sessions: [],
       nextCursor: null,
     });
-    expect(mocks.listSessions).toHaveBeenCalledWith(null);
+    expect(mocks.listSessions).toHaveBeenCalledWith(null, 20);
   });
   it("loads only a verified active summary and does not start a session", async () => {
     mocks.findActiveSessionSummary.mockResolvedValue(null);

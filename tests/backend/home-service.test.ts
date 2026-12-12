@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   getPlayers: vi.fn(),
   listPublishedPlaylists: vi.fn(),
   getActiveSessionSummary: vi.fn(),
+  getHistory: vi.fn(),
 }));
 vi.mock("@/server/library/service", () => mocks);
 vi.mock("@/server/players/service", () => mocks);
@@ -102,10 +103,26 @@ beforeEach(() => {
     playlists: [playlist()],
     nextCursor: null,
   });
+  mocks.getHistory.mockResolvedValue({ sessions: [], nextCursor: null });
   mocks.getActiveSessionSummary.mockResolvedValue(null);
 });
 
 describe("Home bounded read composition", () => {
+  it("recommends Tutorial only to guests and players with known empty History", async () => {
+    expect((await getHomePageData(null)).recommendTutorial).toBe(true);
+    expect(mocks.getHistory).not.toHaveBeenCalled();
+    expect((await getHomePageData(viewer)).recommendTutorial).toBe(true);
+    for (const status of ["in_progress", "completed", "ended"]) {
+      mocks.getHistory.mockResolvedValueOnce({
+        sessions: [{ ...summary(), status }],
+        nextCursor: null,
+      });
+      expect((await getHomePageData(viewer)).recommendTutorial).toBe(false);
+    }
+    mocks.getHistory.mockRejectedValueOnce(new Error("History unavailable"));
+    expect((await getHomePageData(viewer)).recommendTutorial).toBe(false);
+  });
+
   it("uses the current preferred feature and two distinct seeded moments with real counts", async () => {
     const result = await getHomePageData(null);
     expect(result.featured).toMatchObject({
@@ -317,6 +334,7 @@ describe("Home bounded read composition", () => {
         emailVerified: false,
       });
       expect(result.resume).toEqual({ status: "unverified" });
+      expect(result.recommendTutorial).toBe(true);
       expect(mocks.getActiveSessionSummary).not.toHaveBeenCalled();
       expect(result.featured.status).toBe("ready");
     },

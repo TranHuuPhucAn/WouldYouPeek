@@ -34,10 +34,16 @@ export async function playlistRequest(
   );
 }
 export async function listLibraryPlaylists(
-  filters: { query?: string; playerId?: string; cursor?: string | null } = {},
+  filters: {
+    untouched?: boolean;
+    query?: string;
+    playerId?: string;
+    cursor?: string | null;
+  } = {},
   signal?: AbortSignal,
 ) {
   const query = new URLSearchParams();
+  if (filters.untouched) query.set("untouched", "1");
   if (filters.query) query.set("query", filters.query);
   if (filters.playerId) {
     requirePlaylistId(filters.playerId);

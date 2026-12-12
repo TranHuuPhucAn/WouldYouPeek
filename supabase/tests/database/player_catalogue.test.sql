@@ -12,7 +12,7 @@ select ok(not has_table_privilege('authenticated','private.scenario_version_play
 select ok(not has_function_privilege('anon','private.resolve_player(text)','EXECUTE'),'guest cannot call the identity resolver');
 select ok(not has_function_privilege('authenticated','private.resolve_player(text)','EXECUTE'),'creator cannot directly call the identity resolver');
 select ok(not has_function_privilege('anon','public.get_active_training_session()','EXECUTE'),'active-session summary is not a guest RPC');
-select ok(has_function_privilege('anon','public.list_library_players(text,text,integer)','EXECUTE'),'guest may browse safe grouped metadata');
+select ok(has_function_privilege('anon','public.list_library_players(text,text,integer,boolean)','EXECUTE'),'guest may browse safe grouped metadata');
 select ok(not exists(select 1 from pg_proc where proowner='wyp_player_registry'::regrole and (proconfig is null or not ('search_path=""'=any(proconfig)))),'registry helpers pin an empty search path');
 select is(private.normalize_player_display_name(U&'\0020\FF34\FF45\FF4E\FF3A\00A0'),'TenZ','NFKC and whitespace normalize identically');
 select is(private.normalize_player_key(U&'\00C9LITE'),'Élite','case folding intentionally changes ASCII only');

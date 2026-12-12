@@ -1,0 +1,220 @@
+import { randomUUID } from "node:crypto";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { fixtureSql, sqlLiteral } from "../integration/helpers/database";
+import { expect, it } from "vitest";
+import { appOrigin, loginBrowser } from "./helpers/browser";
+import {
+  createVerifiedCreator,
+  finishSession,
+  publishScenarioFixture,
+  rpc,
+  startSingle,
+  validContent,
+} from "../integration/helpers/creator-scenarios";
+import {
+  publishPlaylist,
+  saveProfile,
+  selected,
+  startPlaylist,
+} from "../integration/helpers/playlists";
+import {
+  type TestUser,
+  cleanupTestUsers,
+  createVerifiedTestUser,
+} from "../integration/helpers/test-users";
+
+async function signedInContext(
+  browser: Browser,
+  learner: TestUser,
+  origin: string,
+) {
+  const context = await browser.newContext({ baseURL: origin });
+  const { jar } = await loginBrowser(learner);
+  await context.addCookies(
+    [...jar].map(([name, value]) => ({ name, value, url: origin })),
+  );
+  return context;
+}
+
+async function activeHistory(page: Page) {
+  await page.goto("/history");
+  await page
+    .getByRole("heading", { name: "Return to your decisions." })
+    .waitFor();
+  return page
+    .getByRole("link", {
+      name: /Resume scenario|Resume playlist|Resume session/,
+    })
+    .evaluateAll((links) =>
+      [...new Set(links.map((link) => link.getAttribute("href")))].sort(),
+    );
+}
+
+it("continues the most recently played Active Session at its saved position", async () => {
+  const origin = appOrigin();
+  const learner = await createVerifiedTestUser();
+  const browser = await chromium.launch({
+    channel: "chrome",
+    executablePath: process.env.WYP_CHROME_PATH,
+  });
+  try {
+    const older = await startSingle(learner, "bind-clove-utility-window");
+    fixtureSql(`update public.training_sessions set created_at = '2026-01-02'
+      where id = ${sqlLiteral(older.id)}`);
+    const item = older.items[0];
+    await rpc(learner.client, "submit_session_answer", {
+      p_session_id: older.id,
+      p_item_id: item.id,
+      p_option_id: item.challenge.options[0].id,
+      p_expected_revision: older.revision,
+      p_request_id: randomUUID(),
+    });
+    const visit = {
+      p_session_id: older.id,
+      p_expected_revision: older.revision,
+      p_request_id: randomUUID(),
+    };
+    const resumed = await rpc(learner.client, "record_session_resume", visit);
+    expect(resumed).toMatchObject({
+      session: { id: older.id, phase: "review", revision: older.revision + 1 },
+      replayed: false,
+    });
+    const newer = await startSingle(learner, "bind-clove-smoke-contest");
+    // A delayed retry of the first visit must leave the newer session first.
+    expect(
+      await rpc(learner.client, "record_session_resume", visit),
+    ).toMatchObject({
+      session: { id: older.id, phase: "review" },
+      replayed: true,
+    });
+    const context = await signedInContext(browser, learner, origin);
+    await context.route("**/*", (route) =>
+      new URL(route.request().url()).origin === origin
+        ? route.continue()
+        : route.abort(),
+    );
+    const page = await context.newPage();
+    const resume = page
+      .getByRole("region", { name: "Saved session" })
+      .getByRole("link", { name: /Resume session/ });
+    const olderRow = page.getByRole("article").filter({ hasText: older.title });
+    await page.goto("/");
+    expect(await resume.getAttribute("href")).toBe(`/play/${newer.id}`);
+    await page.getByRole("link", { name: "History", exact: true }).click();
+    await olderRow.getByRole("button", { name: /Replay scenario/ }).waitFor();
+    // An answered Scenario is completed in History while Play still permits finishing final review.
+    await page.goto(`/play/${older.id}`);
+    await page.getByRole("heading", { name: older.title }).waitFor();
+    await page.getByRole("link", { name: "Home", exact: true }).click();
+    await resume.click();
+    await page.waitForURL(`**/play/${older.id}`);
+    const finish = page.getByRole("button", { name: /Finish session/ });
+    await finish.click();
+    await page.getByText("SESSION COMPLETE", { exact: true }).waitFor();
+    await page.goto("/");
+    expect(await resume.getAttribute("href")).toBe(`/play/${newer.id}`);
+  } finally {
+    await browser.close();
+    await cleanupTestUsers([learner]);
+  }
+}, 60_000);
+
+it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps every saved run at capacity", async () => {
+  const origin = appOrigin();
+  const creator = await createVerifiedCreator();
+  const learner = await createVerifiedTestUser();
+  const browser = await chromium.launch({
+    channel: "chrome",
+    executablePath: process.env.WYP_CHROME_PATH,
+  });
+  try {
+    await saveProfile(creator);
+    const scenarios = [];
+    for (let index = 0; index < 51; index++) {
+      scenarios.push(
+        await publishScenarioFixture(creator, {
+          ...validContent(),
+          title: `Slot decision ${index}`,
+        }),
+      );
+    }
+    const playlist = await publishPlaylist(
+      creator,
+      scenarios.slice(49).map(selected),
+      "Last-slot playlist",
+    );
+    await finishSession(
+      learner,
+      (await startPlaylist(learner, playlist)).session,
+    );
+    for (const scenario of scenarios.slice(0, 49))
+      await startSingle(learner, scenario.id);
+
+    const context = await signedInContext(browser, learner, origin);
+    await context.route("**/*", (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const ticketPage =
+        /^\/(demo|history|library(?:\/(?:playlists\/)?[\w-]+)?|play(?:\/[\w-]+)?)$/.test(
+          url.pathname,
+        );
+      return url.origin === origin &&
+        (!request.isNavigationRequest() || ticketPage)
+        ? route.continue()
+        : route.abort();
+    });
+    const page = await context.newPage();
+    const history = await context.newPage();
+    const original = await activeHistory(history);
+    expect(original).toHaveLength(49);
+
+    const starts = [
+      ["/demo", "Start or resume demo"],
+      [`/library/playlists/${playlist.id}`, "Start playlist →"],
+      ["/library", "Replay playlist → Last-slot playlist"],
+      ["/history", "Replay playlist · Last-slot playlist"],
+    ] as const;
+    for (const [url, label] of starts) {
+      await page.goto(url);
+      if (url === "/history") {
+        const title = page.getByRole("heading", {
+          name: "Last-slot playlist",
+          exact: true,
+        });
+        // The footer button covers the title. Click through that overlay at the title's position.
+        await title.click({ force: true });
+      } else {
+        await page.getByRole("button", { name: label, exact: true }).click();
+      }
+      await page.waitForURL("**/play/*");
+      const path = new URL(page.url()).pathname;
+      expect(original).not.toContain(path);
+      const atCapacity = [...original, path].sort();
+      expect(await activeHistory(history)).toEqual(atCapacity);
+      if (url === "/history") {
+        expect(
+          await history
+            .getByRole("heading", { name: "Last-slot playlist", exact: true })
+            .count(),
+        ).toBe(1);
+        await page.getByRole("heading", { name: "Slot decision 49" }).waitFor();
+      }
+
+      await page.goto(`/library/${scenarios[50].id}`);
+      await page.getByRole("button", { name: "Start Scenario" }).click();
+      await page
+        .getByRole("dialog", { name: "Replace your oldest run?" })
+        .filter({ hasText: "Slot decision 0" })
+        .waitFor();
+      expect(await activeHistory(history)).toEqual(atCapacity);
+      await rpc(learner.client, "end_training_session", {
+        p_session_id: path.split("/").at(-1),
+        p_expected_revision: 0,
+        p_request_id: randomUUID(),
+      });
+    }
+  } finally {
+    await browser.close();
+    await cleanupTestUsers([learner]);
+  }
+}, 120_000);

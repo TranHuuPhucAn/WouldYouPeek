@@ -5,9 +5,11 @@ import type {
   ApiErrorResponse,
   ApiErrorDetails,
 } from "@/contracts/challenge";
-import type { SessionSummary } from "@/contracts/session";
+import {
+  SESSION_LIMIT_MESSAGE,
+  type SessionSummary,
+} from "@/contracts/session";
 import { createRequestId, logOperationalEvent } from "@/server/observability";
-
 
 const ERROR_STATUS: Record<ApiErrorCode, number> = {
   OPERATOR_REQUIRED: 403,
@@ -38,6 +40,7 @@ const ERROR_STATUS: Record<ApiErrorCode, number> = {
   DRAFT_NOT_READY: 422,
   REVIEW_REQUIRED: 409,
   SCENARIO_UNAVAILABLE: 404,
+  SESSION_LIMIT_REACHED: 409,
   ACTIVE_SESSION_EXISTS: 409,
   PAYLOAD_TOO_LARGE: 413,
   RATE_LIMITED: 429,
@@ -135,7 +138,10 @@ export function safeErrorDetails(
     });
     if (issues.every((v) => v !== null)) return { issues };
   }
-  if (code === "ACTIVE_SESSION_EXISTS" && "activeSession" in value) {
+  if (
+    (code === "ACTIVE_SESSION_EXISTS" || code === "SESSION_LIMIT_REACHED") &&
+    "activeSession" in value
+  ) {
     const s = value.activeSession;
     if (!s || typeof s !== "object" || Array.isArray(s)) return;
     const v = s as Record<string, unknown>;
@@ -293,6 +299,7 @@ export function databaseError(error: {
     DRAFT_NOT_READY: "Complete the indicated fields before reviewing.",
     REVIEW_REQUIRED: "Review the current saved draft before publishing.",
     SCENARIO_UNAVAILABLE: "This scenario is not available for a new session.",
+    SESSION_LIMIT_REACHED: SESSION_LIMIT_MESSAGE,
     ACTIVE_SESSION_EXISTS:
       "Finish your current session before starting different training.",
     PAYLOAD_TOO_LARGE: "This request is too large.",

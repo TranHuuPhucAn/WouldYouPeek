@@ -12,7 +12,7 @@ type Props = {
   onSelect: (id: string) => void;
   onSubmit: () => void;
   onRetry?: () => void;
-  onReplay: () => void;
+  onReplay?: () => void;
 };
 
 export function DecisionPanel({
@@ -42,9 +42,11 @@ export function DecisionPanel({
             {question ?? "What’s your call?"}
           </h2>
         </div>
-        <button className="text-button" onClick={onReplay} disabled={pending}>
-          ↺ Replay setup
-        </button>
+        {onReplay && (
+          <button className="text-button" onClick={onReplay} disabled={pending}>
+            ↺ Replay setup
+          </button>
+        )}
       </div>
       <form
         onSubmit={(event) => {

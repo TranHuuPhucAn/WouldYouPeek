@@ -1,52 +1,134 @@
-import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { replayItem } from "@/app/library/replay-action";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
-import { listSessions } from "@/lib/client/session-api";
-import { sessionSummary } from "./session-fixtures";
-vi.mock("@/components/auth/AuthStateSync", () => ({
-  invalidateAccountView: vi.fn(),
-}));
-vi.mock("@/lib/client/session-api", () => ({ listSessions: vi.fn() }));
-it("shows the first-session empty state", () => {
-  render(
-    <SessionHistory initialHistory={{ sessions: [], nextCursor: null }} />,
-  );
-  expect(screen.getByRole("link", { name: /Browse scenarios/ })).toBeVisible();
-});
-it("merges paginated history without duplicate sessions or accuracy labels", async () => {
-  vi.mocked(listSessions).mockResolvedValueOnce({
-    sessions: [
-      sessionSummary(),
-      {
-        ...sessionSummary("completed"),
-        id: "55555555-5555-4555-8555-555555555555",
-      },
-    ],
-    nextCursor: null,
-  });
-  const user = userEvent.setup();
+import { sessionId, sessionSummary, viewer } from "./session-fixtures";
+
+vi.mock("@/app/library/replay-action", () => ({ replayItem: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+it("shows an unfinished Scenario in its row and identifies each empty row", () => {
   render(
     <SessionHistory
-      initialHistory={{ sessions: [sessionSummary()], nextCursor: "cursor" }}
+      runs={[]}
+      viewerId={viewer.id}
+      hasSessions
+      scenarios={[
+        {
+          scenarioId: "bind-clove-smoke-contest",
+          sessionId,
+          title: "Smoke contest",
+          topic: "Timing",
+          context: "A smoke fades.",
+          players: "TenZ · Bind",
+          accessedAt: viewer.createdAt,
+          completed: false,
+          active: { id: sessionId, revision: 0 },
+          replayAvailable: true,
+        },
+      ]}
     />,
   );
-  await user.click(screen.getByRole("button", { name: "Load more sessions" }));
+  const progress = screen.getByRole("region", { name: "In progress" });
   expect(
-    await screen.findByRole("link", { name: /Review session/ }),
-  ).toBeVisible();
-  expect(screen.getAllByRole("article")).toHaveLength(2);
-  expect(screen.queryByText(/accuracy|rank/i)).not.toBeInTheDocument();
+    within(progress).getByRole("link", {
+      name: /Resume scenario.*Smoke contest/i,
+    }),
+  ).toHaveAttribute("href", `/play/${sessionId}`);
+  expect(screen.getAllByText(/No playlists/i)).toHaveLength(2);
+  expect(screen.getByText(/No scenarios/i)).toBeVisible();
 });
-it("retains earlier sessions after a pagination error", async () => {
-  vi.mocked(listSessions).mockRejectedValueOnce(new Error("Offline"));
-  const user = userEvent.setup();
+
+it("invites a new player to browse the Library once", () => {
   render(
     <SessionHistory
-      initialHistory={{ sessions: [sessionSummary()], nextCursor: "cursor" }}
+      runs={[]}
+      viewerId={viewer.id}
+      hasSessions={false}
+      scenarios={[]}
     />,
   );
-  await user.click(screen.getByRole("button", { name: "Load more sessions" }));
-  expect(await screen.findByRole("alert")).toBeVisible();
-  expect(screen.getByRole("link", { name: /Resume session/ })).toBeVisible();
+  expect(
+    screen.getByRole("link", { name: /Browse scenarios/ }),
+  ).toHaveAttribute("href", "/library");
+  expect(screen.queryByRole("heading", { name: "Playlists" })).toBeNull();
+});
+
+it("resumes a Playlist on final review with every decision saved", () => {
+  const run = {
+    ...sessionSummary("review"),
+    accessedAt: "2026-12-12T00:00:01Z",
+    target: { kind: "playlist", playlistId: "training-playlist" } as const,
+    title: "Bind rotations",
+    answeredCount: 2,
+    totalCount: 2,
+  };
+  render(
+    <SessionHistory
+      runs={[run]}
+      scenarios={[]}
+      hasSessions
+      viewerId={viewer.id}
+    />,
+  );
+  const progress = within(screen.getByRole("region", { name: "In progress" }));
+  expect(progress.getByRole("time")).toHaveAttribute(
+    "datetime",
+    run.accessedAt,
+  );
+  expect(progress.getByRole("time")).toHaveTextContent(/00:00/);
+  expect(progress.getByText("2 of 2 decisions saved")).toBeVisible();
+  expect(
+    progress.getByRole("link", { name: "Resume playlist · Bind rotations" }),
+  ).toHaveAttribute("href", `/play/${sessionId}`);
+});
+
+it("offers Replay for a completed Playlist", () => {
+  const run = {
+    ...sessionSummary("completed"),
+    accessedAt: "2026-12-12T00:00:01Z",
+    target: { kind: "playlist", playlistId: "training-playlist" } as const,
+    title: "Bind rotations",
+  };
+  render(
+    <SessionHistory
+      runs={[run]}
+      scenarios={[]}
+      hasSessions
+      viewerId={viewer.id}
+    />,
+  );
+  expect(screen.getAllByText("Bind rotations")).toHaveLength(1);
+  expect(
+    within(screen.getByRole("region", { name: "Completed" })).getByRole(
+      "button",
+      { name: "Replay playlist · Bind rotations" },
+    ),
+  ).toBeVisible();
+});
+
+it("keeps the saved Playlist accessible when its publication is withdrawn", async () => {
+  const run = {
+    ...sessionSummary("completed"),
+    accessedAt: "2026-12-12T00:00:01Z",
+    target: { kind: "playlist", playlistId: "training-playlist" } as const,
+  };
+  vi.mocked(replayItem).mockResolvedValue({
+    error: "This playlist is no longer available to replay.",
+  });
+  render(
+    <SessionHistory
+      runs={[run]}
+      scenarios={[]}
+      hasSessions
+      viewerId={viewer.id}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Replay playlist/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "no longer available",
+  );
+  expect(
+    screen.getByRole("link", { name: "Review saved run" }),
+  ).toHaveAttribute("href", `/play/${sessionId}`);
 });

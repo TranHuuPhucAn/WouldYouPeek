@@ -1,12 +1,18 @@
+import { isSamplePreview } from "@/lib/sample-preview/mode";
+import { SampleView } from "@/components/preview/SampleView";
 import Link from "next/link";
 import { requirePageAccount } from "@/app/protected-page";
 import { listOwnedScenarios } from "@/server/creator/service";
 import { CreatorDashboard } from "@/components/creator/CreatorDashboard";
 import { getDeploymentCapabilities } from "@/server/deployment/capabilities";
 export default async function CreatorPage() {
-  const viewer = await requirePageAccount("/creator");
-  const capabilities = await getDeploymentCapabilities();
-  const initial = viewer.role === "creator" ? await listOwnedScenarios() : null;
+  const sample = isSamplePreview();
+  const viewer = sample ? null : await requirePageAccount("/creator");
+  const capabilities = sample
+    ? { sourceMode: "youtube-only" as const }
+    : await getDeploymentCapabilities();
+  const initial =
+    viewer?.role === "creator" ? await listOwnedScenarios() : null;
   return (
     <main className="page-shell">
       <div className="page-heading">
@@ -17,7 +23,9 @@ export default async function CreatorPage() {
           more.
         </p>
       </div>
-      {initial ? (
+      {sample ? (
+        <SampleView view="creator" />
+      ) : initial && viewer ? (
         <CreatorDashboard
           key={viewer.id}
           initial={initial}

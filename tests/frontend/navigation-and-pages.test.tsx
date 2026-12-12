@@ -20,6 +20,10 @@ it("uses neutral unavailable-page copy with destinations for creators and learne
 });
 it("offers guests preview and authentication navigation", () => {
   render(<SiteHeader viewer={null} />);
+  expect(screen.getByRole("link", { name: "Tutorial" })).toHaveAttribute(
+    "href",
+    "/tutorial",
+  );
   expect(screen.getByRole("link", { name: "Library" })).toHaveAttribute(
     "href",
     "/library",
@@ -34,6 +38,10 @@ it("offers guests preview and authentication navigation", () => {
 });
 it("learners retain library/history/account navigation", () => {
   render(<SiteHeader viewer={viewer} />);
+  expect(screen.getByRole("link", { name: "Tutorial" })).toHaveAttribute(
+    "href",
+    "/tutorial",
+  );
   expect(screen.getByRole("link", { name: "Library" })).toBeVisible();
   expect(screen.getByRole("link", { name: "History" })).toBeVisible();
   expect(
@@ -46,7 +54,14 @@ it("creators keep learner navigation alongside creator space", () => {
       viewer={{ ...viewer, role: "creator", capabilities: ["learn", "create"] }}
     />,
   );
-  for (const name of ["Home", "Library", "History", "Creator", "Account"])
+  for (const name of [
+    "Home",
+    "Library",
+    "Tutorial",
+    "History",
+    "Creator",
+    "Account",
+  ])
     expect(screen.getByRole("link", { name })).toBeVisible();
 });
 

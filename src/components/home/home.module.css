@@ -124,6 +124,46 @@
   flex-shrink: 0;
 }
 
+.tutorialCard {
+  margin: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--coral);
+}
+
+/* Isolate the player and question from the surrounding Tutorial capture. */
+.tutorialFrame {
+  aspect-ratio: 2 / 1;
+  overflow: hidden;
+}
+
+.tutorialFrame img {
+  display: block;
+  width: 111.111%;
+  max-width: none;
+  height: auto;
+  transform: translate(-5%, -5%);
+}
+
+.tutorialFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.tutorialFooter > span {
+  color: var(--muted);
+  font: 11px/1.7 var(--font-mono);
+}
+
+.tutorialFooter a {
+  margin-left: auto;
+  gap: 4px;
+}
+
 .heroNote {
   display: block;
   margin-top: 30px;
@@ -372,48 +412,6 @@
   margin-top: 10px;
 }
 
-.nextSteps {
-  display: grid;
-  gap: 40px;
-}
-
-.guide {
-  border-top: 1px solid var(--line);
-  padding-top: 40px;
-}
-
-.guideSteps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 26px;
-  list-style: none;
-  padding: 0;
-  margin: 26px 0;
-}
-
-.guideSteps li {
-  display: flex;
-  gap: 16px;
-}
-
-.stepNumber {
-  color: var(--coral);
-  font: 13px/1.6 var(--font-mono);
-}
-
-.guideSteps h3 {
-  font-size: 16px;
-  line-height: 1.4;
-  margin-bottom: 8px;
-}
-
-.guideSteps p,
-.guideNote {
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.75;
-}
-
 .creatorInvitation {
   flex-wrap: wrap;
   border: 1px solid var(--line);
@@ -448,9 +446,6 @@
   .featuredMoment {
     padding: 24px;
   }
-  .guideSteps {
-    gap: 18px;
-  }
 }
 
 @media (max-width: 760px) {
@@ -481,10 +476,6 @@
   }
   .featuredMoment h3 {
     font-size: 36px;
-  }
-  .guideSteps {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
   }
   .creatorInvitation {
     padding: 24px;

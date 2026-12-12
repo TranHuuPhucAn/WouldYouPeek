@@ -1,4 +1,10 @@
 import "server-only";
+import { cookies } from "next/headers";
+import { isScenarioId } from "@/lib/scenario-id";
+import {
+  confirmationPage,
+  verificationScenarioCookie,
+} from "@/lib/auth/verification-scenario";
 import { ApiError } from "@/server/http";
 import { safeReturnTo } from "./redirects";
 import { verifyEmailToken } from "./service";
@@ -43,8 +49,16 @@ export function parseConfirmationRequest(
 export async function confirmEmail(
   input: ConfirmationRequest,
 ): Promise<string> {
-  await verifyEmailToken(input.tokenHash, input.type);
-  return input.type === "recovery"
-    ? "/reset-password"
-    : safeReturnTo(input.returnTo);
+  const viewerId = await verifyEmailToken(input.tokenHash, input.type);
+  if (input.type === "recovery") return "/reset-password";
+  if (viewerId) {
+    const jar = await cookies();
+    const name = verificationScenarioCookie(viewerId);
+    const scenarioId = jar.get(name)?.value;
+    if (scenarioId) {
+      jar.set(name, "", { path: confirmationPage, maxAge: 0 });
+      if (isScenarioId(scenarioId)) return `/library/${scenarioId}`;
+    }
+  }
+  return safeReturnTo(input.returnTo);
 }

@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 describe("caller-scoped RPC repository", () => {
   it("uses only bound narrow commands without a caller-supplied owner", async () => {
-    await repository.startOrResumeSession("r");
+    await repository.startOrResumeSession({ requestId: "r" });
     expect(rpc).toHaveBeenLastCalledWith("start_training_session", {
       p_request_id: "r",
     });
@@ -54,11 +54,11 @@ describe("caller-scoped RPC repository", () => {
     });
   });
   it("bounds history pages and uses preview-only RPCs", async () => {
-    await repository.listSessions(null);
+    await repository.listSessions(null, 1);
     expect(rpc).toHaveBeenLastCalledWith("list_training_sessions", {
-      p_limit: 20,
+      p_limit: 1,
     });
-    await repository.listSessions("cursor");
+    await repository.listSessions("cursor", 20);
     expect(rpc).toHaveBeenLastCalledWith("list_training_sessions", {
       p_cursor: "cursor",
       p_limit: 20,

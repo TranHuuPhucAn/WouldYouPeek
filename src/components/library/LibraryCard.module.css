@@ -1,0 +1,154 @@
+.container {
+  container-type: inline-size;
+  display: grid;
+  min-width: 0;
+}
+.card {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  padding: clamp(20px, 5.5cqi, 30px);
+  border: 1px solid color-mix(in srgb, var(--coral) 50%, transparent);
+  border-radius: 8px;
+  background: transparent;
+}
+.kicker {
+  margin: 0 0 14px;
+  font:
+    11px/1.5 "SFMono-Regular",
+    Consolas,
+    "Liberation Mono",
+    monospace;
+  text-transform: uppercase;
+  color: #efb3a1;
+  letter-spacing: 0.11em;
+}
+.card h3 {
+  margin: 0;
+  font:
+    700 clamp(25px, 5cqi, 30px)/1.13 Arial,
+    Helvetica,
+    sans-serif;
+  letter-spacing: -0.025em;
+  color: #fff4e8;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.openTitle a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.players a,
+.footer a {
+  position: relative;
+}
+.mark {
+  --side: clamp(100px, 25cqi, 136px);
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  z-index: -1;
+  width: var(--side);
+  height: var(--side);
+  color: var(--coral);
+  opacity: 0.22;
+  pointer-events: none;
+}
+.meta {
+  margin: 14px 0 0;
+  color: #e8cdbb;
+  font:
+    400 15px/1.55 Arial,
+    Helvetica,
+    sans-serif;
+}
+.context,
+.description {
+  margin: 18px 0 22px;
+  color: #d3c8c0;
+  font:
+    400 15px/1.65 Arial,
+    Helvetica,
+    sans-serif;
+}
+.context {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.description {
+  white-space: pre-wrap;
+}
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin-top: auto;
+  border-top: 1px solid #403530;
+  padding-top: 16px;
+}
+.credit {
+  color: #aca19b;
+  font:
+    400 12px/1.5 Arial,
+    Helvetica,
+    sans-serif;
+}
+.action {
+  color: var(--coral);
+  font:
+    600 14px/1.5 Arial,
+    Helvetica,
+    sans-serif;
+  text-align: start;
+}
+
+a.card:hover .action,
+a.card:focus-visible .action,
+.card a:hover,
+.action:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.card:focus-visible {
+  outline: 2px solid var(--coral);
+  outline-offset: 3px;
+}
+.players {
+  margin: 0 0 22px;
+}
+.replayFeedback {
+  margin-top: 16px;
+}
+.replayControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 12px;
+}
+
+.historyAction {
+  composes: action;
+  cursor: pointer;
+}
+.footer .historyAction {
+  position: static;
+}
+.historyAction::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+.historyAction:focus-visible::after {
+  outline: 2px solid var(--coral);
+  outline-offset: -2px;
+}

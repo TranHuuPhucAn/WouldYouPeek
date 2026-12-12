@@ -9,6 +9,7 @@ import { TENZ_PLAYER_ID, type PlayerListResponse } from "@/contracts/player";
 import type {
   CreateSessionResponse,
   SessionHistoryResponse,
+  SessionMutationResponse,
 } from "@/contracts/session";
 import demos from "../../supabase/fixtures/demo-scenarios.json";
 import {
@@ -23,32 +24,16 @@ import {
   createVerifiedTestUser,
   type TestUser,
 } from "../integration/helpers/test-users";
-import { api, appOrigin, loginBrowser, type Browser } from "./helpers/browser";
+import {
+  api,
+  appOrigin,
+  loginBrowser,
+  page,
+  type Browser,
+} from "./helpers/browser";
 
-/** Real page requests use the same provider-generated cookie jar as JSON calls. */
-async function page(browser: Browser | null, path: string) {
-  const headers = new Headers({ Accept: "text/html" });
-  if (browser)
-    headers.set(
-      "Cookie",
-      [...browser.jar].map(([name, value]) => `${name}=${value}`).join("; "),
-    );
-  const response = await fetch(`${appOrigin()}${path}`, {
-    headers,
-    redirect: "manual",
-  });
-  if (browser)
-    for (const header of response.headers.getSetCookie()) {
-      const pair = header.split(";", 1)[0],
-        split = pair.indexOf("=");
-      const name = pair.slice(0, split),
-        value = pair.slice(split + 1);
-      if (value && !/max-age=0(?:;|$)/i.test(header))
-        browser.jar.set(name, value);
-      else browser.jar.delete(name);
-    }
-  return { response, html: await response.text() };
-}
+import { parseHtml } from "./helpers/html.mjs";
+import { expectLibraryResume } from "./helpers/library";
 
 type PageResult = Awaited<ReturnType<typeof page>>;
 function expectRedirect(result: PageResult, destination: string) {
@@ -138,7 +123,8 @@ describe("public player Library through real Next HTTP routes", () => {
   let unverifiedUser: TestUser;
   let playerId: string, draftId: string;
   const publishedIds: string[] = [];
-  const seedBrowsers: Browser[] = [];
+  const scenarioBrowsers: Browser[] = [];
+  const scenarioLearners: TestUser[] = [];
 
   beforeAll(async () => {
     appOrigin();
@@ -154,10 +140,11 @@ describe("public player Library through real Next HTTP routes", () => {
       `update public.profiles set email_verified_at=null where user_id=${sqlLiteral(unverifiedUser.id)} returning user_id;`,
     );
     expect(changed).toBe(unverifiedUser.id);
-    for (let index = 0; index < demos.length; index++) {
+    for (let index = 0; index <= demos.length; index++) {
       const user = await createVerifiedTestUser();
       users.push(user);
-      seedBrowsers.push(await loginBrowser(user));
+      scenarioLearners.push(user);
+      scenarioBrowsers.push(await loginBrowser(user));
     }
     const creator = await createVerifiedCreator();
     // Published fixture ownership is retained in the disposable project because
@@ -279,6 +266,84 @@ describe("public player Library through real Next HTTP routes", () => {
     }
   });
 
+  it("opens published Scenario cards and shared links without touching Explore", async () => {
+    async function visit(path: string) {
+      const result = await page(emptyLearner, path);
+      expect(result.response.status).toBe(200);
+      return parseHtml(result.html);
+    }
+    // Pick a card actually shown on each surface, including bounded Home and Explore lists.
+    for (const path of ["/", "/library", `/library/players/${playerId}`]) {
+      const listing = await visit(path);
+      const link = [...listing.querySelectorAll("article a")].find(
+        (a) =>
+          /^\/library\/[^/]+$/.test(a.getAttribute("href") ?? "") &&
+          !["/library/players", "/library/playlists"].includes(
+            a.getAttribute("href")!,
+          ),
+      );
+      expect(link).toBeDefined();
+      const destination = await visit(link!.getAttribute("href")!);
+      expect(destination.querySelector("h1")?.textContent).toBeTruthy();
+      expect(
+        destination.querySelector('[aria-label="The situation"]')?.textContent,
+      ).toBeTruthy();
+      expect(
+        [...destination.querySelectorAll("button")].filter(
+          (b) => b.textContent === "Start Scenario",
+        ),
+      ).toHaveLength(1);
+      expect(destination.querySelector("video, iframe")).toBeNull();
+    }
+    const explorePath = `/library?query=${encodeURIComponent(playerName)}`;
+    const explore = await visit(explorePath);
+    const scenarioLink = [...explore.querySelectorAll("article a")].find(
+      (link) => link.textContent?.includes("Open scenario →"),
+    );
+    expect(scenarioLink).toBeDefined();
+    const href = scenarioLink!.getAttribute("href")!;
+    const shared = await visit(href);
+    expect(
+      [...shared.querySelectorAll("button")].some(
+        (b) => b.textContent === "Report a problem",
+      ),
+    ).toBe(true);
+    const scenarioId = href.split("/").at(-1)!;
+    const { data } = await api<LibraryScenarioPreview>(
+      emptyLearner,
+      `/api/library/scenarios/${scenarioId}`,
+    );
+    expect(shared.querySelector("h1")?.textContent).toBe(data.title);
+    expect(
+      shared.querySelector('[aria-label="The situation"]')?.textContent,
+    ).toContain(data.context);
+    const report = await api(emptyLearner, "/api/scenario-reports", {
+      requestId: randomUUID(),
+      category: "incorrect_context",
+      detail: "",
+      target: {
+        kind: "publication",
+        scenarioId,
+        contentVersion: data.contentVersion,
+      },
+    });
+    expect(report.response.status).toBe(200);
+    const returned = await visit(explorePath);
+    expect(returned.querySelector(`a[href="${href}"]`)).not.toBeNull();
+    await expectLibraryResume(emptyLearner, null);
+    const playlists = await visit("/library/playlists");
+    const playlistLink = playlists.querySelector(".playlist-card h2 a")!;
+    const playlist = await visit(playlistLink.getAttribute("href")!);
+    expect(playlist.querySelector("h1")?.textContent).toBe(
+      playlistLink.textContent,
+    );
+    expect(
+      [...playlist.querySelectorAll("button")].some((b) =>
+        b.textContent?.includes("Start playlist"),
+      ),
+    ).toBe(true);
+  });
+
   it("returns unavailable pages for missing or malformed players and scenarios", async () => {
     for (const path of [
       `/library/players/${randomUUID()}`,
@@ -307,10 +372,9 @@ describe("public player Library through real Next HTTP routes", () => {
       `/library/${demos[0].id}`,
     ])
       expect((await page(emptyLearner, path)).response.status).toBe(200);
-    expectRedirect(
-      await page(emptyLearner, "/demo"),
-      `/library/players/${TENZ_PLAYER_ID}`,
-    );
+    const demoPage = await page(emptyLearner, "/demo");
+    expect(demoPage.response.status).toBe(200);
+    expect(demoPage.html).toContain("Start or resume demo");
     expectRedirect(await page(emptyLearner, "/play"), "/library");
     const after = await api<SessionHistoryResponse>(
       emptyLearner,
@@ -346,12 +410,43 @@ describe("public player Library through real Next HTTP routes", () => {
     }
   });
 
-  it.each(
-    demos.map((seed, index) => ({ id: seed.id, title: seed.title, index })),
-  )(
-    "starts only $id and resumes the same owned session through /play",
-    async ({ id, title, index }) => {
-      const browser = seedBrowsers[index];
+  it.each([
+    ...demos.map((seed, index) => ({ label: seed.id, seed, index })),
+    { label: "an untouched Explore Scenario", seed: null, index: demos.length },
+  ])(
+    "starts only $label and resumes the same owned session through /play",
+    async ({ seed, index }) => {
+      const browser = scenarioBrowsers[index];
+      const explorePath = `/library?query=${encodeURIComponent(playerName)}`;
+      const exploreCard = (html: string) =>
+        parseHtml(html).querySelector<HTMLAnchorElement>(
+          'section[aria-labelledby="explore-heading"] article a[aria-label]',
+        );
+      const exploreLink = seed
+        ? null
+        : exploreCard((await page(browser, explorePath)).html);
+      const id =
+        seed?.id ?? exploreLink?.getAttribute("href")?.split("/").at(-1);
+      const title = seed?.title ?? exploreLink?.getAttribute("aria-label");
+      const scenarioPath = `/library/${id}`;
+      if (!seed) {
+        expect(publishedIds).toContain(id);
+        expect(exploreLink).not.toBeNull();
+        expect(exploreLink!.textContent).toContain("Open scenario →");
+        const untouched = parseHtml(
+          (await page(browser, exploreLink!.getAttribute("href")!)).html,
+        );
+        expect(untouched.querySelector("h1")?.textContent).toBe(title);
+        expect(untouched.querySelector("main")!.textContent).toContain(
+          "Start Scenario",
+        );
+        expect(
+          exploreCard((await page(browser, explorePath)).html)?.getAttribute(
+            "href",
+          ),
+        ).toBe(scenarioPath);
+      }
+
       const start = await api<CreateSessionResponse>(browser, "/api/sessions", {
         requestId: randomUUID(),
         target: { kind: "scenario", scenarioId: id },
@@ -368,6 +463,25 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(session.items).toHaveLength(1);
       expect(session.items[0].challenge.id).toBe(id);
       expect(session.items[0].answer).toBeNull();
+      const sessionPath = `/play/${session.id}`;
+      const freshPage = await page(browser, scenarioPath);
+      expect(freshPage.response.status).toBe(200);
+      expect(freshPage.response.headers.get("cache-control")).toContain(
+        "no-store",
+      );
+      const freshPlayer = parseHtml(freshPage.html);
+      expect(freshPlayer.querySelector("main")!.textContent).toContain(
+        "Play setup",
+      );
+      expect(freshPlayer.querySelector("main")!.textContent).not.toContain(
+        "Start Scenario",
+      );
+      const visitor = await page(emptyLearner, scenarioPath);
+      expect(visitor.response.status).toBe(200);
+      expect(visitor.html).toContain("Start Scenario");
+      expect(visitor.html).not.toContain(sessionPath);
+      await expectLibraryResume(browser, session);
+      await expectLibraryResume(emptyLearner, null);
       expectRedirect(await page(browser, "/play"), `/play/${session.id}`);
       const history = await api<SessionHistoryResponse>(
         browser,
@@ -384,6 +498,93 @@ describe("public player Library through real Next HTTP routes", () => {
         (await api(emptyLearner, `/api/sessions/${session.id}`)).response
           .status,
       ).toBe(404);
+      const item = session.items[0];
+      const answered = await api<SessionMutationResponse>(
+        browser,
+        `/api/sessions/${session.id}/items/${item.id}/answer`,
+        {
+          requestId: randomUUID(),
+          expectedRevision: session.revision,
+          optionId: item.challenge.options[0].id,
+        },
+      );
+      expect(answered.response.status).toBe(200);
+      expect(answered.data.session.phase).toBe("review");
+      const returning = await loginBrowser(scenarioLearners[index]);
+      const debrief = parseHtml((await page(returning, scenarioPath)).html);
+      expect(
+        debrief.querySelector('[aria-label="Answer feedback"]')?.textContent,
+      ).toContain(`YOUR CALL${item.challenge.options[0].label}`);
+      await expectLibraryResume(returning, answered.data.session);
+      const completed = await api(
+        returning,
+        `/api/sessions/${session.id}/advance`,
+        {
+          fromItemId: item.id,
+          requestId: randomUUID(),
+          expectedRevision: answered.data.session.revision,
+        },
+      );
+      expect(completed.response.status).toBe(200);
+      await expectLibraryResume(returning, null);
+
+      const listing = parseHtml((await page(returning, "/library")).html);
+      const replayLinks = listing.querySelectorAll(
+        `section[aria-labelledby="replay-heading"] a[href="${scenarioPath}"]`,
+      );
+      expect(replayLinks).toHaveLength(1);
+      const [replayLink] = replayLinks;
+      expect(replayLink.getAttribute("aria-label")).toBe(title);
+      expect(replayLink.textContent).toContain("Open scenario →");
+      if (exploreLink)
+        expect(replayLink.textContent).toBe(exploreLink.textContent);
+      const preview = parseHtml(
+        (await page(returning, replayLink.getAttribute("href")!)).html,
+      );
+      expect(
+        preview.querySelector('[aria-label="The situation"]')?.textContent,
+      ).toContain(item.challenge.context);
+      expect(preview.querySelector("main")!.textContent).toContain(
+        "Start Scenario",
+      );
+      await expectLibraryResume(returning, null);
+      const historyBeforeReplay = await api<SessionHistoryResponse>(
+        returning,
+        "/api/sessions",
+      );
+      expect(historyBeforeReplay.data.sessions).toMatchObject([
+        { id: session.id, answeredCount: 1 },
+      ]);
+
+      const replay = await api<CreateSessionResponse>(
+        returning,
+        "/api/sessions",
+        {
+          requestId: randomUUID(),
+          target: { kind: "scenario", scenarioId: id },
+        },
+      );
+      expect(replay.response.status).toBe(200);
+      expect(replay.data.created).toBe(true);
+      expect(replay.data.session.id).not.toBe(session.id);
+      expect(replay.data.session.items[0].answer).toBeNull();
+      await expectLibraryResume(returning, replay.data.session);
+      const resumedReplay = parseHtml(
+        (await page(returning, scenarioPath)).html,
+      );
+      expect(resumedReplay.querySelector("main")!.textContent).toContain(
+        "Play setup",
+      );
+      const savedHistory = parseHtml((await page(returning, "/history")).html);
+      expect(savedHistory.querySelector(`a[href="${sessionPath}"]`)).toBeNull();
+      expect(
+        savedHistory.querySelector(`a[href="/play/${replay.data.session.id}"]`)
+          ?.textContent,
+      ).toContain("Resume scenario");
+      const recap = parseHtml((await page(returning, sessionPath)).html);
+      expect(recap.querySelector("main")?.textContent).toContain(
+        item.challenge.options[0].label,
+      );
     },
   );
 

@@ -332,11 +332,11 @@ describe("persistent YouTube scenario playback", () => {
     expect(first.player.destroy).toHaveBeenCalledOnce();
     expect(second.player.loadVideoById).toHaveBeenCalledWith({
       videoId: setup.videoId,
-      startSeconds: 1712,
+      startSeconds: 1712.7,
       endSeconds: 1713,
     });
     expect(second.player.cueVideoById).not.toHaveBeenCalled();
-    state(second, 1, 1712.05);
+    state(second, 1, 1712.7);
     expect(second.state).toBe(2);
     expect(complete).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

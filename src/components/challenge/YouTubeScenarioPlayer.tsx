@@ -86,6 +86,7 @@ export function YouTubeScenarioPlayer({
     [attempt, setAttempt] = useState(0);
   const [volume, setVolume] = useState(100);
   const userVolume = useRef<number | null>(null);
+  const mutedForFrame = useRef(false);
   const previousMode = useRef<PlaybackMode | null>(null);
   const priorIntent = useRef(autoplay);
   const resumeRequired = useRef(suspended);
@@ -187,6 +188,8 @@ export function YouTubeScenarioPlayer({
         target.seekTo(finalFrame, true);
       }
       target.pauseVideo();
+      if (running.mode === "setup" && (ended || time !== end))
+        target.seekTo(end, true);
       if (!ended && running.mode === "reveal" && time > end)
         target.seekTo(end, true);
       setStatus("complete");
@@ -229,7 +232,11 @@ export function YouTubeScenarioPlayer({
       if (instruction === "complete") finishSegment();
       else if (instruction === "pause") {
         target.pauseVideo();
-        if (time > running.segment.endSeconds)
+        if (
+          (running.mode === "decision" &&
+            time !== getSegmentStopTime("decision", running.segment)) ||
+          time > running.segment.endSeconds
+        )
           target.seekTo(
             getSegmentStopTime(running.mode, running.segment),
             true,
@@ -370,12 +377,15 @@ export function YouTubeScenarioPlayer({
       };
       player.current.pauseVideo();
       setStatus("paused");
-      if (!previous) {
+      if (!previous?.positioned || previous.mode === "reveal") {
         const restore = {
           ...setup,
-          startSeconds: Math.max(setup.startSeconds, setup.endSeconds - 1),
+          startSeconds: getSegmentStopTime("decision", setup),
         };
-        active.current.segment = restore;
+        if (!player.current.isMuted?.()) {
+          player.current.mute?.();
+          mutedForFrame.current = true;
+        }
         const bounds = {
           videoId: setup.videoId,
           startSeconds: restore.startSeconds,
@@ -385,6 +395,10 @@ export function YouTubeScenarioPlayer({
         else player.current.loadVideoById(bounds);
       }
       return;
+    }
+    if (mutedForFrame.current) {
+      player.current.unMute?.();
+      mutedForFrame.current = false;
     }
     const segment =
       mode === "reveal" ? current.current.reveal : current.current.setup;
@@ -423,7 +437,11 @@ export function YouTubeScenarioPlayer({
     return () => clearTimeout(timer);
   }, [ready, cuePending, error, mode, playbackKey]);
   useEffect(() => {
-    if (priorIntent.current === true && autoplay === false) {
+    if (
+      current.current.mode !== "decision" &&
+      priorIntent.current === true &&
+      autoplay === false
+    ) {
       clearTimeout(playbackTimeout.current);
       player.current?.pauseVideo();
       setStatus(active.current?.finished ? "complete" : "paused");
@@ -472,7 +490,11 @@ export function YouTubeScenarioPlayer({
         </span>
         <span className="mono">PLAYER POV</span>
       </div>
-      <div className="youtube-viewport" ref={host} />
+      <div
+        className="youtube-viewport"
+        ref={host}
+        inert={mode === "decision" || suspended}
+      />
       {error ? (
         <div className="video-message" role="alert">
           <p>{error}</p>

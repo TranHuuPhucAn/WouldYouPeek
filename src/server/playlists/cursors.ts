@@ -1,4 +1,5 @@
 import "server-only";
+import { catalogueCursorBody } from "@/server/library/cursors";
 import { ApiError } from "@/server/http";
 import { UUID_PATTERN } from "@/server/training/validation";
 export type PlaylistCursorKind =
@@ -7,6 +8,7 @@ export function parsePlaylistCursor(
   value: unknown,
   kind: PlaylistCursorKind,
   filter: Record<string, unknown>,
+  untouched = false,
 ): string | null {
   if (value === null || value === undefined) return null;
   try {
@@ -16,8 +18,9 @@ export function parsePlaylistCursor(
       !/^[A-Za-z0-9_-]+$/.test(value)
     )
       throw new Error();
-    const bytes = Buffer.from(value, "base64url");
-    if (bytes.toString("base64url") !== value) throw new Error();
+    const body = catalogueCursorBody(value, untouched);
+    const bytes = Buffer.from(body, "base64url");
+    if (bytes.toString("base64url") !== body) throw new Error();
     const c = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(bytes),
     );

@@ -1,3 +1,4 @@
+import { usesSampleData, requestSampleData } from "./sample-request";
 import type {
   CreatorCommand,
   CreatorFilter,
@@ -29,6 +30,7 @@ async function request(
   method = "GET",
   body?: unknown,
 ) {
+  if (usesSampleData()) return requestSampleData(url, method, body, signal);
   return readApiResponse(
     await fetch(url, {
       method,

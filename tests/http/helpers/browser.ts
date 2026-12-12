@@ -38,34 +38,20 @@ export async function loginBrowser(user: TestUser) {
 }
 export type Browser = Awaited<ReturnType<typeof loginBrowser>>;
 
-export async function api<T = unknown>(
+async function browserRequest(
   browser: Browser | null,
   path: string,
-  body?: unknown,
-  options: {
-    method?: string;
-    headers?: Record<string, string>;
-    rawBody?: string;
-  } = {},
+  options: RequestInit,
 ) {
-  const origin = appOrigin(),
-    headers = new Headers(options.headers);
+  const headers = new Headers(options.headers);
   if (browser)
     headers.set(
       "Cookie",
       [...browser.jar].map(([name, value]) => `${name}=${value}`).join("; "),
     );
-  const encoded =
-    options.rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
-  if (encoded !== undefined) {
-    if (!headers.has("Origin")) headers.set("Origin", origin);
-    if (!headers.has("Content-Type"))
-      headers.set("Content-Type", "application/json");
-  }
-  const response = await fetch(`${origin}${path}`, {
-    method: options.method ?? (encoded === undefined ? "GET" : "POST"),
+  const response = await fetch(`${appOrigin()}${path}`, {
+    ...options,
     headers,
-    body: encoded,
     redirect: "manual",
   });
   if (browser)
@@ -78,6 +64,33 @@ export async function api<T = unknown>(
         browser.jar.set(name, value);
       else browser.jar.delete(name);
     }
+  return response;
+}
+
+export async function api<T = unknown>(
+  browser: Browser | null,
+  path: string,
+  body?: unknown,
+  options: {
+    method?: string;
+    headers?: Record<string, string>;
+    rawBody?: string;
+  } = {},
+) {
+  const origin = appOrigin(),
+    headers = new Headers(options.headers);
+  const encoded =
+    options.rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
+  if (encoded !== undefined) {
+    if (!headers.has("Origin")) headers.set("Origin", origin);
+    if (!headers.has("Content-Type"))
+      headers.set("Content-Type", "application/json");
+  }
+  const response = await browserRequest(browser, path, {
+    method: options.method ?? (encoded === undefined ? "GET" : "POST"),
+    headers,
+    body: encoded,
+  });
   let data: unknown;
   try {
     data = await response.json();
@@ -89,4 +102,13 @@ export async function api<T = unknown>(
   expect(response.headers.get("cache-control")).toContain("private");
   expect(response.headers.get("cache-control")).toContain("no-store");
   return { response, data: data as T };
+}
+
+/** Real page requests use the same provider-generated cookie jar as JSON calls. */
+export async function page(browser: Browser | null, path: string) {
+  const headers = new Headers({ Accept: "text/html" });
+  const response = await browserRequest(browser, path, {
+    headers,
+  });
+  return { response, html: await response.text() };
 }

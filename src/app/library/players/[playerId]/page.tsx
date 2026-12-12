@@ -1,3 +1,5 @@
+import { isSamplePreview } from "@/lib/sample-preview/mode";
+import { SampleView } from "@/components/preview/SampleView";
 import Link from "next/link";
 import { LibrarySectionNav } from "@/components/library/LibrarySectionNav";
 import { PlaylistLibrary } from "@/components/library/PlaylistLibrary";
@@ -18,6 +20,8 @@ export async function generateMetadata({
   params: Promise<{ playerId: string }>;
 }) {
   const { playerId } = await params;
+  if (isSamplePreview())
+    return { title: "Sample Library", robots: { index: false, follow: false } };
   try {
     const player = await getPlayer(playerId);
     return player
@@ -39,6 +43,12 @@ export default async function PlayerPage({
   searchParams?: Promise<{ view?: string | string[] }>;
 }) {
   const { playerId } = await params;
+  if (isSamplePreview())
+    return (
+      <main className="page-shell">
+        <SampleView view="player" id={playerId} />
+      </main>
+    );
   const query = await searchParams;
   const view = query?.view === "playlists" ? "playlists" : "scenarios";
   let player;
@@ -53,7 +63,9 @@ export default async function PlayerPage({
   const initial =
     view === "scenarios" ? await getLibrary({ playerId: player.id }) : null;
   const playlists =
-    view === "playlists" ? await listPublishedPlaylists("", player.id) : null;
+    view === "playlists"
+      ? await listPublishedPlaylists({ playerId: player.id })
+      : null;
   return (
     <main className="page-shell">
       <Link href="/library" className="text-button">

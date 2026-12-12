@@ -46,8 +46,21 @@ describe("Home server route", () => {
     render(await HomePage());
     expect(getHomePageData).toHaveBeenCalledExactlyOnceWith(null);
     expect(
-      screen.getByRole("link", { name: /Sign in to play/ }),
-    ).toHaveAttribute("href", "/sign-in?returnTo=%2Flibrary");
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .slice(0, 2)
+        .map((heading) => heading.textContent),
+    ).toEqual([
+      "Learn how to make your first call.",
+      "A moment worth a second look.",
+    ]);
+    expect(
+      within(
+        screen.getByRole("region", {
+          name: "Learn how to make your first call.",
+        }),
+      ).getByRole("link", { name: "Take the Tutorial" }),
+    ).toHaveAttribute("href", "/tutorial");
     expect(
       screen.getByRole("link", { name: homeScenario().title }),
     ).toHaveAttribute("href", `/library/${homeScenario().id}`);
@@ -115,9 +128,8 @@ describe("Home account states and saved practice", () => {
         screen.getByRole("link", { name: homeScenario().title }),
       ).toBeVisible();
       expect(
-        screen.queryByRole("heading", { name: "Watch. Decide. Compare." }) !==
-          null,
-      ).toBe(!account);
+        screen.queryByRole("heading", { name: "Watch. Decide. Compare." }),
+      ).not.toBeInTheDocument();
       expect(fetch).not.toHaveBeenCalled();
     },
   );
@@ -242,10 +254,9 @@ describe("Home account states and saved practice", () => {
     expect(
       screen.getByRole("heading", { level: 3, name: "Taking space together" }),
     ).toBeVisible();
-    expect(container.querySelector("video, iframe, audio, img")).toBeNull();
+    expect(container.querySelector("video, iframe, audio")).toBeNull();
     expect(
       container.querySelector('a[href="/demo"], a[href="/play"]'),
     ).toBeNull();
-    expect(screen.getByText(/Several choices can be defensible/)).toBeVisible();
   });
 });

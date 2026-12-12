@@ -16,7 +16,7 @@ export function ScenarioHeader({
   headingRef,
   preview = false,
 }: {
-  challenge: ChallengeDetail;
+  challenge: Pick<ChallengeDetail, "title" | "topic" | "source">;
   phase: ScenarioPhase;
   index?: number;
   total?: number;
