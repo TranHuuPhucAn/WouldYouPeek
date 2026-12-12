@@ -52,7 +52,9 @@ Refreshing an unanswered scenario restarts setup; reopening a saved answer shows
 
 A playlist uses the same saved flow with **Next scenario** between items and **Finish session** at the end. Each player can have 50 unfinished sessions. A whole playlist occupies one slot, including during final review. Starting the same playlist resumes its saved version. At capacity, open History to resume a run, finish it, or end it early. If a playlist changes after its preview loads, refresh the preview before starting a new run. From a completed Playlist’s recap, **View latest playlist** opens its current preview. In the Library, Replay starts a fresh run of a completed Playlist. If that Playlist already has an active run, you can resume it or confirm closing it before replaying. History retains each run’s original order, versions and credit.
 
-Under **Account**, any verified learner can enable creator access. Creators retain learner access. Open **Creator studio** to create a private draft, choose a YouTube source or an owned uploaded recording, write context, choices and analysis, and explicitly save. Incomplete drafts can be saved. Preview uses only the saved draft and does not create a learner session.
+Under **Account**, any verified learner can enable creator access. Creators retain learner access. In **Creator studio**, choose **New scenario**, paste a YouTube watch or share link and select **Use this video**. The player checks playback muted and pauses when the video starts. This first step checks the source only. Returning to the dashboard leaves no draft.
+
+Choose **Edit draft** on an existing scenario to change its source, context, choices or analysis and explicitly save. Incomplete drafts can be saved. Preview uses only the saved draft and does not create a learner session.
 
 **Your videos** holds reusable uploads. Supported files are MP4 with H.264 8-bit video and AAC audio (or no audio), up to 2 GiB, two hours and 1920×1080. Each creator can reserve/store up to 10 GiB, with at most three unfinished uploads. Uploads show preparation/transfer progress and then server validation; a completed transfer is not yet a ready source. To resume after a browser reload, reselect the same file. Unsupported files are rejected without automatic conversion.
 
@@ -229,7 +231,7 @@ node scripts/playwright-ticket.mjs <id> snapshot
 node scripts/playwright-ticket.mjs <id> done
 ```
 
-Use `sign-in` for a local learner, `tab-new --isolated-context=device2` followed by `sign-in` for the same learner on a second device, and `sign-in other` for a separate account. Use `snapshot --boxes` for geometry or `screenshot` for a PNG under `test-results/review-<id>/`. Record the action and observation for each browser criterion.
+Use `sign-in creator` for a local creator, `sign-in` for a local learner, `tab-new --isolated-context=device2` followed by `sign-in` for the same learner on a second device, and `sign-in other` for a separate account. Use `snapshot --boxes` for geometry or `screenshot` for a PNG under `test-results/review-<id>/`. Record the action and observation for each browser criterion.
 
 The launcher starts a fresh Firefox container and routes its requests through a gateway that enforces the ticket’s allowed pages across links, redirects and new tabs. The first review builds the browser image. Finish with the scoped `done` command or interrupt the CI runner to cancel. Wait for the runner to finish cleaning up the browser, gateway, app, worker, backend and workspace.
 

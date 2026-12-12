@@ -2176,6 +2176,13 @@ fieldset:disabled input {
 .creator-section > p {
   margin-bottom: 22px;
 }
+.scenario-source-preview {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+  margin-top: 22px;
+  line-height: 1.5;
+}
 .creator-field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
