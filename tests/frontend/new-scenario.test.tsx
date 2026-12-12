@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import type {
   YouTubeApi,
   YouTubeEvents,
@@ -516,4 +517,38 @@ it("keeps a stalled short seek blocked until the player acknowledges the pause",
   expect(mark).toBeDisabled();
   change(2);
   expect(mark).toBeEnabled();
+});
+
+it("ignores a paused result for a nearby superseded slider position", async () => {
+  const { change } = await startMarking();
+  fill("Seek recording", "30");
+  fill("Seek recording", "30.1");
+  change(2, 30);
+  expect(
+    screen.getByRole("button", { name: "Set Setup start" }),
+  ).toBeDisabled();
+  change(2, 30.1);
+  click("Set Setup start");
+  expect(screen.getByText("Setup start · 0:30.1")).toBeVisible();
+});
+
+it("supports keyboard confirmation and returns focus to the marked time", async () => {
+  const user = userEvent.setup();
+  const { change } = await startMarking();
+  for (const [name, time] of [
+    ["Setup start", 10],
+    ["Decision Point", 15],
+    ["Continuation end", 25],
+  ] as const) {
+    change(2, time);
+    screen.getByRole("button", { name: "Set " + name }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Confirm mark" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(
+      screen.getByRole("button", { name: "Replace " + name }),
+    ).toHaveFocus();
+  }
 });

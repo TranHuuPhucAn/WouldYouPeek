@@ -8,6 +8,22 @@ import {
 } from "@/lib/creator/timestamps";
 import type { YouTubePlayer } from "@/lib/video/youtube-api";
 
+const PLAYING = 1;
+const PAUSED = 2;
+const BUFFERING = 3;
+// Adjacent seek slider positions are 100 ms apart.
+const SEEK_TOLERANCE = 0.05;
+
+function pausedTime(state: number, position: number) {
+  return state === PAUSED && Number.isFinite(position) && position >= 0
+    ? Math.round(position * 1000) / 1000
+    : null;
+}
+
+function canMark(state: number) {
+  return state === PLAYING || state === PAUSED;
+}
+
 export type Marks = Record<TimingField, number | null>;
 const labels = {
   startSeconds: "Setup start",
@@ -77,7 +93,7 @@ export function MarkAndReview({
   const duration = player.getDuration?.() || null;
   const state = player.getPlayerState?.() ?? playback.state;
   const ready = Number.isFinite(time) && time >= 0;
-  const seeking = !!seek || state === 3;
+  const seeking = !!seek || state === BUFFERING;
   function discard() {
     setProposal(null);
     setWarning("The preview changed. Pause the recording and try again.");
@@ -85,27 +101,25 @@ export function MarkAndReview({
   useEffect(() => {
     const observe = () => {
       const position = player.getCurrentTime?.() ?? NaN;
-      const current = player.getPlayerState?.();
+      const current = player.getPlayerState?.() ?? playback.state;
       setTime(position);
       if (
         seek &&
-        current === 2 &&
+        current === PAUSED &&
         playback !== seek.before &&
-        playback.state === 2 &&
+        playback.state === PAUSED &&
         // A pause from before a small step can also fall inside the seek tolerance.
         Math.abs(position - seek.to) <
-          Math.min(0.4, Math.abs(seek.from - seek.to) || 0.001)
+          Math.min(SEEK_TOLERANCE, Math.abs(seek.from - seek.to) || 0.001)
       ) {
         setSeek(null);
         setWarning("");
       }
       if (!proposal) return;
-      const paused =
-        current === 2 && Number.isFinite(position) && position >= 0;
-      const seconds = Math.round(position * 1000) / 1000;
+      const seconds = pausedTime(current, position);
       if (proposal.time === null) {
-        if (paused) setProposal({ ...proposal, time: seconds });
-      } else if (!paused || proposal.time !== seconds) discard();
+        if (seconds !== null) setProposal({ ...proposal, time: seconds });
+      } else if (proposal.time !== seconds) discard();
     };
     observe();
     const timer = setInterval(observe, 200);
@@ -124,7 +138,7 @@ export function MarkAndReview({
   }, [seek, proposal]);
   useEffect(() => () => player.pauseVideo(), [player]);
   function propose(field: TimingField) {
-    if (seeking || ![1, 2].includes(player.getPlayerState())) return;
+    if (seeking || !canMark(player.getPlayerState())) return;
     setWarning("");
     returnFocus.current = field;
     player.pauseVideo();
@@ -132,7 +146,7 @@ export function MarkAndReview({
   }
   const transport = {
     ready: ready && duration !== null,
-    playing: state === 1,
+    playing: state === PLAYING,
     seeking,
     time: seek?.to ?? (ready ? time : 0),
     duration,
@@ -183,8 +197,8 @@ export function MarkAndReview({
               className="button button-primary"
               onClick={() => {
                 if (
-                  player.getPlayerState() !== 2 ||
-                  Math.round(readTime() * 1000) / 1000 !== proposal.time
+                  pausedTime(player.getPlayerState(), readTime()) !==
+                  proposal.time
                 )
                   return discard();
                 onConfirm(next);
@@ -224,7 +238,7 @@ export function MarkAndReview({
               type="button"
               className="button button-secondary"
               autoFocus={returnFocus.current === field}
-              disabled={!ready || seeking || (state !== 1 && state !== 2)}
+              disabled={!ready || seeking || !canMark(state)}
               onClick={() => propose(field)}
             >
               {marks[field] === null ? "Set" : "Replace"} {labels[field]}
