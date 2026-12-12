@@ -1,8 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { replayItem } from "@/app/library/replay-action";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
 import { sessionId, sessionSummary, viewer } from "./session-fixtures";
 
+vi.mock("@/app/library/replay-action", () => ({ replayItem: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 it("shows an unfinished Scenario in its row and identifies each empty row", () => {
@@ -109,4 +111,29 @@ it("offers one Replay for the latest eligible run of a Playlist", () => {
       { name: "Replay playlist · Bind rotations" },
     ),
   ).toBeVisible();
+});
+
+it("keeps the saved Playlist accessible when its publication is withdrawn", async () => {
+  const run = {
+    ...sessionSummary("completed"),
+    target: { kind: "playlist", playlistId: "training-playlist" } as const,
+  };
+  vi.mocked(replayItem).mockResolvedValue({
+    error: "This playlist is no longer available to replay.",
+  });
+  render(
+    <SessionHistory
+      runs={[run]}
+      scenarios={[]}
+      hasSessions
+      viewerId={viewer.id}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Replay playlist/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "no longer available",
+  );
+  expect(
+    screen.getByRole("link", { name: "Review saved run" }),
+  ).toHaveAttribute("href", `/play/${sessionId}`);
 });

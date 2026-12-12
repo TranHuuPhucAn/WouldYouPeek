@@ -211,7 +211,7 @@ export function SessionHistory({
                     replay={
                       run.status === "completed" &&
                       run.target.kind === "playlist"
-                        ? actionFor(run.target.playlistId)
+                        ? actionFor(run.target.playlistId, run.id)
                         : undefined
                     }
                   />

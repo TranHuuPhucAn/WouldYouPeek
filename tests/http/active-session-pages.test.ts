@@ -176,7 +176,21 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
     ] as const;
     for (const [url, label] of starts) {
       await page.goto(url);
-      await page.getByRole("button", { name: label, exact: true }).click();
+      if (url === "/history") {
+        const title = page.getByRole("heading", {
+          name: "Last-slot playlist",
+          exact: true,
+        });
+        await title.waitFor();
+        const bounds = await title.boundingBox();
+        if (!bounds) throw new Error("Playlist card title is not visible");
+        await page.mouse.click(
+          bounds.x + bounds.width / 2,
+          bounds.y + bounds.height / 2,
+        );
+      } else {
+        await page.getByRole("button", { name: label, exact: true }).click();
+      }
       await page.waitForURL("**/play/*");
       const path = new URL(page.url()).pathname;
       expect(original).not.toContain(path);
