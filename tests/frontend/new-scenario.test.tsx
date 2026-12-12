@@ -313,6 +313,18 @@ it("shows the round from both teams’ Current Score without a calculation hint"
   expect(screen.getByText("Round 1")).toBeVisible();
 });
 
+it("flags a Current Score outside the draft round limit until corrected", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({})));
+  const { players } = await startCheck();
+  await play(players[0]);
+  fill("Your team", "50");
+  fill("Opponents", "50");
+  expect(screen.getByRole("alert")).toHaveTextContent(/100/);
+  fill("Opponents", "49");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("Round 100")).toBeVisible();
+});
+
 it.each(["pending", "failed"])(
   "can proceed with a %s lookup and return to the same source and round",
   async (state) => {

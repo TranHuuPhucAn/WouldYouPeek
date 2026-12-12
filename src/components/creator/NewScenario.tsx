@@ -19,7 +19,8 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
     ReturnType<typeof parseYouTubeSource> | undefined
   >();
   const [attempt, setAttempt] = useState(0);
-  const [ready, setReady] = useState<Partial<VideoCredit> | null>(null);
+  const [verifiedPlayerCredit, setVerifiedPlayerCredit] =
+    useState<Partial<VideoCredit> | null>(null);
   const [marking, setMarking] = useState(false);
   const invalid = source === null;
 
@@ -40,7 +41,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
-              if (ready) return;
+              if (verifiedPlayerCredit) return;
               setSource(parseYouTubeSource(url));
               setAttempt((n) => n + 1);
             }}
@@ -57,7 +58,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
                 aria-describedby={invalid ? "url-error" : undefined}
                 onChange={(event) => {
                   setUrl(event.target.value);
-                  setReady(null);
+                  setVerifiedPlayerCredit(null);
                   setSource(undefined);
                 }}
               />
@@ -67,7 +68,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
                 </span>
               )}
             </div>
-            {!ready && (
+            {!verifiedPlayerCredit && (
               <button type="submit" className="button button-primary">
                 Use this video
               </button>
@@ -78,13 +79,13 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
           <PlaybackCheck
             key={attempt}
             videoId={source.videoId}
-            onReady={setReady}
+            onReady={setVerifiedPlayerCredit}
           />
         )}
-        {source && ready && (
+        {source && verifiedPlayerCredit && (
           <SourceAndRound
             videoId={source.videoId}
-            playerCredit={ready}
+            playerCredit={verifiedPlayerCredit}
             marking={marking}
             onNavigate={setMarking}
           />

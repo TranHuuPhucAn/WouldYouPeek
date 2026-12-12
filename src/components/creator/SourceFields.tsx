@@ -12,7 +12,8 @@ import type {
 } from "@/contracts/creator";
 import { PlayerNameField } from "./PlayerNameField";
 import { SelectField, TextField, fieldId } from "./EditorFields";
-import { parseYouTubeSource } from "@/lib/creator/content";
+import { MatchFields } from "./MatchFields";
+import { CREATOR_LIMITS, parseYouTubeSource } from "@/lib/creator/content";
 import type { DeploymentCapabilities } from "@/contracts/deployment";
 export function SourceFields({
   source,
@@ -296,40 +297,14 @@ export function SourceFields({
             label={label}
             value={source[key]}
             onChange={(value) => updateSourceField(key, value)}
-            maxLength={300}
+            maxLength={CREATOR_LIMITS.shortText}
             issues={issues}
             placeholder={key === "score" ? "5-5" : undefined}
           />
         ))}
-        <SelectField
-          path="source.matchType"
-          label="Match type"
-          value={source.matchType ?? ""}
-          onChange={(value) =>
-            updateSourceField(
-              "matchType",
-              (value as typeof source.matchType) || null,
-            )
-          }
-          choices={[
-            { value: "", label: "Choose match type" },
-            { value: "ranked", label: "Ranked" },
-            { value: "tournament", label: "Tournament" },
-          ]}
-          issues={issues}
-        />
-        <SelectField
-          path="source.side"
-          label="Player’s side"
-          value={source.side ?? ""}
-          onChange={(value) =>
-            updateSourceField("side", (value as typeof source.side) || null)
-          }
-          choices={[
-            { value: "", label: "Choose side" },
-            { value: "attack", label: "Attack" },
-            { value: "defense", label: "Defense" },
-          ]}
+        <MatchFields
+          source={source}
+          onChange={(changes) => onChange({ ...source, ...changes })}
           issues={issues}
         />
         <TextField
@@ -357,7 +332,7 @@ export function SourceFields({
           label="Source date note (optional)"
           value={source.dateNote}
           onChange={(value) => updateSourceField("dateNote", value)}
-          maxLength={300}
+          maxLength={CREATOR_LIMITS.shortText}
           issues={issues}
         />
       </div>

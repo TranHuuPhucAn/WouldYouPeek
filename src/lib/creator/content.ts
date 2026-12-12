@@ -17,6 +17,7 @@ export const CREATOR_LIMITS = {
   sourceUrl: 2_048,
   listItems: 10,
   options: 5,
+  maxRound: 100,
   sourceSeconds: 43_200,
   setupMinSeconds: 2,
   setupMaxSeconds: 120,
@@ -304,9 +305,12 @@ export function validateDraftContent(value: unknown): ValidationIssue[] {
       (typeof s.round !== "number" ||
         !Number.isInteger(s.round) ||
         s.round < 1 ||
-        s.round > 100)
+        s.round > CREATOR_LIMITS.maxRound)
     )
-      issue("source.round", "Use a round from 1 to 100.");
+      issue(
+        "source.round",
+        `Use a round from 1 to ${CREATOR_LIMITS.maxRound}.`,
+      );
   }
   if (shape(value.media, mediaKeys, "media")) {
     for (const key of ["setupAlt", "decisionAlt", "revealAlt"])
