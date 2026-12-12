@@ -78,6 +78,17 @@ async function answer(session: SessionSnapshot) {
   ).session;
 }
 
+async function advance(session: SessionSnapshot) {
+  return (
+    await rpc<SessionMutationResponse>(user.client, "advance_training_session", {
+      p_session_id: session.id,
+      p_from_item_id: session.items[session.currentIndex!].id,
+      p_expected_revision: session.revision,
+      p_request_id: crypto.randomUUID(),
+    })
+  ).session;
+}
+
 if (account === "playlist-history") {
   const creator = await createVerifiedCreator();
   await saveProfile(creator);
@@ -99,12 +110,7 @@ if (account === "playlist-history") {
     "History practice",
   );
   const first = await answer((await startPlaylist(user, playlist)).session);
-  await rpc(user.client, "advance_training_session", {
-    p_session_id: first.id,
-    p_from_item_id: first.items[0].id,
-    p_expected_revision: first.revision,
-    p_request_id: crypto.randomUUID(),
-  });
+  await advance(first);
 }
 
 if (account === "replay-at-capacity") {
@@ -124,17 +130,7 @@ if (account === "replay-at-capacity") {
     "Playlist replay",
   );
   const first = await answer((await startPlaylist(user, playlist)).session);
-  const second = await rpc<SessionMutationResponse>(
-    user.client,
-    "advance_training_session",
-    {
-      p_request_id: crypto.randomUUID(),
-      p_expected_revision: first.revision,
-      p_session_id: first.id,
-      p_from_item_id: first.items[0].id,
-    },
-  );
-  await answer(second.session);
+  await answer(await advance(first));
   fixtureSql(`update public.training_sessions set created_at = created_at - interval '7 days'
     where id in (${sqlLiteral(active.id)}::uuid, ${sqlLiteral(first.id)}::uuid)`);
   for (let index = 1; index <= 48; index++)
@@ -157,17 +153,7 @@ if (
     );
     const opening = await answer((await startPlaylist(user, playlist)).session);
     if (account === "playlist-transfer" && name === "North") {
-      const next = await rpc<SessionMutationResponse>(
-        user.client,
-        "advance_training_session",
-        {
-          p_session_id: opening.id,
-          p_expected_revision: opening.revision,
-          p_request_id: crypto.randomUUID(),
-          p_from_item_id: opening.items[0].id,
-        },
-      );
-      await answer(next.session);
+      await answer(await advance(opening));
     }
   }
   if (account === "scenario-collision")
