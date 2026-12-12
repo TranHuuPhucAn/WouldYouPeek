@@ -6,6 +6,7 @@ import {
   parseYouTubeSource,
   type VideoCredit,
 } from "@/lib/creator/content";
+import { MarkAndReview, type Marks } from "./MarkAndReview";
 import { SourceAndRound } from "./SourceAndRound";
 import {
   describeYouTubeError,
@@ -78,6 +79,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
         {source && (
           <PlaybackCheck
             key={attempt}
+            marking={marking}
             videoId={source.videoId}
             onReady={setVerifiedPlayerCredit}
           />
@@ -108,18 +110,31 @@ function playerCredit(player: YouTubePlayer, videoId: string) {
 }
 
 function PlaybackCheck({
+  marking,
   videoId,
   onReady,
 }: {
+  marking: boolean;
   videoId: string;
   onReady: (credit: Partial<VideoCredit>) => void;
 }) {
+  const [marks, setMarks] = useState<Marks>({
+    startSeconds: null,
+    decisionSeconds: null,
+    endSeconds: null,
+  });
+  const [playback, setPlayback] = useState<{
+    target: YouTubePlayer;
+    state: number;
+  }>();
   const host = useRef<HTMLDivElement>(null);
   const [feedback, setFeedback] = useState<{
     kind: "status" | "warning" | "error";
     message: string;
   }>({ kind: "status", message: "Checking playback…" });
+  const [accepted, setAccepted] = useState(false);
   const failed = feedback.kind === "error";
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (failed) return;
@@ -151,19 +166,24 @@ function PlaybackCheck({
               target.playVideo();
             },
             onStateChange({ target, data }) {
-              if (disposed || verified || data !== 1) return;
+              if (disposed) return;
+              if (verified || data === 1) setPlayback({ target, state: data });
+              if (verified || data !== 1) return;
               clearTimeout(timeout);
               verified = true;
+              setAccepted(true);
               target.pauseVideo();
               setFeedback({ kind: "status", message: "Video ready" });
               onReady(playerCredit(target, videoId));
             },
             onError({ data }) {
-              if (!disposed && !verified)
+              if (!disposed) {
+                setPlayback(undefined);
                 setFeedback({
                   kind: "error",
                   message: describeYouTubeError(data),
                 });
+              }
             },
             onAutoplayBlocked() {
               if (disposed || verified) return;
@@ -188,7 +208,7 @@ function PlaybackCheck({
       clearTimeout(timeout);
       player?.destroy();
     };
-  }, [videoId, failed, onReady]);
+  }, [videoId, failed, onReady, retry]);
 
   return (
     <div className="scenario-source-preview">
@@ -196,11 +216,28 @@ function PlaybackCheck({
         <p role="status">{feedback.message}</p>
       ) : (
         <p role="alert" className="field-error">
-          {feedback.message} Select “Use this video” to retry or change the
-          link.
+          {feedback.message}{" "}
+          {accepted ? (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setRetry((n) => n + 1);
+                setPlayback(undefined);
+                setFeedback({ kind: "status", message: "Checking playback…" });
+              }}
+            >
+              Retry source player
+            </button>
+          ) : (
+            "Select “Use this video” to retry or change the link."
+          )}
         </p>
       )}
       {!failed && <div className="youtube-viewport" ref={host} />}
+      {marking && playback && (
+        <MarkAndReview playback={playback} marks={marks} onConfirm={setMarks} />
+      )}
     </div>
   );
 }

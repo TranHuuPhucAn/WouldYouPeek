@@ -1,0 +1,247 @@
+import { useEffect, useRef, useState } from "react";
+import { RecordingControls } from "./RecordingControls";
+import { timingFields, type TimingField } from "@/lib/creator/timing-state";
+import { CREATOR_LIMITS as limits } from "@/lib/creator/content";
+import {
+  getTimingSummary,
+  formatTimestampInput as timestamp,
+} from "@/lib/creator/timestamps";
+import type { YouTubePlayer } from "@/lib/video/youtube-api";
+
+export type Marks = Record<TimingField, number | null>;
+const labels = {
+  startSeconds: "Setup start",
+  decisionSeconds: "Decision Point",
+  endSeconds: "Continuation end",
+};
+
+function timingError(marks: Marks, time: number, duration: number | null) {
+  if (time > limits.sourceSeconds)
+    return "Choose a time within the first 12 hours.";
+  if (duration !== null && time > duration)
+    return "Choose a time within the recording.";
+  const { setup, continuation } = getTimingSummary(marks);
+  if (
+    setup !== null &&
+    (setup < limits.setupMinSeconds || setup > limits.setupMaxSeconds)
+  )
+    return `Setup must last between ${limits.setupMinSeconds} and ${limits.setupMaxSeconds} seconds.`;
+  if (
+    continuation !== null &&
+    (continuation < limits.revealMinSeconds ||
+      continuation > limits.revealMaxSeconds)
+  )
+    return `Continuation must last between ${limits.revealMinSeconds} and ${limits.revealMaxSeconds} seconds.`;
+  if (
+    marks.decisionSeconds === null &&
+    marks.startSeconds !== null &&
+    marks.endSeconds !== null
+  ) {
+    const gap =
+      Math.round((marks.endSeconds - marks.startSeconds) * 1000) / 1000;
+    if (
+      gap < limits.setupMinSeconds + limits.revealMinSeconds ||
+      gap > limits.setupMaxSeconds + limits.revealMaxSeconds
+    )
+      return "Leave 3 to 240 seconds between Setup start and Continuation end.";
+  }
+  return null;
+}
+
+export function MarkAndReview({
+  playback,
+  marks,
+  onConfirm,
+}: {
+  playback: { target: YouTubePlayer; state: number };
+  marks: Marks;
+  onConfirm: (marks: Marks) => void;
+}) {
+  const player = playback.target;
+  const readTime = () => player.getCurrentTime?.() ?? NaN;
+  const [time, setTime] = useState(readTime);
+  const [volume, setVolume] = useState(
+    () => (player.getVolume?.() ?? 100) / 100,
+  );
+  const returnFocus = useRef<TimingField | null>(null);
+  const [seek, setSeek] = useState<{
+    before: typeof playback;
+    from: number;
+    to: number;
+  } | null>(null);
+  const [proposal, setProposal] = useState<{
+    field: TimingField;
+    time: number | null;
+  } | null>(null);
+  const [warning, setWarning] = useState("");
+  const duration = player.getDuration?.() || null;
+  const state = player.getPlayerState?.() ?? playback.state;
+  const ready = Number.isFinite(time) && time >= 0;
+  const seeking = !!seek || state === 3;
+  function discard() {
+    setProposal(null);
+    setWarning("The preview changed. Pause the recording and try again.");
+  }
+  useEffect(() => {
+    const observe = () => {
+      const position = player.getCurrentTime?.() ?? NaN;
+      const current = player.getPlayerState?.();
+      setTime(position);
+      if (
+        seek &&
+        current === 2 &&
+        playback !== seek.before &&
+        playback.state === 2 &&
+        // A pause from before a small step can also fall inside the seek tolerance.
+        Math.abs(position - seek.to) <
+          Math.min(0.4, Math.abs(seek.from - seek.to) || 0.001)
+      ) {
+        setSeek(null);
+        setWarning("");
+      }
+      if (!proposal) return;
+      const paused =
+        current === 2 && Number.isFinite(position) && position >= 0;
+      const seconds = Math.round(position * 1000) / 1000;
+      if (proposal.time === null) {
+        if (paused) setProposal({ ...proposal, time: seconds });
+      } else if (!paused || proposal.time !== seconds) discard();
+    };
+    observe();
+    const timer = setInterval(observe, 200);
+    return () => clearInterval(timer);
+  }, [player, playback, proposal, seek]);
+  useEffect(() => {
+    if (!seek && proposal?.time !== null) return;
+    const timer = setTimeout(() => {
+      if (seek)
+        setWarning(
+          "The seek hasn’t finished. Try another position on the slider.",
+        );
+      else discard();
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [seek, proposal]);
+  useEffect(() => () => player.pauseVideo(), [player]);
+  function propose(field: TimingField) {
+    if (seeking || ![1, 2].includes(player.getPlayerState())) return;
+    setWarning("");
+    returnFocus.current = field;
+    player.pauseVideo();
+    setProposal({ field, time: null });
+  }
+  const transport = {
+    ready: ready && duration !== null,
+    playing: state === 1,
+    seeking,
+    time: seek?.to ?? (ready ? time : 0),
+    duration,
+    volume,
+    readTime,
+    pause: () => player.pauseVideo(),
+    play: async () => {
+      player.unMute?.();
+      player.playVideo();
+    },
+    setVolume: (value: number) => {
+      player.unMute?.();
+      player.setVolume?.(value * 100);
+      setVolume(value);
+    },
+    seek: (value: number) => {
+      if (!duration) return;
+      const from = readTime();
+      const to = Math.min(duration, Math.max(0, value));
+      if (from === to && !seek) return;
+      setWarning("");
+      setSeek({ before: playback, from, to });
+      player.seekTo(to, true);
+    },
+  };
+  const { startSeconds, decisionSeconds, endSeconds } = marks;
+  if (proposal) {
+    const next = { ...marks, [proposal.field]: proposal.time };
+    const error =
+      proposal.time === null
+        ? null
+        : timingError(next, proposal.time, duration);
+    return (
+      <div role="group" aria-label="Proposed mark">
+        <strong aria-live="polite">
+          {labels[proposal.field]} ·{" "}
+          {proposal.time === null ? "Pausing…" : timestamp(proposal.time)}
+        </strong>
+        <div className="authoring-controls">
+          {error && (
+            <p role="alert" className="field-error">
+              Check {labels[proposal.field]}. {error}
+            </p>
+          )}
+          {proposal.time !== null && !error && (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => {
+                if (
+                  player.getPlayerState() !== 2 ||
+                  Math.round(readTime() * 1000) / 1000 !== proposal.time
+                )
+                  return discard();
+                onConfirm(next);
+                setProposal(null);
+              }}
+            >
+              Confirm mark
+            </button>
+          )}
+          <button
+            type="button"
+            autoFocus
+            className="button button-secondary"
+            onClick={() => setProposal(null)}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <RecordingControls player={transport} />
+      {warning && (
+        <p role="alert" className="field-error">
+          {warning}
+        </p>
+      )}
+      <div className="timing-mark-controls">
+        {timingFields.map((field) => (
+          <div key={field}>
+            <strong>
+              {labels[field]} · {timestamp(marks[field]) || "Unset"}
+            </strong>
+            <button
+              type="button"
+              className="button button-secondary"
+              autoFocus={returnFocus.current === field}
+              disabled={!ready || seeking || (state !== 1 && state !== 2)}
+              onClick={() => propose(field)}
+            >
+              {marks[field] === null ? "Set" : "Replace"} {labels[field]}
+            </button>
+          </div>
+        ))}
+      </div>
+      {startSeconds !== null && decisionSeconds !== null && (
+        <p>
+          Setup · {timestamp(startSeconds)} – {timestamp(decisionSeconds)}
+        </p>
+      )}
+      {decisionSeconds !== null && endSeconds !== null && (
+        <p>
+          Continuation · {timestamp(decisionSeconds)} – {timestamp(endSeconds)}
+        </p>
+      )}
+    </div>
+  );
+}

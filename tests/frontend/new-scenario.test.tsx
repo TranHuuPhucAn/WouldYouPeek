@@ -382,3 +382,138 @@ it("keeps title and channel already available in the player when the lookup is u
   expect(screen.getByLabelText("Channel")).toHaveValue("Archive");
   expect(screen.getByLabelText(/Publication date/)).toHaveValue("");
 });
+
+function click(name: string | RegExp) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
+async function startMarking() {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({})));
+  const { players } = await startCheck();
+  const { target, events } = players[0];
+  const recording = { time: 10.125, state: 2 };
+  function change(state: number, time = recording.time) {
+    recording.state = state;
+    recording.time = time;
+    act(() => events.onStateChange({ target, data: state }));
+  }
+  Object.assign(target, {
+    getPlayerState: () => recording.state,
+    getDuration: () => 500,
+    getCurrentTime: () => recording.time,
+    seekTo: vi.fn(),
+  });
+  await play(players[0]);
+  click(/Next/);
+  return { change, target, events, recording };
+}
+
+it("shows only a proposal until confirmation and keeps the shared boundary across visits", async () => {
+  const { change } = await startMarking();
+  click("Set Setup start");
+  expect(
+    screen.getByRole("group", { name: "Proposed mark" }),
+  ).toHaveTextContent("Setup start · 0:10.125");
+  click("Cancel");
+  expect(screen.getByText("Setup start · Unset")).toBeVisible();
+  click("Set Setup start");
+  click("Confirm mark");
+  change(2, 15);
+  click("Set Decision Point");
+  click("Confirm mark");
+  change(2, 25);
+  click("Set Continuation end");
+  click("Confirm mark");
+  click(/Back.*Source and round/);
+  click(/Next/);
+  change(2, 20);
+  click("Replace Decision Point");
+  expect(
+    screen.getByRole("group", { name: "Proposed mark" }),
+  ).not.toHaveTextContent("0:15");
+  click("Cancel");
+  expect(screen.getByText("Setup · 0:10.125 – 0:15")).toBeVisible();
+  expect(screen.getByText("Continuation · 0:15 – 0:25")).toBeVisible();
+  click("Replace Decision Point");
+  click("Confirm mark");
+  expect(screen.getByText("Setup · 0:10.125 – 0:20")).toBeVisible();
+  expect(screen.getByText("Continuation · 0:20 – 0:25")).toBeVisible();
+});
+
+it("waits for a settled seek and the actual pause, and discards a failed preview", async () => {
+  const { change, events, target, recording } = await startMarking();
+  click("Play recording");
+  change(1);
+  click("Pause recording");
+  change(2);
+  fill("Seek recording", "10.2");
+  const mark = screen.getByRole("button", { name: "Set Setup start" });
+  expect(mark).toBeDisabled();
+  change(3, 10.2);
+  expect(mark).toBeDisabled();
+  change(2, 10.2);
+  click("Set Setup start");
+  recording.time = 11;
+  click("Confirm mark");
+  expect(screen.getByText("Setup start · Unset")).toBeVisible();
+  change(1, 12);
+  click("Set Setup start");
+  expect(screen.queryByText("Confirm mark")).toBeNull();
+  change(2, 12.25);
+  expect(screen.getByText("Setup start · 0:12.25")).toBeVisible();
+  act(() => events.onError({ target, data: 101 }));
+  expect(screen.queryByText("Confirm mark")).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent(/disabled playback/);
+});
+
+it("identifies invalid proposals and changes only the confirmed outer boundary", async () => {
+  const { change } = await startMarking();
+  click("Set Setup start");
+  click("Confirm mark");
+  change(2, 11);
+  click("Set Decision Point");
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /Decision Point.*2 and 120/,
+  );
+  expect(screen.queryByText("Confirm mark")).toBeNull();
+  click("Cancel");
+  change(2, 12.125);
+  click("Set Decision Point");
+  click("Confirm mark");
+  change(2, 9);
+  click("Set Continuation end");
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /Continuation end.*1 and 120/,
+  );
+  click("Cancel");
+  change(2, 19);
+  click("Set Continuation end");
+  click("Confirm mark");
+  change(2, 0);
+  click("Replace Setup start");
+  click("Confirm mark");
+  expect(screen.getByText("Setup · 0:00 – 0:12.125")).toBeVisible();
+  expect(screen.getByText("Continuation · 0:12.125 – 0:19")).toBeVisible();
+  change(2, 20);
+  click("Replace Continuation end");
+  click("Confirm mark");
+  expect(screen.getByText("Setup · 0:00 – 0:12.125")).toBeVisible();
+  expect(screen.getByText("Continuation · 0:12.125 – 0:20")).toBeVisible();
+});
+
+it("keeps a stalled short seek blocked until the player acknowledges the pause", async () => {
+  vi.useFakeTimers();
+  const { recording, change } = await startMarking();
+  click("Forward 0.1s");
+  const mark = screen.getByRole("button", { name: "Set Setup start" });
+  act(() => vi.advanceTimersByTime(11000));
+  expect(mark).toBeDisabled();
+  change(2);
+  expect(mark).toBeDisabled();
+  change(3);
+  recording.time = 10.225;
+  act(() => vi.advanceTimersByTime(500));
+  expect(mark).toBeDisabled();
+  change(2);
+  expect(mark).toBeEnabled();
+});
