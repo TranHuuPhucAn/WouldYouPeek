@@ -63,6 +63,22 @@ it("replays only locked choices across visits, preserving playlist and standalon
       ).session;
     }
     expect(run.currentIndex).toBe(2);
+    const history = async () =>
+      (
+        await rpc<import("@/contracts/history").ScenarioHistory>(
+          fresh,
+          "get_scenario_history",
+        )
+      ).scenarios;
+    expect(await history()).toMatchObject([
+      {
+        scenarioId: run.items[2].challenge.id,
+        sessionId: run.id,
+        completed: false,
+      },
+      { scenarioId: second, sessionId: run.id, completed: true },
+      { scenarioId: first, sessionId: run.id, completed: true },
+    ]);
     expect(await rpc(owner.client, "list_replay_scenarios")).toEqual([]);
     const start = { p_request_id: randomUUID(), p_scenario_id: first };
     expect(
@@ -82,6 +98,9 @@ it("replays only locked choices across visits, preserving playlist and standalon
       items: run.items,
     });
     expect(await list()).toEqual([second, first]);
+    expect(
+      (await history()).filter((item) => item.scenarioId === first),
+    ).toMatchObject([{ sessionId: replay.id, completed: false }]);
     const next = await read(replay.id);
     expect(next.items[0].answer).toBeNull();
     const locked = await answer(next, 1);

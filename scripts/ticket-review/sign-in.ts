@@ -78,6 +78,35 @@ async function answer(session: SessionSnapshot) {
   ).session;
 }
 
+if (account === "playlist-history") {
+  const creator = await createVerifiedCreator();
+  await saveProfile(creator);
+  const selections = [];
+  for (const title of [
+    "Opening decision",
+    "Middle decision",
+    "Final decision",
+  ]) {
+    selections.push(
+      selected(
+        await publishScenarioFixture(creator, { ...validContent(), title }),
+      ),
+    );
+  }
+  const playlist = await publishPlaylist(
+    creator,
+    selections,
+    "History practice",
+  );
+  const first = await answer((await startPlaylist(user, playlist)).session);
+  await rpc(user.client, "advance_training_session", {
+    p_session_id: first.id,
+    p_from_item_id: first.items[0].id,
+    p_expected_revision: first.revision,
+    p_request_id: crypto.randomUUID(),
+  });
+}
+
 if (account === "replay-at-capacity") {
   const creator = await createVerifiedCreator();
   await saveProfile(creator, "Replay coach");

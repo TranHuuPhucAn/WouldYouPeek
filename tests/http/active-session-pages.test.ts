@@ -46,7 +46,7 @@ async function activeHistory(page: Page) {
       name: /Resume scenario|Resume playlist|Resume session/,
     })
     .evaluateAll((links) =>
-      links.map((link) => link.getAttribute("href")).sort(),
+      [...new Set(links.map((link) => link.getAttribute("href")))].sort(),
     );
 }
 
