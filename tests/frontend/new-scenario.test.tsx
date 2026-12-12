@@ -191,3 +191,182 @@ it("clears the source when the signed-in account changes", async () => {
     /Refreshing creator access/,
   );
 });
+
+async function play({
+  events,
+  target,
+}: ReturnType<typeof installPlayer>[number]) {
+  await act(async () => events.onStateChange({ target, data: 1 }));
+}
+
+it("fills only video credit after playback and leaves the perspective to the creator", async () => {
+  const lookup = vi.fn().mockResolvedValue(
+    Response.json({
+      title: "Match day",
+      uploader: "Archive",
+      publishedDate: "2025-08-15",
+      player: "Channel owner",
+      map: "Split",
+      round: 12,
+    }),
+  );
+  vi.stubGlobal("fetch", lookup);
+  const { players } = await startCheck();
+  expect(lookup).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText("Video title")).toBeNull();
+  await play(players[0]);
+  expect(lookup).toHaveBeenCalledWith(
+    "/api/creator/youtube?videoId=abcdefghijk",
+    expect.anything(),
+  );
+  expect(screen.getByLabelText("Video title")).toHaveValue("Match day");
+  expect(screen.getByLabelText("Channel")).toHaveValue("Archive");
+  expect(screen.getByLabelText(/Publication date/)).toHaveValue("2025-08-15");
+  for (const label of [
+    "Player in the recording",
+    "Agent",
+    "Map",
+    "Match type",
+    "Player’s side",
+  ])
+    expect(screen.getByLabelText(label)).toHaveValue("");
+  expect(screen.queryByText(/Round 12/)).toBeNull();
+});
+
+function fill(label: string | RegExp, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+it("merges a late lookup with manual corrections, including a deliberately cleared date", async () => {
+  const lookup = Promise.withResolvers<Response>();
+  vi.stubGlobal("fetch", vi.fn().mockReturnValue(lookup.promise));
+  const { players } = await startCheck();
+  await play(players[0]);
+  fill("Video title", "Adjusted title");
+  fill(/Publication date/, "2025-08-12");
+  fill(/Publication date/, "");
+  await act(async () =>
+    lookup.resolve(
+      Response.json({
+        title: "Original title",
+        uploader: "Archive",
+        publishedDate: "2025-08-15",
+      }),
+    ),
+  );
+  expect(screen.getByLabelText("Video title")).toHaveValue("Adjusted title");
+  expect(screen.getByLabelText("Channel")).toHaveValue("Archive");
+  expect(screen.getByLabelText(/Publication date/)).toHaveValue("");
+});
+
+it("keeps partial credits for the replacement even when the first lookup finishes last", async () => {
+  const old = Promise.withResolvers<Response>();
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce(
+        Response.json({ title: "Second match", publishedDate: "2025-08-15" }),
+      ),
+  );
+  const { players } = await startCheck();
+  await play(players[0]);
+  fill("Channel", "Old channel");
+  fill("YouTube URL", "https://youtu.be/Z-y_9qK17Ws");
+  await act(async () => useVideo());
+  await play(players[1]);
+  expect(screen.getByLabelText("Channel")).toHaveValue("");
+  fill("Channel", "New channel");
+  await act(async () =>
+    old.resolve(
+      Response.json({
+        title: "First match",
+        uploader: "Archive",
+        publishedDate: "2024-01-01",
+      }),
+    ),
+  );
+  expect(screen.getByLabelText("Video title")).toHaveValue("Second match");
+  expect(screen.getByLabelText("Channel")).toHaveValue("New channel");
+  expect(screen.getByLabelText(/Publication date/)).toHaveValue("2025-08-15");
+});
+
+it("shows the round from both teams’ Current Score without a calculation hint", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+  const { players } = await startCheck();
+  await play(players[0]);
+  expect(screen.getByRole("group", { name: "Current Score" })).toBeVisible();
+  fill("Your team", "7");
+  expect(screen.queryByText(/^Round \d+/)).toBeNull();
+  fill("Opponents", "3");
+  expect(screen.getByText("Round 11")).toBeVisible();
+  expect(screen.queryByText(/sum of|scores? plus|\+\s*1/i)).toBeNull();
+  fill("Your team", "8");
+  expect(screen.getByText("Round 12")).toBeVisible();
+  fill("Opponents", "5");
+  expect(screen.getByText("Round 14")).toBeVisible();
+  fill("Your team", "");
+  expect(screen.queryByText(/^Round \d+/)).toBeNull();
+  fill("Your team", "0");
+  fill("Opponents", "0");
+  expect(screen.getByText("Round 1")).toBeVisible();
+});
+
+it.each(["pending", "failed"])(
+  "can proceed with a %s lookup and return to the same source and round",
+  async (state) => {
+    const lookup = vi.fn();
+    if (state === "failed") lookup.mockRejectedValue(new Error("Offline"));
+    else lookup.mockReturnValue(new Promise(() => {}));
+    vi.stubGlobal("fetch", lookup);
+    const { url, players } = await startCheck();
+    const [{ events, target }] = players;
+    act(() => events.onReady({ target }));
+    await play(players[0]);
+    const fields = {
+      "Video title": "Mid hold",
+      Channel: "Archive",
+      "Player in the recording": "Echo",
+      Agent: "Clove",
+      Map: "Bind",
+      "Your team": "7",
+      Opponents: "3",
+      "Match type": "ranked",
+      "Player’s side": "attack",
+    };
+    for (const [label, value] of Object.entries(fields)) fill(label, value);
+
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(
+      screen.getByRole("group", { name: /02.*Mark and review/ }),
+    ).toBeVisible();
+    expect(screen.getByTitle("YouTube source recording")).toBeVisible();
+    expect(screen.queryByLabelText("Video title")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Back.*Source and round/ }),
+    );
+    expect(screen.getByLabelText("YouTube URL")).toHaveValue(url);
+    for (const [label, value] of Object.entries(fields))
+      expect(screen.getByLabelText(label)).toHaveValue(value);
+    expect(screen.getByLabelText(/Publication date/)).toHaveValue("");
+    expect(screen.getByText("Round 11")).toBeVisible();
+    expect(players).toHaveLength(1);
+  },
+);
+
+it("keeps title and channel already available in the player when the lookup is unavailable", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({})));
+  const { players } = await startCheck();
+  Object.assign(players[0].target, {
+    getVideoData: () => ({
+      video_id: "abcdefghijk",
+      title: "Match day",
+      author: "Archive",
+    }),
+  });
+  await play(players[0]);
+  expect(screen.getByLabelText("Video title")).toHaveValue("Match day");
+  expect(screen.getByLabelText("Channel")).toHaveValue("Archive");
+  expect(screen.getByLabelText(/Publication date/)).toHaveValue("");
+});

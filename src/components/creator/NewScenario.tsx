@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { parseYouTubeSource } from "@/lib/creator/content";
+import {
+  parseVideoCredit,
+  parseYouTubeSource,
+  type VideoCredit,
+} from "@/lib/creator/content";
+import { SourceAndRound } from "./SourceAndRound";
 import {
   describeYouTubeError,
   loadYouTubeApi,
@@ -14,6 +19,8 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
     ReturnType<typeof parseYouTubeSource> | undefined
   >();
   const [attempt, setAttempt] = useState(0);
+  const [ready, setReady] = useState<Partial<VideoCredit> | null>(null);
+  const [marking, setMarking] = useState(false);
   const invalid = source === null;
 
   return (
@@ -24,48 +31,88 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
           ← Back to dashboard
         </button>
       </div>
-      <form
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          setSource(parseYouTubeSource(url));
-          setAttempt((n) => n + 1);
-        }}
-      >
-        <fieldset className="creator-section">
-          <legend>01 · Source and round</legend>
-          <div className="creator-field">
-            <label htmlFor="scenario-url">YouTube URL</label>
-            <input
-              id="scenario-url"
-              type="url"
-              placeholder="https://youtu.be/…"
-              autoFocus
-              value={url}
-              aria-invalid={invalid}
-              aria-describedby={invalid ? "url-error" : undefined}
-              onChange={(event) => {
-                setUrl(event.target.value);
-                setSource(undefined);
-              }}
-            />
-            {invalid && (
-              <span role="alert" id="url-error" className="field-error">
-                invalid link. Paste the full YouTube watch or share link.
-              </span>
+      <fieldset className="creator-section">
+        <legend>
+          {marking ? "02 · Mark and review" : "01 · Source and round"}
+        </legend>
+        {!marking && (
+          <form
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (ready) return;
+              setSource(parseYouTubeSource(url));
+              setAttempt((n) => n + 1);
+            }}
+          >
+            <div className="creator-field">
+              <label htmlFor="scenario-url">YouTube URL</label>
+              <input
+                id="scenario-url"
+                type="url"
+                placeholder="https://youtu.be/…"
+                autoFocus
+                value={url}
+                aria-invalid={invalid}
+                aria-describedby={invalid ? "url-error" : undefined}
+                onChange={(event) => {
+                  setUrl(event.target.value);
+                  setReady(null);
+                  setSource(undefined);
+                }}
+              />
+              {invalid && (
+                <span role="alert" id="url-error" className="field-error">
+                  invalid link. Paste the full YouTube watch or share link.
+                </span>
+              )}
+            </div>
+            {!ready && (
+              <button type="submit" className="button button-primary">
+                Use this video
+              </button>
             )}
-          </div>
-          <button type="submit" className="button button-primary">
-            Use this video
-          </button>
-          {source && <PlaybackCheck key={attempt} videoId={source.videoId} />}
-        </fieldset>
-      </form>
+          </form>
+        )}
+        {source && (
+          <PlaybackCheck
+            key={attempt}
+            videoId={source.videoId}
+            onReady={setReady}
+          />
+        )}
+        {source && ready && (
+          <SourceAndRound
+            videoId={source.videoId}
+            playerCredit={ready}
+            marking={marking}
+            onNavigate={setMarking}
+          />
+        )}
+      </fieldset>
     </>
   );
 }
 
-function PlaybackCheck({ videoId }: { videoId: string }) {
+function playerCredit(player: YouTubePlayer, videoId: string) {
+  // Some embeds already have credits. They aren't required for playback.
+  try {
+    const data = player.getVideoData?.();
+    if (data && data.video_id === videoId)
+      return parseVideoCredit({ title: data.title, uploader: data.author });
+  } catch {
+    return {};
+  }
+  return {};
+}
+
+function PlaybackCheck({
+  videoId,
+  onReady,
+}: {
+  videoId: string;
+  onReady: (credit: Partial<VideoCredit>) => void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const [feedback, setFeedback] = useState<{
     kind: "status" | "warning" | "error";
@@ -108,9 +155,10 @@ function PlaybackCheck({ videoId }: { videoId: string }) {
               verified = true;
               target.pauseVideo();
               setFeedback({ kind: "status", message: "Video ready" });
+              onReady(playerCredit(target, videoId));
             },
             onError({ data }) {
-              if (!disposed)
+              if (!disposed && !verified)
                 setFeedback({
                   kind: "error",
                   message: describeYouTubeError(data),
@@ -139,7 +187,7 @@ function PlaybackCheck({ videoId }: { videoId: string }) {
       clearTimeout(timeout);
       player?.destroy();
     };
-  }, [videoId, failed]);
+  }, [videoId, failed, onReady]);
 
   return (
     <div className="scenario-source-preview">

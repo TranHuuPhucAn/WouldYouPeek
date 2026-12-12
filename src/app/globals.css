@@ -2181,7 +2181,24 @@ fieldset:disabled input {
   gap: 16px;
   max-width: 720px;
   margin-top: 22px;
+  margin-bottom: 22px;
   line-height: 1.5;
+}
+.scenario-score > div {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.scenario-score label {
+  display: grid;
+  gap: 6px;
+  width: 6rem;
+}
+.scenario-score span,
+.scenario-score strong {
+  line-height: 50px;
+  color: var(--mint);
 }
 .creator-field-grid {
   display: grid;

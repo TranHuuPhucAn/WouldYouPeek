@@ -1,6 +1,7 @@
 import { isUuid } from "@/lib/validation";
 import type {
   CreatorDraftContent,
+  CreatorSourceAttribution,
   UploadedCreatorSource,
   ValidationIssue,
 } from "@/contracts/creator";
@@ -70,6 +71,39 @@ const optionKeys = [
 ];
 const record = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+function isSourceDate(date: string) {
+  return (
+    /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(Date.parse(date)) &&
+    new Date(date).toISOString().slice(0, 10) === date
+  );
+}
+
+export type VideoCredit = Pick<
+  CreatorSourceAttribution,
+  "title" | "uploader" | "publishedDate"
+>;
+
+export function parseVideoCredit(value: unknown): Partial<VideoCredit> {
+  const credit: Partial<VideoCredit> = {};
+  if (!record(value)) return credit;
+  for (const key of ["title", "uploader"] as const) {
+    const text = value[key];
+    if (
+      typeof text === "string" &&
+      text.trim() &&
+      text.trim().length <= CREATOR_LIMITS.shortText
+    )
+      credit[key] = text.trim();
+  }
+  if (
+    typeof value.publishedDate === "string" &&
+    isSourceDate(value.publishedDate)
+  )
+    credit.publishedDate = value.publishedDate;
+  return credit;
+}
 
 export function createEmptyDraft(): CreatorDraftContent {
   return {
@@ -396,12 +430,7 @@ export function validatePublishContent(value: unknown): ValidationIssue[] {
       message: "Use a round score such as 5-6.",
     });
   const date = content.source.publishedDate;
-  if (
-    date &&
-    (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(date) ||
-      !Number.isFinite(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0, 10) !== date)
-  )
+  if (date && !isSourceDate(date))
     issues.push({
       path: "source.publishedDate",
       code: "DATE",

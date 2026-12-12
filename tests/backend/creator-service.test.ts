@@ -131,3 +131,88 @@ describe("creator service use cases", () => {
     ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
   });
 });
+
+it("requests only the selected video's title, channel and publication date", async () => {
+  vi.stubEnv("YOUTUBE_DATA_API_KEY", "test-key");
+  const provider = vi.fn().mockResolvedValue(
+    Response.json({
+      items: [
+        {
+          snippet: {
+            title: "Final round",
+            channelTitle: "Match archive",
+            publishedAt: "2025-08-15T02:30:00Z",
+            description: "Not source attribution",
+          },
+        },
+      ],
+    }),
+  );
+  vi.stubGlobal("fetch", provider);
+  try {
+    expect(await service.lookupYouTubeSource("Z-y_9qK17Ws")).toEqual({
+      title: "Final round",
+      uploader: "Match archive",
+      publishedDate: "2025-08-15",
+    });
+    const [url, options] = provider.mock.calls[0];
+    expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
+      id: "Z-y_9qK17Ws",
+      part: "snippet",
+      fields: "items(snippet(title,channelTitle,publishedAt))",
+    });
+    expect(new Headers(options.headers).get("X-Goog-Api-Key")).toBe("test-key");
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
+it("preserves partial credits independently of unusable metadata", async () => {
+  vi.stubEnv("YOUTUBE_DATA_API_KEY", "test-key");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      Response.json({
+        items: [
+          {
+            snippet: {
+              title: " Match day ",
+              channelTitle: null,
+              publishedAt: 42,
+            },
+          },
+        ],
+      }),
+    ),
+  );
+  try {
+    expect(await service.lookupYouTubeSource("Z-y_9qK17Ws")).toEqual({
+      title: "Match day",
+    });
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
+
+it("requires creator access and a single video ID before contacting YouTube", async () => {
+  vi.stubEnv("YOUTUBE_DATA_API_KEY", "test-key");
+  const provider = vi.fn();
+  vi.stubGlobal("fetch", provider);
+  try {
+    await expect(
+      service.lookupYouTubeSource("Z-y_9qK17Ws,abcdefghijk"),
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    mocks.guard.mockRejectedValue(
+      new ApiError("CREATOR_REQUIRED", "Enable creator access."),
+    );
+    await expect(
+      service.lookupYouTubeSource("Z-y_9qK17Ws"),
+    ).rejects.toMatchObject({ code: "CREATOR_REQUIRED" });
+    expect(provider).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
