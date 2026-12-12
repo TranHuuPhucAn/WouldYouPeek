@@ -214,3 +214,33 @@ export async function replayActiveScenario(
   const { replayItem } = await import("@/app/library/replay-action");
   return replayItem(viewerId, "scenario", scenarioId, requestId, active);
 }
+
+export async function replayHistoryScenario(
+  viewerId: string,
+  item: import("@/contracts/history").HistoryScenario,
+  requestId: string,
+  replacement?: import("@/contracts/session").ReplacementConfirmation,
+): Promise<ReplayResult> {
+  if (item.activeRevision !== null)
+    return replayActiveScenario(viewerId, item.scenarioId, requestId, {
+      id: item.sessionId,
+      revision: item.activeRevision,
+    });
+  if (usesSampleData()) {
+    const { createOrResumeSession } = await import("./session-api");
+    const result = await createOrResumeSession({
+      requestId,
+      target: { kind: "scenario", scenarioId: item.scenarioId },
+    });
+    return { sessionId: result.session.id };
+  }
+  const { replayItem } = await import("@/app/library/replay-action");
+  return replayItem(
+    viewerId,
+    "scenario",
+    item.scenarioId,
+    requestId,
+    undefined,
+    replacement,
+  );
+}

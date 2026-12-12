@@ -19,6 +19,7 @@ import {
   catalogue,
   history,
   readState,
+  sampleScenarioHistory,
   type SampleState,
 } from "@/lib/sample-preview/store";
 
@@ -88,7 +89,12 @@ function SampleContent({
         );
       break;
     case "history":
-      return <SessionHistory initialHistory={{ sessions, nextCursor: null }} />;
+      return (
+        <SessionHistory
+          viewerId={viewer.id}
+          {...sampleScenarioHistory(state)}
+        />
+      );
     case "resume":
       return <Resume href={active ? `/play/${active.id}` : "/library"} />;
     case "session":

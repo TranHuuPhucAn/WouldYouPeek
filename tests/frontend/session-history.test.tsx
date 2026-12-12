@@ -1,52 +1,50 @@
-import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { expect, it } from "vitest";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
-import { listSessions } from "@/lib/client/session-api";
-import { sessionSummary } from "./session-fixtures";
-vi.mock("@/components/auth/AuthStateSync", () => ({
-  invalidateAccountView: vi.fn(),
-}));
-vi.mock("@/lib/client/session-api", () => ({ listSessions: vi.fn() }));
-it("shows the first-session empty state", () => {
-  render(
-    <SessionHistory initialHistory={{ sessions: [], nextCursor: null }} />,
-  );
-  expect(screen.getByRole("link", { name: /Browse scenarios/ })).toBeVisible();
-});
-it("merges paginated history without duplicate sessions or accuracy labels", async () => {
-  vi.mocked(listSessions).mockResolvedValueOnce({
-    sessions: [
-      sessionSummary(),
-      {
-        ...sessionSummary("completed"),
-        id: "55555555-5555-4555-8555-555555555555",
-      },
-    ],
-    nextCursor: null,
-  });
-  const user = userEvent.setup();
+import { sessionId, viewer } from "./session-fixtures";
+
+it("shows an unfinished Scenario in its row and identifies each empty row", () => {
   render(
     <SessionHistory
-      initialHistory={{ sessions: [sessionSummary()], nextCursor: "cursor" }}
+      runs={[]}
+      viewerId={viewer.id}
+      hasSessions
+      scenarios={[
+        {
+          scenarioId: "bind-clove-smoke-contest",
+          sessionId,
+          title: "Smoke contest",
+          topic: "Timing",
+          context: "A smoke fades.",
+          players: "TenZ · Bind",
+          accessedAt: viewer.createdAt,
+          completed: false,
+          activeRevision: 0,
+        },
+      ]}
     />,
   );
-  await user.click(screen.getByRole("button", { name: "Load more sessions" }));
+  const progress = screen.getByRole("region", { name: "In progress" });
   expect(
-    await screen.findByRole("link", { name: /Review session/ }),
-  ).toBeVisible();
-  expect(screen.getAllByRole("article")).toHaveLength(2);
-  expect(screen.queryByText(/accuracy|rank/i)).not.toBeInTheDocument();
+    within(progress).getByRole("link", {
+      name: /Resume scenario.*Smoke contest/i,
+    }),
+  ).toHaveAttribute("href", `/play/${sessionId}`);
+  expect(screen.getAllByText(/No playlists/i)).toHaveLength(2);
+  expect(screen.getByText(/No scenarios/i)).toBeVisible();
 });
-it("retains earlier sessions after a pagination error", async () => {
-  vi.mocked(listSessions).mockRejectedValueOnce(new Error("Offline"));
-  const user = userEvent.setup();
+
+it("invites a new player to browse the Library once", () => {
   render(
     <SessionHistory
-      initialHistory={{ sessions: [sessionSummary()], nextCursor: "cursor" }}
+      runs={[]}
+      viewerId={viewer.id}
+      hasSessions={false}
+      scenarios={[]}
     />,
   );
-  await user.click(screen.getByRole("button", { name: "Load more sessions" }));
-  expect(await screen.findByRole("alert")).toBeVisible();
-  expect(screen.getByRole("link", { name: /Resume session/ })).toBeVisible();
+  expect(
+    screen.getByRole("link", { name: /Browse scenarios/ }),
+  ).toHaveAttribute("href", "/library");
+  expect(screen.queryByRole("heading", { name: "Playlists" })).toBeNull();
 });

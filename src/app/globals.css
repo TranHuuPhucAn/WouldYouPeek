@@ -3755,3 +3755,21 @@ select:focus-visible {
 }
 
 .site-information-footer a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.page-shell.history-shell {
+  max-width: 1472px;
+}
+.history-group {
+  margin-block: 36px;
+}
+.history-group > h3 {
+  margin: 24px 0 12px;
+}
+.history-cards {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(248px, 86%);
+  gap: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}

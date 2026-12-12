@@ -1,58 +1,130 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import type { SessionHistoryResponse } from "@/contracts/session";
-import { listSessions } from "@/lib/client/session-api";
-import { ApiClientError } from "@/lib/client/api-response";
-import { invalidateAccountView } from "@/components/auth/AuthStateSync";
-export function SessionHistory({
-  initialHistory,
+import { useRef, useState } from "react";
+import type { HistoryScenario, ScenarioHistory } from "@/contracts/history";
+import type {
+  ReplacementConfirmation,
+  SessionSummary,
+} from "@/contracts/session";
+import { replayHistoryScenario } from "@/lib/client/library-api";
+import { LibraryCardCrosshair } from "@/components/library/LibraryCardCrosshair";
+import styles from "@/components/library/LibraryCard.module.css";
+import { ReplacementDialog } from "./ReplacementDialog";
+
+function HistoryCard({
+  item,
+  viewerId,
 }: {
-  initialHistory: SessionHistoryResponse;
+  item: HistoryScenario;
+  viewerId: string;
 }) {
-  const [history, setHistory] = useState(initialHistory);
+  const [oldest, setOldest] = useState<SessionSummary>();
+  const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
-  async function loadMore() {
-    if (request.current || !history.nextCursor) return;
-    const controller = new AbortController();
-    request.current = controller;
+  const busy = useRef(false);
+  const requestId = useRef<string | null>(null);
+  const replacement = useRef<ReplacementConfirmation | undefined>(undefined);
+  async function replay() {
+    if (busy.current) return;
+    busy.current = true;
     setPending(true);
-    setError(null);
+    setError("");
+    setOldest(undefined);
+    requestId.current ??= crypto.randomUUID();
     try {
-      const next = await listSessions(history.nextCursor, controller.signal);
-      if (!controller.signal.aborted)
-        setHistory((previous) => ({
-          sessions: [
-            ...new Map(
-              [...previous.sessions, ...next.sessions].map((item) => [
-                item.id,
-                item,
-              ]),
-            ).values(),
-          ],
-          nextCursor: next.nextCursor,
-        }));
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      if (
-        error instanceof ApiClientError &&
-        [401, 403].includes(error.status)
-      ) {
-        invalidateAccountView();
+      const result = await replayHistoryScenario(
+        viewerId,
+        item,
+        requestId.current,
+        replacement.current,
+      );
+      if ("sessionId" in result) {
+        window.location.assign(`/play/${result.sessionId}`);
         return;
       }
-      setError("More sessions couldn’t load. Please try again.");
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setPending(false);
+      if ("oldest" in result) setOldest(result.oldest);
+      else {
+        requestId.current = null;
+        replacement.current = undefined;
+        setError(
+          "error" in result
+            ? result.error
+            : "Your active session changed. Reload History to see your current progress.",
+        );
       }
+    } catch {
+      setError(
+        "Couldn’t confirm the replay. Select Replay scenario again to retry.",
+      );
     }
+    busy.current = false;
+    setPending(false);
   }
-  if (!history.sessions.length)
+  const label = item.completed ? "Replay scenario" : "Resume scenario";
+  return (
+    <article className={styles.container}>
+      <div className={styles.card}>
+        <LibraryCardCrosshair />
+        <p className={styles.kicker}>Scenario · {item.topic}</p>
+        <h3>{item.title}</h3>
+        <p className={styles.meta}>{item.players}</p>
+        <p className={styles.context}>{item.context}</p>
+        <div className={styles.footer}>
+          <time className={styles.credit} dateTime={item.accessedAt}>
+            {new Date(item.accessedAt).toLocaleDateString("en", {
+              dateStyle: "medium",
+              timeZone: "UTC",
+            })}
+          </time>
+          {item.completed ? (
+            <button
+              className={styles.historyAction}
+              aria-label={`${label} · ${item.title}`}
+              disabled={pending}
+              onClick={replay}
+            >
+              {pending ? "Opening Setup…" : label + " →"}
+            </button>
+          ) : (
+            <Link
+              className={styles.historyAction}
+              aria-label={`${label} · ${item.title}`}
+              href={`/play/${item.sessionId}`}
+            >
+              {label} →
+            </Link>
+          )}
+        </div>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {oldest && (
+        <ReplacementDialog
+          session={oldest}
+          onDismiss={() => {
+            setOldest(undefined);
+            requestId.current = null;
+            replacement.current = undefined;
+          }}
+          onContinue={(remember) => {
+            replacement.current = {
+              replaceSessionId: oldest.id,
+              rememberReplacement: remember,
+            };
+            void replay();
+          }}
+        />
+      )}
+    </article>
+  );
+}
+
+export function SessionHistory({
+  runs,
+  hasSessions,
+  scenarios,
+  viewerId,
+}: ScenarioHistory & { viewerId: string }) {
+  if (!hasSessions)
     return (
       <section className="surface-card">
         <h2>Your first session starts here.</h2>
@@ -64,66 +136,74 @@ export function SessionHistory({
     );
   return (
     <>
-      <div className="history-list">
-        {history.sessions.map((item) => (
-          <article className="surface-card history-row" key={item.id}>
-            <div>
-              <span className="eyebrow">
-                {item.status === "completed"
-                  ? "COMPLETED"
-                  : item.status === "ended"
-                    ? "ENDED EARLY"
-                    : "IN PROGRESS"}
-              </span>
-              <h2>
-                {new Date(item.endedAt ?? item.createdAt).toLocaleDateString(
-                  "en",
-                  {
-                    dateStyle: "long",
-                    timeZone: "UTC",
-                  },
-                )}
-              </h2>
-              <p className="history-title">{item.title}</p>
-              {item.playlist && (
-                <p className="quiet-note">
-                  Playlist by {item.playlist.credit.displayName} ·{" "}
-                  {item.playlist.players
-                    .map((player) => player.displayName)
-                    .join(", ")}
-                </p>
-              )}
-              <p>
-                {item.answeredCount} of {item.totalCount} decisions saved
-              </p>
-            </div>
-            <Link href={`/play/${item.id}`} className="button button-secondary">
-              {item.status === "completed"
-                ? "Review session"
-                : item.status === "ended"
-                  ? item.answeredCount
-                    ? "Review saved decisions"
-                    : "View ended session"
-                  : "Resume session"}{" "}
-              →
-            </Link>
-          </article>
-        ))}
-      </div>
-      {error && (
-        <p role="alert" className="field-error">
-          {error}
-        </p>
-      )}
-      {history.nextCursor && (
-        <button
-          className="button button-secondary"
-          onClick={loadMore}
-          disabled={pending}
-        >
-          {pending ? "Loading…" : "Load more sessions"}
-        </button>
-      )}
+      {["In progress", "Completed"].map((status) => {
+        const playlists = runs.filter(
+          (run) => (run.status === "completed") === (status === "Completed"),
+        );
+        const items = scenarios.filter(
+          (item) => item.completed === (status === "Completed"),
+        );
+        return (
+          <section key={status} aria-label={status} className="history-group">
+            <h2>{status}</h2>
+            <h3>Scenarios</h3>
+            {items.length ? (
+              <div className="history-cards">
+                {items.map((item) => (
+                  <HistoryCard
+                    key={item.scenarioId}
+                    item={item}
+                    viewerId={viewerId}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p>No scenarios {status.toLowerCase()}.</p>
+            )}
+            <h3>Playlists</h3>
+            {playlists.length ? (
+              <div className="history-cards">
+                {playlists.map((run) => (
+                  <article key={run.id} className={styles.container}>
+                    <Link
+                      href={`/play/${run.id}`}
+                      className={styles.card}
+                      aria-label={`${run.status === "completed" ? "Review session" : "Resume session"} · ${run.title}`}
+                    >
+                      <LibraryCardCrosshair />
+                      <p className={styles.kicker}>
+                        {run.playlist ? "Playlist" : "Demo"}
+                      </p>
+                      <h3>{run.title}</h3>
+                      {run.playlist && (
+                        <p className={styles.meta}>
+                          Playlist by {run.playlist.credit.displayName} ·{" "}
+                          {run.playlist.players
+                            .map((p) => p.displayName)
+                            .join(", ")}
+                        </p>
+                      )}
+                      <p className={styles.context}>
+                        {run.answeredCount} of {run.totalCount} decisions saved
+                      </p>
+                      <div className={styles.footer}>
+                        <span className={styles.action}>
+                          {run.status === "completed"
+                            ? "Review session"
+                            : "Resume session"}{" "}
+                          →
+                        </span>
+                      </div>
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p>No playlists {status.toLowerCase()}.</p>
+            )}
+          </section>
+        );
+      })}
     </>
   );
 }

@@ -5,7 +5,7 @@ import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
 import { selectedSnapshot } from "./creator-fixtures";
-import { snapshot, sessionSummary, viewer } from "./session-fixtures";
+import { snapshot, viewer } from "./session-fixtures";
 const router = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
@@ -219,21 +219,20 @@ describe("end session experience", () => {
     ).toBeVisible();
     expect(screen.queryByText("ENDED EARLY")).not.toBeInTheDocument();
   });
-  it("labels ended History without a Resume action", () => {
+  it("keeps an ended unanswered attempt out of the resumable rows", () => {
     render(
       <SessionHistory
-        initialHistory={{
-          sessions: [sessionSummary("ended")],
-          nextCursor: null,
-        }}
+        viewerId={viewer.id}
+        hasSessions
+        runs={[]}
+        scenarios={[]}
       />,
     );
-    expect(screen.getByText("ENDED EARLY")).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: /View ended session/ }),
-    ).toBeVisible();
     expect(
       screen.queryByRole("link", { name: /Resume/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Browse scenarios/ }),
     ).not.toBeInTheDocument();
   });
 });

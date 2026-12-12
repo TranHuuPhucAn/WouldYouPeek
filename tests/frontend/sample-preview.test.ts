@@ -125,7 +125,9 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     answeredCount: 1,
   });
   document.documentElement.dataset.samplePreview = "feature/another";
-  expect((await listSessions()).sessions).toEqual([]);
+  expect((await listSessions()).sessions.map((s) => s.target)).toEqual([
+    { kind: "scenario", scenarioId: "bind-classic-contact" },
+  ]);
   expect((await getCreatorScenario(draftId)).draft.content.title).not.toBe(
     content.title,
   );

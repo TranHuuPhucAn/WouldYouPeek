@@ -137,24 +137,24 @@ describe("playlist discovery and owner dashboard", () => {
     const saved = playlistSession();
     render(
       <SessionHistory
-        initialHistory={{
-          sessions: [
-            {
-              id: saved.id,
-              target: saved.target,
-              title: saved.title,
-              status: saved.status,
-              answeredCount: 0,
-              totalCount: saved.items.length,
-              createdAt: saved.createdAt,
-              updatedAt: saved.updatedAt,
-              completedAt: null,
-              endedAt: null,
-              playlist: saved.playlist,
-            },
-          ],
-          nextCursor: null,
-        }}
+        viewerId="viewer"
+        hasSessions
+        scenarios={[]}
+        runs={[
+          {
+            id: saved.id,
+            target: saved.target,
+            title: saved.title,
+            status: saved.status,
+            answeredCount: 0,
+            totalCount: saved.items.length,
+            createdAt: saved.createdAt,
+            updatedAt: saved.updatedAt,
+            completedAt: null,
+            endedAt: null,
+            playlist: saved.playlist,
+          },
+        ]}
       />,
     );
     expect(screen.getByText(/Playlist by Coach Example/)).toBeInTheDocument();
