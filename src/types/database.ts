@@ -258,6 +258,9 @@ isOneToOne: false
 "get_operator_report":
 { Args: { "p_report_id": string }; Returns: Json
                            },
+"get_scenario_history":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "get_scenario_preview":
 { Args: { "p_scenario_id": string }; Returns: Json
                            },

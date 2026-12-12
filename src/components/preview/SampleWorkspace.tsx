@@ -17,8 +17,10 @@ import { creatorList, reviewPreview } from "@/lib/sample-preview/commands";
 import { libraryEntry } from "@/lib/sample-preview/scenarios";
 import {
   catalogue,
+  changeState,
   history,
   readState,
+  sampleScenarioHistory,
   type SampleState,
 } from "@/lib/sample-preview/store";
 
@@ -41,6 +43,13 @@ export default function SampleWorkspace(props: {
   const [state, setState] = useState<SampleState | null>(null);
   useEffect(() => {
     const load = () => setState(readState());
+    if (props.view === "session" && props.id) {
+      const id = props.id;
+      void changeState((saved) => {
+        if (Object.hasOwn(saved.runs, id))
+          saved.runs[id].accessedAt = new Date().toISOString();
+      }).catch(load);
+    }
     load();
     window.addEventListener("pageshow", load);
     return () => window.removeEventListener("pageshow", load);
@@ -88,7 +97,12 @@ function SampleContent({
         );
       break;
     case "history":
-      return <SessionHistory initialHistory={{ sessions, nextCursor: null }} />;
+      return (
+        <SessionHistory
+          viewerId={viewer.id}
+          {...sampleScenarioHistory(state)}
+        />
+      );
     case "resume":
       return <Resume href={active ? `/play/${active.id}` : "/library"} />;
     case "session":

@@ -191,13 +191,22 @@ export async function getLibraryScenario(id: string, signal?: AbortSignal) {
   );
 }
 
-export async function replayActiveScenario(
+export async function replayScenario(
   viewerId: string,
   scenarioId: string,
   requestId: string,
-  active: ReplayConfirmation,
+  active?: ReplayConfirmation,
+  replacement?: import("@/contracts/session").ReplacementConfirmation,
 ): Promise<ReplayResult> {
   if (usesSampleData()) {
+    if (!active) {
+      const { createOrResumeSession } = await import("./session-api");
+      const result = await createOrResumeSession({
+        requestId,
+        target: { kind: "scenario", scenarioId },
+      });
+      return { sessionId: result.session.id };
+    }
     try {
       await requestSampleData(`/api/sessions/${active.id}/replay`, "POST", {
         requestId,
@@ -212,5 +221,14 @@ export async function replayActiveScenario(
     return { sessionId: active.id };
   }
   const { replayItem } = await import("@/app/library/replay-action");
+  if (replacement)
+    return replayItem(
+      viewerId,
+      "scenario",
+      scenarioId,
+      requestId,
+      active,
+      replacement,
+    );
   return replayItem(viewerId, "scenario", scenarioId, requestId, active);
 }

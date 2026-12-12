@@ -12,10 +12,7 @@ import {
   reviewCreatorScenario,
   publishCreatorScenario,
 } from "@/lib/client/creator-api";
-import {
-  getLibraryScenario,
-  replayActiveScenario,
-} from "@/lib/client/library-api";
+import { getLibraryScenario, replayScenario } from "@/lib/client/library-api";
 import {
   createOrResumeSession,
   answerSessionItem,
@@ -93,7 +90,7 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     expectedRevision: session.revision,
     optionId: item.challenge.options[0].id,
   });
-  await replayActiveScenario("sample", draftId, requestId(), {
+  await replayScenario("sample", draftId, requestId(), {
     id: session.id,
     revision: answered.session.revision,
   });
@@ -106,7 +103,7 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     optionId: item.challenge.options[1].id,
   });
   expect(
-    await replayActiveScenario("sample", draftId, requestId(), {
+    await replayScenario("sample", draftId, requestId(), {
       id: session.id,
       revision: answered.session.revision,
     }),
@@ -125,7 +122,9 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     answeredCount: 1,
   });
   document.documentElement.dataset.samplePreview = "feature/another";
-  expect((await listSessions()).sessions).toEqual([]);
+  expect((await listSessions()).sessions.map((s) => s.target)).toEqual([
+    { kind: "scenario", scenarioId: "bind-classic-contact" },
+  ]);
   expect((await getCreatorScenario(draftId)).draft.content.title).not.toBe(
     content.title,
   );

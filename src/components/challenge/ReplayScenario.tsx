@@ -1,7 +1,6 @@
 "use client";
 
-import { replayActiveScenario } from "@/lib/client/library-api";
-import { useRef, useState } from "react";
+import { useScenarioReplay } from "@/hooks/use-scenario-replay";
 
 export function ReplayScenario({
   viewerId,
@@ -16,49 +15,17 @@ export function ReplayScenario({
   revision: number;
   disabled: boolean;
 }) {
-  const requestId = useRef<string | null>(null);
-  const running = useRef(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-
-  async function replay() {
-    if (running.current) return;
-    running.current = true;
-    setPending(true);
-    setError("");
-    requestId.current ??= crypto.randomUUID();
-    try {
-      const result = await replayActiveScenario(
-        viewerId,
-        scenarioId,
-        requestId.current,
-        { id: sessionId, revision },
-      );
-      if ("sessionId" in result) {
-        window.location.assign(`/play/${result.sessionId}`);
-        return;
-      }
-      requestId.current = null;
-      setError(
-        "error" in result
-          ? result.error
-          : "Your session changed. Reload to see your current progress.",
-      );
-    } catch {
-      setError(
-        "Couldn’t confirm the replay. Select Replay Scenario again to retry.",
-      );
-    }
-    running.current = false;
-    setPending(false);
-  }
+  const { replay, pending, error } = useScenarioReplay(viewerId, scenarioId, {
+    id: sessionId,
+    revision,
+  });
 
   return (
     <div>
       <button
         className="button button-secondary"
         disabled={disabled || pending}
-        onClick={replay}
+        onClick={() => void replay()}
       >
         {pending ? "Opening Setup…" : "Replay Scenario"}
       </button>

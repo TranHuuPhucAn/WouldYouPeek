@@ -41,19 +41,12 @@ async function activeHistory(page: Page) {
   await page
     .getByRole("heading", { name: "Return to your decisions." })
     .waitFor();
-  const more = page.getByRole("button", { name: "Load more sessions" });
-  while (await more.count()) {
-    const count = await page.locator(".history-row").count();
-    await more.click();
-    await page.waitForFunction(
-      (previous) => document.querySelectorAll(".history-row").length > previous,
-      count,
-    );
-  }
   return page
-    .getByRole("link", { name: /Resume session/ })
+    .getByRole("link", {
+      name: /Resume scenario|Resume playlist|Resume session/,
+    })
     .evaluateAll((links) =>
-      links.map((link) => link.getAttribute("href")).sort(),
+      [...new Set(links.map((link) => link.getAttribute("href")))].sort(),
     );
 }
 
@@ -108,16 +101,14 @@ it("continues the most recently played Active Session at its saved position", as
     await page.goto("/");
     expect(await resume.getAttribute("href")).toBe(`/play/${newer.id}`);
     await page.getByRole("link", { name: "History", exact: true }).click();
-    await olderRow.getByRole("link", { name: /Resume session/ }).click();
+    await olderRow.getByRole("button", { name: /Replay scenario/ }).waitFor();
+    // An answered Scenario is completed in History while Play still permits finishing final review.
+    await page.goto(`/play/${older.id}`);
     await page.getByRole("heading", { name: older.title }).waitFor();
     await page.getByRole("link", { name: "Home", exact: true }).click();
     await resume.click();
     await page.waitForURL(`**/play/${older.id}`);
     const finish = page.getByRole("button", { name: /Finish session/ });
-    await finish.waitFor();
-    await page.getByRole("link", { name: "History", exact: true }).click();
-    await olderRow.getByRole("heading", { name: "January 2, 2026" }).waitFor();
-    await olderRow.getByRole("link", { name: /Resume session/ }).click();
     await finish.click();
     await page.getByText("SESSION COMPLETE", { exact: true }).waitFor();
     await page.goto("/");
@@ -181,15 +172,33 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
       ["/demo", "Start or resume demo"],
       [`/library/playlists/${playlist.id}`, "Start playlist →"],
       ["/library", "Replay playlist → Last-slot playlist"],
+      ["/history", "Replay playlist · Last-slot playlist"],
     ] as const;
     for (const [url, label] of starts) {
       await page.goto(url);
-      await page.getByRole("button", { name: label, exact: true }).click();
+      if (url === "/history") {
+        const title = page.getByRole("heading", {
+          name: "Last-slot playlist",
+          exact: true,
+        });
+        // The footer button covers the title. Click through that overlay at the title's position.
+        await title.click({ force: true });
+      } else {
+        await page.getByRole("button", { name: label, exact: true }).click();
+      }
       await page.waitForURL("**/play/*");
       const path = new URL(page.url()).pathname;
       expect(original).not.toContain(path);
       const atCapacity = [...original, path].sort();
       expect(await activeHistory(history)).toEqual(atCapacity);
+      if (url === "/history") {
+        expect(
+          await history
+            .getByRole("heading", { name: "Last-slot playlist", exact: true })
+            .count(),
+        ).toBe(1);
+        await page.getByRole("heading", { name: "Slot decision 49" }).waitFor();
+      }
 
       await page.goto(`/library/${scenarios[50].id}`);
       await page.getByRole("button", { name: "Start Scenario" }).click();

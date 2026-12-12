@@ -26,7 +26,13 @@ import {
   createVerifiedTestUser,
   type TestUser,
 } from "../integration/helpers/test-users";
-import { api, appOrigin, loginBrowser, type Browser } from "./helpers/browser";
+import {
+  api,
+  appOrigin,
+  loginBrowser,
+  page,
+  type Browser,
+} from "./helpers/browser";
 
 describe("creator publication and selected learning through real Next HTTP routes", () => {
   let creator: Browser, learner: Browser, other: Browser;
@@ -340,6 +346,9 @@ describe("creator publication and selected learning through real Next HTTP route
     session = finished.data.session;
     expect(session).toMatchObject({ phase: "completed", revision: 2 });
     const fresh = await loginBrowser(learnerUser);
+    expect((await page(fresh, "/history")).html).toContain(
+      "Review saved decision",
+    );
     expect(
       (await api<SessionSnapshot>(fresh, `/api/sessions/${session.id}`)).data,
     ).toEqual(session);

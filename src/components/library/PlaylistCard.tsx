@@ -4,14 +4,14 @@ import type { PlaylistPreview } from "@/contracts/playlist";
 import { LibraryCardCrosshair } from "./LibraryCardCrosshair";
 import styles from "./LibraryCard.module.css";
 
-type LibraryAction =
-  | { kind: "open" }
-  | {
-      kind: "replay";
-      onReplay: () => void;
-      pending: boolean;
-      feedback?: ReactNode;
-    };
+export type PlaylistReplayAction = {
+  kind: "replay";
+  onReplay: () => void;
+  pending: boolean;
+  feedback?: ReactNode;
+};
+
+type LibraryAction = { kind: "open" } | PlaylistReplayAction;
 
 export function PlaylistCard({
   playlist,

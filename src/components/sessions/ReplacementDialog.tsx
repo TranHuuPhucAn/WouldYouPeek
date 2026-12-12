@@ -35,7 +35,11 @@ export function ReplacementDialog({
         {session.answeredCount === 1 ? "choice" : "choices"}.
       </p>
       <div className="card-actions">
-        <Link href="/history" className="button button-secondary">
+        <Link
+          onNavigate={onDismiss}
+          href="/history"
+          className="button button-secondary"
+        >
           To History
         </Link>
         <button

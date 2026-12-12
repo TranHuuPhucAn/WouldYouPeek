@@ -134,3 +134,21 @@ a.card:focus-visible .action,
   gap: 12px 20px;
   margin-top: 12px;
 }
+
+.historyAction {
+  composes: action;
+  cursor: pointer;
+}
+.footer .historyAction {
+  position: static;
+}
+.historyAction::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+.historyAction:focus-visible::after {
+  outline: 2px solid var(--coral);
+  outline-offset: -2px;
+}

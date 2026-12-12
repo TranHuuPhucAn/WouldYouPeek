@@ -32,13 +32,11 @@ export default async function SavedSessionPage({
         viewer={viewer}
         initialSession={snapshot}
       />
-      {snapshot.status === "in_progress" && (
-        <RecordSessionResume
-          key={snapshot.id}
-          sessionId={snapshot.id}
-          revision={snapshot.revision}
-        />
-      )}
+      <RecordSessionResume
+        key={snapshot.id}
+        sessionId={snapshot.id}
+        revision={snapshot.revision}
+      />
     </>
   );
 }

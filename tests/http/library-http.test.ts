@@ -297,8 +297,8 @@ describe("public player Library through real Next HTTP routes", () => {
     }
     const explorePath = `/library?query=${encodeURIComponent(playerName)}`;
     const explore = await visit(explorePath);
-    const scenarioLink = [...explore.querySelectorAll("article a")].find((link) =>
-      link.textContent?.includes("Open scenario →"),
+    const scenarioLink = [...explore.querySelectorAll("article a")].find(
+      (link) => link.textContent?.includes("Open scenario →"),
     );
     expect(scenarioLink).toBeDefined();
     const href = scenarioLink!.getAttribute("href")!;
@@ -576,8 +576,11 @@ describe("public player Library through real Next HTTP routes", () => {
         "Play setup",
       );
       const savedHistory = parseHtml((await page(returning, "/history")).html);
-      const oldRun = savedHistory.querySelector(`a[href="${sessionPath}"]`)!;
-      expect(oldRun.textContent).toContain("Review session");
+      expect(savedHistory.querySelector(`a[href="${sessionPath}"]`)).toBeNull();
+      expect(
+        savedHistory.querySelector(`a[href="/play/${replay.data.session.id}"]`)
+          ?.textContent,
+      ).toContain("Resume scenario");
       const recap = parseHtml((await page(returning, sessionPath)).html);
       expect(recap.querySelector("main")?.textContent).toContain(
         item.challenge.options[0].label,

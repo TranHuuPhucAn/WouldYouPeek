@@ -50,9 +50,22 @@ it("replays only locked choices across visits, preserving playlist and standalon
         })
       ).session;
     }
+    let firstAccess: string | undefined;
     for (const expected of [[first], [second, first]]) {
       run = await answer(run);
       expect(await list()).toEqual(expected);
+      await rpc(fresh, "record_session_resume", {
+        p_session_id: run.id,
+        p_request_id: randomUUID(),
+        p_expected_revision: run.revision,
+      });
+      const visited = await rpc<import("@/contracts/history").ScenarioHistory>(
+        fresh,
+        "get_scenario_history",
+      );
+      expect(visited.scenarios[0].accessedAt).toBe(visited.runs[0].accessedAt);
+      if (expected.length === 1) firstAccess = visited.scenarios[0].accessedAt;
+      else expect(visited.scenarios[1].accessedAt).toBe(firstAccess);
       run = (
         await rpc<SessionMutationResponse>(fresh, "advance_training_session", {
           p_session_id: run.id,
@@ -63,6 +76,36 @@ it("replays only locked choices across visits, preserving playlist and standalon
       ).session;
     }
     expect(run.currentIndex).toBe(2);
+    const history = async () =>
+      (
+        await rpc<import("@/contracts/history").ScenarioHistory>(
+          fresh,
+          "get_scenario_history",
+        )
+      ).scenarios;
+    expect(await history()).toMatchObject([
+      {
+        scenarioId: run.items[2].challenge.id,
+        sessionId: run.id,
+        completed: false,
+      },
+      { scenarioId: second, sessionId: run.id, completed: true },
+      { scenarioId: first, sessionId: run.id, completed: true },
+    ]);
+    const beforeDelayedVisit = await history();
+    // The first tab opened the first item's review before the other tab advanced.
+    await rpc(fresh, "record_session_resume", {
+      p_session_id: run.id,
+      p_expected_revision: 1,
+      p_request_id: randomUUID(),
+    });
+    const afterDelayedVisit = await history();
+    expect(afterDelayedVisit.map((item) => item.scenarioId)).toEqual([
+      first,
+      run.items[2].challenge.id,
+      second,
+    ]);
+    expect(afterDelayedVisit.slice(1)).toEqual(beforeDelayedVisit.slice(0, 2));
     expect(await rpc(owner.client, "list_replay_scenarios")).toEqual([]);
     const start = { p_request_id: randomUUID(), p_scenario_id: first };
     expect(
@@ -82,6 +125,9 @@ it("replays only locked choices across visits, preserving playlist and standalon
       items: run.items,
     });
     expect(await list()).toEqual([second, first]);
+    expect(
+      (await history()).filter((item) => item.scenarioId === first),
+    ).toMatchObject([{ sessionId: replay.id, completed: false }]);
     const next = await read(replay.id);
     expect(next.items[0].answer).toBeNull();
     const locked = await answer(next, 1);
@@ -206,6 +252,16 @@ it("qualifies whole Playlist runs and keeps each completed run in History during
       p_request_id: randomUUID(),
     });
     expect(await list()).toEqual([firstCard]);
+    expect(await rpc(client, "get_scenario_history")).toMatchObject({
+      runs: [],
+      scenarios: [
+        {
+          scenarioId: first.scenarioId,
+          sessionId: partial.id,
+          completed: true,
+        },
+      ],
+    });
     const single = await finishSession(
       learner,
       await startSingle(learner, second.scenarioId),
@@ -245,6 +301,9 @@ it("qualifies whole Playlist runs and keeps each completed run in History during
     expect(await list()).toEqual([firstCard, playlistCard, secondCard]);
     const finished = await playItem(halfway);
     expect(await list()).toEqual(recent);
+    expect(await rpc(client, "get_scenario_history")).toMatchObject({
+      runs: [{ id: finished.id, status: "completed" }],
+    });
     const history = await rpc<{ sessions: { id: string; status: string }[] }>(
       client,
       "list_training_sessions",
@@ -259,6 +318,76 @@ it("qualifies whole Playlist runs and keeps each completed run in History during
     expect(
       await rpc(client, "get_training_session", { p_session_id: complete.id }),
     ).toEqual(complete);
+  } finally {
+    await cleanupTestUsers([learner]);
+  }
+});
+
+it("shows the latest eligible standalone attempt for each Scenario in the learner's History", async () => {
+  const owner = await createVerifiedCreator();
+  const learner = await createVerifiedTestUser();
+  try {
+    await saveProfile(owner);
+    const first = await publishScenarioFixture(owner);
+    const second = await publishScenarioFixture(owner);
+    const run = await startSingle(learner, first.id);
+    const item = run.items[0];
+    await rpc(learner.client, "submit_session_answer", {
+      p_session_id: run.id,
+      p_item_id: item.id,
+      p_option_id: item.challenge.options[0].id,
+      p_request_id: randomUUID(),
+      p_expected_revision: run.revision,
+    });
+    const history = () =>
+      rpc<import("@/contracts/history").ScenarioHistory>(
+        learner.client,
+        "get_scenario_history",
+      );
+    expect((await history()).scenarios).toMatchObject([
+      { scenarioId: first.id, completed: true, sessionId: run.id },
+    ]);
+    await rpc(learner.client, "advance_training_session", {
+      p_session_id: run.id,
+      p_from_item_id: item.id,
+      p_expected_revision: 1,
+      p_request_id: randomUUID(),
+    });
+    const replay = await startSingle(learner, first.id);
+    const other = await startSingle(learner, second.id);
+    expect((await history()).scenarios).toMatchObject([
+      { scenarioId: second.id, title: other.title, completed: false },
+      {
+        scenarioId: first.id,
+        title: other.title,
+        sessionId: replay.id,
+        completed: false,
+      },
+    ]);
+    await rpc(learner.client, "record_session_resume", {
+      p_session_id: replay.id,
+      p_request_id: randomUUID(),
+      p_expected_revision: replay.revision,
+    });
+    const revisited = await history();
+    expect(revisited.scenarios.map((s) => s.sessionId)).toEqual([
+      replay.id,
+      other.id,
+    ]);
+    expect(await history()).toEqual(revisited);
+    await rpc(learner.client, "end_training_session", {
+      p_session_id: replay.id,
+      p_expected_revision: 0,
+      p_request_id: randomUUID(),
+    });
+    expect(
+      (await history()).scenarios.find((s) => s.scenarioId === first.id),
+    ).toMatchObject({ sessionId: run.id, completed: true });
+    expect(await rpc(owner.client, "get_scenario_history")).toEqual({
+      hasSessions: false,
+      scenarios: [],
+      runs: [],
+    });
   } finally {
     await cleanupTestUsers([learner]);
   }
