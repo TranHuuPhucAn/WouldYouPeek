@@ -181,13 +181,8 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
           name: "Last-slot playlist",
           exact: true,
         });
-        await title.waitFor();
-        const bounds = await title.boundingBox();
-        if (!bounds) throw new Error("Playlist card title is not visible");
-        await page.mouse.click(
-          bounds.x + bounds.width / 2,
-          bounds.y + bounds.height / 2,
-        );
+        // The footer button covers the title. Click through that overlay at the title's position.
+        await title.click({ force: true });
       } else {
         await page.getByRole("button", { name: label, exact: true }).click();
       }
