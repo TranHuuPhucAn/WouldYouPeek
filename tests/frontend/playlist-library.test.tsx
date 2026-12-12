@@ -159,7 +159,7 @@ describe("playlist discovery and owner dashboard", () => {
     );
     expect(screen.getByText(/Playlist by Coach Example/)).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Resume session/ }),
+      screen.getByRole("link", { name: /Resume playlist/ }),
     ).toHaveAttribute("href", `/play/${saved.id}`);
     expect(publicApi.listLibraryPlaylists).not.toHaveBeenCalled();
   });

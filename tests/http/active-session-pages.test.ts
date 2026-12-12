@@ -42,7 +42,9 @@ async function activeHistory(page: Page) {
     .getByRole("heading", { name: "Return to your decisions." })
     .waitFor();
   return page
-    .getByRole("link", { name: /Resume scenario|Resume session/ })
+    .getByRole("link", {
+      name: /Resume scenario|Resume playlist|Resume session/,
+    })
     .evaluateAll((links) =>
       links.map((link) => link.getAttribute("href")).sort(),
     );
@@ -170,6 +172,7 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
       ["/demo", "Start or resume demo"],
       [`/library/playlists/${playlist.id}`, "Start playlist →"],
       ["/library", "Replay playlist → Last-slot playlist"],
+      ["/history", "Replay playlist · Last-slot playlist"],
     ] as const;
     for (const [url, label] of starts) {
       await page.goto(url);
@@ -179,6 +182,14 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
       expect(original).not.toContain(path);
       const atCapacity = [...original, path].sort();
       expect(await activeHistory(history)).toEqual(atCapacity);
+      if (url === "/history") {
+        expect(
+          await history
+            .getByRole("heading", { name: "Last-slot playlist", exact: true })
+            .count(),
+        ).toBe(1);
+        await page.getByRole("heading", { name: "Slot decision 49" }).waitFor();
+      }
 
       await page.goto(`/library/${scenarios[50].id}`);
       await page.getByRole("button", { name: "Start Scenario" }).click();

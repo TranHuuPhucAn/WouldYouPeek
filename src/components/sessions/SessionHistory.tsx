@@ -1,4 +1,8 @@
 "use client";
+import { usePlaylistReplay } from "@/components/library/usePlaylistReplay";
+import type { PlaylistReplayAction } from "@/components/library/PlaylistCard";
+import { compareSessionDates } from "@/lib/session/compare-session-dates";
+import type { SessionSummary } from "@/contracts/session";
 import Link from "next/link";
 
 import type { HistoryScenario, ScenarioHistory } from "@/contracts/history";
@@ -77,12 +81,90 @@ function HistoryCard({
   );
 }
 
+function latestEligibleRuns(runs: SessionSummary[]) {
+  const latest = new Map<string, SessionSummary>();
+  for (const run of runs) {
+    if (run.target.kind !== "playlist" || run.status === "ended") continue;
+    const previous = latest.get(run.target.playlistId);
+    const order = previous
+      ? compareSessionDates(run.createdAt, previous.createdAt)
+      : 1;
+    if (order > 0 || (previous && order === 0 && run.id > previous.id))
+      latest.set(run.target.playlistId, run);
+  }
+  return runs.filter(
+    (run) =>
+      run.status !== "ended" &&
+      (run.target.kind !== "playlist" ||
+        latest.get(run.target.playlistId) === run),
+  );
+}
+
+function RunCard({
+  run,
+  replay,
+}: {
+  run: SessionSummary;
+  replay?: PlaylistReplayAction;
+}) {
+  const label = replay
+    ? "Replay playlist"
+    : run.target.kind === "playlist"
+      ? "Resume playlist"
+      : run.status === "completed"
+        ? "Review session"
+        : "Resume session";
+  return (
+    <article className={styles.container}>
+      <div className={styles.card}>
+        <LibraryCardCrosshair />
+        <p className={styles.kicker}>
+          {run.target.kind === "playlist" ? "Playlist" : "Demo"}
+        </p>
+        <h3>{run.title}</h3>
+        {run.playlist && (
+          <p className={styles.meta}>
+            Playlist by {run.playlist.credit.displayName} ·{" "}
+            {run.playlist.players.map((p) => p.displayName).join(", ")}
+          </p>
+        )}
+        <p className={styles.context}>
+          {run.answeredCount} of {run.totalCount} decisions saved
+        </p>
+        <div className={styles.footer}>
+          {replay ? (
+            <button
+              className={styles.historyAction}
+              aria-label={label + " · " + run.title}
+              onClick={replay.onReplay}
+              disabled={replay.pending}
+            >
+              {label} →
+            </button>
+          ) : (
+            <Link
+              className={styles.historyAction}
+              href={`/play/${run.id}`}
+              aria-label={label + " · " + run.title}
+            >
+              {label} →
+            </Link>
+          )}
+        </div>
+      </div>
+      {replay?.feedback}
+    </article>
+  );
+}
+
 export function SessionHistory({
   runs,
   hasSessions,
   scenarios,
   viewerId,
 }: ScenarioHistory & { viewerId: string }) {
+  const { actionFor } = usePlaylistReplay(viewerId);
+  const eligible = latestEligibleRuns(runs);
   if (!hasSessions)
     return (
       <section className="surface-card">
@@ -96,7 +178,7 @@ export function SessionHistory({
   return (
     <>
       {["In progress", "Completed"].map((status) => {
-        const playlists = runs.filter(
+        const playlists = eligible.filter(
           (run) => (run.status === "completed") === (status === "Completed"),
         );
         const items = scenarios.filter(
@@ -123,38 +205,16 @@ export function SessionHistory({
             {playlists.length ? (
               <div className="history-cards">
                 {playlists.map((run) => (
-                  <article key={run.id} className={styles.container}>
-                    <Link
-                      href={`/play/${run.id}`}
-                      className={styles.card}
-                      aria-label={`${run.status === "completed" ? "Review session" : "Resume session"} · ${run.title}`}
-                    >
-                      <LibraryCardCrosshair />
-                      <p className={styles.kicker}>
-                        {run.playlist ? "Playlist" : "Demo"}
-                      </p>
-                      <h3>{run.title}</h3>
-                      {run.playlist && (
-                        <p className={styles.meta}>
-                          Playlist by {run.playlist.credit.displayName} ·{" "}
-                          {run.playlist.players
-                            .map((p) => p.displayName)
-                            .join(", ")}
-                        </p>
-                      )}
-                      <p className={styles.context}>
-                        {run.answeredCount} of {run.totalCount} decisions saved
-                      </p>
-                      <div className={styles.footer}>
-                        <span className={styles.action}>
-                          {run.status === "completed"
-                            ? "Review session"
-                            : "Resume session"}{" "}
-                          →
-                        </span>
-                      </div>
-                    </Link>
-                  </article>
+                  <RunCard
+                    key={run.id}
+                    run={run}
+                    replay={
+                      run.status === "completed" &&
+                      run.target.kind === "playlist"
+                        ? actionFor(run.target.playlistId)
+                        : undefined
+                    }
+                  />
                 ))}
               </div>
             ) : (
