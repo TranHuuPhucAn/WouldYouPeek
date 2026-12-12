@@ -15,7 +15,10 @@ export const draftId = "10dbd283-5096-42dc-ae5e-e4db63aeda2e";
 export type SampleState = {
   drafts: Record<string, CreatorScenarioSnapshot>;
   publications: Record<string, Publication>;
-  runs: Record<string, { session: SessionSnapshot; publication: Publication }>;
+  runs: Record<
+    string,
+    { session: SessionSnapshot; publication: Publication; accessedAt?: string }
+  >;
   lastCommands: Record<string, { requestId: string; result: unknown }>;
 };
 export function initialState(): SampleState {
@@ -137,7 +140,7 @@ export function catalogue(state: SampleState, query = "") {
 
 export function sampleScenarioHistory(state: SampleState) {
   const scenarios = new Map<string, HistoryScenario>();
-  for (const { session } of Object.values(state.runs).sort(
+  for (const { session, accessedAt } of Object.values(state.runs).sort(
     (a, b) =>
       b.session.createdAt.localeCompare(a.session.createdAt) ||
       b.session.id.localeCompare(a.session.id),
@@ -159,7 +162,10 @@ export function sampleScenarioHistory(state: SampleState) {
         .filter(Boolean)
         .join(" · "),
       sessionId: session.id,
-      accessedAt: session.updatedAt,
+      accessedAt:
+        accessedAt && accessedAt > session.updatedAt
+          ? accessedAt
+          : session.updatedAt,
       completed: !!item.answer,
       active:
         session.status === "in_progress"

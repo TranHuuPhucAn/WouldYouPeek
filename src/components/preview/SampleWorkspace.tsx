@@ -17,6 +17,7 @@ import { creatorList, reviewPreview } from "@/lib/sample-preview/commands";
 import { libraryEntry } from "@/lib/sample-preview/scenarios";
 import {
   catalogue,
+  changeState,
   history,
   readState,
   sampleScenarioHistory,
@@ -42,6 +43,13 @@ export default function SampleWorkspace(props: {
   const [state, setState] = useState<SampleState | null>(null);
   useEffect(() => {
     const load = () => setState(readState());
+    if (props.view === "session" && props.id) {
+      const id = props.id;
+      void changeState((saved) => {
+        if (Object.hasOwn(saved.runs, id))
+          saved.runs[id].accessedAt = new Date().toISOString();
+      }).catch(load);
+    }
     load();
     window.addEventListener("pageshow", load);
     return () => window.removeEventListener("pageshow", load);

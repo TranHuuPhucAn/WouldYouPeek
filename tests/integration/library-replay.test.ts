@@ -92,6 +92,20 @@ it("replays only locked choices across visits, preserving playlist and standalon
       { scenarioId: second, sessionId: run.id, completed: true },
       { scenarioId: first, sessionId: run.id, completed: true },
     ]);
+    const beforeDelayedVisit = await history();
+    // The first tab opened the first item's review before the other tab advanced.
+    await rpc(fresh, "record_session_resume", {
+      p_session_id: run.id,
+      p_expected_revision: 1,
+      p_request_id: randomUUID(),
+    });
+    const afterDelayedVisit = await history();
+    expect(afterDelayedVisit.map((item) => item.scenarioId)).toEqual([
+      first,
+      run.items[2].challenge.id,
+      second,
+    ]);
+    expect(afterDelayedVisit.slice(1)).toEqual(beforeDelayedVisit.slice(0, 2));
     expect(await rpc(owner.client, "list_replay_scenarios")).toEqual([]);
     const start = { p_request_id: randomUUID(), p_scenario_id: first };
     expect(

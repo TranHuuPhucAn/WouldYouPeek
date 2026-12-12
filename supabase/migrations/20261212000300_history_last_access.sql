@@ -20,15 +20,22 @@ begin
       select
         v.scenario_id, v.challenge, s.id,
         a.id is not null as completed,
-        case when s.target_kind = 'scenario' or a.id is null then s.last_access
+        case when s.target_kind = 'scenario' then s.last_access
+          when a.id is null then greatest(s.updated_at, (
+            select max(visit.created_at) from private.session_commands visit
+            where visit.session_id = s.id and visit.operation = 'resume'
+              and visit.payload->>'expectedRevision' = s.revision::text
+          ))
           else greatest(a.answered_at, (
-            -- A resume receipt names the checkpoint revision actually opened.
-            -- Match it to the answer at that revision, even after advancing.
+            -- Use the revision rendered in Play. A different tab may have
+            -- advanced again before the visit was recorded.
             select max(visit.created_at)
             from private.session_commands answer
             join private.session_commands visit
               on visit.session_id = answer.session_id
-              and visit.resulting_revision = answer.resulting_revision
+              and visit.payload->>'expectedRevision' in (
+                answer.payload->>'expectedRevision', answer.resulting_revision::text
+              )
               and visit.operation = 'resume'
             where answer.session_id = s.id and answer.operation = 'answer'
               and answer.payload->>'itemId' = i.id::text
