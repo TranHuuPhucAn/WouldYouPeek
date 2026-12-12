@@ -7,7 +7,8 @@ export type HistoryScenario = {
   players: string;
   accessedAt: string;
   completed: boolean;
-  activeRevision: number | null;
+  active: import("./library").ReplayConfirmation | null;
+  replayAvailable: boolean;
 };
 export type ScenarioHistory = {
   runs: import("./session").SessionSummary[];

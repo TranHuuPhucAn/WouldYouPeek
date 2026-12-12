@@ -19,7 +19,8 @@ it("shows an unfinished Scenario in its row and identifies each empty row", () =
           players: "TenZ · Bind",
           accessedAt: viewer.createdAt,
           completed: false,
-          activeRevision: 0,
+          active: { id: sessionId, revision: 0 },
+          replayAvailable: true,
         },
       ]}
     />,

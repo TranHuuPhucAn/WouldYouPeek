@@ -1,12 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useRef, useState } from "react";
+
 import type { HistoryScenario, ScenarioHistory } from "@/contracts/history";
-import type {
-  ReplacementConfirmation,
-  SessionSummary,
-} from "@/contracts/session";
-import { replayHistoryScenario } from "@/lib/client/library-api";
+import { useScenarioReplay } from "@/hooks/use-scenario-replay";
 import { LibraryCardCrosshair } from "@/components/library/LibraryCardCrosshair";
 import styles from "@/components/library/LibraryCard.module.css";
 import { ReplacementDialog } from "./ReplacementDialog";
@@ -18,49 +14,17 @@ function HistoryCard({
   item: HistoryScenario;
   viewerId: string;
 }) {
-  const [oldest, setOldest] = useState<SessionSummary>();
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
-  const busy = useRef(false);
-  const requestId = useRef<string | null>(null);
-  const replacement = useRef<ReplacementConfirmation | undefined>(undefined);
-  async function replay() {
-    if (busy.current) return;
-    busy.current = true;
-    setPending(true);
-    setError("");
-    setOldest(undefined);
-    requestId.current ??= crypto.randomUUID();
-    try {
-      const result = await replayHistoryScenario(
-        viewerId,
-        item,
-        requestId.current,
-        replacement.current,
-      );
-      if ("sessionId" in result) {
-        window.location.assign(`/play/${result.sessionId}`);
-        return;
-      }
-      if ("oldest" in result) setOldest(result.oldest);
-      else {
-        requestId.current = null;
-        replacement.current = undefined;
-        setError(
-          "error" in result
-            ? result.error
-            : "Your active session changed. Reload History to see your current progress.",
-        );
-      }
-    } catch {
-      setError(
-        "Couldn’t confirm the replay. Select Replay scenario again to retry.",
-      );
-    }
-    busy.current = false;
-    setPending(false);
-  }
-  const label = item.completed ? "Replay scenario" : "Resume scenario";
+  const { replay, pending, error, oldest, dismiss } = useScenarioReplay(
+    viewerId,
+    item.scenarioId,
+    item.active ?? undefined,
+  );
+  const canReplay = item.completed && item.replayAvailable;
+  const label = item.completed
+    ? canReplay
+      ? "Replay scenario"
+      : "Review saved decision"
+    : "Resume scenario";
   return (
     <article className={styles.container}>
       <div className={styles.card}>
@@ -76,12 +40,12 @@ function HistoryCard({
               timeZone: "UTC",
             })}
           </time>
-          {item.completed ? (
+          {canReplay ? (
             <button
               className={styles.historyAction}
               aria-label={`${label} · ${item.title}`}
               disabled={pending}
-              onClick={replay}
+              onClick={() => void replay()}
             >
               {pending ? "Opening Setup…" : label + " →"}
             </button>
@@ -100,18 +64,13 @@ function HistoryCard({
       {oldest && (
         <ReplacementDialog
           session={oldest}
-          onDismiss={() => {
-            setOldest(undefined);
-            requestId.current = null;
-            replacement.current = undefined;
-          }}
-          onContinue={(remember) => {
-            replacement.current = {
+          onDismiss={dismiss}
+          onContinue={(remember) =>
+            void replay({
               replaceSessionId: oldest.id,
               rememberReplacement: remember,
-            };
-            void replay();
-          }}
+            })
+          }
         />
       )}
     </article>

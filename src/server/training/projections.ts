@@ -264,6 +264,7 @@ export function toScenarioHistory(
         typeof row.players !== "string"
       )
         invalid();
+      const active = row.active === null ? null : record(row.active);
       return {
         scenarioId: normalizeScenarioId(row.scenarioId),
         title: row.title,
@@ -273,8 +274,11 @@ export function toScenarioHistory(
         sessionId: id(row.sessionId),
         accessedAt: date(row.accessedAt),
         completed: boolean(row.completed),
-        activeRevision:
-          row.activeRevision === null ? null : integer(row.activeRevision),
+        active: active && {
+          id: id(active.id),
+          revision: integer(active.revision),
+        },
+        replayAvailable: boolean(row.replayAvailable),
       };
     }),
   };

@@ -3762,8 +3762,15 @@ select:focus-visible {
 .history-group {
   margin-block: 36px;
 }
+.history-group > h2 {
+  font-size: clamp(32px, 5vw, 48px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
 .history-group > h3 {
   margin: 24px 0 12px;
+  font-size: 22px;
+  font-weight: 600;
 }
 .history-cards {
   display: grid;

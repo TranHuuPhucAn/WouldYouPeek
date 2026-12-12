@@ -161,8 +161,11 @@ export function sampleScenarioHistory(state: SampleState) {
       sessionId: session.id,
       accessedAt: session.updatedAt,
       completed: !!item.answer,
-      activeRevision:
-        session.status === "in_progress" ? session.revision : null,
+      active:
+        session.status === "in_progress"
+          ? { id: session.id, revision: session.revision }
+          : null,
+      replayAvailable: !!state.publications[id],
     });
   }
   return {

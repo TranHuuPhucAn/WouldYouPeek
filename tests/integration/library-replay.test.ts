@@ -206,6 +206,16 @@ it("qualifies whole Playlist runs and keeps each completed run in History during
       p_request_id: randomUUID(),
     });
     expect(await list()).toEqual([firstCard]);
+    expect(await rpc(client, "get_scenario_history")).toMatchObject({
+      runs: [],
+      scenarios: [
+        {
+          scenarioId: first.scenarioId,
+          sessionId: partial.id,
+          completed: true,
+        },
+      ],
+    });
     const single = await finishSession(
       learner,
       await startSingle(learner, second.scenarioId),
