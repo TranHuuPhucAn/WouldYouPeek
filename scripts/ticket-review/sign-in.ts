@@ -89,6 +89,26 @@ async function advance(session: SessionSnapshot) {
   ).session;
 }
 
+if (account === "long-history") {
+  const creator = await createVerifiedCreator();
+  await saveProfile(creator);
+  for (const status of ["Completed", "Active"]) {
+    for (let index = 1; index <= 8; index++) {
+      const scenario = await publishScenarioFixture(creator, {
+        ...validContent(),
+        title: `${status} decision ${index}`,
+      });
+      const playlist = await publishPlaylist(
+        creator,
+        [selected(scenario)],
+        `${status} playlist ${index}`,
+      );
+      const { session } = await startPlaylist(user, playlist);
+      if (status === "Completed") await finishSession(user, session);
+    }
+  }
+}
+
 if (account === "playlist-history") {
   const creator = await createVerifiedCreator();
   await saveProfile(creator);

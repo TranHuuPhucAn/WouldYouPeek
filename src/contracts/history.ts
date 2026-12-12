@@ -10,8 +10,11 @@ export type HistoryScenario = {
   active: import("./library").ReplayConfirmation | null;
   replayAvailable: boolean;
 };
+export type HistoryRun = import("./session").SessionSummary & {
+  accessedAt: string;
+};
 export type ScenarioHistory = {
-  runs: import("./session").SessionSummary[];
+  runs: HistoryRun[];
   hasSessions: boolean;
   scenarios: HistoryScenario[];
 };

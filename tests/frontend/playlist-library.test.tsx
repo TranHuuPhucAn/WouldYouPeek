@@ -150,6 +150,7 @@ describe("playlist discovery and owner dashboard", () => {
             totalCount: saved.items.length,
             createdAt: saved.createdAt,
             updatedAt: saved.updatedAt,
+            accessedAt: saved.updatedAt,
             completedAt: null,
             endedAt: null,
             playlist: saved.playlist,

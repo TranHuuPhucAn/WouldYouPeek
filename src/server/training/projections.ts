@@ -253,7 +253,10 @@ export function toScenarioHistory(
   if (!Array.isArray(input.scenarios) || !Array.isArray(input.runs)) invalid();
   return {
     hasSessions: boolean(input.hasSessions),
-    runs: input.runs.map(toSessionSummary),
+    runs: input.runs.map((run: unknown) => ({
+      ...toSessionSummary(run),
+      accessedAt: date(record(run).accessedAt),
+    })),
     scenarios: input.scenarios.map((value: unknown) => {
       const row = record(value);
       if (

@@ -57,6 +57,7 @@ it("invites a new player to browse the Library once", () => {
 it("resumes a Playlist on final review with every decision saved", () => {
   const run = {
     ...sessionSummary("review"),
+    accessedAt: "2026-12-12T00:00:01Z",
     target: { kind: "playlist", playlistId: "training-playlist" } as const,
     title: "Bind rotations",
     answeredCount: 2,
@@ -71,39 +72,32 @@ it("resumes a Playlist on final review with every decision saved", () => {
     />,
   );
   const progress = within(screen.getByRole("region", { name: "In progress" }));
+  expect(progress.getByRole("time")).toHaveAttribute(
+    "datetime",
+    run.accessedAt,
+  );
+  expect(progress.getByRole("time")).toHaveTextContent(/00:00/);
   expect(progress.getByText("2 of 2 decisions saved")).toBeVisible();
   expect(
     progress.getByRole("link", { name: "Resume playlist · Bind rotations" }),
   ).toHaveAttribute("href", `/play/${sessionId}`);
 });
 
-it("offers one Replay for the latest eligible run of a Playlist", () => {
+it("offers Replay for a completed Playlist", () => {
   const run = {
     ...sessionSummary("completed"),
+    accessedAt: "2026-12-12T00:00:01Z",
     target: { kind: "playlist", playlistId: "training-playlist" } as const,
     title: "Bind rotations",
   };
-  const ended = {
-    ...run,
-    id: "ended",
-    status: "ended" as const,
-    createdAt: "2026-12-12T10:00:00Z",
-  };
-  const earlier = {
-    ...run,
-    id: "earlier",
-    title: "Previous title",
-    createdAt: "2026-01-01T00:00:00Z",
-  };
   render(
     <SessionHistory
-      runs={[ended, earlier, run]}
+      runs={[run]}
       scenarios={[]}
       hasSessions
       viewerId={viewer.id}
     />,
   );
-  expect(screen.queryByText("Previous title")).toBeNull();
   expect(screen.getAllByText("Bind rotations")).toHaveLength(1);
   expect(
     within(screen.getByRole("region", { name: "Completed" })).getByRole(
@@ -116,6 +110,7 @@ it("offers one Replay for the latest eligible run of a Playlist", () => {
 it("keeps the saved Playlist accessible when its publication is withdrawn", async () => {
   const run = {
     ...sessionSummary("completed"),
+    accessedAt: "2026-12-12T00:00:01Z",
     target: { kind: "playlist", playlistId: "training-playlist" } as const,
   };
   vi.mocked(replayItem).mockResolvedValue({

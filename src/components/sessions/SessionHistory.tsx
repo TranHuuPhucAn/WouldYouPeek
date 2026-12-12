@@ -1,15 +1,31 @@
 "use client";
 import { usePlaylistReplay } from "@/components/library/usePlaylistReplay";
 import type { PlaylistReplayAction } from "@/components/library/PlaylistCard";
-import { compareSessionDates } from "@/lib/session/compare-session-dates";
-import type { SessionSummary } from "@/contracts/session";
 import Link from "next/link";
 
-import type { HistoryScenario, ScenarioHistory } from "@/contracts/history";
+import type {
+  HistoryRun,
+  HistoryScenario,
+  ScenarioHistory,
+} from "@/contracts/history";
 import { useScenarioReplay } from "@/hooks/use-scenario-replay";
 import { LibraryCardCrosshair } from "@/components/library/LibraryCardCrosshair";
 import styles from "@/components/library/LibraryCard.module.css";
 import { ReplacementDialog } from "./ReplacementDialog";
+
+const accessTime = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "medium",
+  timeZone: "UTC",
+});
+
+function AccessTime({ value }: { value: string }) {
+  return (
+    <time className={styles.credit} dateTime={value}>
+      {accessTime.format(new Date(value))} UTC
+    </time>
+  );
+}
 
 function HistoryCard({
   item,
@@ -38,12 +54,7 @@ function HistoryCard({
         <p className={styles.meta}>{item.players}</p>
         <p className={styles.context}>{item.context}</p>
         <div className={styles.footer}>
-          <time className={styles.credit} dateTime={item.accessedAt}>
-            {new Date(item.accessedAt).toLocaleDateString("en", {
-              dateStyle: "medium",
-              timeZone: "UTC",
-            })}
-          </time>
+          <AccessTime value={item.accessedAt} />
           {canReplay ? (
             <button
               className={styles.historyAction}
@@ -81,30 +92,11 @@ function HistoryCard({
   );
 }
 
-function latestEligibleRuns(runs: SessionSummary[]) {
-  const latest = new Map<string, SessionSummary>();
-  for (const run of runs) {
-    if (run.target.kind !== "playlist" || run.status === "ended") continue;
-    const previous = latest.get(run.target.playlistId);
-    const order = previous
-      ? compareSessionDates(run.createdAt, previous.createdAt)
-      : 1;
-    if (order > 0 || (previous && order === 0 && run.id > previous.id))
-      latest.set(run.target.playlistId, run);
-  }
-  return runs.filter(
-    (run) =>
-      run.status !== "ended" &&
-      (run.target.kind !== "playlist" ||
-        latest.get(run.target.playlistId) === run),
-  );
-}
-
 function RunCard({
   run,
   replay,
 }: {
-  run: SessionSummary;
+  run: HistoryRun;
   replay?: PlaylistReplayAction;
 }) {
   const label = replay
@@ -132,6 +124,7 @@ function RunCard({
           {run.answeredCount} of {run.totalCount} decisions saved
         </p>
         <div className={styles.footer}>
+          <AccessTime value={run.accessedAt} />
           {replay ? (
             <button
               className={styles.historyAction}
@@ -164,7 +157,6 @@ export function SessionHistory({
   viewerId,
 }: ScenarioHistory & { viewerId: string }) {
   const { actionFor } = usePlaylistReplay(viewerId);
-  const eligible = latestEligibleRuns(runs);
   if (!hasSessions)
     return (
       <section className="surface-card">
@@ -178,7 +170,7 @@ export function SessionHistory({
   return (
     <>
       {["In progress", "Completed"].map((status) => {
-        const playlists = eligible.filter(
+        const playlists = runs.filter(
           (run) => (run.status === "completed") === (status === "Completed"),
         );
         const items = scenarios.filter(
@@ -189,7 +181,12 @@ export function SessionHistory({
             <h2>{status}</h2>
             <h3>Scenarios</h3>
             {items.length ? (
-              <div className="history-cards">
+              <div
+                className="history-cards"
+                role="region"
+                aria-label={`${status} scenarios`}
+                tabIndex={0}
+              >
                 {items.map((item) => (
                   <HistoryCard
                     key={item.scenarioId}
@@ -203,7 +200,12 @@ export function SessionHistory({
             )}
             <h3>Playlists</h3>
             {playlists.length ? (
-              <div className="history-cards">
+              <div
+                className="history-cards"
+                role="region"
+                aria-label={`${status} playlists`}
+                tabIndex={0}
+              >
                 {playlists.map((run) => (
                   <RunCard
                     key={run.id}

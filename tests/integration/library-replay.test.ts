@@ -50,9 +50,22 @@ it("replays only locked choices across visits, preserving playlist and standalon
         })
       ).session;
     }
+    let firstAccess: string | undefined;
     for (const expected of [[first], [second, first]]) {
       run = await answer(run);
       expect(await list()).toEqual(expected);
+      await rpc(fresh, "record_session_resume", {
+        p_session_id: run.id,
+        p_request_id: randomUUID(),
+        p_expected_revision: run.revision,
+      });
+      const visited = await rpc<import("@/contracts/history").ScenarioHistory>(
+        fresh,
+        "get_scenario_history",
+      );
+      expect(visited.scenarios[0].accessedAt).toBe(visited.runs[0].accessedAt);
+      if (expected.length === 1) firstAccess = visited.scenarios[0].accessedAt;
+      else expect(visited.scenarios[1].accessedAt).toBe(firstAccess);
       run = (
         await rpc<SessionMutationResponse>(fresh, "advance_training_session", {
           p_session_id: run.id,
@@ -274,6 +287,9 @@ it("qualifies whole Playlist runs and keeps each completed run in History during
     expect(await list()).toEqual([firstCard, playlistCard, secondCard]);
     const finished = await playItem(halfway);
     expect(await list()).toEqual(recent);
+    expect(await rpc(client, "get_scenario_history")).toMatchObject({
+      runs: [{ id: finished.id, status: "completed" }],
+    });
     const history = await rpc<{ sessions: { id: string; status: string }[] }>(
       client,
       "list_training_sessions",
@@ -334,6 +350,17 @@ it("shows the latest eligible standalone attempt for each Scenario in the learne
         completed: false,
       },
     ]);
+    await rpc(learner.client, "record_session_resume", {
+      p_session_id: replay.id,
+      p_request_id: randomUUID(),
+      p_expected_revision: replay.revision,
+    });
+    const revisited = await history();
+    expect(revisited.scenarios.map((s) => s.sessionId)).toEqual([
+      replay.id,
+      other.id,
+    ]);
+    expect(await history()).toEqual(revisited);
     await rpc(learner.client, "end_training_session", {
       p_session_id: replay.id,
       p_expected_revision: 0,
