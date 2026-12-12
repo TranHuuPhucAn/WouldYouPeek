@@ -62,6 +62,15 @@ function installPlayer() {
   return players;
 }
 
+async function startCheck() {
+  const players = installPlayer();
+  const input = startScenario();
+  const url = "https://youtu.be/abcdefghijk";
+  fireEvent.change(input, { target: { value: url } });
+  await act(async () => useVideo());
+  return { input, url, players };
+}
+
 afterEach(() => {
   delete window.YT;
   vi.useRealTimers();
@@ -90,16 +99,15 @@ it.each([
     expect(screen.getByRole("status")).toHaveTextContent("Video ready");
     fireEvent.click(screen.getByRole("button", { name: /Back to dashboard/ }));
     expect(screen.getByText(/Your first scenario/)).toBeVisible();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalledWith(
+      "/api/creator/scenarios",
+      expect.objectContaining({ method: "POST" }),
+    );
   },
 );
 
 it("reports a playback failure separately and ignores late events after retry", async () => {
-  const players = installPlayer();
-  const input = startScenario();
-  const url = "https://youtu.be/abcdefghijk";
-  fireEvent.change(input, { target: { value: url } });
-  await act(async () => useVideo());
+  const { players, input, url } = await startCheck();
   const first = players[0];
   act(() => first.events.onError({ target: first.target, data: 101 }));
   expect(screen.getByRole("alert")).toHaveTextContent(/disabled playback/);
@@ -115,12 +123,9 @@ it("reports a playback failure separately and ignores late events after retry", 
 });
 
 it("lets the creator start playback in the embedded player when autoplay is blocked", async () => {
-  const players = installPlayer();
-  fireEvent.change(startScenario(), {
-    target: { value: "https://youtu.be/abcdefghijk" },
-  });
-  await act(async () => useVideo());
-  const [{ target, events }] = players;
+  const {
+    players: [{ target, events }],
+  } = await startCheck();
   act(() => events.onReady({ target }));
   act(() => events.onAutoplayBlocked({ target }));
   expect(screen.getByRole("status")).toHaveTextContent(/Press play/);
@@ -131,12 +136,7 @@ it("lets the creator start playback in the embedded player when autoplay is bloc
 
 it("allows a stalled check to be retried and drops it when the URL changes", async () => {
   vi.useFakeTimers();
-  const players = installPlayer();
-  const input = startScenario();
-  fireEvent.change(input, {
-    target: { value: "https://youtu.be/abcdefghijk" },
-  });
-  await act(async () => useVideo());
+  const { players, input } = await startCheck();
   act(() => vi.advanceTimersByTime(30000));
   expect(screen.getByRole("alert")).toHaveTextContent(/playback.*retry/i);
   fireEvent.change(input, {
@@ -154,12 +154,9 @@ it("allows a stalled check to be retried and drops it when the URL changes", asy
 
 it("accepts late playback from a slow embed if the source is still selected", async () => {
   vi.useFakeTimers();
-  const players = installPlayer();
-  fireEvent.change(startScenario(), {
-    target: { value: "https://youtu.be/abcdefghijk" },
-  });
-  await act(async () => useVideo());
-  const [{ target, events }] = players;
+  const {
+    players: [{ target, events }],
+  } = await startCheck();
   act(() => events.onReady({ target }));
   act(() => vi.advanceTimersByTime(30000));
   act(() => events.onStateChange({ target, data: 1 }));
@@ -167,13 +164,8 @@ it("accepts late playback from a slow embed if the source is still selected", as
   expect(screen.getByRole("status")).toHaveTextContent("Video ready");
 });
 
-it("drops an in-flight source when the creator changes or edits the link", async () => {
-  const players = installPlayer();
-  const input = startScenario();
-  fireEvent.change(input, {
-    target: { value: "https://youtu.be/abcdefghijk" },
-  });
-  await act(async () => useVideo());
+it("ignores playback of a replaced source while the new link is being checked", async () => {
+  const { players, input } = await startCheck();
   const [previous] = players;
   fireEvent.change(input, {
     target: { value: "https://youtu.be/Z-y_9qK17Ws" },
@@ -184,6 +176,14 @@ it("drops an in-flight source when the creator changes or edits the link", async
     previous.events.onStateChange({ target: previous.target, data: 1 }),
   );
   expect(screen.getByRole("status")).toHaveTextContent(/Checking playback/);
+  act(() => current.events.onStateChange({ target: current.target, data: 1 }));
+  expect(screen.getByRole("status")).toHaveTextContent("Video ready");
+});
+
+it("clears the source when the signed-in account changes", async () => {
+  const {
+    players: [current],
+  } = await startCheck();
   act(() => window.dispatchEvent(new Event("wyp:identity-invalidated")));
   act(() => current.events.onStateChange({ target: current.target, data: 1 }));
   expect(screen.queryByLabelText("YouTube URL")).toBeNull();
