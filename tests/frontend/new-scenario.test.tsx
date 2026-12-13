@@ -52,6 +52,7 @@ function installPlayer() {
           getIframe: () => frame,
           mute: vi.fn(),
           playVideo: vi.fn(),
+          loadVideoById: vi.fn(),
           pauseVideo: vi.fn(),
           destroy: () => frame.remove(),
         } as unknown as YouTubePlayer;
@@ -406,7 +407,7 @@ async function startMarking() {
   });
   await play(players[0]);
   click(/Next/);
-  return { change, target, events, recording };
+  return { change, target, events, recording, players };
 }
 
 it("shows only a proposal until confirmation and keeps the shared boundary across visits", async () => {
@@ -551,4 +552,101 @@ it("supports keyboard confirmation and returns focus to the marked time", async 
       screen.getByRole("button", { name: "Replace " + name }),
     ).toHaveFocus();
   }
+});
+
+async function confirmClips() {
+  const source = await startMarking();
+  for (const [label, seconds] of [
+    ["Setup start", 10.125],
+    ["Decision Point", 15],
+    ["Continuation end", 25],
+  ] as const) {
+    source.change(2, seconds);
+    click("Set " + label);
+    click("Confirm mark");
+  }
+  return source;
+}
+
+it("recommends both clips but allows advancing without playing either", async () => {
+  await confirmClips();
+  expect(screen.getByText(/recommend.*both clips/i)).toBeVisible();
+  click(/Next.*Basic information/);
+  expect(screen.getByText("03 · Basic information")).toBeVisible();
+  click(/Back.*Mark and review/);
+  expect(screen.getByText("Setup · 0:10.125 – 0:15")).toBeVisible();
+  expect(screen.getByText("Continuation · 0:15 – 0:25")).toBeVisible();
+});
+
+it("replays from confirmed marks, pauses before the reveal and respects a cancelled replacement", async () => {
+  const { players, change } = await confirmClips();
+  change(2, 20);
+  click("Replace Decision Point");
+  click("Confirm mark");
+  change(2, 18);
+  click("Replace Decision Point");
+  click("Cancel");
+  vi.useFakeTimers();
+  vi.mocked(fetch).mockClear();
+  await act(async () => click("Play full Setup"));
+  const { target, events } = players[1];
+  let time = 10.125;
+  Object.assign(target, {
+    getCurrentTime: () => time,
+    getPlayerState: () => 1,
+    seekTo: vi.fn(),
+  });
+  act(() => events.onReady({ target }));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) click("Play full Setup");
+    expect(target.loadVideoById).toHaveBeenCalledTimes(attempt + 1);
+    expect(target.loadVideoById).toHaveBeenLastCalledWith({
+      videoId: "abcdefghijk",
+      startSeconds: 10.125,
+      endSeconds: 20,
+    });
+    time = 10.125;
+    await play(players[1]);
+    time = 19.69;
+    act(() => vi.advanceTimersByTime(100));
+    expect(target.pauseVideo).toHaveBeenCalledTimes(attempt);
+    time = 19.7;
+    act(() => vi.advanceTimersByTime(100));
+    expect(target.pauseVideo).toHaveBeenCalledTimes(attempt + 1);
+  }
+  click("Play full Continuation");
+  expect(target.loadVideoById).toHaveBeenLastCalledWith({
+    videoId: "abcdefghijk",
+    startSeconds: 20,
+    endSeconds: 25,
+  });
+  time = 20;
+  await play(players[1]);
+  time = 25;
+  act(() => vi.advanceTimersByTime(100));
+  expect(screen.getByText("Continuation complete.")).toBeVisible();
+  click(/Next.*Basic information/);
+  expect(screen.getByText("03 · Basic information")).toBeVisible();
+  click(/Back.*Mark and review/);
+  expect(screen.getByText("Setup · 0:10.125 – 0:20")).toBeVisible();
+  expect(screen.getByText("Continuation · 0:20 – 0:25")).toBeVisible();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("keeps the marks and Next available when an independent Continuation fails", async () => {
+  const { players } = await confirmClips();
+  await act(async () => click("Play full Continuation"));
+  const { target, events } = players[1];
+  act(() => events.onReady({ target }));
+  expect(target.loadVideoById).toHaveBeenCalledWith({
+    videoId: "abcdefghijk",
+    startSeconds: 15,
+    endSeconds: 25,
+  });
+  act(() => events.onError({ target, data: 150 }));
+  expect(screen.getByRole("alert")).toHaveTextContent(/disabled playback/);
+  click("Return to marking");
+  expect(screen.getByText("Decision Point · 0:15")).toBeVisible();
+  click(/Next.*Basic information/);
+  expect(screen.getByText("03 · Basic information")).toBeVisible();
 });

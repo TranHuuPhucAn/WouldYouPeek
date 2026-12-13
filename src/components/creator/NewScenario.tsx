@@ -7,6 +7,7 @@ import {
   type VideoCredit,
 } from "@/lib/creator/content";
 import { MarkAndReview, type Marks } from "./MarkAndReview";
+import { YouTubeScenarioPlayer } from "../challenge/YouTubeScenarioPlayer";
 import { SourceAndRound } from "./SourceAndRound";
 import {
   describeYouTubeError,
@@ -22,7 +23,10 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
   const [attempt, setAttempt] = useState(0);
   const [verifiedPlayerCredit, setVerifiedPlayerCredit] =
     useState<Partial<VideoCredit> | null>(null);
-  const [marking, setMarking] = useState(false);
+  const [section, setSection] = useState<"source" | "marks" | "basic">(
+    "source",
+  );
+  const marking = section === "marks";
   const invalid = source === null;
 
   return (
@@ -35,9 +39,23 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
       </div>
       <fieldset className="creator-section">
         <legend>
-          {marking ? "02 · Mark and review" : "01 · Source and round"}
+          {section === "basic"
+            ? "03 · Basic information"
+            : marking
+              ? "02 · Mark and review"
+              : "01 · Source and round"}
         </legend>
-        {!marking && (
+        {section === "basic" && (
+          <button
+            type="button"
+            className="text-button"
+            autoFocus
+            onClick={() => setSection("marks")}
+          >
+            ← Back to Mark and review
+          </button>
+        )}
+        {section === "source" && (
           <form
             noValidate
             onSubmit={(event) => {
@@ -77,19 +95,22 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
           </form>
         )}
         {source && (
-          <PlaybackCheck
-            key={attempt}
-            marking={marking}
-            videoId={source.videoId}
-            onReady={setVerifiedPlayerCredit}
-          />
+          <div hidden={section === "basic"}>
+            <PlaybackCheck
+              onNext={() => setSection("basic")}
+              key={attempt}
+              marking={marking}
+              videoId={source.videoId}
+              onReady={setVerifiedPlayerCredit}
+            />
+          </div>
         )}
         {source && verifiedPlayerCredit && (
           <SourceAndRound
             videoId={source.videoId}
             playerCredit={verifiedPlayerCredit}
-            marking={marking}
-            onNavigate={setMarking}
+            section={section}
+            onNavigate={(next) => setSection(next ? "marks" : "source")}
           />
         )}
       </fieldset>
@@ -110,10 +131,12 @@ function playerCredit(player: YouTubePlayer, videoId: string) {
 }
 
 function PlaybackCheck({
+  onNext,
   marking,
   videoId,
   onReady,
 }: {
+  onNext: () => void;
   marking: boolean;
   videoId: string;
   onReady: (credit: Partial<VideoCredit>) => void;
@@ -123,6 +146,14 @@ function PlaybackCheck({
     decisionSeconds: null,
     endSeconds: null,
   });
+  const [replay, setReplay] = useState<{
+    mode: "setup" | "reveal";
+    attempt: number;
+  } | null>(null);
+  const { startSeconds, decisionSeconds, endSeconds } = marks;
+  useEffect(() => {
+    if (!marking) setReplay(null);
+  }, [marking]);
   const [playback, setPlayback] = useState<{
     target: YouTubePlayer;
     state: number;
@@ -212,31 +243,74 @@ function PlaybackCheck({
 
   return (
     <div className="scenario-source-preview">
-      {feedback.kind === "status" ? (
-        <p role="status">{feedback.message}</p>
-      ) : (
-        <p role="alert" className="field-error">
-          {feedback.message}{" "}
-          {accepted ? (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => {
-                setRetry((n) => n + 1);
-                setPlayback(undefined);
-                setFeedback({ kind: "status", message: "Checking playback…" });
-              }}
-            >
-              Retry source player
-            </button>
-          ) : (
-            "Select “Use this video” to retry or change the link."
-          )}
-        </p>
-      )}
-      {!failed && <div className="youtube-viewport" ref={host} />}
+      <div hidden={!!replay && !!playback}>
+        {feedback.kind === "status" ? (
+          <p role="status">{feedback.message}</p>
+        ) : (
+          <p role="alert" className="field-error">
+            {feedback.message}{" "}
+            {accepted ? (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  setRetry((n) => n + 1);
+                  setPlayback(undefined);
+                  setFeedback({
+                    kind: "status",
+                    message: "Checking playback…",
+                  });
+                }}
+              >
+                Retry source player
+              </button>
+            ) : (
+              "Select “Use this video” to retry or change the link."
+            )}
+          </p>
+        )}
+        {!failed && <div className="youtube-viewport" ref={host} />}
+      </div>
+      {marking &&
+        playback &&
+        replay &&
+        startSeconds !== null &&
+        decisionSeconds !== null &&
+        endSeconds !== null && (
+          <YouTubeScenarioPlayer
+            setup={{
+              kind: "youtube",
+              videoId,
+              startSeconds,
+              endSeconds: decisionSeconds,
+              alt: "Setup",
+            }}
+            reveal={{
+              kind: "youtube",
+              videoId,
+              startSeconds: decisionSeconds,
+              endSeconds,
+              alt: "Continuation",
+            }}
+            mode={replay.mode}
+            playbackKey={String(replay.attempt)}
+            autoplay
+          />
+        )}
       {marking && playback && (
-        <MarkAndReview playback={playback} marks={marks} onConfirm={setMarks} />
+        <MarkAndReview
+          replaying={!!replay}
+          onReplay={(mode) => {
+            playback.target.pauseVideo();
+            setReplay(
+              mode ? { mode, attempt: (replay?.attempt ?? 0) + 1 } : null,
+            );
+          }}
+          onNext={onNext}
+          playback={playback}
+          marks={marks}
+          onConfirm={setMarks}
+        />
       )}
     </div>
   );

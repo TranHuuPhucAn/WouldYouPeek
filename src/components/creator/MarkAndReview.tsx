@@ -67,10 +67,16 @@ function timingError(marks: Marks, time: number, duration: number | null) {
 export function MarkAndReview({
   playback,
   marks,
+  onNext,
+  onReplay,
+  replaying,
   onConfirm,
 }: {
   playback: { target: YouTubePlayer; state: number };
   marks: Marks;
+  replaying: boolean;
+  onReplay: (mode: "setup" | "reveal" | null) => void;
+  onNext: () => void;
   onConfirm: (marks: Marks) => void;
 }) {
   const player = playback.target;
@@ -222,30 +228,34 @@ export function MarkAndReview({
   }
   return (
     <div>
-      <RecordingControls player={transport} />
-      {warning && (
-        <p role="alert" className="field-error">
-          {warning}
-        </p>
-      )}
-      <div className="timing-mark-controls">
-        {timingFields.map((field) => (
-          <div key={field}>
-            <strong>
-              {labels[field]} · {timestamp(marks[field]) || "Unset"}
-            </strong>
-            <button
-              type="button"
-              className="button button-secondary"
-              autoFocus={returnFocus.current === field}
-              disabled={!ready || seeking || !canMark(state)}
-              onClick={() => propose(field)}
-            >
-              {marks[field] === null ? "Set" : "Replace"} {labels[field]}
-            </button>
+      {!replaying && (
+        <>
+          <RecordingControls player={transport} />
+          {warning && (
+            <p role="alert" className="field-error">
+              {warning}
+            </p>
+          )}
+          <div className="timing-mark-controls">
+            {timingFields.map((field) => (
+              <div key={field}>
+                <strong>
+                  {labels[field]} · {timestamp(marks[field]) || "Unset"}
+                </strong>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  autoFocus={returnFocus.current === field}
+                  disabled={!ready || seeking || !canMark(state)}
+                  onClick={() => propose(field)}
+                >
+                  {marks[field] === null ? "Set" : "Replace"} {labels[field]}
+                </button>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
       {startSeconds !== null && decisionSeconds !== null && (
         <p>
           Setup · {timestamp(startSeconds)} – {timestamp(decisionSeconds)}
@@ -256,6 +266,45 @@ export function MarkAndReview({
           Continuation · {timestamp(decisionSeconds)} – {timestamp(endSeconds)}
         </p>
       )}
+      {startSeconds !== null &&
+        decisionSeconds !== null &&
+        endSeconds !== null && (
+          <>
+            <p>We recommend checking both clips before continuing.</p>
+            <div className="authoring-controls">
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => onReplay("setup")}
+              >
+                Play full Setup
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => onReplay("reveal")}
+              >
+                Play full Continuation
+              </button>
+              {replaying && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => onReplay(null)}
+                >
+                  Return to marking
+                </button>
+              )}
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={onNext}
+              >
+                Next · Basic information →
+              </button>
+            </div>
+          </>
+        )}
     </div>
   );
 }

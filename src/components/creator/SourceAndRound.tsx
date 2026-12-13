@@ -11,12 +11,12 @@ import { TextField } from "./EditorFields";
 export function SourceAndRound({
   videoId,
   playerCredit,
-  marking,
+  section,
   onNavigate,
 }: {
   videoId: string;
   playerCredit: Partial<VideoCredit>;
-  marking: boolean;
+  section: "source" | "marks" | "basic";
   onNavigate: (marking: boolean) => void;
 }) {
   const [lookup, setLookup] = useState<Partial<VideoCredit>>({});
@@ -48,7 +48,8 @@ export function SourceAndRound({
     return () => controller.abort();
   }, [videoId]);
 
-  if (marking)
+  if (section === "basic") return null;
+  if (section === "marks")
     return (
       <button
         type="button"
