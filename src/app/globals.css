@@ -3807,6 +3807,7 @@ select:focus-visible {
 
 .decision-preview {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 16px;
   min-width: 0;
@@ -3815,8 +3816,20 @@ select:focus-visible {
 .decision-preview :is(.section-heading, .video-controls) {
   flex-wrap: wrap;
 }
-.decision-preview :is(.decision-panel, fieldset) {
+.decision-preview > * {
   min-width: 0;
+}
+.decision-preview .scenario-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.decision-preview .section-heading .text-button {
+  min-height: 44px;
+  font-size: 13px;
+}
+@media (max-width: 650px) {
+  .creator-field-grid:has(> .decision-preview) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (min-width: 651px) {
   .decision-preview {
