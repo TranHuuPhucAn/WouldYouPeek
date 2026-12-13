@@ -815,6 +815,7 @@ it("restores the Decision Point muted and replays only Setup with the same local
   });
   await play(players[1]);
   click(/Replay setup/);
+  expect(screen.getByRole("region", { name: "Player preview" })).toHaveFocus();
   expect(target.unMute).toHaveBeenCalled();
   expect(target.loadVideoById).toHaveBeenLastCalledWith({
     videoId: "abcdefghijk",

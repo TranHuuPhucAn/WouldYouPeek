@@ -1,5 +1,5 @@
 import { YouTubeScenarioPlayer } from "../challenge/YouTubeScenarioPlayer";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChoiceFields, SituationFields } from "./DecisionFields";
 import { DecisionPanel } from "../challenge/DecisionPanel";
 import type { CreatorDraftContent } from "@/contracts/creator";
@@ -20,6 +20,7 @@ export function SetupAndDecision({
   content: CreatorDraftContent;
   onChange: (value: CreatorDraftContent) => void;
 }) {
+  const playerPreview = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [replaying, setReplaying] = useState(false);
   const preview = normalizeDraftContent(content);
@@ -64,7 +65,12 @@ export function SetupAndDecision({
           onChange={onChange}
         />
       </div>
-      <section className="decision-preview" aria-label="Player preview">
+      <section
+        ref={playerPreview}
+        tabIndex={-1}
+        className="decision-preview"
+        aria-label="Player preview"
+      >
         <p className="eyebrow">Player preview</p>
         {media.startSeconds !== null && media.decisionSeconds !== null && (
           <YouTubeScenarioPlayer
@@ -92,7 +98,15 @@ export function SetupAndDecision({
         />
         {!replaying && (
           <DecisionPanel
-            onReplay={() => setReplaying(true)}
+            onReplay={() => {
+              const panel = playerPreview.current;
+              if (panel) {
+                panel.scrollTop = 0;
+                panel.focus({ preventScroll: true });
+                panel.scrollIntoView?.({ block: "start" });
+              }
+              setReplaying(true);
+            }}
             question={preview.question || undefined}
             options={preview.options.map(({ id, label }, index) => ({
               id,
