@@ -6,7 +6,7 @@ import {
   parseYouTubeSource,
   type VideoCredit,
 } from "@/lib/creator/content";
-import { MarkAndReview, type Marks } from "./MarkAndReview";
+import { hasConfirmedMarks, MarkAndReview, type Marks } from "./MarkAndReview";
 import { YouTubeScenarioPlayer } from "../challenge/YouTubeScenarioPlayer";
 import { SourceAndRound } from "./SourceAndRound";
 import {
@@ -14,6 +14,14 @@ import {
   loadYouTubeApi,
   type YouTubePlayer,
 } from "@/lib/video/youtube-api";
+
+const sections = {
+  source: "01 · Source and round",
+  marks: "02 · Mark and review",
+  basic: "03 · Basic information",
+};
+
+export type CreationSection = keyof typeof sections;
 
 export function NewScenario({ onBack }: { onBack: () => void }) {
   const [url, setUrl] = useState("");
@@ -23,9 +31,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
   const [attempt, setAttempt] = useState(0);
   const [verifiedPlayerCredit, setVerifiedPlayerCredit] =
     useState<Partial<VideoCredit> | null>(null);
-  const [section, setSection] = useState<"source" | "marks" | "basic">(
-    "source",
-  );
+  const [section, setSection] = useState<CreationSection>("source");
   const marking = section === "marks";
   const invalid = source === null;
 
@@ -38,13 +44,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
         </button>
       </div>
       <fieldset className="creator-section">
-        <legend>
-          {section === "basic"
-            ? "03 · Basic information"
-            : marking
-              ? "02 · Mark and review"
-              : "01 · Source and round"}
-        </legend>
+        <legend>{sections[section]}</legend>
         {section === "basic" && (
           <button
             type="button"
@@ -110,7 +110,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
             videoId={source.videoId}
             playerCredit={verifiedPlayerCredit}
             section={section}
-            onNavigate={(next) => setSection(next ? "marks" : "source")}
+            onNavigate={setSection}
           />
         )}
       </fieldset>
@@ -150,7 +150,6 @@ function PlaybackCheck({
     mode: "setup" | "reveal";
     attempt: number;
   } | null>(null);
-  const { startSeconds, decisionSeconds, endSeconds } = marks;
   useEffect(() => {
     if (!marking) setReplay(null);
   }, [marking]);
@@ -271,32 +270,27 @@ function PlaybackCheck({
         )}
         {!failed && <div className="youtube-viewport" ref={host} />}
       </div>
-      {marking &&
-        playback &&
-        replay &&
-        startSeconds !== null &&
-        decisionSeconds !== null &&
-        endSeconds !== null && (
-          <YouTubeScenarioPlayer
-            setup={{
-              kind: "youtube",
-              videoId,
-              startSeconds,
-              endSeconds: decisionSeconds,
-              alt: "Setup",
-            }}
-            reveal={{
-              kind: "youtube",
-              videoId,
-              startSeconds: decisionSeconds,
-              endSeconds,
-              alt: "Continuation",
-            }}
-            mode={replay.mode}
-            playbackKey={String(replay.attempt)}
-            autoplay
-          />
-        )}
+      {marking && playback && replay && hasConfirmedMarks(marks) && (
+        <YouTubeScenarioPlayer
+          setup={{
+            kind: "youtube",
+            videoId,
+            startSeconds: marks.startSeconds,
+            endSeconds: marks.decisionSeconds,
+            alt: "Setup",
+          }}
+          reveal={{
+            kind: "youtube",
+            videoId,
+            startSeconds: marks.decisionSeconds,
+            endSeconds: marks.endSeconds,
+            alt: "Continuation",
+          }}
+          mode={replay.mode}
+          playbackKey={String(replay.attempt)}
+          autoplay
+        />
+      )}
       {marking && playback && (
         <MarkAndReview
           replaying={!!replay}

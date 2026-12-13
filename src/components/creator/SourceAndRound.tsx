@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { getVideoCredit } from "@/lib/client/creator-api";
 import { CREATOR_LIMITS, type VideoCredit } from "@/lib/creator/content";
+import type { CreationSection } from "./NewScenario";
 import { PlayerNameField } from "./PlayerNameField";
 import type { CreatorSourceAttribution } from "@/contracts/creator";
 import { MatchFields } from "./MatchFields";
@@ -16,8 +17,8 @@ export function SourceAndRound({
 }: {
   videoId: string;
   playerCredit: Partial<VideoCredit>;
-  section: "source" | "marks" | "basic";
-  onNavigate: (marking: boolean) => void;
+  section: CreationSection;
+  onNavigate: (section: "source" | "marks") => void;
 }) {
   const [lookup, setLookup] = useState<Partial<VideoCredit>>({});
   const [edits, setEdits] = useState<Partial<VideoCredit>>({});
@@ -55,7 +56,7 @@ export function SourceAndRound({
         type="button"
         className="text-button"
         autoFocus
-        onClick={() => onNavigate(false)}
+        onClick={() => onNavigate("source")}
       >
         ← Back to Source and round
       </button>
@@ -139,7 +140,7 @@ export function SourceAndRound({
       <button
         type="button"
         className="button button-primary"
-        onClick={() => onNavigate(true)}
+        onClick={() => onNavigate("marks")}
       >
         Next · Mark and review →
       </button>

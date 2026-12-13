@@ -578,7 +578,7 @@ it("recommends both clips but allows advancing without playing either", async ()
   expect(screen.getByText("Continuation · 0:15 – 0:25")).toBeVisible();
 });
 
-it("replays from confirmed marks, pauses before the reveal and respects a cancelled replacement", async () => {
+it("replays from confirmed marks, pauses before the Continuation and respects a cancelled replacement", async () => {
   const { players, change } = await confirmClips();
   change(2, 20);
   click("Replace Decision Point");

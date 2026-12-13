@@ -25,6 +25,12 @@ function canMark(state: number) {
 }
 
 export type Marks = Record<TimingField, number | null>;
+export function hasConfirmedMarks(
+  marks: Marks,
+): marks is Record<TimingField, number> {
+  return timingFields.every((field) => marks[field] !== null);
+}
+
 const labels = {
   startSeconds: "Setup start",
   decisionSeconds: "Decision Point",
@@ -266,45 +272,43 @@ export function MarkAndReview({
           Continuation · {timestamp(decisionSeconds)} – {timestamp(endSeconds)}
         </p>
       )}
-      {startSeconds !== null &&
-        decisionSeconds !== null &&
-        endSeconds !== null && (
-          <>
-            <p>We recommend checking both clips before continuing.</p>
-            <div className="authoring-controls">
+      {hasConfirmedMarks(marks) && (
+        <>
+          <p>We recommend checking both clips before continuing.</p>
+          <div className="authoring-controls">
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => onReplay("setup")}
+            >
+              Play full Setup
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => onReplay("reveal")}
+            >
+              Play full Continuation
+            </button>
+            {replaying && (
               <button
                 type="button"
-                className="button button-secondary"
-                onClick={() => onReplay("setup")}
+                className="text-button"
+                onClick={() => onReplay(null)}
               >
-                Play full Setup
+                Return to marking
               </button>
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => onReplay("reveal")}
-              >
-                Play full Continuation
-              </button>
-              {replaying && (
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => onReplay(null)}
-                >
-                  Return to marking
-                </button>
-              )}
-              <button
-                type="button"
-                className="button button-primary"
-                onClick={onNext}
-              >
-                Next · Basic information →
-              </button>
-            </div>
-          </>
-        )}
+            )}
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={onNext}
+            >
+              Next · Basic information →
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
