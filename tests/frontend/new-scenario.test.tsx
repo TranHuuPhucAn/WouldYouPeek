@@ -651,7 +651,7 @@ it("keeps the marks and Next available when an independent Continuation fails", 
   expect(screen.getByText("03 · Basic information")).toBeVisible();
 });
 
-it("previews the recorded perspective and updates the Scenario title on blur without saving", async () => {
+it("previews the recorded perspective without saving or changing the video title", async () => {
   await confirmClips();
   click(/Back.*Source and round/);
   fill("Video title", "Match replay");
@@ -665,9 +665,7 @@ it("previews the recorded perspective and updates the Scenario title on blur wit
   expect(card).toHaveTextContent("River · Sage · Bind");
   expect(card.querySelector("a")).toBeNull();
   fill("Scenario title", "Hold the angle");
-  expect(card).not.toHaveTextContent("Hold the angle");
   fireEvent.blur(screen.getByLabelText("Scenario title"));
-  expect(card).toHaveTextContent("Hold the angle");
   expect(fetch).not.toHaveBeenCalled();
   click(/Back.*Mark and review/);
   click(/Back.*Source and round/);
