@@ -1,16 +1,17 @@
 "use client";
 
 import type { CreatorDraftContent } from "@/contracts/creator";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createEmptyDraft,
+  isRecoverableDraft,
   parseVideoCredit,
   parseYouTubeSource,
   type VideoCredit,
 } from "@/lib/creator/content";
 import { hasConfirmedMarks, MarkAndReview, type Marks } from "./MarkAndReview";
 import { YouTubeScenarioPlayer } from "../challenge/YouTubeScenarioPlayer";
-import { BasicInformation, type BasicInfo } from "./BasicInformation";
+import { BasicInformation } from "./BasicInformation";
 import { SourceAndRound, type RoundDetails } from "./SourceAndRound";
 import {
   describeYouTubeError,
@@ -18,6 +19,7 @@ import {
   type YouTubePlayer,
 } from "@/lib/video/youtube-api";
 
+import { getVideoCredit } from "@/lib/client/creator-api";
 import { emptyChoice } from "./DecisionFields";
 import { ContinuationAndResult } from "./ContinuationAndResult";
 import { SetupAndDecision } from "./SetupAndDecision";
@@ -32,32 +34,103 @@ const sections = {
 
 export type CreationSection = keyof typeof sections;
 
-export function NewScenario({ onBack }: { onBack: () => void }) {
-  const [details, setDetails] = useState<RoundDetails>({
-    player: "",
-    agent: "",
-    map: "",
-    matchType: null,
-    side: null,
-  });
-  const [basic, setBasic] = useState<BasicInfo>({
-    title: "",
-    topic: "",
-    context: "",
-    author: "creator",
-  });
-  const [draft, setDraft] = useState<CreatorDraftContent>(() => ({
-    ...createEmptyDraft(),
-    options: [emptyChoice(), emptyChoice()],
-  }));
-  const [url, setUrl] = useState("");
+type Work = {
+  section: CreationSection;
+  draft: CreatorDraftContent;
+  url: string;
+  details: RoundDetails;
+  score: { team: string; opponents: string };
+  credit: Partial<VideoCredit> | null;
+};
+
+function recover(key: string | undefined): Work {
+  try {
+    const saved = key && localStorage.getItem(key);
+    if (saved) {
+      const work: Work = JSON.parse(saved);
+      if (
+        Object.hasOwn(sections, work.section) &&
+        (work.section === "source" || work.credit) &&
+        isRecoverableDraft(work.draft) &&
+        work.draft.options.length >= 2 &&
+        typeof work.url === "string" &&
+        typeof work.score.team === "string" &&
+        typeof work.score.opponents === "string" &&
+        [
+          work.details.player,
+          work.details.agent,
+          work.details.map,
+          ...Object.values(work.credit ?? {}),
+        ].every((value) => typeof value === "string") &&
+        (work.credit === null || parseYouTubeSource(work.url))
+      )
+        return work;
+    }
+  } catch {
+    // Storage may be unavailable or contain unreadable data.
+  }
+  return {
+    section: "source",
+    draft: { ...createEmptyDraft(), options: [emptyChoice(), emptyChoice()] },
+    url: "",
+    details: { player: "", agent: "", map: "", matchType: null, side: null },
+    score: { team: "", opponents: "" },
+    credit: null,
+  };
+}
+
+export function NewScenario({
+  creatorId,
+  onBack,
+}: {
+  creatorId?: string;
+  onBack: () => void;
+}) {
+  const key = creatorId && `wyp:creation:v1:${creatorId}`;
+  const [initial] = useState(() => recover(key));
+  const [url, setUrl] = useState(initial.url);
+  const [details, setDetails] = useState(initial.details);
+  const [score, setScore] = useState(initial.score);
+  const [player, setPlayer] = useState(initial.credit);
+  const [lookup, setLookup] = useState<Partial<VideoCredit>>({});
+  const [edits, setEdits] = useState<Partial<VideoCredit>>(
+    initial.credit ?? {},
+  );
+  const credit = useMemo(
+    () => player && { ...player, ...lookup, ...edits },
+    [player, lookup, edits],
+  );
+  const [section, setSection] = useState(initial.section);
+  const [draft, setDraft] = useState(initial.draft);
+  const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => {
+    if (!key) return;
+    try {
+      const work: Work = { section, draft, url, details, score, credit };
+      localStorage.setItem(key, JSON.stringify(work));
+      setSaveFailed(false);
+    } catch {
+      setSaveFailed(true);
+    }
+  }, [key, section, draft, url, details, score, credit]);
   const [source, setSource] = useState<
     ReturnType<typeof parseYouTubeSource> | undefined
-  >();
+  >(() => (initial.credit ? parseYouTubeSource(initial.url) : undefined));
   const [attempt, setAttempt] = useState(0);
-  const [verifiedPlayerCredit, setVerifiedPlayerCredit] =
-    useState<Partial<VideoCredit> | null>(null);
-  const [section, setSection] = useState<CreationSection>("source");
+  const verifiedId = player && source?.videoId;
+  useEffect(() => {
+    if (!verifiedId) return;
+    const controller = new AbortController();
+    void getVideoCredit(verifiedId, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setLookup(result);
+      })
+      .catch(() => {
+        // Credit fields stay editable even when the lookup fails.
+      });
+    return () => controller.abort();
+  }, [verifiedId]);
+
   const marking = section === "marks";
   const invalid = source === null;
 
@@ -69,14 +142,30 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
           ← Back to dashboard
         </button>
       </div>
+      {saveFailed && (
+        <p role="alert">
+          This browser couldn’t save your latest changes. Keep this page open.
+        </p>
+      )}
       <fieldset className="creator-section">
         <legend>{sections[section]}</legend>
         {section === "basic" && (
           <>
             <BasicInformation
               details={details}
-              value={basic}
-              onChange={setBasic}
+              value={{
+                title: draft.title,
+                topic: draft.topic,
+                context: draft.context,
+                author: draft.analysis.author,
+              }}
+              onChange={({ author, ...fields }) =>
+                setDraft({
+                  ...draft,
+                  ...fields,
+                  analysis: { ...draft.analysis, author },
+                })
+              }
             />
             <button
               type="button"
@@ -88,14 +177,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
             <button
               type="button"
               className="button button-primary"
-              onClick={() => {
-                setDraft({
-                  ...draft,
-                  context: basic.context,
-                  analysis: { ...draft.analysis, author: basic.author },
-                });
-                setSection("decision");
-              }}
+              onClick={() => setSection("decision")}
             >
               Next · Setup and Decision Point →
             </button>
@@ -146,7 +228,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
-              if (verifiedPlayerCredit) return;
+              if (credit) return;
               setSource(parseYouTubeSource(url));
               setAttempt((n) => n + 1);
             }}
@@ -163,7 +245,9 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
                 aria-describedby={invalid ? "url-error" : undefined}
                 onChange={(event) => {
                   setUrl(event.target.value);
-                  setVerifiedPlayerCredit(null);
+                  setEdits({});
+                  setLookup({});
+                  setPlayer(null);
                   setSource(undefined);
                 }}
               />
@@ -173,7 +257,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
                 </span>
               )}
             </div>
-            {!verifiedPlayerCredit && (
+            {!credit && (
               <button type="submit" className="button button-primary">
                 Use this video
               </button>
@@ -183,6 +267,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
         {source && (
           <div hidden={!marking && section !== "source"}>
             <PlaybackCheck
+              previouslyVerified={!!initial.credit && attempt === 0}
               marks={draft.media}
               onConfirm={(marks) =>
                 setDraft({ ...draft, media: { ...draft.media, ...marks } })
@@ -191,16 +276,18 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
               key={attempt}
               marking={marking}
               videoId={source.videoId}
-              onReady={setVerifiedPlayerCredit}
+              onReady={setPlayer}
             />
           </div>
         )}
-        {source && verifiedPlayerCredit && (
+        {source && credit && (
           <SourceAndRound
             details={details}
             setDetails={setDetails}
-            videoId={source.videoId}
-            playerCredit={verifiedPlayerCredit}
+            credit={credit}
+            onEdit={(change) => setEdits({ ...edits, ...change })}
+            score={score}
+            setScore={setScore}
             section={section}
             onNavigate={(next) => {
               if (
@@ -246,6 +333,7 @@ function playerCredit(player: YouTubePlayer, videoId: string) {
 }
 
 function PlaybackCheck({
+  previouslyVerified,
   marks,
   onConfirm,
   onNext,
@@ -253,6 +341,7 @@ function PlaybackCheck({
   videoId,
   onReady,
 }: {
+  previouslyVerified: boolean;
   marks: Marks;
   onConfirm: (marks: Marks) => void;
   onNext: () => void;
@@ -276,7 +365,7 @@ function PlaybackCheck({
     kind: "status" | "warning" | "error";
     message: string;
   }>({ kind: "status", message: "Checking playback…" });
-  const [accepted, setAccepted] = useState(false);
+  const [accepted, setAccepted] = useState(previouslyVerified);
   const failed = feedback.kind === "error";
   const [retry, setRetry] = useState(0);
 

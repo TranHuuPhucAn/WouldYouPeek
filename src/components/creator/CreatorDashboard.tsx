@@ -10,9 +10,11 @@ import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import { CreatorStatus } from "./CreatorStatus";
 export function CreatorDashboard({
   initial,
+  creatorId,
   capabilities = { sourceMode: "youtube-only" },
 }: {
   initial: CreatorListResponse;
+  creatorId?: string;
   capabilities?: DeploymentCapabilities;
 }) {
   const [list, setList] = useState(initial),
@@ -90,7 +92,14 @@ export function CreatorDashboard({
     return (
       <p role="status">Your sign-in changed. Refreshing creator access…</p>
     );
-  if (creating) return <NewScenario onBack={() => setCreating(false)} />;
+  if (creating)
+    return (
+      <NewScenario
+        key={creatorId}
+        creatorId={creatorId}
+        onBack={() => setCreating(false)}
+      />
+    );
   return (
     <>
       <div className="creator-dashboard-intro">

@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getVideoCredit } from "@/lib/client/creator-api";
 import { CREATOR_LIMITS, type VideoCredit } from "@/lib/creator/content";
 import type { CreationSection } from "./NewScenario";
 import { PlayerNameField } from "./PlayerNameField";
@@ -14,38 +12,29 @@ export type RoundDetails = Pick<
   "player" | "agent" | "map" | "matchType" | "side"
 >;
 
+type Score = { team: string; opponents: string };
+
 export function SourceAndRound({
   details,
   setDetails,
-  videoId,
-  playerCredit,
+  credit,
+  onEdit,
+  score,
+  setScore,
   section,
   onNavigate,
 }: {
   details: RoundDetails;
   setDetails: (details: RoundDetails) => void;
-  videoId: string;
-  playerCredit: Partial<VideoCredit>;
+  credit: Partial<VideoCredit>;
+  onEdit: (change: Partial<VideoCredit>) => void;
+  score: Score;
+  setScore: (score: Score) => void;
   section: CreationSection;
   onNavigate: (section: "source" | "marks") => void;
 }) {
-  const [lookup, setLookup] = useState<Partial<VideoCredit>>({});
-  const [edits, setEdits] = useState<Partial<VideoCredit>>({});
-  const credit = { ...playerCredit, ...lookup, ...edits };
-  const [{ team, opponents }, setScore] = useState({ team: "", opponents: "" });
+  const { team, opponents } = score;
   const round = team && opponents ? Number(team) + Number(opponents) + 1 : null;
-  useEffect(() => {
-    const controller = new AbortController();
-    void getVideoCredit(videoId, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setLookup(result);
-      })
-      .catch(() => {
-        // Credit fields stay editable even when the lookup fails.
-      });
-    return () => controller.abort();
-  }, [videoId]);
-
   if (section !== "source" && section !== "marks") return null;
   if (section === "marks")
     return (
@@ -65,7 +54,7 @@ export function SourceAndRound({
         path="source.title"
         label="Video title"
         value={credit.title ?? ""}
-        onChange={(title) => setEdits({ ...edits, title })}
+        onChange={(title) => onEdit({ title })}
         maxLength={CREATOR_LIMITS.shortText}
       />
       <div className="creator-field-grid">
@@ -73,7 +62,7 @@ export function SourceAndRound({
           path="source.uploader"
           label="Channel"
           value={credit.uploader ?? ""}
-          onChange={(uploader) => setEdits({ ...edits, uploader })}
+          onChange={(uploader) => onEdit({ uploader })}
           maxLength={CREATOR_LIMITS.shortText}
         />
         <TextField
@@ -81,7 +70,7 @@ export function SourceAndRound({
           label="Publication date (optional)"
           type="date"
           value={credit.publishedDate ?? ""}
-          onChange={(publishedDate) => setEdits({ ...edits, publishedDate })}
+          onChange={(publishedDate) => onEdit({ publishedDate })}
           hint="Leave blank if unknown."
         />
       </div>

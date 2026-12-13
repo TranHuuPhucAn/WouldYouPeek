@@ -4,12 +4,24 @@ import type {
   YouTubeEvents,
   YouTubePlayer,
 } from "@/lib/video/youtube-api";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CreatorDashboard } from "@/components/creator/CreatorDashboard";
 
-function startScenario() {
-  render(<CreatorDashboard initial={{ scenarios: [], nextCursor: null }} />);
+function startScenario(creatorId = "first") {
+  render(
+    <CreatorDashboard
+      creatorId={creatorId}
+      initial={{ scenarios: [], nextCursor: null }}
+    />,
+  );
   fireEvent.click(screen.getByRole("button", { name: /New scenario/ }));
   return screen.getByLabelText("YouTube URL");
 }
@@ -74,6 +86,7 @@ async function startCheck() {
 }
 
 afterEach(() => {
+  localStorage.clear();
   delete window.YT;
   vi.useRealTimers();
 });
@@ -1021,4 +1034,113 @@ it("replays the confirmed Continuation and keeps Results through skips and playe
   act(() => events.onError({ target, data: 100 }));
   click("Skip to results");
   expect(screen.getByRole("heading", { name: "Results" })).toBeVisible();
+});
+
+it("resumes an unsubmitted link only for its creator without adding a dashboard entry", () => {
+  startScenario();
+  fill("YouTube URL", "https://youtu.be/unfinished");
+  click(/Back to dashboard/);
+  expect(screen.getByText(/Your first scenario/)).toBeVisible();
+  cleanup();
+  expect(startScenario("second")).toHaveValue("");
+  fill("YouTube URL", "another recording");
+  cleanup();
+  expect(startScenario()).toHaveValue("https://youtu.be/unfinished");
+});
+
+it("restores source corrections and scores across account changes despite late credit", async () => {
+  const old = Promise.withResolvers<Response>();
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockReturnValueOnce(old.promise)
+      .mockImplementation(async () => Response.json({ title: "Original" })),
+  );
+  const { players, url } = await startCheck();
+  await play(players[0]);
+  fill("Video title", "Private correction");
+  fill("Agent", "Sage");
+  fill("Your team", "7");
+  fill("Opponents", "3");
+  act(() => window.dispatchEvent(new Event("wyp:identity-invalidated")));
+  expect(screen.queryByDisplayValue("Private correction")).toBeNull();
+  cleanup();
+  startScenario("second");
+  fill("YouTube URL", url);
+  await act(async () => useVideo());
+  await play(players[1]);
+  await act(async () =>
+    old.resolve(Response.json({ uploader: "Private channel" })),
+  );
+  expect(screen.getByLabelText("Channel")).toHaveValue("");
+  expect(screen.getByLabelText("Video title")).toHaveValue("Original");
+  cleanup();
+  startScenario();
+  await act(async () => {});
+  await play(players[2]);
+  expect(screen.getByLabelText("Video title")).toHaveValue(
+    "Private correction",
+  );
+  expect(screen.getByLabelText("Agent")).toHaveValue("Sage");
+  expect(screen.getByText("Round 11")).toBeVisible();
+});
+
+it("reopens Mark and review with confirmed clips instead of a pending replacement", async () => {
+  const { change, players, target } = await confirmClips();
+  change(2, 20);
+  click("Replace Decision Point");
+  expect(screen.getByRole("group", { name: "Proposed mark" })).toBeVisible();
+  click(/Back to dashboard/);
+  await act(async () => click(/New scenario/));
+  expect(screen.getByText(/02 · Mark and review/)).toBeVisible();
+  Object.assign(players[1].target, {
+    getPlayerState: target.getPlayerState,
+    getDuration: target.getDuration,
+    getCurrentTime: target.getCurrentTime,
+  });
+  await play(players[1]);
+  expect(screen.queryByRole("group", { name: "Proposed mark" })).toBeNull();
+  expect(screen.getByText("Setup · 0:10.125 – 0:15")).toBeVisible();
+  expect(screen.getByText("Continuation · 0:15 – 0:25")).toBeVisible();
+});
+
+it("resumes Results with reordered assessments and keeps earlier answers on backtracking", async () => {
+  await openResult();
+  await userEvent
+    .setup()
+    .selectOptions(screen.getByLabelText("Observed pro choice"), "Move");
+  fill("Choice 2 assessment", "risky");
+  fill("Choice 2 explanation", "Exposed");
+  await act(async () => click(/Back.*Setup and Decision Point/));
+  click("Move choice 2 up");
+  await act(async () => click(/Next.*Continuation and Result/));
+  fill("Learning takeaway", "Stay covered");
+  click(/Back to dashboard/);
+  await act(async () => click(/New scenario/));
+  expect(screen.getByLabelText("Learning takeaway")).toHaveValue(
+    "Stay covered",
+  );
+  expect(screen.getByLabelText("Observed pro choice")).toHaveDisplayValue(
+    "Move",
+  );
+  expect(screen.getByLabelText("Choice 1 assessment")).toHaveDisplayValue(
+    "Risky",
+  );
+  expect(screen.getByLabelText("Choice 1 explanation")).toHaveValue("Exposed");
+  await act(async () => click(/Back.*Setup and Decision Point/));
+  expect(screen.getByLabelText("Choice 1 label")).toHaveValue("Move");
+  click(/Back.*Basic information/);
+  expect(screen.getByLabelText("Player-visible context")).toHaveValue(
+    "Your team is rotating.",
+  );
+});
+
+it("keeps unfinished facts that still need correction before submission", async () => {
+  await openDecision();
+  const text = "a".repeat(301);
+  fill("Known facts", text);
+  click(/Back to dashboard/);
+  await act(async () => click(/New scenario/));
+  expect(screen.getByLabelText("Known facts")).toHaveValue(text);
 });

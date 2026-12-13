@@ -214,6 +214,20 @@ export function normalizeDraftContent(
 }
 
 export function validateDraftContent(value: unknown): ValidationIssue[] {
+  return checkDraft(value, "save");
+}
+
+// In-progress text and multiline lists can still exceed submission limits.
+export function isRecoverableDraft(
+  value: unknown,
+): value is CreatorDraftContent {
+  return checkDraft(value, "editing").length === 0;
+}
+
+function checkDraft(
+  value: unknown,
+  mode: "save" | "editing",
+): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const issue = (path: string, message: string, code = "INVALID_FIELD") => {
     if (issues.length < 100) issues.push({ path, code, message });
@@ -234,11 +248,14 @@ export function validateDraftContent(value: unknown): ValidationIssue[] {
     return true;
   };
   const text = (v: unknown, max: number, path: string) => {
-    if (typeof v !== "string" || Array.from(v).length > max)
+    if (
+      typeof v !== "string" ||
+      (mode === "save" && Array.from(v).length > max)
+    )
       issue(path, `Enter text of at most ${max} characters.`);
   };
   const list = (v: unknown, path: string) => {
-    if (!Array.isArray(v) || v.length > 10) {
+    if (!Array.isArray(v) || (mode === "save" && v.length > 10)) {
       issue(path, "Use at most ten text entries.");
       return;
     }
