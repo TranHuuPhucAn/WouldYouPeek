@@ -28,6 +28,7 @@ type Props = {
   hidePlayButton?: boolean;
   suspended?: boolean;
   hideCaption?: boolean;
+  showingResults?: boolean;
 };
 type Status = "loading" | "ready" | "playing" | "paused" | "complete";
 const FINAL_FRAME_MARGIN_SECONDS = 0.05;
@@ -53,6 +54,7 @@ export function YouTubeScenarioPlayer({
   hidePlayButton = false,
   suspended = false,
   hideCaption = false,
+  showingResults = false,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<YouTubePlayer | null>(null);
@@ -482,11 +484,13 @@ export function YouTubeScenarioPlayer({
     setStatus("paused");
   }
   const continuation = mode === "reveal";
-  const label = continuation
-    ? "Pro continuation"
-    : mode === "decision"
-      ? "Decision paused"
-      : "Watch the setup";
+  const label = showingResults
+    ? "Results backdrop"
+    : continuation
+      ? "Pro continuation"
+      : mode === "decision"
+        ? "Decision paused"
+        : "Watch the setup";
   return (
     <section
       className="media-card youtube-card"
@@ -522,21 +526,23 @@ export function YouTubeScenarioPlayer({
       ) : (
         <div className="video-controls">
           <p role="status" aria-live="polite">
-            {mode === "decision"
-              ? "Paused for your decision."
-              : !ready || cuePending
-                ? "Connecting to YouTube…"
-                : status === "complete"
-                  ? continuation
-                    ? "Continuation complete."
-                    : "Setup complete."
-                  : status === "playing"
+            {showingResults
+              ? "Results ready."
+              : mode === "decision"
+                ? "Paused for your decision."
+                : !ready || cuePending
+                  ? "Connecting to YouTube…"
+                  : status === "complete"
                     ? continuation
-                      ? "Watching the pro's action…"
-                      : "Watch closely. The video will pause for your decision."
-                    : status === "loading"
-                      ? "Loading video… If it doesn't start, press Play."
-                      : "Press Play when you're ready."}
+                      ? "Continuation complete."
+                      : "Setup complete."
+                    : status === "playing"
+                      ? continuation
+                        ? "Watching the pro's action…"
+                        : "Watch closely. The video will pause for your decision."
+                      : status === "loading"
+                        ? "Loading video… If it doesn't start, press Play."
+                        : "Press Play when you're ready."}
           </p>
           <label className="volume-control">
             Volume

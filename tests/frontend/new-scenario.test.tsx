@@ -989,6 +989,7 @@ it("compares local samples independently of judgment and previews the authored D
 
 it("replays the confirmed Continuation and keeps Results through skips and player failure", async () => {
   const { players } = await openResult(true);
+  expect(screen.getByText("Results ready.")).toBeVisible();
   const { target, events } = players[2];
   let time = 14.7;
   Object.assign(target, {
