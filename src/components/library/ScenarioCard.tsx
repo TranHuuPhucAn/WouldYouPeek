@@ -5,7 +5,17 @@ import type { LibraryScenarioPreview } from "@/contracts/library";
 import { LibraryCardCrosshair } from "./LibraryCardCrosshair";
 import styles from "./LibraryCard.module.css";
 
-export function analysisLabel(item: LibraryScenarioPreview) {
+type CardDetails = Pick<
+  LibraryScenarioPreview,
+  "title" | "topic" | "context" | "editorialOrigin" | "provenance"
+> & {
+  player: { displayName: string };
+  source?: { agent?: string | null; map?: string | null } | null;
+};
+
+export function analysisLabel(
+  item: Pick<CardDetails, "editorialOrigin" | "provenance">,
+) {
   if (item.editorialOrigin === "curated")
     return "Curated · AI-authored analysis";
   return item.provenance === "ai-assisted"
@@ -37,36 +47,62 @@ export function ScenarioCard({
           navigationPending ? (event) => event.preventDefault() : undefined
         }
       >
-        {sharedCard && <LibraryCardCrosshair />}
-        <span className={sharedCard ? styles.kicker : "eyebrow"}>
-          {sharedCard && (
-            <>
-              <span>Scenario</span> ·{" "}
-            </>
-          )}
-          {item.topic}
-        </span>
-        <h3>{item.title}</h3>
-        <p className={sharedCard ? styles.meta : undefined}>
-          {[item.player.displayName, item.source?.agent, item.source?.map]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-        <p className={sharedCard ? styles.context : "library-context"}>
-          {item.context}
-        </p>
-        <div className={sharedCard ? styles.footer : "library-card-footer"}>
-          <span
-            className={sharedCard ? styles.credit : "library-analysis-label"}
-          >
-            {analysisLabel(item)}
-          </span>
-          <span className={sharedCard ? styles.action : "text-button"}>
-            {sharedCard ? "Open scenario →" : "Explore scenario →"}
-          </span>
-        </div>
+        <CardContents item={item} sharedCard={sharedCard} />
       </Link>
       {children}
     </article>
+  );
+}
+
+export function ScenarioCardPreview({ scenario }: { scenario: CardDetails }) {
+  return (
+    <article className={styles.container} aria-label="Scenario Card preview">
+      <div className={styles.card}>
+        <CardContents item={scenario} sharedCard preview />
+      </div>
+    </article>
+  );
+}
+
+function CardContents({
+  item,
+  sharedCard,
+  preview = false,
+}: {
+  item: CardDetails;
+  sharedCard: boolean;
+  preview?: boolean;
+}) {
+  return (
+    <>
+      {sharedCard && <LibraryCardCrosshair />}
+      <span className={sharedCard ? styles.kicker : "eyebrow"}>
+        {sharedCard && (
+          <>
+            <span>Scenario</span> ·{" "}
+          </>
+        )}
+        {item.topic}
+      </span>
+      <h3>{item.title}</h3>
+      <p className={sharedCard ? styles.meta : undefined}>
+        {[item.player.displayName, item.source?.agent, item.source?.map]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      <p className={sharedCard ? styles.context : "library-context"}>
+        {item.context}
+      </p>
+      <div className={sharedCard ? styles.footer : "library-card-footer"}>
+        <span className={sharedCard ? styles.credit : "library-analysis-label"}>
+          {analysisLabel(item)}
+        </span>
+        {!preview && (
+          <span className={sharedCard ? styles.action : "text-button"}>
+            {sharedCard ? "Open scenario →" : "Explore scenario →"}
+          </span>
+        )}
+      </div>
+    </>
   );
 }

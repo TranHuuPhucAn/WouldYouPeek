@@ -650,3 +650,84 @@ it("keeps the marks and Next available when an independent Continuation fails", 
   click(/Next.*Basic information/);
   expect(screen.getByText("03 · Basic information")).toBeVisible();
 });
+
+it("previews the recorded perspective and updates the Scenario title on blur without saving", async () => {
+  await confirmClips();
+  click(/Back.*Source and round/);
+  fill("Video title", "Match replay");
+  fill("Player in the recording", "River");
+  fill("Agent", "Sage");
+  fill("Map", "Bind");
+  click(/Next/);
+  vi.mocked(fetch).mockClear();
+  click(/Next.*Basic information/);
+  const card = screen.getByRole("article");
+  expect(card).toHaveTextContent("River · Sage · Bind");
+  expect(card.querySelector("a")).toBeNull();
+  fill("Scenario title", "Hold the angle");
+  expect(card).not.toHaveTextContent("Hold the angle");
+  fireEvent.blur(screen.getByLabelText("Scenario title"));
+  expect(card).toHaveTextContent("Hold the angle");
+  expect(fetch).not.toHaveBeenCalled();
+  click(/Back.*Mark and review/);
+  click(/Back.*Source and round/);
+  expect(screen.getByLabelText("Video title")).toHaveValue("Match replay");
+});
+
+it("refreshes each card field on blur and keeps the writing through source corrections", async () => {
+  await confirmClips();
+  click(/Next.*Basic information/);
+  const card = screen.getByRole("article");
+  for (const [label, value] of [
+    ["Scenario title", "Rotate now?"],
+    ["Training topic", "Timing"],
+    ["Player-visible context", "You hear footsteps near A."],
+    ["Analysis authorship", "ai-assisted"],
+  ]) {
+    fill(label, value);
+    const displayed =
+      value === "ai-assisted" ? "Creator-reviewed · AI-assisted" : value;
+    expect(card).not.toHaveTextContent(displayed);
+    fireEvent.blur(screen.getByLabelText(label));
+    expect(card).toHaveTextContent(displayed);
+  }
+  click(/Back.*Mark and review/);
+  click(/Back.*Source and round/);
+  fill("Map", "Haven");
+  click(/Next/);
+  click(/Next.*Basic information/);
+  const refreshed = screen.getByRole("article");
+  for (const text of [
+    "Haven",
+    "Rotate now?",
+    "Timing",
+    "You hear footsteps near A.",
+    "Creator-reviewed · AI-assisted",
+  ])
+    expect(refreshed).toHaveTextContent(text);
+  fill("Analysis authorship", "creator");
+  expect(refreshed).toHaveTextContent("AI-assisted");
+  fireEvent.blur(screen.getByLabelText("Analysis authorship"));
+  expect(refreshed).not.toHaveTextContent("AI-assisted");
+  expect(refreshed).toHaveTextContent("Creator-reviewed");
+});
+
+it("tabs through Basic information and back to the marks without opening a Scenario", async () => {
+  const user = userEvent.setup();
+  await confirmClips();
+  click(/Next.*Basic information/);
+  for (const label of [
+    "Scenario title",
+    "Training topic",
+    "Player-visible context",
+    "Analysis authorship",
+  ]) {
+    expect(screen.getByLabelText(label)).toHaveFocus();
+    await user.tab();
+  }
+  expect(
+    screen.getByRole("button", { name: /Back.*Mark and review/ }),
+  ).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByText("Setup · 0:10.125 – 0:15")).toBeVisible();
+});

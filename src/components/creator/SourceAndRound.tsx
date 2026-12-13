@@ -9,12 +9,21 @@ import type { CreatorSourceAttribution } from "@/contracts/creator";
 import { MatchFields } from "./MatchFields";
 import { TextField } from "./EditorFields";
 
+export type RoundDetails = Pick<
+  CreatorSourceAttribution,
+  "player" | "agent" | "map" | "matchType" | "side"
+>;
+
 export function SourceAndRound({
+  details,
+  setDetails,
   videoId,
   playerCredit,
   section,
   onNavigate,
 }: {
+  details: RoundDetails;
+  setDetails: (details: RoundDetails) => void;
   videoId: string;
   playerCredit: Partial<VideoCredit>;
   section: CreationSection;
@@ -23,18 +32,6 @@ export function SourceAndRound({
   const [lookup, setLookup] = useState<Partial<VideoCredit>>({});
   const [edits, setEdits] = useState<Partial<VideoCredit>>({});
   const credit = { ...playerCredit, ...lookup, ...edits };
-  const [details, setDetails] = useState<
-    Pick<
-      CreatorSourceAttribution,
-      "player" | "agent" | "map" | "matchType" | "side"
-    >
-  >({
-    player: "",
-    agent: "",
-    map: "",
-    matchType: null,
-    side: null,
-  });
   const [{ team, opponents }, setScore] = useState({ team: "", opponents: "" });
   const round = team && opponents ? Number(team) + Number(opponents) + 1 : null;
   useEffect(() => {

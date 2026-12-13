@@ -8,7 +8,8 @@ import {
 } from "@/lib/creator/content";
 import { hasConfirmedMarks, MarkAndReview, type Marks } from "./MarkAndReview";
 import { YouTubeScenarioPlayer } from "../challenge/YouTubeScenarioPlayer";
-import { SourceAndRound } from "./SourceAndRound";
+import { BasicInformation, type BasicInfo } from "./BasicInformation";
+import { SourceAndRound, type RoundDetails } from "./SourceAndRound";
 import {
   describeYouTubeError,
   loadYouTubeApi,
@@ -24,6 +25,19 @@ const sections = {
 export type CreationSection = keyof typeof sections;
 
 export function NewScenario({ onBack }: { onBack: () => void }) {
+  const [details, setDetails] = useState<RoundDetails>({
+    player: "",
+    agent: "",
+    map: "",
+    matchType: null,
+    side: null,
+  });
+  const [basic, setBasic] = useState<BasicInfo>({
+    title: "",
+    topic: "",
+    context: "",
+    author: "creator",
+  });
   const [url, setUrl] = useState("");
   const [source, setSource] = useState<
     ReturnType<typeof parseYouTubeSource> | undefined
@@ -46,14 +60,20 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
       <fieldset className="creator-section">
         <legend>{sections[section]}</legend>
         {section === "basic" && (
-          <button
-            type="button"
-            className="text-button"
-            autoFocus
-            onClick={() => setSection("marks")}
-          >
-            ← Back to Mark and review
-          </button>
+          <>
+            <BasicInformation
+              details={details}
+              value={basic}
+              onChange={setBasic}
+            />
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setSection("marks")}
+            >
+              ← Back to Mark and review
+            </button>
+          </>
         )}
         {section === "source" && (
           <form
@@ -107,6 +127,8 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
         )}
         {source && verifiedPlayerCredit && (
           <SourceAndRound
+            details={details}
+            setDetails={setDetails}
             videoId={source.videoId}
             playerCredit={verifiedPlayerCredit}
             section={section}
