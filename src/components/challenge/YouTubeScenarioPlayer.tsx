@@ -19,6 +19,7 @@ import type { ScenarioPlaybackEvent } from "@/lib/video/playback-events";
 type Props = {
   setup: YouTubeSegment;
   reveal?: YouTubeSegment;
+  decisionAlt?: string;
   mode: PlaybackMode;
   onComplete?: () => void;
   playbackKey?: string;
@@ -42,6 +43,7 @@ type Activation = {
 };
 export function YouTubeScenarioPlayer({
   setup,
+  decisionAlt,
   reveal,
   mode,
   onComplete,
@@ -215,7 +217,8 @@ export function YouTubeScenarioPlayer({
       )
         running.positioned = true;
       if (!running.positioned) return;
-      if (playing && time >= running.segment.startSeconds) setPictureReady(true);
+      if (playing && time >= running.segment.startSeconds)
+        setPictureReady(true);
       if (
         playing &&
         !running.started &&
@@ -485,7 +488,13 @@ export function YouTubeScenarioPlayer({
       ? "Decision paused"
       : "Watch the setup";
   return (
-    <section className="media-card youtube-card" aria-label={label}>
+    <section
+      className="media-card youtube-card"
+      aria-label={label}
+      aria-description={
+        mode === "decision" ? decisionAlt : continuation ? undefined : setup.alt
+      }
+    >
       <div className="media-topline">
         <span>
           <i className="live-dot" />

@@ -1,5 +1,6 @@
 "use client";
 
+import type { CreatorDraftContent } from "@/contracts/creator";
 import { useEffect, useRef, useState } from "react";
 import {
   createEmptyDraft,
@@ -43,7 +44,7 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
     context: "",
     author: "creator",
   });
-  const [draft, setDraft] = useState(() => ({
+  const [draft, setDraft] = useState<CreatorDraftContent>(() => ({
     ...createEmptyDraft(),
     options: [emptyChoice(), emptyChoice()],
   }));
@@ -152,10 +153,11 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
         {source && (
           <div hidden={!marking && section !== "source"}>
             <PlaybackCheck
-              onNext={(marks) => {
-                setDraft({ ...draft, media: { ...draft.media, ...marks } });
-                setSection("basic");
-              }}
+              marks={draft.media}
+              onConfirm={(marks) =>
+                setDraft({ ...draft, media: { ...draft.media, ...marks } })
+              }
+              onNext={() => setSection("basic")}
               key={attempt}
               marking={marking}
               videoId={source.videoId}
@@ -170,7 +172,30 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
             videoId={source.videoId}
             playerCredit={verifiedPlayerCredit}
             section={section}
-            onNavigate={setSection}
+            onNavigate={(next) => {
+              if (
+                next === "marks" &&
+                draft.source.kind !== "uploaded" &&
+                draft.source.url !== source.url
+              ) {
+                const media = draft.media;
+                if (
+                  (media.startSeconds !== null ||
+                    media.decisionSeconds !== null ||
+                    media.endSeconds !== null) &&
+                  !window.confirm(
+                    "Replace the recording? This clears its timing marks and media descriptions.",
+                  )
+                )
+                  return;
+                setDraft({
+                  ...draft,
+                  source: { ...draft.source, url: source.url },
+                  media: createEmptyDraft().media,
+                });
+              }
+              setSection(next);
+            }}
           />
         )}
       </fieldset>
@@ -191,21 +216,20 @@ function playerCredit(player: YouTubePlayer, videoId: string) {
 }
 
 function PlaybackCheck({
+  marks,
+  onConfirm,
   onNext,
   marking,
   videoId,
   onReady,
 }: {
-  onNext: (marks: Marks) => void;
+  marks: Marks;
+  onConfirm: (marks: Marks) => void;
+  onNext: () => void;
   marking: boolean;
   videoId: string;
   onReady: (credit: Partial<VideoCredit>) => void;
 }) {
-  const [marks, setMarks] = useState<Marks>({
-    startSeconds: null,
-    decisionSeconds: null,
-    endSeconds: null,
-  });
   const [replay, setReplay] = useState<{
     mode: "setup" | "reveal";
     attempt: number;
@@ -362,11 +386,11 @@ function PlaybackCheck({
           }}
           onNext={() => {
             playback.target.pauseVideo();
-            onNext(marks);
+            onNext();
           }}
           playback={playback}
           marks={marks}
-          onConfirm={setMarks}
+          onConfirm={onConfirm}
         />
       )}
     </div>

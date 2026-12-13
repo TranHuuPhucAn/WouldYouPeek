@@ -40,31 +40,11 @@ export function DecisionFields({ content, onChange, issues }: Props) {
           issues={issues}
           hint="Describe only information available before the pause."
         />
-        <TextField
-          path="question"
-          label="Decision question"
-          value={content.question}
-          onChange={(question) => onChange({ ...content, question })}
-          multiline
+        <SituationFields
+          content={content}
+          onChange={onChange}
           issues={issues}
         />
-        <div className="creator-field-grid">
-          <ListField
-            path="knownFacts"
-            label="Known facts"
-            value={content.knownFacts}
-            onChange={(knownFacts) => onChange({ ...content, knownFacts })}
-            hint="One fact per line. Up to 10 facts, 300 characters each. Add at least one player-visible fact before review or publication. You can save an incomplete draft without one."
-            issues={issues}
-          />
-          <ListField
-            path="unknowns"
-            label="Unknown information"
-            value={content.unknowns}
-            onChange={(unknowns) => onChange({ ...content, unknowns })}
-            issues={issues}
-          />
-        </div>
       </fieldset>
       <ChoiceFields content={content} onChange={onChange} issues={issues} />
     </>
@@ -250,5 +230,62 @@ export function ChoiceFields({
         Add choice
       </button>
     </fieldset>
+  );
+}
+
+export function SituationFields({
+  content,
+  onChange,
+  issues,
+  creating = false,
+}: Props & { creating?: boolean }) {
+  const question = (
+    <TextField
+      path="question"
+      label="Decision question"
+      value={content.question}
+      onChange={(question) => onChange({ ...content, question })}
+      multiline
+      issues={issues}
+    />
+  );
+  const facts = (
+    <>
+      <ListField
+        path="knownFacts"
+        label="Known facts"
+        value={content.knownFacts}
+        onChange={(knownFacts) => onChange({ ...content, knownFacts })}
+        hint={
+          creating
+            ? "One fact per line. Up to 10 facts, 300 characters each."
+            : "One fact per line. Up to 10 facts, 300 characters each. Add at least one player-visible fact before review or publication. You can save an incomplete draft without one."
+        }
+        issues={issues}
+      />
+      <ListField
+        hint={
+          creating
+            ? "Optional. One unknown per line. Up to 10 items, 300 characters each."
+            : undefined
+        }
+        path="unknowns"
+        label="Unknown information"
+        value={content.unknowns}
+        onChange={(unknowns) => onChange({ ...content, unknowns })}
+        issues={issues}
+      />
+    </>
+  );
+  return creating ? (
+    <>
+      {facts}
+      {question}
+    </>
+  ) : (
+    <>
+      {question}
+      <div className="creator-field-grid">{facts}</div>
+    </>
   );
 }

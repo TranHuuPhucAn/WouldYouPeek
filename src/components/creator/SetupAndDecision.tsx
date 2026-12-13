@@ -1,6 +1,6 @@
 import { YouTubeScenarioPlayer } from "../challenge/YouTubeScenarioPlayer";
 import { useState } from "react";
-import { ChoiceFields } from "./DecisionFields";
+import { ChoiceFields, SituationFields } from "./DecisionFields";
 import { DecisionPanel } from "../challenge/DecisionPanel";
 import type { CreatorDraftContent } from "@/contracts/creator";
 import {
@@ -9,7 +9,7 @@ import {
   validatePublishContent,
 } from "@/lib/creator/content";
 import { ScenarioContext } from "../challenge/ScenarioContext";
-import { ListField, TextField } from "./EditorFields";
+import { TextField } from "./EditorFields";
 
 export function SetupAndDecision({
   videoId,
@@ -23,7 +23,9 @@ export function SetupAndDecision({
   const [selected, setSelected] = useState<string | null>(null);
   const [replaying, setReplaying] = useState(false);
   const preview = normalizeDraftContent(content);
-  const issues = validatePublishContent(preview);
+  const issues = validatePublishContent(preview).filter(
+    (issue) => issue.code !== "REQUIRED" || issue.path === "knownFacts",
+  );
   const { media } = content;
   return (
     <div className="creator-field-grid">
@@ -49,33 +51,16 @@ export function SetupAndDecision({
             onChange({ ...content, media: { ...media, decisionAlt } })
           }
         />
-        <ListField
-          path="knownFacts"
-          label="Known facts"
-          value={content.knownFacts}
-          onChange={(knownFacts) => onChange({ ...content, knownFacts })}
+        <SituationFields
+          creating
+          content={content}
+          onChange={onChange}
           issues={issues}
-          hint="One fact per line. Up to 10 facts, 300 characters each."
-        />
-        <ListField
-          path="unknowns"
-          label="Unknown information"
-          value={content.unknowns}
-          onChange={(unknowns) => onChange({ ...content, unknowns })}
-          issues={issues}
-          hint="Optional. One unknown per line. Up to 10 items, 300 characters each."
-        />
-        <TextField
-          path="question"
-          label="Decision question"
-          multiline
-          value={content.question}
-          onChange={(question) => onChange({ ...content, question })}
         />
         <ChoiceFields
           labelsOnly
           content={content}
-          issues={issues.filter((issue) => issue.code !== "REQUIRED")}
+          issues={issues}
           onChange={onChange}
         />
       </div>
@@ -83,6 +68,7 @@ export function SetupAndDecision({
         <p className="eyebrow">Player preview</p>
         {media.startSeconds !== null && media.decisionSeconds !== null && (
           <YouTubeScenarioPlayer
+            decisionAlt={media.decisionAlt}
             setup={{
               kind: "youtube",
               videoId,

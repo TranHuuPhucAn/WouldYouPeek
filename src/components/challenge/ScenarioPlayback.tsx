@@ -73,6 +73,7 @@ export function ScenarioPlayback({
   if (challenge.setup.kind === "youtube")
     return (
       <YouTubeScenarioPlayer
+        decisionAlt={challenge.decision.alt}
         setup={challenge.setup}
         reveal={
           displayedReveal?.kind === "youtube" ? displayedReveal : undefined

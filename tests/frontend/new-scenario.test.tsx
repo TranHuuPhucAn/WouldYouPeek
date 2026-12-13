@@ -831,3 +831,64 @@ it("restores the Decision Point muted and replays only Setup with the same local
   expect(screen.getByRole("radio", { name: "Wait" })).toBeChecked();
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it("keeps descriptions for the same recording and confirms clearing them for another video", async () => {
+  const { players } = await openDecision();
+  fill("Setup description", "First recording");
+  fill("Decision Point description", "First pause");
+  const confirm = vi
+    .spyOn(window, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  function returnToSource() {
+    click(/Back.*Basic information/);
+    click(/Back.*Mark and review/);
+    click(/Back.*Source and round/);
+  }
+  async function replace(url: string) {
+    fill("YouTube URL", url);
+    await act(async () => useVideo());
+    const player = players.at(-1)!;
+    let time = 1;
+    Object.assign(player.target, {
+      getPlayerState: () => 2,
+      getDuration: () => 100,
+      getCurrentTime: () => time,
+      seekTo: vi.fn(),
+    });
+    await play(player);
+    click(/Next.*Mark and review/);
+    return (seconds: number) => {
+      time = seconds;
+      act(() =>
+        player.events.onStateChange({ target: player.target, data: 2 }),
+      );
+    };
+  }
+  returnToSource();
+  await replace("https://www.youtube.com/watch?v=abcdefghijk");
+  expect(confirm).not.toHaveBeenCalled();
+  click(/Next.*Basic information/);
+  await act(async () => click(/Next.*Setup and Decision Point/));
+  expect(screen.getByLabelText("Decision Point description")).toHaveValue(
+    "First pause",
+  );
+  returnToSource();
+  const seek = await replace("https://youtu.be/Z-y_9qK17Ws");
+  expect(screen.getByLabelText("YouTube URL")).toBeVisible();
+  click(/Next.*Mark and review/);
+  for (const [label, seconds] of [
+    ["Setup start", 1],
+    ["Decision Point", 6],
+    ["Continuation end", 10],
+  ] as const) {
+    seek(seconds);
+    click("Set " + label);
+    click("Confirm mark");
+  }
+  click(/Next.*Basic information/);
+  await act(async () => click(/Next.*Setup and Decision Point/));
+  expect(screen.getByLabelText("Setup description")).toHaveValue("");
+  expect(screen.getByLabelText("Decision Point description")).toHaveValue("");
+  confirm.mockRestore();
+});
