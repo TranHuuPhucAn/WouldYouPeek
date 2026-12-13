@@ -10,7 +10,7 @@ type Props = {
   pending: boolean;
   error: string | null;
   onSelect: (id: string) => void;
-  onSubmit: () => void;
+  onSubmit?: () => void;
   onRetry?: () => void;
   onReplay?: () => void;
 };
@@ -30,7 +30,7 @@ export function DecisionPanel({
   const errorId = useId();
 
   useEffect(() => {
-    heading.current?.focus();
+    if (onSubmit) heading.current?.focus();
   }, []);
 
   return (
@@ -51,7 +51,7 @@ export function DecisionPanel({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (selectedOptionId && !pending) onSubmit();
+          if (selectedOptionId && !pending) onSubmit?.();
         }}
       >
         <fieldset
@@ -91,17 +91,19 @@ export function DecisionPanel({
             )}
           </p>
         )}
-        <div className="decision-footer">
-          <span>Choose before seeing the outcome.</span>
-          <button
-            className="button button-primary"
-            disabled={!selectedOptionId || pending}
-            type="submit"
-          >
-            {pending ? "Submitting…" : "Lock in your call"}
-            <span aria-hidden="true">→</span>
-          </button>
-        </div>
+        {onSubmit && (
+          <div className="decision-footer">
+            <span>Choose before seeing the outcome.</span>
+            <button
+              className="button button-primary"
+              disabled={!selectedOptionId || pending}
+              type="submit"
+            >
+              {pending ? "Submitting…" : "Lock in your call"}
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        )}
       </form>
     </section>
   );

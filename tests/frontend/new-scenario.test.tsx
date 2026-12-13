@@ -729,3 +729,105 @@ it("tabs through Basic information and back to the marks without opening a Scena
   await user.keyboard("{Enter}");
   expect(screen.getByText("Setup · 0:10.125 – 0:15")).toBeVisible();
 });
+
+async function openDecision({ timed = false } = {}) {
+  const source = await confirmClips();
+  click(/Next.*Basic information/);
+  fill("Player-visible context", "Your team is rotating.");
+  if (timed) vi.useFakeTimers();
+  await act(async () => click(/Next.*Setup and Decision Point/));
+  return source;
+}
+
+it("previews the two descriptions, context and facts with optional unknowns", async () => {
+  await openDecision();
+  const preview = screen.getByRole("region", { name: "Player preview" });
+  expect(preview).toHaveTextContent("Your team is rotating.");
+  fill("Setup description", "You approach A.");
+  fill("Decision Point description", "The entrance is clear.");
+  fill("Known facts", "   ");
+  expect(
+    screen.getByText(/Include at least one player-visible fact/i),
+  ).toBeVisible();
+  fill("Known facts", "Two teammates remain.");
+  expect(
+    screen.queryByText(/Include at least one player-visible fact/i),
+  ).toBeNull();
+  expect(preview).not.toHaveTextContent("What remains unknown");
+  fill("Unknown information", "Where is the other team?");
+  for (const text of [
+    "You approach A.",
+    "The entrance is clear.",
+    "Two teammates remain.",
+    "Where is the other team?",
+  ])
+    expect(preview).toHaveTextContent(text);
+});
+
+it("tries two to five local choices and keeps the selection with the edited action", async () => {
+  await openDecision();
+  vi.mocked(fetch).mockClear();
+  fill("Decision question", "Where next?");
+  expect(screen.getByRole("heading", { name: "Where next?" })).toBeVisible();
+  fill("Choice 1 label", "Stay");
+  fill("Choice 2 label", "Move");
+  fireEvent.click(screen.getByRole("radio", { name: "Move" }));
+  fill("Choice 2 label", "Rotate");
+  click("Move choice 2 up");
+  expect(screen.getAllByRole("radio")[0]).toBeChecked();
+  expect(screen.getAllByRole("radio")[0]).toHaveAccessibleName("Rotate");
+  expect(
+    screen.getByRole("button", { name: "Remove choice 1" }),
+  ).toBeDisabled();
+  for (let i = 3; i <= 5; i++) click("Add choice");
+  expect(screen.getByRole("button", { name: "Add choice" })).toBeDisabled();
+  click("Remove choice 1");
+  expect(screen.getAllByRole("radio")).toHaveLength(4);
+  expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+  expect(
+    screen.queryByText(/Lock in your call|Debrief|assessment|outcome/i),
+  ).toBeNull();
+  click(/Back.*Basic information/);
+  await act(async () => click(/Next.*Setup and Decision Point/));
+  expect(screen.getByLabelText("Choice 1 label")).toHaveValue("Stay");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("restores the Decision Point muted and replays only Setup with the same local choice", async () => {
+  const { players } = await openDecision({ timed: true });
+  vi.mocked(fetch).mockClear();
+  fill("Choice 1 label", "Wait");
+  fireEvent.click(screen.getByRole("radio", { name: "Wait" }));
+  const { events, target } = players[1];
+  let time = 14.7;
+  Object.assign(target, {
+    getCurrentTime: () => time,
+    getPlayerState: () => 1,
+    seekTo: vi.fn(),
+    unMute: vi.fn(),
+  });
+  act(() => events.onReady({ target }));
+  expect(target.mute).toHaveBeenCalled();
+  expect(target.loadVideoById).toHaveBeenCalledWith({
+    videoId: "abcdefghijk",
+    startSeconds: 14.7,
+    endSeconds: 15,
+  });
+  await play(players[1]);
+  click(/Replay setup/);
+  expect(target.unMute).toHaveBeenCalled();
+  expect(target.loadVideoById).toHaveBeenLastCalledWith({
+    videoId: "abcdefghijk",
+    startSeconds: 10.125,
+    endSeconds: 15,
+  });
+  time = 10.125;
+  await play(players[1]);
+  vi.mocked(target.pauseVideo).mockClear();
+  time = 14.7;
+  act(() => vi.advanceTimersByTime(100));
+  expect(target.pauseVideo).toHaveBeenCalled();
+  expect(screen.getByRole("region", { name: "Decision paused" })).toBeVisible();
+  expect(screen.getByRole("radio", { name: "Wait" })).toBeChecked();
+  expect(fetch).not.toHaveBeenCalled();
+});

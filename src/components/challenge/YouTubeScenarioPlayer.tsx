@@ -84,6 +84,7 @@ export function YouTubeScenarioPlayer({
     [status, setStatus] = useState<Status>("loading"),
     [error, setError] = useState<string | null>(null),
     [attempt, setAttempt] = useState(0);
+  const [pictureReady, setPictureReady] = useState(false);
   const [volume, setVolume] = useState(100);
   const userVolume = useRef<number | null>(null);
   const mutedForFrame = useRef(false);
@@ -141,6 +142,7 @@ export function YouTubeScenarioPlayer({
     let created: YouTubePlayer | null = null;
     let readyTimeout: ReturnType<typeof setTimeout> | undefined;
     setReady(false);
+    setPictureReady(false);
     setError(null);
     setStatus("loading");
     previousMode.current = null;
@@ -213,6 +215,7 @@ export function YouTubeScenarioPlayer({
       )
         running.positioned = true;
       if (!running.positioned) return;
+      if (playing && time >= running.segment.startSeconds) setPictureReady(true);
       if (
         playing &&
         !running.started &&
@@ -493,6 +496,7 @@ export function YouTubeScenarioPlayer({
       <div
         className="youtube-viewport"
         ref={host}
+        style={{ visibility: pictureReady ? "visible" : "hidden" }}
         inert={mode === "decision" || suspended}
       />
       {error ? (

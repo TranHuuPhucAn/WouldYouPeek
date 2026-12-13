@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  createEmptyDraft,
   parseVideoCredit,
   parseYouTubeSource,
   type VideoCredit,
@@ -16,10 +17,14 @@ import {
   type YouTubePlayer,
 } from "@/lib/video/youtube-api";
 
+import { emptyChoice } from "./DecisionFields";
+import { SetupAndDecision } from "./SetupAndDecision";
+
 const sections = {
   source: "01 · Source and round",
   marks: "02 · Mark and review",
   basic: "03 · Basic information",
+  decision: "04 · Setup and Decision Point",
 };
 
 export type CreationSection = keyof typeof sections;
@@ -38,6 +43,10 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
     context: "",
     author: "creator",
   });
+  const [draft, setDraft] = useState(() => ({
+    ...createEmptyDraft(),
+    options: [emptyChoice(), emptyChoice()],
+  }));
   const [url, setUrl] = useState("");
   const [source, setSource] = useState<
     ReturnType<typeof parseYouTubeSource> | undefined
@@ -72,6 +81,32 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
               onClick={() => setSection("marks")}
             >
               ← Back to Mark and review
+            </button>
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => {
+                setDraft({ ...draft, context: basic.context });
+                setSection("decision");
+              }}
+            >
+              Next · Setup and Decision Point →
+            </button>
+          </>
+        )}
+        {section === "decision" && source && (
+          <>
+            <SetupAndDecision
+              videoId={source.videoId}
+              content={draft}
+              onChange={setDraft}
+            />
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setSection("basic")}
+            >
+              ← Back to Basic information
             </button>
           </>
         )}
@@ -115,9 +150,12 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
           </form>
         )}
         {source && (
-          <div hidden={section === "basic"}>
+          <div hidden={!marking && section !== "source"}>
             <PlaybackCheck
-              onNext={() => setSection("basic")}
+              onNext={(marks) => {
+                setDraft({ ...draft, media: { ...draft.media, ...marks } });
+                setSection("basic");
+              }}
               key={attempt}
               marking={marking}
               videoId={source.videoId}
@@ -158,7 +196,7 @@ function PlaybackCheck({
   videoId,
   onReady,
 }: {
-  onNext: () => void;
+  onNext: (marks: Marks) => void;
   marking: boolean;
   videoId: string;
   onReady: (credit: Partial<VideoCredit>) => void;
@@ -322,7 +360,10 @@ function PlaybackCheck({
               mode ? { mode, attempt: (replay?.attempt ?? 0) + 1 } : null,
             );
           }}
-          onNext={onNext}
+          onNext={() => {
+            playback.target.pauseVideo();
+            onNext(marks);
+          }}
           playback={playback}
           marks={marks}
           onConfirm={setMarks}

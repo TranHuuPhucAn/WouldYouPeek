@@ -46,7 +46,7 @@ export function SourceAndRound({
     return () => controller.abort();
   }, [videoId]);
 
-  if (section === "basic") return null;
+  if (section === "basic" || section === "decision") return null;
   if (section === "marks")
     return (
       <button

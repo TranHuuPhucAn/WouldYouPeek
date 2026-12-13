@@ -3804,3 +3804,26 @@ select:focus-visible {
   overflow-x: auto;
   scrollbar-width: none;
 }
+
+.decision-preview {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.decision-preview :is(.section-heading, .video-controls) {
+  flex-wrap: wrap;
+}
+.decision-preview :is(.decision-panel, fieldset) {
+  min-width: 0;
+}
+@media (min-width: 651px) {
+  .decision-preview {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+}
