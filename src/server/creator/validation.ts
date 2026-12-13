@@ -107,18 +107,21 @@ export function parseCreatorCursor(
 ) {
   return parseCursor(value, "creator", status);
 }
-export function parseCreateDraft(value: unknown): CreateDraftRequest {
-  if (!value || typeof value !== "object" || !Object.hasOwn(value, "content"))
-    return parseRequestIdCommand(value);
-  const input = commandObject(value, ["requestId", "content"]);
-  const issues = validatePublishContent(input.content);
+function parseContent(value: unknown, validate: typeof validateDraftContent) {
+  const issues = validate(value);
   if (issues.length)
     throw new ApiError(
       "INVALID_REQUEST",
       "Correct the indicated draft fields.",
       { issues },
     );
-  const content = normalizeDraftContent(input.content as CreatorDraftContent);
+  return normalizeDraftContent(value as CreatorDraftContent);
+}
+export function parseCreateDraft(value: unknown): CreateDraftRequest {
+  if (!value || typeof value !== "object" || !Object.hasOwn(value, "content"))
+    return parseRequestIdCommand(value);
+  const input = commandObject(value, ["requestId", "content"]);
+  const content = parseContent(input.content, validatePublishContent);
   if (content.source.kind === "uploaded")
     throw new ApiError("INVALID_REQUEST", "Choose a YouTube recording.");
   return { requestId: parseUuid(input.requestId), content };
@@ -133,17 +136,10 @@ export function parseSaveDraft(value: unknown): SaveDraftRequest {
     "expectedRevision",
     "content",
   ]);
-  const issues = validateDraftContent(input.content);
-  if (issues.length)
-    throw new ApiError(
-      "INVALID_REQUEST",
-      "Correct the indicated draft fields.",
-      { issues },
-    );
   return {
     requestId: parseUuid(input.requestId),
     expectedRevision: parseRevision(input.expectedRevision),
-    content: normalizeDraftContent(input.content as CreatorDraftContent),
+    content: parseContent(input.content, validateDraftContent),
   };
 }
 export function parseReviewCommand(value: unknown) {

@@ -97,14 +97,15 @@ export function NewScenario({
   onBack,
 }: {
   creatorId?: string;
-  onBack: (created: boolean) => void;
+  onBack: (refresh: boolean) => void;
 }) {
   const key = creatorId && `wyp:creation:v1:${creatorId}`;
   const [initial] = useState(() => recoverCreation(key));
   const [requestId] = useState(() =>
     isUuid(initial.requestId) ? initial.requestId : crypto.randomUUID(),
   );
-  const [created, setCreated] = useState<string>();
+  const [conflict, setConflict] = useState(false);
+  const [createdScenarioId, setCreatedScenarioId] = useState<string>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [url, setUrl] = useState(initial.url);
@@ -123,7 +124,7 @@ export function NewScenario({
   const [draft, setDraft] = useState(initial.draft);
   const [saveFailed, setSaveFailed] = useState(false);
   useEffect(() => {
-    if (!key || created) return;
+    if (!key || createdScenarioId) return;
     try {
       const work: ScenarioCreationState = {
         requestId,
@@ -139,7 +140,17 @@ export function NewScenario({
     } catch {
       setSaveFailed(true);
     }
-  }, [key, requestId, created, section, draft, url, details, score, credit]);
+  }, [
+    key,
+    requestId,
+    createdScenarioId,
+    section,
+    draft,
+    url,
+    details,
+    score,
+    credit,
+  ]);
   const [source, setSource] = useState<
     ReturnType<typeof parseYouTubeSource> | undefined
   >(() => (initial.credit ? parseYouTubeSource(initial.url) : undefined));
@@ -157,6 +168,19 @@ export function NewScenario({
       });
     return () => controller.abort();
   }, [verifiedId]);
+
+  function clearRecovery() {
+    if (!key) return true;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved && JSON.parse(saved).requestId === requestId)
+        localStorage.removeItem(key);
+      return true;
+    } catch {
+      setSaveFailed(true);
+      return false;
+    }
+  }
 
   async function submit() {
     if (pending || !source || !credit || draft.source.kind === "uploaded")
@@ -202,20 +226,16 @@ export function NewScenario({
     setError("");
     try {
       const { scenario } = await createCreatorScenario({ requestId, content });
-      setCreated(scenario.id);
-      if (key) {
-        try {
-          const saved = localStorage.getItem(key);
-          if (saved && JSON.parse(saved).requestId === requestId)
-            localStorage.removeItem(key);
-        } catch {
-          setSaveFailed(true);
-        }
-      }
+      setCreatedScenarioId(scenario.id);
+      clearRecovery();
     } catch (cause) {
+      const conflict =
+        cause instanceof ApiClientError &&
+        cause.code === "IDEMPOTENCY_CONFLICT";
+      setConflict(conflict);
       setError(
-        cause instanceof ApiClientError && cause.code === "IDEMPOTENCY_CONFLICT"
-          ? "This scenario was already created. Open it from your dashboard to make changes."
+        conflict
+          ? "The original draft is on your dashboard. These later changes are only in this browser."
           : cause instanceof ApiClientError
             ? cause.message
             : "Creation wasn’t confirmed. Try again with the same answers.",
@@ -235,13 +255,13 @@ export function NewScenario({
         type="button"
         className="text-button"
         disabled={pending}
-        onClick={() => onBack(!!created)}
+        onClick={() => onBack(!!createdScenarioId || conflict)}
       >
         ← Back to dashboard
       </button>
     </div>
   );
-  if (created)
+  if (createdScenarioId)
     return (
       <>
         {header}
@@ -254,13 +274,13 @@ export function NewScenario({
           <div className="creator-save-actions">
             <Link
               className="button button-secondary"
-              href={`/creator/scenarios/${created}`}
+              href={`/creator/scenarios/${createdScenarioId}`}
             >
               Edit draft
             </Link>
             <Link
               className="button button-primary"
-              href={`/creator/scenarios/${created}/review`}
+              href={`/creator/scenarios/${createdScenarioId}/review`}
             >
               Review scenario
             </Link>
@@ -357,6 +377,17 @@ export function NewScenario({
               <p role="alert" className="field-error">
                 {error}
               </p>
+            )}
+            {conflict && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  if (clearRecovery()) onBack(true);
+                }}
+              >
+                Discard local changes and return to dashboard
+              </button>
             )}
             <button
               type="button"

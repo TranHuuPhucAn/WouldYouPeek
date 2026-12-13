@@ -316,7 +316,7 @@ Each session pins immutable scenario versions. Answers and review checkpoints co
 | `POST /api/account/creator`                            | Verified self-enrollment; empty JSON object.                                    |
 | `GET/PUT /api/account/creator-profile`                 | Verified creator's own public name/revision; writes include request ID and expected revision. |
 | `GET /api/creator/scenarios?status=all&cursor=...`      | Verified creator's own draft/publication summaries.                            |
-| `POST /api/creator/scenarios`                         | `{ requestId }`; create a private draft.                                       |
+| `POST /api/creator/scenarios`                         | `{ requestId, content? }` creates a private draft. Supplied YouTube content must pass the review readiness checks. Omit it for an empty draft. |
 | `GET /api/creator/scenarios/[id]`                     | Owner's current saved draft and publication state.                             |
 | `PUT /api/creator/scenarios/[id]`                     | `{ requestId, expectedRevision, content }`; explicitly save a bounded draft.   |
 | `GET /api/creator/scenarios/[id]/review?revision=...`  | Owner-only preview of the exact saved revision.                                |

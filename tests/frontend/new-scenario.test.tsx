@@ -1147,7 +1147,7 @@ it("keeps unfinished facts that still need correction before submission", async 
   expect(screen.getByLabelText("Known facts")).toHaveValue(text);
 });
 
-it("creates a private draft with manual credit after a lost reply and clears only this creator’s work", async () => {
+async function completeScenario() {
   startScenario("second");
   fill("YouTube URL", "other work");
   cleanup();
@@ -1182,6 +1182,45 @@ it("creates a private draft with manual credit after a lost reply and clears onl
   fill("Choice 1 assessment", "recommended");
   fill("Choice 1 explanation", "Keep cover");
   fill("Reasoning and assumptions", "Assume one remains");
+  fill("Learning takeaway", "Check first");
+}
+
+it("lets the creator discard conflicting local edits after a lost reply without another create", async () => {
+  await completeScenario();
+  const create = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("Lost reply"))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          error: { code: "IDEMPOTENCY_CONFLICT", message: "Already used" },
+        },
+        { status: 409 },
+      ),
+    );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_, init) =>
+      init.method === "POST"
+        ? create()
+        : Response.json({ scenarios: [], nextCursor: null }),
+    ),
+  );
+  await act(async () => click("Create scenario"));
+  fill("Learning takeaway", "Changed after submission");
+  await act(async () => click("Create scenario"));
+  expect(screen.getByLabelText("Learning takeaway")).toHaveValue(
+    "Changed after submission",
+  );
+  await act(async () => click(/Discard local changes/));
+  click(/New scenario/);
+  expect(screen.getByLabelText("YouTube URL")).toHaveValue("");
+  expect(create).toHaveBeenCalledTimes(2);
+});
+
+it("creates a private draft with manual credit after a lost reply and clears only this creator’s work", async () => {
+  await completeScenario();
+  fill("Learning takeaway", "");
   const submissions: RequestInit[] = [];
   const scenario = creatorSnapshot();
   vi.stubGlobal(

@@ -8,6 +8,7 @@ import {
 import {
   REVIEW_CHECKLIST_KEYS,
   type CreatorDraftContent,
+  type CreatorMutationResponse,
   type ReviewChecklist,
 } from "@/contracts/creator";
 import type { SessionSnapshot, SessionTarget } from "@/contracts/session";
@@ -302,9 +303,31 @@ export async function sampleRequest(
     fail("INVALID_REQUEST", "Unsupported sample operation.", 404);
   const body = input as Command;
   return changeState((state) => {
-    const scope = path.pathname;
+    const creating = isCreator && !id;
+    const scope = creating
+      ? `${path.pathname}#${body.requestId}`
+      : path.pathname;
     const last = state.lastCommands[scope];
-    if (last && last.requestId === body.requestId) return last.result;
+    if (last && last.requestId === body.requestId) {
+      if (!creating) return last.result;
+      const receipt = last.result as CreatorMutationResponse;
+      const content = body.content
+        ? normalizeDraftContent(body.content)
+        : createEmptyDraft();
+      if (
+        JSON.stringify(content) !==
+        JSON.stringify(receipt.scenario.draft.content)
+      )
+        fail(
+          "IDEMPOTENCY_CONFLICT",
+          "This request already created a different draft.",
+        );
+      return {
+        ...receipt,
+        replayed: true,
+        scenario: state.drafts[receipt.scenario.id],
+      };
+    }
     const now = new Date().toISOString();
     const result = isCreator
       ? creatorCommand(state, id, action, method, body, now)
