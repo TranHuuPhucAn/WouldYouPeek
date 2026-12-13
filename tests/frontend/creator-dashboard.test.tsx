@@ -11,6 +11,7 @@ import { CreatorStatus } from "@/components/creator/CreatorStatus";
 import * as api from "@/lib/client/creator-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { creatorSummary, commandId, when } from "./creator-fixtures";
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/client/creator-api", () => ({
   listCreatorScenarios: vi.fn(),
 }));

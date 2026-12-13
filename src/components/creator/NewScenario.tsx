@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { isUuid } from "@/lib/validation";
 import { ApiClientError } from "@/lib/client/api-response";
 import type { CreatorDraftContent } from "@/contracts/creator";
@@ -99,6 +100,7 @@ export function NewScenario({
   creatorId?: string;
   onBack: (refresh: boolean) => void;
 }) {
+  const router = useRouter();
   const key = creatorId && `wyp:creation:v1:${creatorId}`;
   const [initial] = useState(() => recoverCreation(key));
   const [requestId] = useState(() =>
@@ -228,6 +230,8 @@ export function NewScenario({
       const { scenario } = await createCreatorScenario({ requestId, content });
       setCreatedScenarioId(scenario.id);
       clearRecovery();
+      // Browser Back from edit or review can reuse the pre-creation dashboard.
+      router.refresh();
     } catch (cause) {
       const conflict =
         cause instanceof ApiClientError &&

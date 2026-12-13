@@ -17,6 +17,9 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { CreatorDashboard } from "@/components/creator/CreatorDashboard";
 
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
 function startScenario(creatorId = "first") {
   render(
     <CreatorDashboard
@@ -1259,6 +1262,7 @@ it("creates a private draft with manual credit after a lost reply and clears onl
     scenario.draft.content.options[1].id,
   );
   expect(screen.getByText(/private draft/i)).toBeVisible();
+  expect(refresh).toHaveBeenCalledTimes(1);
   for (const [name, suffix] of [
     ["Edit draft", ""],
     ["Review scenario", "/review"],
