@@ -574,7 +574,7 @@ function PlaybackCheck({
             onReady({ target }) {
               if (disposed) return;
               target.getIframe().title = "YouTube source recording";
-              target.mute?.();
+              // YouTube can enable captions automatically when playback starts silent.
               target.playVideo();
             },
             onStateChange({ target, data }) {

@@ -68,6 +68,7 @@ function installPlayer() {
         const target = {
           getIframe: () => frame,
           mute: vi.fn(),
+          setVolume: vi.fn(),
           playVideo: vi.fn(),
           loadVideoById: vi.fn(),
           pauseVideo: vi.fn(),
@@ -125,6 +126,16 @@ it.each([
     );
   },
 );
+
+it("preserves YouTube audio settings so silent playback does not trigger captions", async () => {
+  const {
+    players: [{ target, events }],
+  } = await startCheck();
+  act(() => events.onReady({ target }));
+  expect(target.playVideo).toHaveBeenCalled();
+  expect(target.mute).not.toHaveBeenCalled();
+  expect(target.setVolume).not.toHaveBeenCalled();
+});
 
 it("reports a playback failure separately and ignores late events after retry", async () => {
   const { players, input, url } = await startCheck();
