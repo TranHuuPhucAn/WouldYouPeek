@@ -4,7 +4,7 @@ import type {
   YouTubeEvents,
   YouTubePlayer,
 } from "@/lib/video/youtube-api";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CreatorDashboard } from "@/components/creator/CreatorDashboard";
 
@@ -892,4 +892,132 @@ it("keeps descriptions for the same recording and confirms clearing them for ano
   expect(screen.getByLabelText("Setup description")).toHaveValue("");
   expect(screen.getByLabelText("Decision Point description")).toHaveValue("");
   confirm.mockRestore();
+});
+
+async function openResult(timed = false) {
+  const source = await openDecision();
+  fill("Choice 1 label", "Stay");
+  fill("Choice 2 label", "Move");
+  if (timed) vi.useFakeTimers();
+  await act(async () => click(/Next.*Continuation and Result/));
+  return source;
+}
+
+it("keeps assessments with actions and clears a removed observation", async () => {
+  await openResult();
+  const user = userEvent.setup();
+  fill("Continuation description", "A rotation");
+  await user.selectOptions(
+    screen.getByLabelText("Observed pro choice"),
+    "Move",
+  );
+  fill("Choice 2 assessment", "risky");
+  fill("Choice 2 explanation", "Exposed");
+  await act(async () => click(/Back.*Setup and Decision Point/));
+  fill("Choice 2 label", "Rotate");
+  click("Move choice 2 up");
+  click("Add choice");
+  await act(async () => click(/Next.*Continuation and Result/));
+  expect(screen.getByLabelText("Observed pro choice")).toHaveDisplayValue(
+    "Rotate",
+  );
+  expect(screen.getByLabelText("Choice 1 assessment")).toHaveDisplayValue(
+    "Risky",
+  );
+  expect(screen.getByLabelText("Choice 1 explanation")).toHaveValue("Exposed");
+  await act(async () => click(/Back.*Setup and Decision Point/));
+  click("Remove choice 1");
+  await act(async () => click(/Next.*Continuation and Result/));
+  expect(screen.getByLabelText("Observed pro choice")).toHaveValue("");
+  expect(screen.getByLabelText("Choice 1 assessment")).toHaveValue("");
+});
+
+it("compares local samples independently of judgment and previews the authored Debrief", async () => {
+  await openResult();
+  vi.mocked(fetch).mockClear();
+  const user = userEvent.setup();
+  await user.selectOptions(
+    screen.getByLabelText("Observed pro choice"),
+    "Move",
+  );
+  fill("What the pro actually did", "Rotated early");
+  fill("Recorded outcome", "The site fell");
+  fill("Choice 1 assessment", "recommended");
+  fill("Choice 1 explanation", "Keep cover");
+  fill("Choice 2 assessment", "risky");
+  fill("Choice 2 explanation", "Exposed");
+  fill("Choice 2 risks", "No cover");
+  fill("Choice 2: defensible when", "Time is short");
+  fill("Reasoning and assumptions", "Assume one remains");
+  fill("Analysis limitations", "No audio");
+  fill("Learning takeaway", "Check before moving");
+  const results = screen.getByRole("region", { name: "Results" });
+  const rows = within(results).getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("StayPreferredYou");
+  expect(rows[1]).toHaveTextContent("MoveRiskyPro");
+  await user.selectOptions(
+    screen.getByLabelText("Sample Locked Choice"),
+    "Move",
+  );
+  expect(rows[1]).toHaveTextContent("MoveRiskyYouPro");
+  expect(rows[0]).not.toHaveTextContent("You");
+  click("Continue");
+  const review = within(
+    screen.getByRole("region", { name: "Answer feedback" }),
+  );
+  for (const name of [
+    "Conditions & risks",
+    "Deeper reasoning & limitations",
+    "What remains uncertain",
+    "Recorded outcome",
+  ])
+    fireEvent.click(review.getByText(name));
+  for (const text of [
+    "Rotated early",
+    "The site fell",
+    "Keep cover",
+    "Exposed",
+    "No cover",
+    "Time is short",
+    "Assume one remains",
+    "No audio",
+    "Check before moving",
+  ])
+    expect(review.getByText(text)).toBeVisible();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("replays the confirmed Continuation and keeps Results through skips and player failure", async () => {
+  const { players } = await openResult(true);
+  const { target, events } = players[2];
+  let time = 14.7;
+  Object.assign(target, {
+    getCurrentTime: () => time,
+    getPlayerState: () => 1,
+    seekTo: vi.fn(),
+    unMute: vi.fn(),
+  });
+  act(() => events.onReady({ target }));
+  await play(players[2]);
+  const clip = { videoId: "abcdefghijk", startSeconds: 15, endSeconds: 25 };
+  click("Replay continuation");
+  expect(target.loadVideoById).toHaveBeenLastCalledWith(clip);
+  click("Skip to results");
+  expect(screen.getByRole("heading", { name: "Results" })).toBeVisible();
+  click("Replay continuation");
+  time = 16;
+  await play(players[2]);
+  vi.mocked(target.pauseVideo).mockClear();
+  click("Skip to results");
+  expect(target.pauseVideo).toHaveBeenCalled();
+  click("Replay continuation");
+  await play(players[2]);
+  time = 25;
+  act(() => vi.advanceTimersByTime(100));
+  expect(screen.getByRole("heading", { name: "Results" })).toBeVisible();
+  click("Replay continuation");
+  expect(target.loadVideoById).toHaveBeenLastCalledWith(clip);
+  act(() => events.onError({ target, data: 100 }));
+  click("Skip to results");
+  expect(screen.getByRole("heading", { name: "Results" })).toBeVisible();
 });

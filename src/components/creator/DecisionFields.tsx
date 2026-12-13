@@ -67,7 +67,8 @@ export function ChoiceFields({
   onChange,
   issues,
   labelsOnly = false,
-}: Props & { labelsOnly?: boolean }) {
+  assessmentsOnly = false,
+}: Props & { labelsOnly?: boolean; assessmentsOnly?: boolean }) {
   function updateOption(
     id: string,
     patch: Partial<CreatorDraftContent["options"][number]>,
@@ -107,7 +108,11 @@ export function ChoiceFields({
   return (
     <fieldset className="creator-section" id={fieldId("options")} tabIndex={-1}>
       <legend>
-        {labelsOnly ? "Choices" : "04 · Choices and alternatives"}
+        {assessmentsOnly
+          ? "Choice assessments"
+          : labelsOnly
+            ? "Choices"
+            : "04 · Choices and alternatives"}
       </legend>
       {labelsOnly ? (
         <p>Write two to five different actions.</p>
@@ -124,45 +129,56 @@ export function ChoiceFields({
           aria-label={`Choice ${index + 1}`}
         >
           <div className="creator-option-heading">
-            <h3>Choice {index + 1}</h3>
-            <div className="creator-option-actions">
-              <button
-                type="button"
-                className="text-button"
-                disabled={index === 0}
-                onClick={() => moveOption(option.id, -1)}
-                aria-label={`Move choice ${index + 1} up`}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                className="text-button"
-                disabled={index === content.options.length - 1}
-                onClick={() => moveOption(option.id, 1)}
-                aria-label={`Move choice ${index + 1} down`}
-              >
-                ↓
-              </button>
-              <button
-                type="button"
-                className="text-button"
-                disabled={labelsOnly && content.options.length <= 2}
-                onClick={() => removeOption(option.id)}
-              >
-                Remove choice {index + 1}
-              </button>
-            </div>
+            <h3>
+              Choice {index + 1}
+              {assessmentsOnly && option.label && " · " + option.label}
+            </h3>
+            {!assessmentsOnly && (
+              <div className="creator-option-actions">
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={index === 0}
+                  onClick={() => moveOption(option.id, -1)}
+                  aria-label={`Move choice ${index + 1} up`}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={index === content.options.length - 1}
+                  onClick={() => moveOption(option.id, 1)}
+                  aria-label={`Move choice ${index + 1} down`}
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={labelsOnly && content.options.length <= 2}
+                  onClick={() => removeOption(option.id)}
+                >
+                  Remove choice {index + 1}
+                </button>
+              </div>
+            )}
           </div>
-          <div className={labelsOnly ? undefined : "creator-field-grid"}>
-            <TextField
-              path={`options.${index}.label`}
-              label={`Choice ${index + 1} label`}
-              value={option.label}
-              onChange={(label) => updateOption(option.id, { label })}
-              maxLength={160}
-              issues={issues}
-            />
+          <div
+            className={
+              labelsOnly || assessmentsOnly ? undefined : "creator-field-grid"
+            }
+          >
+            {!assessmentsOnly && (
+              <TextField
+                path={`options.${index}.label`}
+                label={`Choice ${index + 1} label`}
+                value={option.label}
+                onChange={(label) => updateOption(option.id, { label })}
+                maxLength={160}
+                issues={issues}
+              />
+            )}
             {!labelsOnly && (
               <SelectField
                 path={`options.${index}.assessment`}
@@ -221,14 +237,16 @@ export function ChoiceFields({
           )}
         </section>
       ))}
-      <button
-        type="button"
-        className="button button-secondary"
-        onClick={addOption}
-        disabled={content.options.length >= 5}
-      >
-        Add choice
-      </button>
+      {!assessmentsOnly && (
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={addOption}
+          disabled={content.options.length >= 5}
+        >
+          Add choice
+        </button>
+      )}
     </fieldset>
   );
 }

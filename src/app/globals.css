@@ -3840,3 +3840,17 @@ select:focus-visible {
     overflow-y: auto;
   }
 }
+.decision-preview .recorded-stage:not(:fullscreen) {
+  margin-inline: 0;
+}
+.continuation-fields {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.continuation-fields .creator-section {
+  padding-inline: 0;
+  border: 0;
+}
+.continuation-fields .creator-field-grid {
+  grid-template-columns: minmax(0, 1fr);
+}

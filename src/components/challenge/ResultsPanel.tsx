@@ -17,7 +17,9 @@ export function ResultsPanel({
   onContinue,
 }: {
   options: ChallengeOption[];
-  answer: AnswerResponse;
+  answer: Pick<AnswerResponse, "selectedOptionId" | "observedAction"> & {
+    optionFeedback: { optionId: string; assessment: Assessment | null }[];
+  };
   onContinue: () => void;
 }) {
   const headingId = useId();

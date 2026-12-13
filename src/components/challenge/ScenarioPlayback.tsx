@@ -25,8 +25,8 @@ export function ScenarioPlayback({
   onReadAnalysis,
   setupPlayLabel,
 }: {
-  challenge: ChallengeDetail;
-  answer?: AnswerResponse | null;
+  challenge: Pick<ChallengeDetail, "setup" | "decision">;
+  answer?: Pick<AnswerResponse, "reveal"> | null;
   mode: PlaybackMode;
   context?: PlaybackContext;
   analysisVisible: boolean;

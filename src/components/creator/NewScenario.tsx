@@ -19,12 +19,14 @@ import {
 } from "@/lib/video/youtube-api";
 
 import { emptyChoice } from "./DecisionFields";
+import { ContinuationAndResult } from "./ContinuationAndResult";
 import { SetupAndDecision } from "./SetupAndDecision";
 
 const sections = {
   source: "01 · Source and round",
   marks: "02 · Mark and review",
   basic: "03 · Basic information",
+  result: "05 · Continuation and Result",
   decision: "04 · Setup and Decision Point",
 };
 
@@ -87,7 +89,11 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
               type="button"
               className="button button-primary"
               onClick={() => {
-                setDraft({ ...draft, context: basic.context });
+                setDraft({
+                  ...draft,
+                  context: basic.context,
+                  analysis: { ...draft.analysis, author: basic.author },
+                });
                 setSection("decision");
               }}
             >
@@ -108,6 +114,30 @@ export function NewScenario({ onBack }: { onBack: () => void }) {
               onClick={() => setSection("basic")}
             >
               ← Back to Basic information
+            </button>
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => setSection("result")}
+            >
+              Next · Continuation and Result →
+            </button>
+          </>
+        )}
+        {section === "result" && source && (
+          <>
+            <ContinuationAndResult
+              content={draft}
+              onChange={setDraft}
+              videoId={source.videoId}
+              player={details.player}
+            />
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setSection("decision")}
+            >
+              ← Back to Setup and Decision Point
             </button>
           </>
         )}

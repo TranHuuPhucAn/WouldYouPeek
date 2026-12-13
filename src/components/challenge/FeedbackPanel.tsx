@@ -7,7 +7,14 @@ import type {
   OptionFeedback,
 } from "@/contracts/challenge";
 
-export function assessmentLabel(assessment: Assessment, isProScenario = true) {
+type DraftFeedback = Omit<OptionFeedback, "assessment"> & {
+  assessment: Assessment | null;
+};
+export function assessmentLabel(
+  assessment: Assessment | null,
+  isProScenario = true,
+) {
+  if (!assessment) return "Awaiting assessment";
   if (!isProScenario) return assessment;
   return {
     recommended: "Preferred under these assumptions",
@@ -19,7 +26,7 @@ function Conditions({
   feedback,
   headingLevel = 4,
 }: {
-  feedback: OptionFeedback;
+  feedback: DraftFeedback;
   headingLevel?: 3 | 4;
 }) {
   const Heading = headingLevel === 3 ? "h3" : "h4";
@@ -55,8 +62,20 @@ export function FeedbackPanel({
   headingRef,
   expandOptions = false,
 }: {
-  challenge: ChallengeDetail;
-  answer: AnswerResponse;
+  challenge: Pick<ChallengeDetail, "options" | "mediaStatus"> & {
+    source?: { player: string };
+  };
+  answer: Omit<
+    AnswerResponse,
+    | "challengeId"
+    | "contentVersion"
+    | "reveal"
+    | "selectedAssessment"
+    | "optionFeedback"
+  > & {
+    selectedAssessment: Assessment | null;
+    optionFeedback: DraftFeedback[];
+  };
   headingId?: string;
   headingRef?: Ref<HTMLHeadingElement>;
   expandOptions?: boolean;
@@ -101,7 +120,10 @@ export function FeedbackPanel({
           <p className="chosen-call">{selected?.label}</p>
           <span className={`assessment ${answer.selectedAssessment}`}>
             Your decision:{" "}
-            {assessmentLabel(answer.selectedAssessment, hasComparison)}
+            {assessmentLabel(
+              answer.selectedAssessment,
+              hasComparison || !!challenge.source,
+            )}
           </span>
         </div>
         {hasComparison && (
@@ -132,12 +154,14 @@ export function FeedbackPanel({
       {selectedFeedback && (
         <p className="selected-explanation">{selectedFeedback.explanation}</p>
       )}
-      {hasComparison && !answer.recommendedOptionIds.length && (
-        <p className="conditional-note">
-          There is no single preferred answer here. Compare the conditions that
-          make each choice defensible.
-        </p>
-      )}
+      {hasComparison &&
+        answer.optionFeedback.every((f) => f.assessment) &&
+        !answer.recommendedOptionIds.length && (
+          <p className="conditional-note">
+            There is no single preferred answer here. Compare the conditions
+            that make each choice defensible.
+          </p>
+        )}
       <div className="debrief-details">
         {selectedFeedback &&
           (!!selectedFeedback.acceptableWhen?.length ||
@@ -162,7 +186,10 @@ export function FeedbackPanel({
                       }
                     </h3>
                     <span className={`assessment ${feedback.assessment}`}>
-                      {assessmentLabel(feedback.assessment, hasComparison)}
+                      {assessmentLabel(
+                        feedback.assessment,
+                        hasComparison || !!challenge.source,
+                      )}
                     </span>
                   </div>
                   <p>{feedback.explanation}</p>
