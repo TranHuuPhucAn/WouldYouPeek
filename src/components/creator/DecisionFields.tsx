@@ -7,52 +7,6 @@ type Props = {
   issues: ValidationIssue[];
 };
 export function DecisionFields({ content, onChange, issues }: Props) {
-  function updateOption(
-    id: string,
-    patch: Partial<CreatorDraftContent["options"][number]>,
-  ) {
-    onChange({
-      ...content,
-      options: content.options.map((option) =>
-        option.id === id ? { ...option, ...patch } : option,
-      ),
-    });
-  }
-  function addOption() {
-    if (content.options.length < 5)
-      onChange({
-        ...content,
-        options: [
-          ...content.options,
-          {
-            id: crypto.randomUUID(),
-            label: "",
-            assessment: null,
-            explanation: "",
-            acceptableWhen: [],
-            risks: [],
-          },
-        ],
-      });
-  }
-  function removeOption(id: string) {
-    onChange({
-      ...content,
-      options: content.options.filter((option) => option.id !== id),
-      observedAction:
-        content.observedAction.optionId === id
-          ? { ...content.observedAction, optionId: null }
-          : content.observedAction,
-    });
-  }
-  function moveOption(id: string, direction: number) {
-    const options = [...content.options],
-      index = options.findIndex((option) => option.id === id),
-      next = index + direction;
-    if (index < 0 || next < 0 || next >= options.length) return;
-    [options[index], options[next]] = [options[next], options[index]];
-    onChange({ ...content, options });
-  }
   return (
     <>
       <fieldset className="creator-section">
@@ -86,50 +40,105 @@ export function DecisionFields({ content, onChange, issues }: Props) {
           issues={issues}
           hint="Describe only information available before the pause."
         />
-        <TextField
-          path="question"
-          label="Decision question"
-          value={content.question}
-          onChange={(question) => onChange({ ...content, question })}
-          multiline
+        <SituationFields
+          content={content}
+          onChange={onChange}
           issues={issues}
         />
-        <div className="creator-field-grid">
-          <ListField
-            path="knownFacts"
-            label="Known facts"
-            value={content.knownFacts}
-            onChange={(knownFacts) => onChange({ ...content, knownFacts })}
-            hint="One fact per line. Up to 10 facts, 300 characters each. Add at least one player-visible fact before review or publication. You can save an incomplete draft without one."
-            issues={issues}
-          />
-          <ListField
-            path="unknowns"
-            label="Unknown information"
-            value={content.unknowns}
-            onChange={(unknowns) => onChange({ ...content, unknowns })}
-            issues={issues}
-          />
-        </div>
       </fieldset>
-      <fieldset
-        className="creator-section"
-        id={fieldId("options")}
-        tabIndex={-1}
-      >
-        <legend>04 · Choices and alternatives</legend>
+      <ChoiceFields content={content} onChange={onChange} issues={issues} />
+    </>
+  );
+}
+
+export function emptyChoice(): CreatorDraftContent["options"][number] {
+  return {
+    id: crypto.randomUUID(),
+    label: "",
+    assessment: null,
+    explanation: "",
+    acceptableWhen: [],
+    risks: [],
+  };
+}
+
+export function choiceLabel(label: string, index: number) {
+  return label.trim() || `Choice ${index + 1}`;
+}
+
+export function ChoiceFields({
+  content,
+  onChange,
+  issues,
+  mode = "all",
+}: Props & { mode?: "all" | "labels" | "assessments" }) {
+  const labelsOnly = mode === "labels";
+  const assessmentsOnly = mode === "assessments";
+  function updateOption(
+    id: string,
+    patch: Partial<CreatorDraftContent["options"][number]>,
+  ) {
+    onChange({
+      ...content,
+      options: content.options.map((option) =>
+        option.id === id ? { ...option, ...patch } : option,
+      ),
+    });
+  }
+  function addOption() {
+    if (content.options.length < 5)
+      onChange({
+        ...content,
+        options: [...content.options, emptyChoice()],
+      });
+  }
+  function removeOption(id: string) {
+    onChange({
+      ...content,
+      options: content.options.filter((option) => option.id !== id),
+      observedAction:
+        content.observedAction.optionId === id
+          ? { ...content.observedAction, optionId: null }
+          : content.observedAction,
+    });
+  }
+  function moveOption(id: string, direction: number) {
+    const options = [...content.options],
+      index = options.findIndex((option) => option.id === id),
+      next = index + direction;
+    if (index < 0 || next < 0 || next >= options.length) return;
+    [options[index], options[next]] = [options[next], options[index]];
+    onChange({ ...content, options });
+  }
+  return (
+    <fieldset className="creator-section" id={fieldId("options")} tabIndex={-1}>
+      <legend>
+        {assessmentsOnly
+          ? "Choice assessments"
+          : labelsOnly
+            ? "Choices"
+            : "04 · Choices and alternatives"}
+      </legend>
+      {labelsOnly ? (
+        <p>Write two to five different actions.</p>
+      ) : (
         <p>
           Publish with two to five choices. Assess each independently; the pro’s
           choice need not be the preferred one.
         </p>
-        {content.options.map((option, index) => (
-          <section
-            className="creator-option"
-            key={option.id}
-            aria-label={`Choice ${index + 1}`}
-          >
-            <div className="creator-option-heading">
-              <h3>Choice {index + 1}</h3>
+      )}
+      {content.options.map((option, index) => (
+        <section
+          className="creator-option"
+          key={option.id}
+          aria-label={`Choice ${index + 1}`}
+        >
+          <div className="creator-option-heading">
+            <h3>
+              Choice {index + 1}
+              {assessmentsOnly && option.label && " · " + option.label}
+            </h3>
+            {!assessmentsOnly && (
               <div className="creator-option-actions">
                 <button
                   type="button"
@@ -152,13 +161,16 @@ export function DecisionFields({ content, onChange, issues }: Props) {
                 <button
                   type="button"
                   className="text-button"
+                  disabled={labelsOnly && content.options.length <= 2}
                   onClick={() => removeOption(option.id)}
                 >
                   Remove choice {index + 1}
                 </button>
               </div>
-            </div>
-            <div className="creator-field-grid">
+            )}
+          </div>
+          <div className={mode === "all" ? "creator-field-grid" : undefined}>
+            {!assessmentsOnly && (
               <TextField
                 path={`options.${index}.label`}
                 label={`Choice ${index + 1} label`}
@@ -167,6 +179,8 @@ export function DecisionFields({ content, onChange, issues }: Props) {
                 maxLength={160}
                 issues={issues}
               />
+            )}
+            {!labelsOnly && (
               <SelectField
                 path={`options.${index}.assessment`}
                 label={`Choice ${index + 1} assessment`}
@@ -187,38 +201,44 @@ export function DecisionFields({ content, onChange, issues }: Props) {
                 ]}
                 issues={issues}
               />
-            </div>
-            <TextField
-              path={`options.${index}.explanation`}
-              label={`Choice ${index + 1} explanation`}
-              value={option.explanation}
-              onChange={(explanation) =>
-                updateOption(option.id, { explanation })
-              }
-              multiline
-              maxLength={4000}
-              issues={issues}
-            />
-            <div className="creator-field-grid">
-              <ListField
-                path={`options.${index}.acceptableWhen`}
-                label={`Choice ${index + 1}: defensible when`}
-                value={option.acceptableWhen}
-                onChange={(acceptableWhen) =>
-                  updateOption(option.id, { acceptableWhen })
+            )}
+          </div>
+          {!labelsOnly && (
+            <>
+              <TextField
+                path={`options.${index}.explanation`}
+                label={`Choice ${index + 1} explanation`}
+                value={option.explanation}
+                onChange={(explanation) =>
+                  updateOption(option.id, { explanation })
                 }
+                multiline
+                maxLength={4000}
                 issues={issues}
               />
-              <ListField
-                path={`options.${index}.risks`}
-                label={`Choice ${index + 1} risks`}
-                value={option.risks}
-                onChange={(risks) => updateOption(option.id, { risks })}
-                issues={issues}
-              />
-            </div>
-          </section>
-        ))}
+              <div className="creator-field-grid">
+                <ListField
+                  path={`options.${index}.acceptableWhen`}
+                  label={`Choice ${index + 1}: defensible when`}
+                  value={option.acceptableWhen}
+                  onChange={(acceptableWhen) =>
+                    updateOption(option.id, { acceptableWhen })
+                  }
+                  issues={issues}
+                />
+                <ListField
+                  path={`options.${index}.risks`}
+                  label={`Choice ${index + 1} risks`}
+                  value={option.risks}
+                  onChange={(risks) => updateOption(option.id, { risks })}
+                  issues={issues}
+                />
+              </div>
+            </>
+          )}
+        </section>
+      ))}
+      {!assessmentsOnly && (
         <button
           type="button"
           className="button button-secondary"
@@ -227,7 +247,64 @@ export function DecisionFields({ content, onChange, issues }: Props) {
         >
           Add choice
         </button>
-      </fieldset>
+      )}
+    </fieldset>
+  );
+}
+
+export function SituationFields({
+  content,
+  onChange,
+  issues,
+  creating = false,
+}: Props & { creating?: boolean }) {
+  const question = (
+    <TextField
+      path="question"
+      label="Decision question"
+      value={content.question}
+      onChange={(question) => onChange({ ...content, question })}
+      multiline
+      issues={issues}
+    />
+  );
+  const facts = (
+    <>
+      <ListField
+        path="knownFacts"
+        label="Known facts"
+        value={content.knownFacts}
+        onChange={(knownFacts) => onChange({ ...content, knownFacts })}
+        hint={
+          creating
+            ? "One fact per line. Up to 10 facts, 300 characters each."
+            : "One fact per line. Up to 10 facts, 300 characters each. Add at least one player-visible fact before review or publication. You can save an incomplete draft without one."
+        }
+        issues={issues}
+      />
+      <ListField
+        hint={
+          creating
+            ? "Optional. One unknown per line. Up to 10 items, 300 characters each."
+            : undefined
+        }
+        path="unknowns"
+        label="Unknown information"
+        value={content.unknowns}
+        onChange={(unknowns) => onChange({ ...content, unknowns })}
+        issues={issues}
+      />
+    </>
+  );
+  return creating ? (
+    <>
+      {facts}
+      {question}
+    </>
+  ) : (
+    <>
+      {question}
+      <div className="creator-field-grid">{facts}</div>
     </>
   );
 }

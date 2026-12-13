@@ -117,7 +117,10 @@ export type CreatorReviewPreview = {
   challenge: ChallengeDetail;
   feedbackByOption: Record<string, AnswerResponse>;
 };
-export type CreateDraftRequest = { requestId: string };
+export type CreateDraftRequest = {
+  requestId: string;
+  content?: CreatorDraftContent;
+};
 export type CreatorCommand = { requestId: string; expectedRevision: number };
 export type SaveDraftRequest = CreatorCommand & {
   content: CreatorDraftContent;

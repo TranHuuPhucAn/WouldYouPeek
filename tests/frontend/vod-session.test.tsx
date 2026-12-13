@@ -116,6 +116,9 @@ it("resumes a standalone attempt at this tab’s Decision Point or pauses at the
   );
 
   const attempt = render(openAttempt());
+  expect(
+    screen.getByRole("region", { name: "Watch the setup" }),
+  ).toHaveAccessibleDescription(setup.alt);
   const play = screen.getByRole("button", { name: "Play setup" });
   await waitFor(() => expect(play).toBeEnabled());
   await userEvent.click(play);
@@ -126,6 +129,9 @@ it("resumes a standalone attempt at this tab’s Decision Point or pauses at the
   attempt.unmount();
 
   const sameTab = render(openAttempt());
+  expect(
+    screen.getByRole("region", { name: "Decision paused" }),
+  ).toHaveAccessibleDescription(challenge.decision.alt);
   expect(
     screen.getByRole("button", { name: "Lock in your call" }),
   ).toBeVisible();

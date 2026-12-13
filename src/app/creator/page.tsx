@@ -28,6 +28,7 @@ export default async function CreatorPage() {
       ) : initial && viewer ? (
         <CreatorDashboard
           key={viewer.id}
+          creatorId={viewer.id}
           initial={initial}
           capabilities={capabilities}
         />

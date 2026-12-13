@@ -157,7 +157,7 @@ export function ticketReview(ticket) {
 
 async function interact({ browser, docker, target, env, pages, signal, run }) {
   const cli = (...args) => docker(["exec", browser, "playwright-cli", ...args]);
-  await cli("open", "--browser=firefox");
+  await cli("open", "--browser=firefox", "--config=/review/cli.config.json");
   const accounts = new Set();
   let screenshot = 0;
 

@@ -92,6 +92,16 @@ describe("creator publication and selected learning through real Next HTTP route
     scenario = result.data.scenario;
   }
 
+  it("limits YouTube credits to creators and a single video ID", async () => {
+    const credit = "/api/creator/youtube?videoId=Z-y_9qK17Ws";
+    expect((await api(null, credit)).response.status).toBe(401);
+    expect((await api(learner, credit)).response.status).toBe(403);
+    expect((await api(creator, credit + ",abcdefghijk")).response.status).toBe(
+      400,
+    );
+    expect((await api(creator, credit)).response.status).toBe(200);
+  });
+
   it("requires verified creator identity and keeps missing/foreign drafts indistinguishable", async () => {
     expect((await api(null, "/api/creator/scenarios")).response.status).toBe(
       401,

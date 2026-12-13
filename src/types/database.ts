@@ -192,6 +192,9 @@ isOneToOne: false
 "create_creator_video":
 { Args: { "p_byte_size": number,"p_content_fingerprint": string,"p_file_name": string,"p_mime_type": string,"p_request_id": string }; Returns: Json
                            },
+"create_populated_scenario":
+{ Args: { "p_content": Json,"p_request_id": string }; Returns: Json
+                           },
 "create_scenario_report":
 { Args: { "p_category": string,"p_detail": string,"p_request_id": string,"p_target": Json }; Returns: Json
                            },

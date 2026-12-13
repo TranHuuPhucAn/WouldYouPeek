@@ -2176,6 +2176,30 @@ fieldset:disabled input {
 .creator-section > p {
   margin-bottom: 22px;
 }
+.scenario-source-preview {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+  margin-top: 22px;
+  margin-bottom: 22px;
+  line-height: 1.5;
+}
+.scenario-score > div {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.scenario-score label {
+  display: grid;
+  gap: 6px;
+  width: 6rem;
+}
+.scenario-score span,
+.scenario-score strong {
+  line-height: 50px;
+  color: var(--mint);
+}
 .creator-field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3779,4 +3803,54 @@ select:focus-visible {
   gap: 16px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.decision-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.decision-preview :is(.section-heading, .video-controls) {
+  flex-wrap: wrap;
+}
+.decision-preview > * {
+  min-width: 0;
+}
+.decision-preview .scenario-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.decision-preview .section-heading .text-button {
+  min-height: 44px;
+  font-size: 13px;
+}
+@media (max-width: 650px) {
+  .creator-field-grid:has(> .decision-preview) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 651px) {
+  .decision-preview {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+}
+.decision-preview .recorded-stage:not(:fullscreen) {
+  margin-inline: 0;
+}
+.continuation-fields {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.continuation-fields .creator-section {
+  padding-inline: 0;
+  border: 0;
+}
+.continuation-fields .creator-field-grid {
+  grid-template-columns: minmax(0, 1fr);
 }

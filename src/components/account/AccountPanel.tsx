@@ -6,7 +6,10 @@ import type { AccountUser } from "@/contracts/auth";
 import { ApiClientError } from "@/lib/client/api-response";
 import { enableCreatorAccess } from "@/lib/client/account-api";
 import { signOutAction } from "@/app/(auth)/actions";
-import { invalidateAccountView } from "@/components/auth/AuthStateSync";
+import {
+  invalidateAccountView,
+  notifySignOut,
+} from "@/components/auth/AuthStateSync";
 export function AccountPanel({
   viewer,
   operatorAccess = false,
@@ -72,7 +75,11 @@ export function AccountPanel({
           <form
             action={async () => {
               invalidateAccountView(null);
-              await signOutAction();
+              try {
+                await signOutAction();
+              } finally {
+                notifySignOut(viewer.id);
+              }
             }}
           >
             <button className="button button-secondary">Sign out</button>

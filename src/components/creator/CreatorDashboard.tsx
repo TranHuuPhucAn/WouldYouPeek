@@ -1,41 +1,35 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { NewScenario } from "./NewScenario";
 import type { CreatorFilter, CreatorListResponse } from "@/contracts/creator";
 import type { DeploymentCapabilities } from "@/contracts/deployment";
-import {
-  createCreatorScenario,
-  listCreatorScenarios,
-} from "@/lib/client/creator-api";
+import { listCreatorScenarios } from "@/lib/client/creator-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import { CreatorStatus } from "./CreatorStatus";
 export function CreatorDashboard({
   initial,
+  creatorId,
   capabilities = { sourceMode: "youtube-only" },
 }: {
   initial: CreatorListResponse;
+  creatorId?: string;
   capabilities?: DeploymentCapabilities;
 }) {
-  const router = useRouter();
   const [list, setList] = useState(initial),
     [filter, setFilter] = useState<CreatorFilter>("all");
   const [pending, setPending] = useState(false),
     [creating, setCreating] = useState(false),
     [invalid, setInvalid] = useState(false),
-    [error, setError] = useState<string | null>(null),
-    [createError, setCreateError] = useState(false);
+    [error, setError] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null),
-    createRequest = useRef<AbortController | null>(null),
-    createId = useRef<string | null>(null),
     valid = useRef(true);
   useEffect(() => {
     valid.current = true;
     const invalidate = () => {
       valid.current = false;
       request.current?.abort();
-      createRequest.current?.abort();
       setInvalid(true);
       setList({ scenarios: [], nextCursor: null });
     };
@@ -43,7 +37,6 @@ export function CreatorDashboard({
     return () => {
       valid.current = false;
       request.current?.abort();
-      createRequest.current?.abort();
       window.removeEventListener("wyp:identity-invalidated", invalidate);
     };
   }, []);
@@ -53,30 +46,6 @@ export function CreatorDashboard({
       return true;
     }
     return false;
-  }
-  async function createDraft() {
-    if (createRequest.current || !valid.current) return;
-    const controller = new AbortController();
-    createRequest.current = controller;
-    createId.current ??= crypto.randomUUID();
-    setCreating(true);
-    setCreateError(false);
-    try {
-      const result = await createCreatorScenario(
-        { requestId: createId.current },
-        controller.signal,
-      );
-      if (!controller.signal.aborted && valid.current)
-        router.push(`/creator/scenarios/${result.scenario.id}`);
-    } catch (error) {
-      if (!controller.signal.aborted && valid.current && !authError(error))
-        setCreateError(true);
-    } finally {
-      if (createRequest.current === controller) {
-        createRequest.current = null;
-        setCreating(false);
-      }
-    }
   }
   async function load(status: CreatorFilter, cursor: string | null) {
     request.current?.abort();
@@ -123,6 +92,17 @@ export function CreatorDashboard({
     return (
       <p role="status">Your sign-in changed. Refreshing creator access…</p>
     );
+  if (creating)
+    return (
+      <NewScenario
+        key={creatorId}
+        creatorId={creatorId}
+        onBack={(created) => {
+          setCreating(false);
+          if (created) changeFilter("all");
+        }}
+      />
+    );
   return (
     <>
       <div className="creator-dashboard-intro">
@@ -142,22 +122,12 @@ export function CreatorDashboard({
           )}
           <button
             className="button button-primary"
-            disabled={creating}
-            onClick={() => void createDraft()}
+            onClick={() => setCreating(true)}
           >
-            {creating
-              ? "Creating…"
-              : createError
-                ? "Retry creating draft"
-                : "New scenario →"}
+            New scenario →
           </button>
         </div>
       </div>
-      {createError && (
-        <p role="alert" className="field-error">
-          We couldn’t confirm draft creation. Retry to recover the same draft.
-        </p>
-      )}
       <div
         className="creator-filter"
         role="group"

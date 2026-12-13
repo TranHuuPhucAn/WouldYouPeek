@@ -553,3 +553,11 @@ it("rejects callbacks from a replaced provider and preserves manual volume on re
     type: "started",
   });
 });
+
+it("keeps the provider thumbnail hidden until Setup plays at the opening mark", async () => {
+  render(<YouTubeScenarioPlayer setup={setup} mode="setup" autoplay />);
+  const instance = await ready();
+  expect(instance.frame).not.toBeVisible();
+  state(instance, 1, setup.startSeconds);
+  expect(instance.frame).toBeVisible();
+});

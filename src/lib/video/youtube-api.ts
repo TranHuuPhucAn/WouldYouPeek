@@ -11,6 +11,7 @@ export type YouTubePlayer = {
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   getCurrentTime(): number;
   getDuration?(): number;
+  getVideoData?(): { video_id?: string; title?: string; author?: string };
   getVolume?(): number;
   setVolume?(volume: number): void;
   isMuted?(): boolean;

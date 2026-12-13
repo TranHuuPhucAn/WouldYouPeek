@@ -25,8 +25,8 @@ export function ScenarioPlayback({
   onReadAnalysis,
   setupPlayLabel,
 }: {
-  challenge: ChallengeDetail;
-  answer?: AnswerResponse | null;
+  challenge: Pick<ChallengeDetail, "setup" | "decision">;
+  answer?: Pick<AnswerResponse, "reveal"> | null;
   mode: PlaybackMode;
   context?: PlaybackContext;
   analysisVisible: boolean;
@@ -73,6 +73,8 @@ export function ScenarioPlayback({
   if (challenge.setup.kind === "youtube")
     return (
       <YouTubeScenarioPlayer
+        showingResults={showingResults}
+        decisionAlt={challenge.decision.alt}
         setup={challenge.setup}
         reveal={
           displayedReveal?.kind === "youtube" ? displayedReveal : undefined

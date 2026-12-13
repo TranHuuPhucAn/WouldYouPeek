@@ -1,4 +1,4 @@
-// Executed only in the runner-owned workspace. The browser receives learner cookies.
+// Executed only in the runner-owned workspace. The browser receives the selected account’s cookies.
 import {
   createVerifiedCreator,
   publishScenarioFixture,
@@ -26,8 +26,11 @@ import { createVerifiedTestUser } from "../../tests/integration/helpers/test-use
 import { getLocalTestConfig } from "../../tests/integration/helpers/local-supabase";
 
 const config = getLocalTestConfig();
-const user = await createVerifiedTestUser();
 const account = process.argv[2];
+const user =
+  account === "creator"
+    ? await createVerifiedCreator()
+    : await createVerifiedTestUser();
 if (account === "completed-history") {
   await finishSession(user, await startSingle(user, "bind-clove-smoke-contest"));
 }

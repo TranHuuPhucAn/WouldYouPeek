@@ -15,6 +15,22 @@ export function invalidateAccountView(expectedViewerId?: string | null) {
     }),
   );
 }
+// Server-action sign-out changes cookies without a browser Supabase event.
+function signOutChannel(viewerId: string) {
+  try {
+    return new BroadcastChannel(`wyp:sign-out:${viewerId}`);
+  } catch {
+    // Tab visibility checks still run when the browser blocks messaging.
+    return null;
+  }
+}
+
+export function notifySignOut(viewerId: string) {
+  const channel = signOutChannel(viewerId);
+  channel?.postMessage("signed-out");
+  channel?.close();
+}
+
 export function AuthStateSync({
   viewerId,
   authSnapshotKey,
@@ -95,6 +111,8 @@ export function AuthStateSync({
     };
     window.addEventListener("wyp:identity-invalidated", invalidate);
     document.addEventListener("visibilitychange", onVisibilityChange);
+    const signOut = viewerId && signOutChannel(viewerId);
+    if (signOut) signOut.onmessage = () => invalidateAccountView(null);
     let unsubscribe: (() => void) | undefined;
     try {
       const { data } = createBrowserSupabaseClient().auth.onAuthStateChange(
@@ -122,6 +140,7 @@ export function AuthStateSync({
     return () => {
       disposed = true;
       controller.abort();
+      if (signOut) signOut.close();
       unsubscribe?.();
       window.removeEventListener("wyp:identity-invalidated", invalidate);
       document.removeEventListener("visibilitychange", onVisibilityChange);

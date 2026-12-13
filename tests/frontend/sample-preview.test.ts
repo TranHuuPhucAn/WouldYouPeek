@@ -7,6 +7,7 @@ import {
 } from "@/contracts/creator";
 import {
   getCreatorScenario,
+  createCreatorScenario,
   saveCreatorScenario,
   getCreatorReview,
   reviewCreatorScenario,
@@ -128,4 +129,24 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
   expect((await getCreatorScenario(draftId)).draft.content.title).not.toBe(
     content.title,
   );
+});
+
+it("remembers populated creations across intervening sample drafts and rejects conflicting retries", async () => {
+  document.documentElement.dataset.samplePreview = "feature/editor";
+  vi.stubGlobal("navigator", {
+    locks: { request: async (_key: string, work: () => unknown) => work() },
+  });
+  const content = (await getCreatorScenario(draftId)).draft.content;
+  const command = { requestId: crypto.randomUUID(), content };
+  const first = await createCreatorScenario(command);
+  await createCreatorScenario({ ...command, requestId: crypto.randomUUID() });
+  expect((await createCreatorScenario(command)).scenario.id).toBe(
+    first.scenario.id,
+  );
+  await expect(
+    createCreatorScenario({
+      ...command,
+      content: { ...content, title: "Another title" },
+    }),
+  ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
 });

@@ -127,9 +127,13 @@ function installSmokeFixture() {
           return;
         }
         window.firstPlaybackTime ??= this.time;
-        if (getComputedStyle(this.frame).visibility !== "visible")
-          window.playedHiddenEmbed = true;
+        // Setup hides the provider thumbnail until PLAYING confirms the
+        // opening mark. Check the rendered picture after that event.
         this.update(1);
+        requestAnimationFrame(() => {
+          if (getComputedStyle(this.frame).visibility !== "visible")
+            window.playedHiddenEmbed = true;
+        });
         clearTimeout(this.timer);
         this.timer = setTimeout(() => {
           this.time = this.bounds.endSeconds;
