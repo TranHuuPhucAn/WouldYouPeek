@@ -4,13 +4,13 @@
     PLAYING = 1,
     PAUSED = 2,
     CUED = 5;
-  const duration = 43200;
+  const simulatedDurationSeconds = 12 * 60 * 60;
 
   class Player {
     frame = document.createElement("iframe");
     state = CUED;
     position = 0;
-    end = duration;
+    end = simulatedDurationSeconds;
 
     constructor(element, { events, width, height }) {
       this.events = events;
@@ -32,7 +32,7 @@
       return this.frame;
     }
     getDuration() {
-      return duration;
+      return simulatedDurationSeconds;
     }
     getPlayerState() {
       return this.state;
