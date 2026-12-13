@@ -1,3 +1,4 @@
+import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import userEvent from "@testing-library/user-event";
 import type {
   YouTubeApi,
@@ -199,7 +200,7 @@ it("clears the source when the signed-in account changes", async () => {
   const {
     players: [current],
   } = await startCheck();
-  act(() => window.dispatchEvent(new Event("wyp:identity-invalidated")));
+  act(() => invalidateAccountView("second"));
   act(() => current.events.onStateChange({ target: current.target, data: 1 }));
   expect(screen.queryByLabelText("YouTube URL")).toBeNull();
   expect(screen.getByRole("status")).toHaveTextContent(
@@ -916,16 +917,18 @@ async function openResult(timed = false) {
   return source;
 }
 
-it("keeps assessments with actions and clears a removed observation", async () => {
-  await openResult();
-  const user = userEvent.setup();
-  fill("Continuation description", "A rotation");
-  await user.selectOptions(
-    screen.getByLabelText("Observed pro choice"),
-    "Move",
-  );
+async function assessObservedMove() {
+  await userEvent
+    .setup()
+    .selectOptions(screen.getByLabelText("Observed pro choice"), "Move");
   fill("Choice 2 assessment", "risky");
   fill("Choice 2 explanation", "Exposed");
+}
+
+it("keeps assessments with actions and clears a removed observation", async () => {
+  await openResult();
+  fill("Continuation description", "A rotation");
+  await assessObservedMove();
   await act(async () => click(/Back.*Setup and Decision Point/));
   fill("Choice 2 label", "Rotate");
   click("Move choice 2 up");
@@ -1048,7 +1051,7 @@ it("resumes an unsubmitted link only for its creator without adding a dashboard 
   expect(startScenario()).toHaveValue("https://youtu.be/unfinished");
 });
 
-it("restores source corrections and scores across account changes despite late credit", async () => {
+it("restores source corrections and Current Score across account changes despite late credit", async () => {
   const old = Promise.withResolvers<Response>();
   vi.stubGlobal(
     "fetch",
@@ -1063,7 +1066,7 @@ it("restores source corrections and scores across account changes despite late c
   fill("Agent", "Sage");
   fill("Your team", "7");
   fill("Opponents", "3");
-  act(() => window.dispatchEvent(new Event("wyp:identity-invalidated")));
+  act(() => invalidateAccountView("second"));
   expect(screen.queryByDisplayValue("Private correction")).toBeNull();
   cleanup();
   startScenario("second");
@@ -1086,13 +1089,17 @@ it("restores source corrections and scores across account changes despite late c
   expect(screen.getByText("Round 11")).toBeVisible();
 });
 
+async function reopenScenario() {
+  click(/Back to dashboard/);
+  await act(async () => click(/New scenario/));
+}
+
 it("reopens Mark and review with confirmed clips instead of a pending replacement", async () => {
   const { change, players, target } = await confirmClips();
   change(2, 20);
   click("Replace Decision Point");
   expect(screen.getByRole("group", { name: "Proposed mark" })).toBeVisible();
-  click(/Back to dashboard/);
-  await act(async () => click(/New scenario/));
+  await reopenScenario();
   expect(screen.getByText(/02 · Mark and review/)).toBeVisible();
   Object.assign(players[1].target, {
     getPlayerState: target.getPlayerState,
@@ -1107,17 +1114,12 @@ it("reopens Mark and review with confirmed clips instead of a pending replacemen
 
 it("resumes Results with reordered assessments and keeps earlier answers on backtracking", async () => {
   await openResult();
-  await userEvent
-    .setup()
-    .selectOptions(screen.getByLabelText("Observed pro choice"), "Move");
-  fill("Choice 2 assessment", "risky");
-  fill("Choice 2 explanation", "Exposed");
+  await assessObservedMove();
   await act(async () => click(/Back.*Setup and Decision Point/));
   click("Move choice 2 up");
   await act(async () => click(/Next.*Continuation and Result/));
   fill("Learning takeaway", "Stay covered");
-  click(/Back to dashboard/);
-  await act(async () => click(/New scenario/));
+  await reopenScenario();
   expect(screen.getByLabelText("Learning takeaway")).toHaveValue(
     "Stay covered",
   );
@@ -1140,7 +1142,6 @@ it("keeps unfinished facts that still need correction before submission", async 
   await openDecision();
   const text = "a".repeat(301);
   fill("Known facts", text);
-  click(/Back to dashboard/);
-  await act(async () => click(/New scenario/));
+  await reopenScenario();
   expect(screen.getByLabelText("Known facts")).toHaveValue(text);
 });

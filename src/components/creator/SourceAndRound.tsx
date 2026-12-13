@@ -12,7 +12,7 @@ export type RoundDetails = Pick<
   "player" | "agent" | "map" | "matchType" | "side"
 >;
 
-type Score = { team: string; opponents: string };
+export type CurrentScore = { team: string; opponents: string };
 
 export function SourceAndRound({
   details,
@@ -28,8 +28,8 @@ export function SourceAndRound({
   setDetails: (details: RoundDetails) => void;
   credit: Partial<VideoCredit>;
   onEdit: (change: Partial<VideoCredit>) => void;
-  score: Score;
-  setScore: (score: Score) => void;
+  score: CurrentScore;
+  setScore: (score: CurrentScore) => void;
   section: CreationSection;
   onNavigate: (section: "source" | "marks") => void;
 }) {
