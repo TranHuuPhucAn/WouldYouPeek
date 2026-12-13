@@ -27,6 +27,74 @@ describe("creator draft, review and atomic publication", () => {
   beforeAll(async () => {
     owner = await createVerifiedCreator();
   });
+  it("commits one private draft and receipt together across failures, races and lost replies", async () => {
+    const creator = await createVerifiedCreator();
+    const second = await independentClient(creator);
+    const content = validContent();
+    Object.assign(content.source, {
+      title: "Manual credit",
+      uploader: "Another channel",
+      publishedDate: "",
+      dateNote: "",
+    });
+    const args = { p_request_id: randomUUID(), p_content: content };
+    const create = (client = creator.client, submission = content) =>
+      client.rpc("create_populated_scenario", {
+        ...args,
+        p_content: submission,
+      });
+    const list = async () =>
+      (await rpc<CreatorListResponse>(creator.client, "list_creator_scenarios"))
+        .scenarios;
+    expect(
+      (await create(creator.client, { ...content, title: "" })).error?.message,
+    ).toBe("INVALID_REQUEST");
+    fixtureSql(`create function private.fail_creation_receipt() returns trigger language plpgsql as $$
+      begin raise exception 'receipt write failed'; end $$;
+      create trigger fail_creation_receipt before insert on private.creator_commands
+      for each row when (new.request_id = ${sqlLiteral(args.p_request_id)}::uuid)
+      execute function private.fail_creation_receipt();`);
+    try {
+      expect((await create()).error?.message).toBe("receipt write failed");
+      expect(await list()).toEqual([]);
+    } finally {
+      fixtureSql(
+        "drop trigger fail_creation_receipt on private.creator_commands; drop function private.fail_creation_receipt();",
+      );
+    }
+    const results = await race(
+      () => create(),
+      () => create(second),
+    );
+    expect(results.map((r) => r.error)).toEqual([null, null]);
+    expect(results.map((r) => r.data.replayed).sort()).toEqual([false, true]);
+    const retry = await rpc<CreatorMutationResponse>(
+      creator.client,
+      "create_populated_scenario",
+      args,
+    );
+    expect(retry.replayed).toBe(true);
+    const { id } = retry.scenario;
+    expect(results.map((r) => r.data.scenario.id)).toEqual([id, id]);
+    expect(
+      (await create(second, { ...content, title: "Overwrite" })).error?.message,
+    ).toBe("IDEMPOTENCY_CONFLICT");
+    expect(await list()).toMatchObject([
+      { id, title: content.title, reviewed: false },
+    ]);
+    const saved = await rpc<CreatorScenarioSnapshot>(
+      creator.client,
+      "get_creator_scenario",
+      { p_scenario_id: id },
+    );
+    expect(saved.draft.content).toEqual(content);
+    expect(saved.publication.state).toBe("never_published");
+    expect(saved.review).toBeNull();
+    expect(
+      (await saveDraftFixture(creator, saved, { ...content, title: "Edited" }))
+        .draft.content.title,
+    ).toBe("Edited");
+  });
   it("preserves no-op review, invalidates actual edits and pins reviews to saved content", async () => {
     let draft = await createDraftFixture(owner);
     const preview = await rpc<CreatorReviewPreview>(
@@ -195,9 +263,7 @@ describe("creator draft, review and atomic publication", () => {
         `select count(*) from public.scenario_versions where scenario_id=${sqlLiteral(ready.id)};`,
       ),
     );
-    expect(versions).toBe(
-      canonical.publication.state === "published" ? 1 : 0,
-    );
+    expect(versions).toBe(canonical.publication.state === "published" ? 1 : 0);
   });
   it("serializes review/save and publish/withdraw with one accepted expected revision", async () => {
     const second = await independentClient(owner);

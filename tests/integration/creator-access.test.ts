@@ -6,12 +6,14 @@ import { createLocalTestClient } from "./helpers/local-supabase";
 import { fixtureSql, sqlLiteral } from "./helpers/database";
 import {
   createVerifiedCreator,
+  validContent,
   createDraftFixture,
   publishScenarioFixture,
   rpc,
   checklist,
 } from "./helpers/creator-scenarios";
 import type {
+  CreatorMutationResponse,
   CreatorScenarioSnapshot,
   CreatorListResponse,
 } from "@/contracts/creator";
@@ -30,12 +32,26 @@ describe("creator ownership through actual Auth and Data API", () => {
     owner = await createVerifiedCreator();
     other = await createVerifiedCreator();
     learner = await createVerifiedTestUser();
-    draft = await createDraftFixture(owner);
+    draft = (
+      await rpc<CreatorMutationResponse>(
+        owner.client,
+        "create_populated_scenario",
+        { p_request_id: randomUUID(), p_content: validContent() },
+      )
+    ).scenario;
     published = await publishScenarioFixture(owner);
   });
   // The explicitly disposable project is the cleanup boundary for immutable publications.
   it("denies guests and learners all authoring entry points", async () => {
     const anonymous = createLocalTestClient();
+    const args = { p_request_id: randomUUID(), p_content: validContent() };
+    expect(
+      (await anonymous.rpc("create_populated_scenario", args)).error,
+    ).not.toBeNull();
+    expect(
+      (await learner.client.rpc("create_populated_scenario", args)).error
+        ?.message,
+    ).toBe("CREATOR_REQUIRED");
     expect(
       (
         await anonymous.rpc("create_creator_scenario", {

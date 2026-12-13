@@ -46,6 +46,26 @@ describe("creator service use cases", () => {
     expect(mocks.createDraft).not.toHaveBeenCalled();
     expect(mocks.findOwnedScenario).not.toHaveBeenCalled();
   });
+  it("creates complete YouTube drafts with manual credit and rejects incomplete submissions", async () => {
+    const content = validCreatorContent();
+    content.source.publishedDate = "";
+    const scenario = creatorSnapshot();
+    scenario.draft.content = content;
+    mocks.createDraft.mockResolvedValue({
+      scenario,
+      replayed: false,
+      publishedVersion: null,
+    });
+    expect(
+      (await service.createDraft({ requestId, content })).scenario.draft
+        .content,
+    ).toEqual(content);
+    expect(mocks.createDraft).toHaveBeenCalledWith(requestId, content);
+    await expect(
+      service.createDraft({ requestId, content: { ...content, title: "" } }),
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    expect(mocks.createDraft).toHaveBeenCalledTimes(1);
+  });
   it("validates and projects every mutation response", async () => {
     const result = {
       scenario: creatorSnapshot(),

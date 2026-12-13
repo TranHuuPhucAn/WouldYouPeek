@@ -74,7 +74,13 @@ function creatorCommand(
   now: string,
 ) {
   if (!id) {
-    const scenario = makeDraft(crypto.randomUUID(), createEmptyDraft(), now);
+    if (body.content && validatePublishContent(body.content).length)
+      fail("INVALID_REQUEST", "Complete the draft fields.", 400);
+    const scenario = makeDraft(
+      crypto.randomUUID(),
+      body.content ? normalizeDraftContent(body.content) : createEmptyDraft(),
+      now,
+    );
     state.drafts[scenario.id] = scenario;
     return { scenario, replayed: false, publishedVersion: null };
   }

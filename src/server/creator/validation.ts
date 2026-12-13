@@ -4,9 +4,11 @@ import { parseUuid } from "@/server/training/validation";
 import {
   normalizeDraftContent,
   validateDraftContent,
+  validatePublishContent,
 } from "@/lib/creator/content";
 import {
   REVIEW_CHECKLIST_KEYS,
+  type CreateDraftRequest,
   type CreatorDraftContent,
   type CreatorFilter,
   type ReviewChecklist,
@@ -105,7 +107,23 @@ export function parseCreatorCursor(
 ) {
   return parseCursor(value, "creator", status);
 }
-export function parseCreateDraft(value: unknown) {
+export function parseCreateDraft(value: unknown): CreateDraftRequest {
+  if (!value || typeof value !== "object" || !Object.hasOwn(value, "content"))
+    return parseRequestIdCommand(value);
+  const input = commandObject(value, ["requestId", "content"]);
+  const issues = validatePublishContent(input.content);
+  if (issues.length)
+    throw new ApiError(
+      "INVALID_REQUEST",
+      "Correct the indicated draft fields.",
+      { issues },
+    );
+  const content = normalizeDraftContent(input.content as CreatorDraftContent);
+  if (content.source.kind === "uploaded")
+    throw new ApiError("INVALID_REQUEST", "Choose a YouTube recording.");
+  return { requestId: parseUuid(input.requestId), content };
+}
+export function parseRequestIdCommand(value: unknown) {
   const input = commandObject(value, ["requestId"]);
   return { requestId: parseUuid(input.requestId) };
 }

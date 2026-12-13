@@ -97,7 +97,10 @@ export function CreatorDashboard({
       <NewScenario
         key={creatorId}
         creatorId={creatorId}
-        onBack={() => setCreating(false)}
+        onBack={(created) => {
+          setCreating(false);
+          if (created) changeFilter("all");
+        }}
       />
     );
   return (

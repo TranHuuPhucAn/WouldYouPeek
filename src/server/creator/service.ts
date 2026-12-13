@@ -56,7 +56,9 @@ export async function findOwnedScenario(rawId: string) {
 export async function createDraft(input: unknown) {
   await requireCreator();
   const command = validation.parseCreateDraft(input);
-  return toCreatorMutation(await repository.createDraft(command.requestId));
+  return toCreatorMutation(
+    await repository.createDraft(command.requestId, command.content),
+  );
 }
 export async function saveDraft(rawId: string, input: unknown) {
   await requireCreator();

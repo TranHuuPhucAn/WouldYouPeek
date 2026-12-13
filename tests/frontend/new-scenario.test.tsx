@@ -1,3 +1,4 @@
+import { creatorSnapshot } from "./creator-fixtures";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import userEvent from "@testing-library/user-event";
 import type {
@@ -1144,4 +1145,91 @@ it("keeps unfinished facts that still need correction before submission", async 
   fill("Known facts", text);
   await reopenScenario();
   expect(screen.getByLabelText("Known facts")).toHaveValue(text);
+});
+
+it("creates a private draft with manual credit after a lost reply and clears only this creator’s work", async () => {
+  startScenario("second");
+  fill("YouTube URL", "other work");
+  cleanup();
+  await confirmClips();
+  click(/Back.*Source and round/);
+  fill("Video title", "Manual title");
+  fill("Channel", "Independent channel");
+  fill("Player in the recording", "River");
+  fill("Agent", "Sage");
+  fill("Map", "Bind");
+  fill("Your team", "7");
+  fill("Opponents", "3");
+  fill("Match type", "ranked");
+  fill("Player’s side", "attack");
+  click(/Next/);
+  click(/Next.*Basic information/);
+  fill("Scenario title", "Rotate");
+  fill("Training topic", "Timing");
+  fill("Player-visible context", "Your team is rotating.");
+  await act(async () => click(/Next.*Setup and Decision Point/));
+  fill("Setup description", "Approach A");
+  fill("Decision Point description", "Clear entrance");
+  fill("Known facts", "Two remain");
+  fill("Decision question", "Where next?");
+  fill("Choice 1 label", "Stay");
+  fill("Choice 2 label", "Move");
+  await act(async () => click(/Next.*Continuation and Result/));
+  await assessObservedMove();
+  fill("Continuation description", "Crossing");
+  fill("What the pro actually did", "Rotated early");
+  fill("Recorded outcome", "The site fell");
+  fill("Choice 1 assessment", "recommended");
+  fill("Choice 1 explanation", "Keep cover");
+  fill("Reasoning and assumptions", "Assume one remains");
+  const submissions: RequestInit[] = [];
+  const scenario = creatorSnapshot();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url, init) => {
+      if (init.method !== "POST")
+        return Response.json({ scenarios: [], nextCursor: null });
+      submissions.push(init);
+      if (submissions.length === 1) throw new Error("Lost reply");
+      scenario.draft.content = JSON.parse(init.body).content;
+      return Response.json({
+        scenario,
+        replayed: true,
+        publishedVersion: null,
+      });
+    }),
+  );
+  click("Create scenario");
+  expect(submissions).toHaveLength(0);
+  fill("Learning takeaway", "Check first");
+  await act(async () => click("Create scenario"));
+  expect(submissions).toHaveLength(1);
+  await reopenScenario();
+  expect(screen.getByLabelText("Learning takeaway")).toHaveValue("Check first");
+  await act(async () => click("Create scenario"));
+  expect(submissions).toHaveLength(2);
+  expect(submissions[1].body).toEqual(submissions[0].body);
+  expect(scenario.draft.content.source).toMatchObject({
+    title: "Manual title",
+    uploader: "Independent channel",
+    publishedDate: "",
+    score: "7-3",
+    round: 11,
+  });
+  expect(scenario.draft.content.observedAction.optionId).toBe(
+    scenario.draft.content.options[1].id,
+  );
+  expect(screen.getByText(/private draft/i)).toBeVisible();
+  for (const [name, suffix] of [
+    ["Edit draft", ""],
+    ["Review scenario", "/review"],
+  ])
+    expect(screen.getByRole("link", { name })).toHaveAttribute(
+      "href",
+      `/creator/scenarios/${scenario.id}${suffix}`,
+    );
+  await reopenScenario();
+  expect(screen.getByLabelText("YouTube URL")).toHaveValue("");
+  cleanup();
+  expect(startScenario("second")).toHaveValue("other work");
 });

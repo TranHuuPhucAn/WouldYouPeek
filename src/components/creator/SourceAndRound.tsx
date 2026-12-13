@@ -14,6 +14,10 @@ export type RoundDetails = Pick<
 
 export type CurrentScore = { team: string; opponents: string };
 
+export function roundNumber({ team, opponents }: CurrentScore) {
+  return team && opponents ? Number(team) + Number(opponents) + 1 : null;
+}
+
 export function SourceAndRound({
   details,
   setDetails,
@@ -34,7 +38,7 @@ export function SourceAndRound({
   onNavigate: (section: "source" | "marks") => void;
 }) {
   const { team, opponents } = score;
-  const round = team && opponents ? Number(team) + Number(opponents) + 1 : null;
+  const round = roundNumber(score);
   if (section !== "source" && section !== "marks") return null;
   if (section === "marks")
     return (

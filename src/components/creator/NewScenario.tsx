@@ -1,9 +1,13 @@
 "use client";
 
+import Link from "next/link";
+import { isUuid } from "@/lib/validation";
+import { ApiClientError } from "@/lib/client/api-response";
 import type { CreatorDraftContent } from "@/contracts/creator";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createEmptyDraft,
+  validatePublishContent,
   isRecoverableDraft,
   parseVideoCredit,
   parseYouTubeSource,
@@ -14,6 +18,7 @@ import { YouTubeScenarioPlayer } from "../challenge/YouTubeScenarioPlayer";
 import { BasicInformation } from "./BasicInformation";
 import {
   SourceAndRound,
+  roundNumber,
   type CurrentScore,
   type RoundDetails,
 } from "./SourceAndRound";
@@ -23,7 +28,10 @@ import {
   type YouTubePlayer,
 } from "@/lib/video/youtube-api";
 
-import { getVideoCredit } from "@/lib/client/creator-api";
+import {
+  createCreatorScenario,
+  getVideoCredit,
+} from "@/lib/client/creator-api";
 import { emptyChoice } from "./DecisionFields";
 import { ContinuationAndResult } from "./ContinuationAndResult";
 import { SetupAndDecision } from "./SetupAndDecision";
@@ -39,6 +47,7 @@ const sections = {
 export type CreationSection = keyof typeof sections;
 
 type ScenarioCreationState = {
+  requestId?: string;
   section: CreationSection;
   draft: CreatorDraftContent;
   url: string;
@@ -88,10 +97,16 @@ export function NewScenario({
   onBack,
 }: {
   creatorId?: string;
-  onBack: () => void;
+  onBack: (created: boolean) => void;
 }) {
   const key = creatorId && `wyp:creation:v1:${creatorId}`;
   const [initial] = useState(() => recoverCreation(key));
+  const [requestId] = useState(() =>
+    isUuid(initial.requestId) ? initial.requestId : crypto.randomUUID(),
+  );
+  const [created, setCreated] = useState<string>();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
   const [url, setUrl] = useState(initial.url);
   const [details, setDetails] = useState(initial.details);
   const [score, setScore] = useState(initial.score);
@@ -108,9 +123,10 @@ export function NewScenario({
   const [draft, setDraft] = useState(initial.draft);
   const [saveFailed, setSaveFailed] = useState(false);
   useEffect(() => {
-    if (!key) return;
+    if (!key || created) return;
     try {
       const work: ScenarioCreationState = {
+        requestId,
         section,
         draft,
         url,
@@ -123,7 +139,7 @@ export function NewScenario({
     } catch {
       setSaveFailed(true);
     }
-  }, [key, section, draft, url, details, score, credit]);
+  }, [key, requestId, created, section, draft, url, details, score, credit]);
   const [source, setSource] = useState<
     ReturnType<typeof parseYouTubeSource> | undefined
   >(() => (initial.credit ? parseYouTubeSource(initial.url) : undefined));
@@ -142,23 +158,125 @@ export function NewScenario({
     return () => controller.abort();
   }, [verifiedId]);
 
+  async function submit() {
+    if (pending || !source || !credit || draft.source.kind === "uploaded")
+      return;
+    const attribution = {
+      title: "",
+      uploader: "",
+      publishedDate: "",
+      ...credit,
+    };
+    const content = {
+      ...draft,
+      source: {
+        ...draft.source,
+        ...details,
+        ...attribution,
+        url: source.url,
+        score:
+          score.team && score.opponents
+            ? `${score.team}-${score.opponents}`
+            : "",
+        round: roundNumber(score),
+      },
+    };
+    const [issue] = validatePublishContent(content);
+    if (issue) {
+      const field = issue.path
+        .replace(
+          /^options\.(\d+)\./,
+          (_, index) => `Choice ${Number(index) + 1} `,
+        )
+        .replaceAll(".", " ")
+        .replace(/([A-Z])/g, " $1")
+        .trim();
+      setError(
+        `${field.charAt(0).toUpperCase() + field.slice(1)} — ${issue.message}`,
+      );
+      return;
+    }
+    // A late metadata response must not change the payload on retry.
+    setEdits(attribution);
+    setPending(true);
+    setError("");
+    try {
+      const { scenario } = await createCreatorScenario({ requestId, content });
+      setCreated(scenario.id);
+      if (key) {
+        try {
+          const saved = localStorage.getItem(key);
+          if (saved && JSON.parse(saved).requestId === requestId)
+            localStorage.removeItem(key);
+        } catch {
+          setSaveFailed(true);
+        }
+      }
+    } catch (cause) {
+      setError(
+        cause instanceof ApiClientError && cause.code === "IDEMPOTENCY_CONFLICT"
+          ? "This scenario was already created. Open it from your dashboard to make changes."
+          : cause instanceof ApiClientError
+            ? cause.message
+            : "Creation wasn’t confirmed. Try again with the same answers.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
   const marking = section === "marks";
   const invalid = source === null;
 
+  const header = (
+    <div className="creator-dashboard-intro">
+      <h2>New scenario</h2>
+      <button
+        type="button"
+        className="text-button"
+        disabled={pending}
+        onClick={() => onBack(!!created)}
+      >
+        ← Back to dashboard
+      </button>
+    </div>
+  );
+  if (created)
+    return (
+      <>
+        {header}
+        <section className="surface-card">
+          <h3 role="status">Private draft created</h3>
+          <p>Only you can see this scenario until you publish it.</p>
+          {saveFailed && (
+            <p role="alert">This browser may still have a local copy.</p>
+          )}
+          <div className="creator-save-actions">
+            <Link
+              className="button button-secondary"
+              href={`/creator/scenarios/${created}`}
+            >
+              Edit draft
+            </Link>
+            <Link
+              className="button button-primary"
+              href={`/creator/scenarios/${created}/review`}
+            >
+              Review scenario
+            </Link>
+          </div>
+        </section>
+      </>
+    );
   return (
     <>
-      <div className="creator-dashboard-intro">
-        <h2>New scenario</h2>
-        <button type="button" className="text-button" onClick={onBack}>
-          ← Back to dashboard
-        </button>
-      </div>
+      {header}
       {saveFailed && (
         <p role="alert">
           This browser couldn’t save your latest changes. Keep this page open.
         </p>
       )}
-      <fieldset className="creator-section">
+      <fieldset className="creator-section" disabled={pending}>
         <legend>{sections[section]}</legend>
         {section === "basic" && (
           <>
@@ -228,9 +346,24 @@ export function NewScenario({
             <button
               type="button"
               className="text-button"
-              onClick={() => setSection("decision")}
+              onClick={() => {
+                setError("");
+                setSection("decision");
+              }}
             >
               ← Back to Setup and Decision Point
+            </button>
+            {error && (
+              <p role="alert" className="field-error">
+                {error}
+              </p>
+            )}
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={submit}
+            >
+              {pending ? "Creating…" : "Create scenario"}
             </button>
           </>
         )}
