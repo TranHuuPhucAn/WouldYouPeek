@@ -62,13 +62,18 @@ export function emptyChoice(): CreatorDraftContent["options"][number] {
   };
 }
 
+export function choiceLabel(label: string, index: number) {
+  return label.trim() || `Choice ${index + 1}`;
+}
+
 export function ChoiceFields({
   content,
   onChange,
   issues,
-  labelsOnly = false,
-  assessmentsOnly = false,
-}: Props & { labelsOnly?: boolean; assessmentsOnly?: boolean }) {
+  mode = "all",
+}: Props & { mode?: "all" | "labels" | "assessments" }) {
+  const labelsOnly = mode === "labels";
+  const assessmentsOnly = mode === "assessments";
   function updateOption(
     id: string,
     patch: Partial<CreatorDraftContent["options"][number]>,
@@ -164,11 +169,7 @@ export function ChoiceFields({
               </div>
             )}
           </div>
-          <div
-            className={
-              labelsOnly || assessmentsOnly ? undefined : "creator-field-grid"
-            }
-          >
+          <div className={mode === "all" ? "creator-field-grid" : undefined}>
             {!assessmentsOnly && (
               <TextField
                 path={`options.${index}.label`}

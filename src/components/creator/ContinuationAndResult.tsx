@@ -4,6 +4,7 @@ import {
   normalizeDraftContent,
   validatePublishContent,
 } from "@/lib/creator/content";
+import { choiceLabel } from "./DecisionFields";
 import { AnalysisFields } from "./AnalysisFields";
 import { useState, useRef, useEffect } from "react";
 import { ScenarioStage } from "../challenge/ScenarioStage";
@@ -47,7 +48,7 @@ export function ContinuationAndResult({
   );
   const options = preview.options.map((option, index) => ({
     ...option,
-    label: option.label || "Choice " + (index + 1),
+    label: choiceLabel(option.label, index),
   }));
   const observed = preview.observedAction.optionId;
   const answer = {

@@ -91,6 +91,7 @@ export function FeedbackPanel({
   );
   const hasComparison =
     !!answer.observedAction && typeof answer.matchesPro === "boolean";
+  const useProLabels = hasComparison || !!challenge.source;
   const player = challenge.source?.player ?? "the pro";
   const observed = challenge.options.find(
     (option) => option.id === answer.observedAction?.optionId,
@@ -120,10 +121,7 @@ export function FeedbackPanel({
           <p className="chosen-call">{selected?.label}</p>
           <span className={`assessment ${answer.selectedAssessment}`}>
             Your decision:{" "}
-            {assessmentLabel(
-              answer.selectedAssessment,
-              hasComparison || !!challenge.source,
-            )}
+            {assessmentLabel(answer.selectedAssessment, useProLabels)}
           </span>
         </div>
         {hasComparison && (
@@ -186,10 +184,7 @@ export function FeedbackPanel({
                       }
                     </h3>
                     <span className={`assessment ${feedback.assessment}`}>
-                      {assessmentLabel(
-                        feedback.assessment,
-                        hasComparison || !!challenge.source,
-                      )}
+                      {assessmentLabel(feedback.assessment, useProLabels)}
                     </span>
                   </div>
                   <p>{feedback.explanation}</p>

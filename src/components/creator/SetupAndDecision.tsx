@@ -1,6 +1,6 @@
 import { YouTubeScenarioPlayer } from "../challenge/YouTubeScenarioPlayer";
 import { useRef, useState } from "react";
-import { ChoiceFields, SituationFields } from "./DecisionFields";
+import { choiceLabel, ChoiceFields, SituationFields } from "./DecisionFields";
 import { DecisionPanel } from "../challenge/DecisionPanel";
 import type { CreatorDraftContent } from "@/contracts/creator";
 import {
@@ -59,7 +59,7 @@ export function SetupAndDecision({
           issues={issues}
         />
         <ChoiceFields
-          labelsOnly
+          mode="labels"
           content={content}
           issues={issues}
           onChange={onChange}
@@ -110,7 +110,7 @@ export function SetupAndDecision({
             question={preview.question || undefined}
             options={preview.options.map(({ id, label }, index) => ({
               id,
-              label: label || "Choice " + (index + 1),
+              label: choiceLabel(label, index),
             }))}
             selectedOptionId={selected}
             onSelect={setSelected}

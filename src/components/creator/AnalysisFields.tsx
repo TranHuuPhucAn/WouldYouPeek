@@ -1,6 +1,6 @@
 "use client";
 import type { CreatorDraftContent, ValidationIssue } from "@/contracts/creator";
-import { ChoiceFields } from "./DecisionFields";
+import { choiceLabel, ChoiceFields } from "./DecisionFields";
 import { ListField, SelectField, TextField } from "./EditorFields";
 export function AnalysisFields({
   content,
@@ -51,7 +51,7 @@ export function AnalysisFields({
           { value: "", label: "Choose the observed action" },
           ...content.options.map((option, index) => ({
             value: option.id,
-            label: option.label || `Choice ${index + 1}`,
+            label: choiceLabel(option.label, index),
           })),
         ]}
         issues={issues}
@@ -73,7 +73,7 @@ export function AnalysisFields({
       {creating ? (
         <>
           <ChoiceFields
-            assessmentsOnly
+            mode="assessments"
             content={content}
             onChange={onChange}
             issues={issues}
