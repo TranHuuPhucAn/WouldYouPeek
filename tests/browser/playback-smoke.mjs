@@ -21,6 +21,56 @@ function installSmokeFixture() {
     },
     true,
   );
+  if (new URLSearchParams(location.search).has("fresh")) {
+    window.entrance = [];
+    let startTime;
+    requestAnimationFrame(function sample(now) {
+      const surface = document.querySelector(".scenario-backdrop");
+      const control = findButton("Start Scenario");
+      if (!surface?.offsetHeight || !control) {
+        if (!window.entrance.length) requestAnimationFrame(sample);
+        return;
+      }
+      const box = surface.getBoundingClientRect();
+      const button = control.getBoundingClientRect();
+      const scale = box.width / surface.offsetWidth;
+      // The first paint can precede Chrome starting the animation clock.
+      if (
+        startTime === undefined ||
+        (now - startTime < 100 && Math.abs(scale - 0.4) < 0.002)
+      )
+        startTime = now;
+      const elapsed = now - startTime;
+      const style = getComputedStyle(control);
+      const matrix = new DOMMatrix(style.transform);
+      window.entrance.push({
+        elapsed,
+        // Metadata can switch the reserved frame from landscape to portrait.
+        scale,
+        fullWidth: surface.offsetWidth,
+        fullHeight: surface.offsetHeight,
+        center: box.x + box.width / 2,
+        top: box.y,
+        height: box.height,
+        buttonWidth: matrix.b === 0 ? button.width : control.offsetWidth,
+        angle: (Math.atan2(matrix.b, matrix.a) * 180) / Math.PI,
+        // The transformed center should trace an arc about the bottom midpoint.
+        pivotError: Math.abs(
+          button.x +
+            button.width / 2 -
+            box.x -
+            box.width / 2 -
+            (matrix.b * control.offsetHeight) / 2,
+        ),
+        opacity: Number(style.opacity),
+        heading: document.querySelector("h1").getBoundingClientRect().y,
+        situationGap:
+          document.querySelector(".scenario-situation").getBoundingClientRect()
+            .y - box.bottom,
+      });
+      requestAnimationFrame(sample);
+    });
+  }
   window.panelMotion = [];
   document.addEventListener("animationstart", ({ target }) => {
     if (!target.querySelector(".decision-panel")) return;
@@ -171,6 +221,83 @@ function installSmokeFixture() {
   };
 }
 
+function checkEntrance(frames, reducedMotion) {
+  const expansion = 600;
+  const fade = 300;
+  const tolerance = 60; // Allow a few frames for the animation to start and paint.
+  const final = frames.at(-1);
+  for (const frame of frames) {
+    for (const key of [
+      "center",
+      "top",
+      "buttonWidth",
+      "heading",
+      "situationGap",
+    ])
+      assert(
+        Math.abs(frame[key] - final[key]) < 1,
+        key + " moved at " + frame.elapsed,
+      );
+    assert(
+      Math.abs(frame.height - frame.fullHeight) < 1,
+      "Full preview height",
+    );
+    assert(frame.pivotError < 0.5, "Start pivots around bottom center");
+    const phase = (frame.elapsed - expansion - fade) % 3000;
+    if (
+      reducedMotion ||
+      phase < -tolerance ||
+      (phase > 1000 + tolerance && phase < 3000 - tolerance)
+    )
+      assert.equal(frame.angle, 0, "Start stays upright outside the shake");
+    if (reducedMotion || frame.elapsed >= expansion + tolerance)
+      assert(
+        Math.abs(frame.scale - 1) * frame.fullWidth < 1,
+        "Full preview width",
+      );
+    if (reducedMotion || frame.elapsed >= expansion + fade + tolerance)
+      assert.equal(frame.opacity, 1, "Start Scenario visible");
+    else if (frame.elapsed < expansion - tolerance)
+      assert.equal(frame.opacity, 0, "Start Scenario hidden during expansion");
+  }
+  if (reducedMotion) return;
+  for (
+    let start = expansion + fade;
+    start + 1000 <= final.elapsed;
+    start += 3000
+  ) {
+    const shake = frames.filter(
+      ({ elapsed }) => elapsed >= start && elapsed < start + 1000,
+    );
+    const moving = shake.filter(({ angle }) => Math.abs(angle) > 0.25);
+    assert(
+      moving[0]?.elapsed < start + tolerance &&
+        moving.at(-1)?.elapsed > start + 1000 - 2 * tolerance,
+      "Shake spans one second at " + start,
+    );
+    const peaks = [];
+    for (const { angle } of moving) {
+      if (Math.sign(angle) !== Math.sign(peaks.at(-1))) peaks.push(angle);
+      else if (Math.abs(angle) > Math.abs(peaks.at(-1)))
+        peaks[peaks.length - 1] = angle;
+    }
+    assert.equal(peaks.length, 8, "Four oscillations at " + start);
+    for (const peak of [Math.max(...peaks), -Math.min(...peaks)])
+      assert(peak > 4.5 && peak <= 5.01, "Shake reaches five degrees each way");
+    assert(Math.abs(peaks.at(-1)) < 3, "Shake tapers off");
+  }
+  const near = (ms) => {
+    const frame = frames.find(({ elapsed }) => Math.abs(elapsed - ms) < 35);
+    assert(frame, "Missing preview frame near " + ms);
+    return frame;
+  };
+  assert(Math.abs(frames[0].scale - 0.4) < 0.02, "Starts at 40% width");
+  const halfway = near(expansion / 2).scale;
+  assert(halfway > 0.71 && halfway < 0.86, "Expansion eases out");
+  const opacity = near(expansion + fade / 2).opacity;
+  assert(opacity > 0 && opacity < 1, "Start Scenario fades in");
+}
+
 const entryDuration = 220;
 const exitDuration = 160;
 const bootstrap =
@@ -193,10 +320,20 @@ export async function checkPlaybackSmoke(
     );
     await click("Lock in your call");
   }
+  async function emulateMotion(reducedMotion) {
+    await send("Emulation.setEmulatedMedia", {
+      features: [
+        {
+          name: "prefers-reduced-motion",
+          value: reducedMotion ? "reduce" : "no-preference",
+        },
+      ],
+    });
+  }
   for (const source of ["upload", "youtube"]) {
     const play = source === "upload" ? "Play" : "Play setup";
     const url = origin + "/playback-verification?source=" + source;
-    for (const { width, blocked, portrait, lateMetadata } of [
+    for (const { width, blocked, portrait, lateMetadata, reducedMotion } of [
       { width: 390 },
       { width: 1440 },
       ...(source === "upload"
@@ -206,7 +343,8 @@ export async function checkPlaybackSmoke(
             { width: 390, portrait: true, lateMetadata: true },
           ]
         : []),
-      { width: 390, blocked: true },
+      { width: 390, blocked: true, reducedMotion: true },
+      { width: 1440, reducedMotion: true },
     ]) {
       await send("Emulation.setDeviceMetricsOverride", {
         width,
@@ -214,6 +352,7 @@ export async function checkPlaybackSmoke(
         deviceScaleFactor: 1,
         mobile: false,
       });
+      await emulateMotion(reducedMotion);
       await navigate(
         url +
           "&fresh=" +
@@ -221,9 +360,12 @@ export async function checkPlaybackSmoke(
           (portrait ? "&portrait=1" : "") +
           (lateMetadata ? "&lateMetadata=1" : ""),
       );
+      // Sample two full cycles on mobile and take measurements in the following rest.
+      const sampleUntil = width === 390 && !portrait ? 8100 : 2200;
       await until(
-        "document.readyState === 'complete' && findButton('Start Scenario') && getComputedStyle(document.querySelector('.scenario-backdrop')).display === 'grid'",
+        `document.readyState === 'complete' && findButton('Start Scenario') && window.entrance?.at(-1)?.elapsed >= ${sampleUntil}`,
         "Fresh Scenario ready",
+        12000,
       );
       if (lateMetadata) {
         await until(
@@ -236,6 +378,7 @@ export async function checkPlaybackSmoke(
           "Portrait Backdrop matches the recording",
         );
       }
+      checkEntrance(await evaluate("window.entrance"), reducedMotion);
       const backdrop = await evaluate(`(() => {
         const button = findButton("Start Scenario").getBoundingClientRect();
         const box = document.querySelector(".scenario-backdrop").getBoundingClientRect();
@@ -274,15 +417,39 @@ export async function checkPlaybackSmoke(
             return play.call(this);
           };
         })()`);
-      await click("Start Scenario");
       if (lateMetadata) {
-        await until("!!window.releaseStart", "Start request pending");
+        await evaluate(`(() => {
+          document.querySelector("h1").focus();
+          const style = getComputedStyle(findButton("Start Scenario"));
+          window.unfocusedShadow = style.boxShadow;
+        })()`);
+        await key("Tab", 9);
+        await until(
+          `(() => {
+            const start = findButton("Start Scenario");
+            const style = getComputedStyle(start);
+            const ring = parseFloat(style.outlineWidth) > 0 ||
+              (style.boxShadow !== "none" && style.boxShadow !== window.unfocusedShadow);
+            return start.matches(":focus-visible") && ring &&
+              Math.abs(new DOMMatrix(style.transform).b) > 0.05;
+          })()`,
+          "Keyboard focus visible during shake",
+        );
+        await key("Enter", 13);
+        await until("!!window.releaseStart", "Start request pending", 300);
+        await until(
+          'findButton("Opening…") && new DOMMatrix(getComputedStyle(findButton("Opening…")).transform).b === 0',
+          "Start stops shaking while the request is pending",
+          300,
+        );
         await evaluate("window.releaseMetadata()");
         await until(
           "window.metadataRequest.aborted",
           "Backdrop metadata request settled",
         );
         await evaluate("window.releaseStart()");
+      } else {
+        await click("Start Scenario");
       }
       if (blocked) {
         await until(
@@ -320,6 +487,11 @@ export async function checkPlaybackSmoke(
       assert(Math.abs(times.played - times.start) < 0.2, JSON.stringify(times));
       assert.equal(await evaluate("window.startRequests"), 1);
       if (portrait) {
+        await until(
+          `!document.querySelector(".scenario-panel")?.getAnimations().some(a => a.playState === "running") &&
+            !!window.scrollToHitTarget(findButton("Fullscreen"))`,
+          "Portrait fullscreen control reachable",
+        );
         await click("Fullscreen");
         await until(
           "!!document.fullscreenElement",
@@ -381,14 +553,7 @@ export async function checkPlaybackSmoke(
         deviceScaleFactor: 1,
         mobile: false,
       });
-      await send("Emulation.setEmulatedMedia", {
-        features: [
-          {
-            name: "prefers-reduced-motion",
-            value: reducedMotion ? "reduce" : "no-preference",
-          },
-        ],
-      });
+      await emulateMotion(reducedMotion);
       const fixtureUrl = new URL(url);
       if (preview) fixtureUrl.searchParams.set("preview", "1");
       if (longOptions) fixtureUrl.searchParams.set("long", "1");

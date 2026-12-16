@@ -285,7 +285,10 @@ function SessionStartState({
         startControl && (
           <div className="recorded-stage">
             <div className="scenario-screen">
-              <div className="scenario-backdrop">{startControl}</div>
+              <div className="scenario-preview">
+                <div className="scenario-backdrop" aria-hidden="true" />
+                {startControl}
+              </div>
             </div>
           </div>
         )
