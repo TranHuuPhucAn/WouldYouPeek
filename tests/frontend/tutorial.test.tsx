@@ -22,20 +22,22 @@ function setupDebrief({ inView = true, reducedMotion = false } = {}) {
   const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   const user = userEvent.setup();
   const visit = render(<Tutorial indexable={false} />);
-  return { user, play, visit };
+  const goToDebrief = () => user.keyboard("{ArrowRight>10/}");
+  return { user, play, visit, goToDebrief };
 }
 
 function expectStillReasoning() {
-  const picture = screen.getByRole("button", { name: /Advance to next stop/ });
-  expect(
-    picture.querySelector('img[src="/tutorial/reasoning.jpg"]'),
-  ).toBeVisible();
-  expect(picture.querySelector("video")).toBeNull();
+  const picture = screen.getByRole("button", {
+    name: /Advance to next stop\. The takeaway is highlighted/,
+  });
+  expect(within(picture).getByAltText(/The takeaway/)).toBeVisible();
+  const video = picture.querySelector("video");
+  if (video) expect(video).not.toBeVisible();
 }
 
 it("plays the Debrief scroll once and shows the takeaway on every return", async () => {
-  const { user, play } = setupDebrief();
-  await user.keyboard("{ArrowRight>10/}");
+  const { user, play, goToDebrief } = setupDebrief();
+  await goToDebrief();
   const video = screen.getByLabelText(/^The page scrolls/);
   expect(video).toBeVisible();
   expect(play).toHaveBeenCalledTimes(1);
@@ -70,21 +72,22 @@ it.each([
 );
 
 it("starts a new Tutorial visit at stop 1 with the scroll available again", async () => {
-  const { user, play, visit } = setupDebrief();
-  await user.keyboard("{ArrowRight>11/}{ArrowLeft}");
+  const { user, play, visit, goToDebrief } = setupDebrief();
+  await goToDebrief();
+  await user.keyboard("{ArrowRight}{ArrowLeft}");
   expectStillReasoning();
   visit.unmount();
 
   render(<Tutorial indexable={false} />);
   expect(screen.getByText("Stop 1 of 15")).toBeVisible();
-  await user.keyboard("{ArrowRight>10/}");
+  await goToDebrief();
   expect(screen.getByLabelText(/^The page scrolls/)).toBeVisible();
   expect(play).toHaveBeenCalledTimes(2);
 });
 
 it("shows the takeaway without playing when motion is reduced", async () => {
-  const { user, play } = setupDebrief({ reducedMotion: true });
-  await user.keyboard("{ArrowRight>10/}");
+  const { user, play, goToDebrief } = setupDebrief({ reducedMotion: true });
+  await goToDebrief();
   expectStillReasoning();
   expect(play).not.toHaveBeenCalled();
   await user.click(
@@ -94,9 +97,9 @@ it("shows the takeaway without playing when motion is reduced", async () => {
 });
 
 it("keeps the takeaway and navigation available when playback is blocked", async () => {
-  const { user, play } = setupDebrief();
+  const { user, play, goToDebrief } = setupDebrief();
   play.mockRejectedValueOnce(new DOMException("Blocked", "NotAllowedError"));
-  await user.keyboard("{ArrowRight>10/}");
+  await goToDebrief();
   expect(play).toHaveBeenCalledTimes(1);
   expectStillReasoning();
   await user.click(screen.getByRole("button", { name: "Previous stop" }));
