@@ -1,7 +1,6 @@
 "use client";
 
 import { CREATOR_LIMITS, type VideoCredit } from "@/lib/creator/content";
-import type { CreationSection } from "./NewScenario";
 import { PlayerNameField } from "./PlayerNameField";
 import type { CreatorSourceAttribution } from "@/contracts/creator";
 import { MatchFields } from "./MatchFields";
@@ -25,8 +24,7 @@ export function SourceAndRound({
   onEdit,
   score,
   setScore,
-  section,
-  onNavigate,
+  onNext,
 }: {
   details: RoundDetails;
   setDetails: (details: RoundDetails) => void;
@@ -34,24 +32,10 @@ export function SourceAndRound({
   onEdit: (change: Partial<VideoCredit>) => void;
   score: CurrentScore;
   setScore: (score: CurrentScore) => void;
-  section: CreationSection;
-  onNavigate: (section: "source" | "marks") => void;
+  onNext: () => void;
 }) {
   const { team, opponents } = score;
   const round = roundNumber(score);
-  if (section !== "source" && section !== "marks") return null;
-  if (section === "marks")
-    return (
-      <button
-        type="button"
-        className="text-button"
-        autoFocus
-        onClick={() => onNavigate("source")}
-      >
-        ← Back to Source and round
-      </button>
-    );
-
   return (
     <>
       <TextField
@@ -127,13 +111,15 @@ export function SourceAndRound({
           onChange={(changes) => setDetails({ ...details, ...changes })}
         />
       </div>
-      <button
-        type="button"
-        className="button button-primary"
-        onClick={() => onNavigate("marks")}
-      >
-        Next · Mark and review →
-      </button>
+      <div className="creation-navigation">
+        <button
+          type="button"
+          className="button button-primary"
+          onClick={onNext}
+        >
+          Next · Mark and review →
+        </button>
+      </div>
     </>
   );
 }

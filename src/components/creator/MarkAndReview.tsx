@@ -73,7 +73,7 @@ function timingError(marks: Marks, time: number, duration: number | null) {
 export function MarkAndReview({
   playback,
   marks,
-  onNext,
+  renderNavigation,
   onReplay,
   replaying,
   onConfirm,
@@ -82,7 +82,7 @@ export function MarkAndReview({
   marks: Marks;
   replaying: boolean;
   onReplay: (mode: "setup" | "reveal" | null) => void;
-  onNext: () => void;
+  renderNavigation: (showNext: boolean) => React.ReactNode;
   onConfirm: (marks: Marks) => void;
 }) {
   const player = playback.target;
@@ -192,123 +192,123 @@ export function MarkAndReview({
         ? null
         : timingError(next, proposal.time, duration);
     return (
-      <div role="group" aria-label="Proposed mark">
-        <strong aria-live="polite">
-          {labels[proposal.field]} ·{" "}
-          {proposal.time === null ? "Pausing…" : timestamp(proposal.time)}
-        </strong>
-        <div className="authoring-controls">
-          {error && (
-            <p role="alert" className="field-error">
-              Check {labels[proposal.field]}. {error}
-            </p>
-          )}
-          {proposal.time !== null && !error && (
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={() => {
-                if (
-                  pausedTime(player.getPlayerState(), readTime()) !==
-                  proposal.time
-                )
-                  return discard();
-                onConfirm(next);
-                setProposal(null);
-              }}
-            >
-              Confirm mark
-            </button>
-          )}
-          <button
-            type="button"
-            autoFocus
-            className="button button-secondary"
-            onClick={() => setProposal(null)}
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div>
-      {!replaying && (
-        <>
-          <RecordingControls player={transport} />
-          {warning && (
-            <p role="alert" className="field-error">
-              {warning}
-            </p>
-          )}
-          <div className="timing-mark-controls">
-            {timingFields.map((field) => (
-              <div key={field}>
-                <strong>
-                  {labels[field]} · {timestamp(marks[field]) || "Unset"}
-                </strong>
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  autoFocus={returnFocus.current === field}
-                  disabled={!ready || seeking || !canMark(state)}
-                  onClick={() => propose(field)}
-                >
-                  {marks[field] === null ? "Set" : "Replace"} {labels[field]}
-                </button>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-      {startSeconds !== null && decisionSeconds !== null && (
-        <p>
-          Setup · {timestamp(startSeconds)} – {timestamp(decisionSeconds)}
-        </p>
-      )}
-      {decisionSeconds !== null && endSeconds !== null && (
-        <p>
-          Continuation · {timestamp(decisionSeconds)} – {timestamp(endSeconds)}
-        </p>
-      )}
-      {hasConfirmedMarks(marks) && (
-        <>
-          <p>We recommend checking both clips before continuing.</p>
+      <>
+        <div role="group" aria-label="Proposed mark">
+          <strong aria-live="polite">
+            {labels[proposal.field]} ·{" "}
+            {proposal.time === null ? "Pausing…" : timestamp(proposal.time)}
+          </strong>
           <div className="authoring-controls">
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => onReplay("setup")}
-            >
-              Play full Setup
-            </button>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => onReplay("reveal")}
-            >
-              Play full Continuation
-            </button>
-            {replaying && (
+            {error && (
+              <p role="alert" className="field-error">
+                Check {labels[proposal.field]}. {error}
+              </p>
+            )}
+            {proposal.time !== null && !error && (
               <button
                 type="button"
-                className="text-button"
-                onClick={() => onReplay(null)}
+                className="button button-primary"
+                onClick={() => {
+                  if (
+                    pausedTime(player.getPlayerState(), readTime()) !==
+                    proposal.time
+                  )
+                    return discard();
+                  onConfirm(next);
+                  setProposal(null);
+                }}
               >
-                Return to marking
+                Confirm mark
               </button>
             )}
             <button
               type="button"
-              className="button button-primary"
-              onClick={onNext}
+              autoFocus
+              className="button button-secondary"
+              onClick={() => setProposal(null)}
             >
-              Next · Basic information →
+              Cancel
             </button>
           </div>
-        </>
-      )}
-    </div>
+        </div>
+        {renderNavigation(false)}
+      </>
+    );
+  }
+  return (
+    <>
+      <div>
+        {!replaying && (
+          <>
+            <RecordingControls player={transport} />
+            {warning && (
+              <p role="alert" className="field-error">
+                {warning}
+              </p>
+            )}
+            <div className="timing-mark-controls">
+              {timingFields.map((field) => (
+                <div key={field}>
+                  <strong>
+                    {labels[field]} · {timestamp(marks[field]) || "Unset"}
+                  </strong>
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    autoFocus={returnFocus.current === field}
+                    disabled={!ready || seeking || !canMark(state)}
+                    onClick={() => propose(field)}
+                  >
+                    {marks[field] === null ? "Set" : "Replace"} {labels[field]}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        {startSeconds !== null && decisionSeconds !== null && (
+          <p>
+            Setup · {timestamp(startSeconds)} – {timestamp(decisionSeconds)}
+          </p>
+        )}
+        {decisionSeconds !== null && endSeconds !== null && (
+          <p>
+            Continuation · {timestamp(decisionSeconds)} –{" "}
+            {timestamp(endSeconds)}
+          </p>
+        )}
+        {hasConfirmedMarks(marks) && (
+          <>
+            <p>We recommend checking both clips before continuing.</p>
+            <div className="authoring-controls">
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => onReplay("setup")}
+              >
+                Play full Setup
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => onReplay("reveal")}
+              >
+                Play full Continuation
+              </button>
+              {replaying && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => onReplay(null)}
+                >
+                  Return to marking
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+      {renderNavigation(hasConfirmedMarks(marks))}
+    </>
   );
 }
