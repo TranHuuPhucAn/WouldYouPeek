@@ -34,16 +34,19 @@ function installSmokeFixture() {
       window.entrance.push({
         time: now,
         elapsed,
-        width: box.width,
+        // Metadata can switch the reserved frame from landscape to portrait.
+        scale: box.width / surface.offsetWidth,
+        fullWidth: surface.offsetWidth,
+        fullHeight: surface.offsetHeight,
         center: box.x + box.width / 2,
         top: box.y,
         height: box.height,
         buttonWidth: button.width,
         opacity: Number(getComputedStyle(control).opacity),
         heading: document.querySelector("h1").getBoundingClientRect().y,
-        situation: document
-          .querySelector(".scenario-situation")
-          .getBoundingClientRect().y,
+        situationGap:
+          document.querySelector(".scenario-situation").getBoundingClientRect()
+            .y - box.bottom,
       });
       if (elapsed < 1200) requestAnimationFrame(sample);
     });
@@ -199,25 +202,34 @@ function installSmokeFixture() {
 }
 
 function checkEntrance(frames, reducedMotion) {
+  const expansion = 600;
+  const fade = 300;
+  const tolerance = 60; // Allow a few frames for the animation to start and paint.
   const final = frames.at(-1);
   for (const frame of frames) {
     for (const key of [
       "center",
       "top",
-      "height",
       "buttonWidth",
       "heading",
-      "situation",
+      "situationGap",
     ])
       assert(
         Math.abs(frame[key] - final[key]) < 1,
         key + " moved at " + frame.elapsed,
       );
-    if (reducedMotion || frame.elapsed >= 660)
-      assert(Math.abs(frame.width - final.width) < 1, "Full preview width");
-    if (reducedMotion || frame.elapsed >= 960)
+    assert(
+      Math.abs(frame.height - frame.fullHeight) < 1,
+      "Full preview height",
+    );
+    if (reducedMotion || frame.elapsed >= expansion + tolerance)
+      assert(
+        Math.abs(frame.scale - 1) * frame.fullWidth < 1,
+        "Full preview width",
+      );
+    if (reducedMotion || frame.elapsed >= expansion + fade + tolerance)
       assert.equal(frame.opacity, 1, "Start Scenario visible");
-    else if (frame.elapsed < 560)
+    else if (frame.elapsed < expansion - tolerance)
       assert.equal(frame.opacity, 0, "Start Scenario hidden during expansion");
   }
   if (reducedMotion) return;
@@ -226,13 +238,10 @@ function checkEntrance(frames, reducedMotion) {
     assert(frame, "Missing preview frame near " + ms);
     return frame;
   };
-  assert(
-    Math.abs(frames[0].width / final.width - 0.4) < 0.02,
-    "Starts at 40% width",
-  );
-  const halfway = near(300).width / final.width;
+  assert(Math.abs(frames[0].scale - 0.4) < 0.02, "Starts at 40% width");
+  const halfway = near(expansion / 2).scale;
   assert(halfway > 0.71 && halfway < 0.86, "Expansion eases out");
-  const opacity = near(750).opacity;
+  const opacity = near(expansion + fade / 2).opacity;
   assert(opacity > 0 && opacity < 1, "Start Scenario fades in");
 }
 
@@ -258,6 +267,16 @@ export async function checkPlaybackSmoke(
     );
     await click("Lock in your call");
   }
+  async function emulateMotion(reducedMotion) {
+    await send("Emulation.setEmulatedMedia", {
+      features: [
+        {
+          name: "prefers-reduced-motion",
+          value: reducedMotion ? "reduce" : "no-preference",
+        },
+      ],
+    });
+  }
   for (const source of ["upload", "youtube"]) {
     const play = source === "upload" ? "Play" : "Play setup";
     const url = origin + "/playback-verification?source=" + source;
@@ -280,14 +299,7 @@ export async function checkPlaybackSmoke(
         deviceScaleFactor: 1,
         mobile: false,
       });
-      await send("Emulation.setEmulatedMedia", {
-        features: [
-          {
-            name: "prefers-reduced-motion",
-            value: reducedMotion ? "reduce" : "no-preference",
-          },
-        ],
-      });
+      await emulateMotion(reducedMotion);
       await navigate(
         url +
           "&fresh=" +
@@ -310,8 +322,7 @@ export async function checkPlaybackSmoke(
           "Portrait Backdrop matches the recording",
         );
       }
-      if (!portrait)
-        checkEntrance(await evaluate("window.entrance"), reducedMotion);
+      checkEntrance(await evaluate("window.entrance"), reducedMotion);
       const backdrop = await evaluate(`(() => {
         const button = findButton("Start Scenario").getBoundingClientRect();
         const box = document.querySelector(".scenario-backdrop").getBoundingClientRect();
@@ -397,11 +408,11 @@ export async function checkPlaybackSmoke(
       assert.equal(await evaluate("window.startRequests"), 1);
       if (portrait) {
         await until(
-          "!!window.scrollToHitTarget(findButton('Fullscreen'))",
+          `!document.querySelector(".scenario-panel")?.getAnimations().some(a => a.playState === "running") &&
+            !!window.scrollToHitTarget(findButton("Fullscreen"))`,
           "Portrait fullscreen control reachable",
         );
-        await evaluate("findButton('Fullscreen').focus()");
-        await key("Enter", 13);
+        await click("Fullscreen");
         await until(
           "!!document.fullscreenElement",
           "Fresh portrait player in fullscreen",
@@ -462,14 +473,7 @@ export async function checkPlaybackSmoke(
         deviceScaleFactor: 1,
         mobile: false,
       });
-      await send("Emulation.setEmulatedMedia", {
-        features: [
-          {
-            name: "prefers-reduced-motion",
-            value: reducedMotion ? "reduce" : "no-preference",
-          },
-        ],
-      });
+      await emulateMotion(reducedMotion);
       const fixtureUrl = new URL(url);
       if (preview) fixtureUrl.searchParams.set("preview", "1");
       if (longOptions) fixtureUrl.searchParams.set("long", "1");
