@@ -72,6 +72,7 @@ export function LibraryScenarioDetail({
   return (
     <main
       className="play-shell scenario-player standalone-scenario"
+      data-opening={openingRatio === null || undefined}
       style={pictureStyle}
     >
       <ScenarioHeader challenge={displayed} phase="setup" total={1} />

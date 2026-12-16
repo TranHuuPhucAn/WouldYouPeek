@@ -3236,12 +3236,37 @@ select:focus-visible {
 .standalone-scenario .scenario-screen .media-topline {
   display: none;
 }
-.scenario-backdrop {
+.scenario-preview {
   display: grid;
   place-items: center;
+  position: relative;
+  isolation: isolate;
+}
+.scenario-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background: #080b0e;
 }
-.scenario-screen :is(.uploaded-viewport, .youtube-viewport, .scenario-backdrop) {
+@media (prefers-reduced-motion: no-preference) {
+  .standalone-scenario[data-opening] .scenario-preview .scenario-backdrop {
+    animation: scale-up-hor-center 600ms ease-out;
+  }
+  .standalone-scenario[data-opening] .scenario-preview > .button {
+    animation: scenario-start-fade 300ms linear 600ms backwards;
+  }
+}
+@keyframes scale-up-hor-center {
+  from {
+    transform: scaleX(0.4);
+  }
+}
+@keyframes scenario-start-fade {
+  from {
+    opacity: 0;
+  }
+}
+.scenario-screen :is(.uploaded-viewport, .youtube-viewport, .scenario-preview) {
   grid-area: picture;
   width: var(--picture-width);
   justify-self: center;
