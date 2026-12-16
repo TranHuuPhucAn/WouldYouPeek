@@ -45,7 +45,7 @@ const sections = {
   decision: "04 · Setup and Decision Point",
 };
 
-export type CreationSection = keyof typeof sections;
+type CreationSection = keyof typeof sections;
 
 type ScenarioCreationState = {
   requestId?: string;
@@ -320,20 +320,22 @@ export function NewScenario({
                 })
               }
             />
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setSection("marks")}
-            >
-              ← Back to Mark and review
-            </button>
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={() => setSection("decision")}
-            >
-              Next · Setup and Decision Point →
-            </button>
+            <div className="creation-navigation">
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setSection("marks")}
+              >
+                ← Back to Mark and review
+              </button>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => setSection("decision")}
+              >
+                Next · Setup and Decision Point →
+              </button>
+            </div>
           </>
         )}
         {section === "decision" && source && (
@@ -343,20 +345,22 @@ export function NewScenario({
               content={draft}
               onChange={setDraft}
             />
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setSection("basic")}
-            >
-              ← Back to Basic information
-            </button>
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={() => setSection("result")}
-            >
-              Next · Continuation and Result →
-            </button>
+            <div className="creation-navigation">
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setSection("basic")}
+              >
+                ← Back to Basic information
+              </button>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={() => setSection("result")}
+              >
+                Next · Continuation and Result →
+              </button>
+            </div>
           </>
         )}
         {section === "result" && source && (
@@ -367,16 +371,6 @@ export function NewScenario({
               videoId={source.videoId}
               player={details.player}
             />
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => {
-                setError("");
-                setSection("decision");
-              }}
-            >
-              ← Back to Setup and Decision Point
-            </button>
             {error && (
               <p role="alert" className="field-error">
                 {error}
@@ -393,13 +387,25 @@ export function NewScenario({
                 Discard local changes and return to dashboard
               </button>
             )}
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={submit}
-            >
-              {pending ? "Creating…" : "Create scenario"}
-            </button>
+            <div className="creation-navigation">
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  setError("");
+                  setSection("decision");
+                }}
+              >
+                ← Back to Setup and Decision Point
+              </button>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={submit}
+              >
+                {pending ? "Creating…" : "Create scenario"}
+              </button>
+            </div>
           </>
         )}
         {section === "source" && (
@@ -451,6 +457,7 @@ export function NewScenario({
               onConfirm={(marks) =>
                 setDraft({ ...draft, media: { ...draft.media, ...marks } })
               }
+              onBack={() => setSection("source")}
               onNext={() => setSection("basic")}
               key={attempt}
               marking={marking}
@@ -459,7 +466,7 @@ export function NewScenario({
             />
           </div>
         )}
-        {source && credit && (
+        {section === "source" && source && credit && (
           <SourceAndRound
             details={details}
             setDetails={setDetails}
@@ -467,10 +474,8 @@ export function NewScenario({
             onEdit={(change) => setEdits({ ...edits, ...change })}
             score={score}
             setScore={setScore}
-            section={section}
-            onNavigate={(next) => {
+            onNext={() => {
               if (
-                next === "marks" &&
                 draft.source.kind !== "uploaded" &&
                 draft.source.url !== source.url
               ) {
@@ -490,7 +495,7 @@ export function NewScenario({
                   media: createEmptyDraft().media,
                 });
               }
-              setSection(next);
+              setSection("marks");
             }}
           />
         )}
@@ -516,6 +521,7 @@ function PlaybackCheck({
   marks,
   onConfirm,
   onNext,
+  onBack,
   marking,
   videoId,
   onReady,
@@ -524,6 +530,7 @@ function PlaybackCheck({
   marks: Marks;
   onConfirm: (marks: Marks) => void;
   onNext: () => void;
+  onBack: () => void;
   marking: boolean;
   videoId: string;
   onReady: (credit: Partial<VideoCredit>) => void;
@@ -622,6 +629,33 @@ function PlaybackCheck({
     };
   }, [videoId, failed, onReady, retry]);
 
+  function navigation(showNext: boolean) {
+    return (
+      <div className="creation-navigation">
+        <button
+          type="button"
+          className="text-button"
+          autoFocus
+          onClick={onBack}
+        >
+          ← Back to Source and round
+        </button>
+        {showNext && playback && (
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => {
+              playback.target.pauseVideo();
+              onNext();
+            }}
+          >
+            Next · Basic information →
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="scenario-source-preview">
       <div hidden={!!replay && !!playback}>
@@ -673,6 +707,7 @@ function PlaybackCheck({
           autoplay
         />
       )}
+      {marking && !playback && navigation(false)}
       {marking && playback && (
         <MarkAndReview
           replaying={!!replay}
@@ -682,10 +717,7 @@ function PlaybackCheck({
               mode ? { mode, attempt: (replay?.attempt ?? 0) + 1 } : null,
             );
           }}
-          onNext={() => {
-            playback.target.pauseVideo();
-            onNext();
-          }}
+          renderNavigation={navigation}
           playback={playback}
           marks={marks}
           onConfirm={onConfirm}

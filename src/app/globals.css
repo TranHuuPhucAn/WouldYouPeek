@@ -2178,11 +2178,30 @@ fieldset:disabled input {
 }
 .scenario-source-preview {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  max-width: 720px;
   margin-top: 22px;
-  margin-bottom: 22px;
   line-height: 1.5;
+}
+.scenario-source-preview > :not(.creation-navigation) {
+  max-width: 720px;
+}
+.scenario-source-preview:not(:has(> .creation-navigation)) {
+  margin-bottom: 22px;
+}
+.creation-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+}
+.creation-navigation > button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.creation-navigation > .button-primary {
+  margin-inline-start: auto;
 }
 .scenario-score > div {
   display: flex;
