@@ -1,11 +1,27 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import Head from "next/head";
 import Link from "next/link";
 import { SiteHeader } from "@/components/navigation/SiteHeader";
 import { captureSize, stops } from "@/components/tutorial/stops";
 import styles from "./tutorial.module.css";
 
-function DebriefScroll({ video, alt }: { video: string; alt: string }) {
+const takeaway = "/tutorial/reasoning.jpg";
+
+function DebriefScroll({
+  video,
+  alt,
+  onFinish,
+}: {
+  video: string;
+  alt: string;
+  onFinish: () => void;
+}) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const player = ref.current;
@@ -13,12 +29,14 @@ function DebriefScroll({ video, alt }: { video: string; alt: string }) {
       !player ||
       !("IntersectionObserver" in window) ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    )
+    ) {
+      onFinish();
       return;
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          void player.play().catch(() => {});
+          void player.play().catch(onFinish);
           observer.disconnect();
         }
       },
@@ -26,11 +44,13 @@ function DebriefScroll({ video, alt }: { video: string; alt: string }) {
     );
     observer.observe(player);
     return () => observer.disconnect();
-  }, []);
+  }, [onFinish]);
   return (
     <video
       ref={ref}
-      poster="/tutorial/reasoning.jpg"
+      poster={takeaway}
+      onEnded={onFinish}
+      onError={onFinish}
       muted
       playsInline
       preload="metadata"
@@ -92,7 +112,10 @@ export function getStaticProps() {
 
 export default function Tutorial({ indexable }: { indexable: boolean }) {
   const [index, setIndex] = useState(0);
+  const [showTakeaway, setShowTakeaway] = useState(false);
+  const finishDebrief = useCallback(() => setShowTakeaway(true), []);
   const stop = stops[index];
+  const alt = stop.video && showTakeaway ? stop.stillAlt : stop.alt;
   const [readyImages, setReadyImages] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -110,12 +133,15 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
       ready.has(image) ? ready : new Set(ready).add(image),
     );
   }
-  function next() {
-    setIndex((current) => Math.min(current + 1, stops.length - 1));
-  }
-  function previous() {
-    setIndex((current) => Math.max(current - 1, 0));
-  }
+  const move = useCallback(
+    (direction: -1 | 1) => {
+      if (stop.video) finishDebrief();
+      setIndex((current) =>
+        Math.max(0, Math.min(current + direction, stops.length - 1)),
+      );
+    },
+    [stop.video, finishDebrief],
+  );
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
       if (
@@ -128,12 +154,11 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
         return;
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
       event.preventDefault();
-      if (event.key === "ArrowRight") next();
-      else previous();
+      move(event.key === "ArrowRight" ? 1 : -1);
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, []);
+  }, [move]);
   return (
     <div className="app-shell" lang="en">
       <Head>
@@ -156,7 +181,11 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
             {stop.caption && <p>{stop.caption}</p>}
             {index === stops.length - 1 && (
               <div className={styles.closingActions}>
-                <button type="button" className="button" onClick={previous}>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => move(-1)}
+                >
                   Back
                 </button>
                 <Link href="/library" className="button button-primary">
@@ -177,8 +206,8 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
             <button
               type="button"
               className={styles.picture}
-              onClick={next}
-              aria-label={`Advance to next stop. ${stop.alt}`}
+              onClick={() => move(1)}
+              aria-label={`Advance to next stop. ${alt}`}
             >
               {[...images].map((image) => (
                 <img
@@ -209,16 +238,28 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
                   <b>{index + 1}</b>
                 </span>
               )}
-              {stop.video && (
-                <DebriefScroll video={stop.video} alt={stop.alt} />
-              )}
+              {stop.video &&
+                (showTakeaway ? (
+                  <img
+                    src={takeaway}
+                    alt={stop.stillAlt}
+                    width={captureSize.width}
+                    height={captureSize.height}
+                  />
+                ) : (
+                  <DebriefScroll
+                    video={stop.video}
+                    alt={stop.alt}
+                    onFinish={finishDebrief}
+                  />
+                ))}
             </button>
             <button
               type="button"
               className={styles.previous}
               aria-label="Previous stop"
               disabled={index === 0}
-              onClick={previous}
+              onClick={() => move(-1)}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <path d="M21 12H3m8-8-8 8 8 8" />
@@ -229,7 +270,7 @@ export default function Tutorial({ indexable }: { indexable: boolean }) {
               className={styles.next}
               aria-label="Next stop"
               disabled={index === stops.length - 1}
-              onClick={next}
+              onClick={() => move(1)}
             >
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <path d="M3 12h18m-8-8 8 8-8 8" />
