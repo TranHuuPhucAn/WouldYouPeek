@@ -23,32 +23,52 @@ function installSmokeFixture() {
   );
   if (new URLSearchParams(location.search).has("fresh")) {
     window.entrance = [];
+    let startTime;
     requestAnimationFrame(function sample(now) {
       const surface = document.querySelector(".scenario-backdrop");
       const control = findButton("Start Scenario");
-      if (!surface?.offsetHeight || !control)
-        return requestAnimationFrame(sample);
+      if (!surface?.offsetHeight || !control) {
+        if (!window.entrance.length) requestAnimationFrame(sample);
+        return;
+      }
       const box = surface.getBoundingClientRect();
       const button = control.getBoundingClientRect();
-      const elapsed = now - (window.entrance[0]?.time ?? now);
+      const scale = box.width / surface.offsetWidth;
+      // The first paint can precede Chrome starting the animation clock.
+      if (
+        startTime === undefined ||
+        (now - startTime < 100 && Math.abs(scale - 0.4) < 0.002)
+      )
+        startTime = now;
+      const elapsed = now - startTime;
+      const style = getComputedStyle(control);
+      const matrix = new DOMMatrix(style.transform);
       window.entrance.push({
-        time: now,
         elapsed,
         // Metadata can switch the reserved frame from landscape to portrait.
-        scale: box.width / surface.offsetWidth,
+        scale,
         fullWidth: surface.offsetWidth,
         fullHeight: surface.offsetHeight,
         center: box.x + box.width / 2,
         top: box.y,
         height: box.height,
-        buttonWidth: button.width,
-        opacity: Number(getComputedStyle(control).opacity),
+        buttonWidth: matrix.b === 0 ? button.width : control.offsetWidth,
+        angle: (Math.atan2(matrix.b, matrix.a) * 180) / Math.PI,
+        // The transformed center should trace an arc about the bottom midpoint.
+        pivotError: Math.abs(
+          button.x +
+            button.width / 2 -
+            box.x -
+            box.width / 2 -
+            (matrix.b * control.offsetHeight) / 2,
+        ),
+        opacity: Number(style.opacity),
         heading: document.querySelector("h1").getBoundingClientRect().y,
         situationGap:
           document.querySelector(".scenario-situation").getBoundingClientRect()
             .y - box.bottom,
       });
-      if (elapsed < 1200) requestAnimationFrame(sample);
+      if (elapsed < 8100) requestAnimationFrame(sample);
     });
   }
   window.panelMotion = [];
@@ -222,6 +242,14 @@ function checkEntrance(frames, reducedMotion) {
       Math.abs(frame.height - frame.fullHeight) < 1,
       "Full preview height",
     );
+    assert(frame.pivotError < 0.5, "Start pivots around bottom center");
+    const phase = (frame.elapsed - expansion - fade) % 3000;
+    if (
+      reducedMotion ||
+      phase < -tolerance ||
+      (phase > 1000 + tolerance && phase < 3000 - tolerance)
+    )
+      assert.equal(frame.angle, 0, "Start stays upright outside the shake");
     if (reducedMotion || frame.elapsed >= expansion + tolerance)
       assert(
         Math.abs(frame.scale - 1) * frame.fullWidth < 1,
@@ -233,6 +261,31 @@ function checkEntrance(frames, reducedMotion) {
       assert.equal(frame.opacity, 0, "Start Scenario hidden during expansion");
   }
   if (reducedMotion) return;
+  for (
+    let start = expansion + fade;
+    start + 1000 <= final.elapsed;
+    start += 3000
+  ) {
+    const shake = frames.filter(
+      ({ elapsed }) => elapsed >= start && elapsed < start + 1000,
+    );
+    const moving = shake.filter(({ angle }) => Math.abs(angle) > 0.25);
+    assert(
+      moving[0]?.elapsed < start + tolerance &&
+        moving.at(-1)?.elapsed > start + 1000 - 2 * tolerance,
+      "Shake spans one second at " + start,
+    );
+    const peaks = [];
+    for (const { angle } of moving) {
+      if (Math.sign(angle) !== Math.sign(peaks.at(-1))) peaks.push(angle);
+      else if (Math.abs(angle) > Math.abs(peaks.at(-1)))
+        peaks[peaks.length - 1] = angle;
+    }
+    assert.equal(peaks.length, 8, "Four oscillations at " + start);
+    for (const peak of [Math.max(...peaks), -Math.min(...peaks)])
+      assert(peak > 4.5 && peak <= 5.01, "Shake reaches five degrees each way");
+    assert(Math.abs(peaks.at(-1)) < 3, "Shake tapers off");
+  }
   const near = (ms) => {
     const frame = frames.find(({ elapsed }) => Math.abs(elapsed - ms) < 35);
     assert(frame, "Missing preview frame near " + ms);
@@ -307,9 +360,12 @@ export async function checkPlaybackSmoke(
           (portrait ? "&portrait=1" : "") +
           (lateMetadata ? "&lateMetadata=1" : ""),
       );
+      // Sample two full cycles on mobile and take measurements in the following rest.
+      const sampleUntil = width === 390 && !portrait ? 8100 : 2200;
       await until(
-        "document.readyState === 'complete' && findButton('Start Scenario') && window.entrance?.at(-1)?.elapsed >= 1200",
+        `document.readyState === 'complete' && findButton('Start Scenario') && window.entrance?.at(-1)?.elapsed >= ${sampleUntil}`,
         "Fresh Scenario ready",
+        12000,
       );
       if (lateMetadata) {
         await until(
@@ -361,15 +417,33 @@ export async function checkPlaybackSmoke(
             return play.call(this);
           };
         })()`);
-      await click("Start Scenario");
       if (lateMetadata) {
-        await until("!!window.releaseStart", "Start request pending");
+        await evaluate('document.querySelector("h1").focus()');
+        await key("Tab", 9);
+        await until(
+          `(() => {
+            const start = findButton("Start Scenario");
+            const style = getComputedStyle(start);
+            return start.matches(":focus-visible") && style.outlineStyle !== "none" &&
+              Math.abs(new DOMMatrix(style.transform).b) > 0.05;
+          })()`,
+          "Keyboard focus visible during shake",
+        );
+        await key("Enter", 13);
+        await until("!!window.releaseStart", "Start request pending", 300);
+        await until(
+          'findButton("Opening…") && new DOMMatrix(getComputedStyle(findButton("Opening…")).transform).b === 0',
+          "Start stops shaking while the request is pending",
+          300,
+        );
         await evaluate("window.releaseMetadata()");
         await until(
           "window.metadataRequest.aborted",
           "Backdrop metadata request settled",
         );
         await evaluate("window.releaseStart()");
+      } else {
+        await click("Start Scenario");
       }
       if (blocked) {
         await until(
