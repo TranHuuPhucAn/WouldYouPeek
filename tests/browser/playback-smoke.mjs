@@ -68,7 +68,7 @@ function installSmokeFixture() {
           document.querySelector(".scenario-situation").getBoundingClientRect()
             .y - box.bottom,
       });
-      if (elapsed < 8100) requestAnimationFrame(sample);
+      requestAnimationFrame(sample);
     });
   }
   window.panelMotion = [];
@@ -418,13 +418,19 @@ export async function checkPlaybackSmoke(
           };
         })()`);
       if (lateMetadata) {
-        await evaluate('document.querySelector("h1").focus()');
+        await evaluate(`(() => {
+          document.querySelector("h1").focus();
+          const style = getComputedStyle(findButton("Start Scenario"));
+          window.unfocusedShadow = style.boxShadow;
+        })()`);
         await key("Tab", 9);
         await until(
           `(() => {
             const start = findButton("Start Scenario");
             const style = getComputedStyle(start);
-            return start.matches(":focus-visible") && style.outlineStyle !== "none" &&
+            const ring = parseFloat(style.outlineWidth) > 0 ||
+              (style.boxShadow !== "none" && style.boxShadow !== window.unfocusedShadow);
+            return start.matches(":focus-visible") && ring &&
               Math.abs(new DOMMatrix(style.transform).b) > 0.05;
           })()`,
           "Keyboard focus visible during shake",
