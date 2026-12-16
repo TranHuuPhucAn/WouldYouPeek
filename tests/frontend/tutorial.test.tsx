@@ -1,7 +1,113 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import Tutorial from "@/pages/tutorial";
+
+function setupDebrief({ inView = true, reducedMotion = false } = {}) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: reducedMotion && query === "(prefers-reduced-motion: reduce)",
+  }));
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(
+        private notify: (entries: { isIntersecting: boolean }[]) => void,
+      ) {}
+      observe() {
+        this.notify([{ isIntersecting: inView }]);
+      }
+      disconnect() {}
+    },
+  );
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  const user = userEvent.setup();
+  const visit = render(<Tutorial indexable={false} />);
+  const goToDebrief = () => user.keyboard("{ArrowRight>10/}");
+  return { user, play, visit, goToDebrief };
+}
+
+function expectStillReasoning() {
+  const picture = screen.getByRole("button", {
+    name: /Advance to next stop\. The takeaway is highlighted/,
+  });
+  expect(within(picture).getByAltText(/The takeaway/)).toBeVisible();
+  const video = picture.querySelector("video");
+  if (video) expect(video).not.toBeVisible();
+}
+
+it("plays the Debrief scroll once and shows the takeaway on every return", async () => {
+  const { user, play, goToDebrief } = setupDebrief();
+  await goToDebrief();
+  const video = screen.getByLabelText(/^The page scrolls/);
+  expect(video).toBeVisible();
+  expect(play).toHaveBeenCalledTimes(1);
+  fireEvent.ended(video);
+  expectStillReasoning();
+
+  await user.click(screen.getByRole("button", { name: "Next stop" }));
+  await user.click(screen.getByRole("button", { name: "Previous stop" }));
+  expectStillReasoning();
+  await user.keyboard("{ArrowLeft}{ArrowRight}");
+  expectStillReasoning();
+  expect(play).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { when: "before", inView: false },
+  { when: "during", inView: true },
+])(
+  "skips the scroll on return after leaving $when playback",
+  async ({ inView }) => {
+    const { user, play } = setupDebrief({ inView });
+    await user.keyboard("{ArrowRight>9/}");
+    await user.click(screen.getByRole("button", { name: "Next stop" }));
+    expect(screen.getByLabelText(/^The page scrolls/)).toBeVisible();
+    expect(play).toHaveBeenCalledTimes(inView ? 1 : 0);
+    await user.keyboard("{ArrowLeft}{ArrowRight}");
+    expectStillReasoning();
+    await user.keyboard("{ArrowRight}{ArrowLeft}");
+    expectStillReasoning();
+    expect(play).toHaveBeenCalledTimes(inView ? 1 : 0);
+  },
+);
+
+it("starts a new Tutorial visit at stop 1 with the scroll available again", async () => {
+  const { user, play, visit, goToDebrief } = setupDebrief();
+  await goToDebrief();
+  await user.keyboard("{ArrowRight}{ArrowLeft}");
+  expectStillReasoning();
+  visit.unmount();
+
+  render(<Tutorial indexable={false} />);
+  expect(screen.getByText("Stop 1 of 15")).toBeVisible();
+  await goToDebrief();
+  expect(screen.getByLabelText(/^The page scrolls/)).toBeVisible();
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+it("shows the takeaway without playing when motion is reduced", async () => {
+  const { user, play, goToDebrief } = setupDebrief({ reducedMotion: true });
+  await goToDebrief();
+  expectStillReasoning();
+  expect(play).not.toHaveBeenCalled();
+  await user.click(
+    screen.getByRole("button", { name: /Advance to next stop/ }),
+  );
+  expect(screen.getByText("Explore other choices")).toBeVisible();
+});
+
+it("keeps the takeaway and navigation available when playback is blocked", async () => {
+  const { user, play, goToDebrief } = setupDebrief();
+  play.mockRejectedValueOnce(new DOMException("Blocked", "NotAllowedError"));
+  await goToDebrief();
+  expect(play).toHaveBeenCalledTimes(1);
+  expectStillReasoning();
+  await user.click(screen.getByRole("button", { name: "Previous stop" }));
+  expect(screen.getByText("Continue to the Debrief")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Next stop" }));
+  expectStillReasoning();
+  expect(play).toHaveBeenCalledTimes(1);
+});
 
 it("opens directly on the Scenario Card and follows TenZ through the Debrief", async () => {
   const user = userEvent.setup();

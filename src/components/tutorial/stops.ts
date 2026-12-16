@@ -93,6 +93,8 @@ export const stops = [
     caption:
       "Below the video player, the Debrief explains the trade-off. Keeping the rifle ready covers the next contact. Using utility takes a moment when a teammate may need to cover you.",
     alt: "The page scrolls from TenZ’s video player to the reasoning for keeping the rifle ready.",
+    stillAlt:
+      "The takeaway is highlighted in the Debrief below the video player.",
     video: "debrief-scroll.mp4",
   },
   {
