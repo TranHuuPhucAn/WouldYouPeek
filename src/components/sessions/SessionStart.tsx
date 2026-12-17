@@ -68,9 +68,14 @@ function SessionStartState({
       startButton.current?.focus();
     }
   }, [active]);
+  function interruptStart() {
+    if (target.kind === "scenario")
+      window.dispatchEvent(new Event("wyp:scenario-interrupted"));
+  }
   useEffect(() => {
     valid.current = true;
     const invalidate = () => {
+      if (request.current) interruptStart();
       valid.current = false;
       request.current?.abort();
       setActive(null);
@@ -80,6 +85,7 @@ function SessionStartState({
     };
     window.addEventListener("wyp:identity-invalidated", invalidate);
     return () => {
+      if (request.current) interruptStart();
       valid.current = false;
       request.current?.abort();
       window.removeEventListener("wyp:identity-invalidated", invalidate);
@@ -87,6 +93,8 @@ function SessionStartState({
   }, [identity, viewer?.id]);
   async function startScenario() {
     if (request.current || !valid.current || !viewer?.emailVerified) return;
+    if (target.kind === "scenario")
+      window.dispatchEvent(new Event("wyp:scenario-start"));
     onStartRequest?.();
     const controller = new AbortController();
     request.current = controller;
@@ -121,6 +129,7 @@ function SessionStartState({
       }
     } catch (error) {
       if (controller.signal.aborted || !valid.current) return;
+      interruptStart();
       if (
         error instanceof ApiClientError &&
         [401, 403].includes(error.status)

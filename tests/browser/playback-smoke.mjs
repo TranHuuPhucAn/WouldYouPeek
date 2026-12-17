@@ -84,6 +84,17 @@ function installSmokeFixture() {
   });
   window.fetch = async (input, init) => {
     const path = String(input);
+    if (
+      path === "/api/sessions" &&
+      init?.method === "POST" &&
+      window.failStart
+    ) {
+      window.failStart = false;
+      await new Promise((resolve) => {
+        window.releaseFailure = resolve;
+      });
+      throw new Error("Connection interrupted");
+    }
     if (new URLSearchParams(location.search).has("lateMetadata")) {
       if (path === "/api/sessions" && init?.method === "POST")
         await new Promise((resolve) => {
@@ -350,6 +361,43 @@ export async function checkPlaybackSmoke(
         (lateMetadata ? "&lateMetadata=1" : ""),
     );
   }
+  const header = 'document.querySelector("header").getBoundingClientRect()';
+  await openPreview(origin + "/playback-verification?source=upload", {
+    width: 390,
+    height: 900,
+  });
+  await until("window.entrance?.at(-1)?.opacity === 1", "Preview ready");
+  await evaluate("window.failStart = true");
+  await click("Start Scenario");
+  await until(
+    "!!window.releaseFailure && " + header + ".bottom <= 0",
+    "Hidden during request",
+  );
+  await evaluate("window.releaseFailure()");
+  await until(
+    "findButton('Retry starting scenario') && " + header + ".top === 0",
+    "Navigation restored with retry",
+  );
+
+  await click("Retry starting scenario");
+  await until(
+    header + ".bottom <= 0 && !!findButton('Lock in your call')",
+    "Retry opens player",
+  );
+  await evaluate("window.scrollTo({top: 0, behavior: 'instant'})");
+  const pictureTop =
+    'document.querySelector(".scenario-player video").getBoundingClientRect().top';
+  const beforeReveal = await evaluate(pictureTop);
+  await send("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    x: 30,
+    y: 300,
+    deltaX: 0,
+    deltaY: -5,
+  });
+  await until(header + ".top === 0", "Wheel at the top reveals navigation");
+  assert.equal(await evaluate(pictureTop), beforeReveal);
+
   await checkHeader({ send, evaluate, until, key }, (options) =>
     openPreview(origin + "/playback-verification?source=upload", options),
   );
@@ -389,6 +437,8 @@ export async function checkPlaybackSmoke(
         );
       }
       checkEntrance(await evaluate("window.entrance"), reducedMotion);
+      assert.equal(await evaluate(header + ".top"), 0);
+      const headerHeight = await evaluate(header + ".height");
       const backdrop = await evaluate(`(() => {
         const button = findButton("Start Scenario").getBoundingClientRect();
         const box = document.querySelector(".scenario-backdrop").getBoundingClientRect();
@@ -452,6 +502,25 @@ export async function checkPlaybackSmoke(
           "Start stops shaking while the request is pending",
           300,
         );
+        await until(
+          header + ".bottom <= 0",
+          "Keyboard Start hides navigation while pending",
+        );
+        await evaluate("window.scrollTo({top: 0, behavior: 'instant'})");
+        for (const [type, y] of [
+          ["touchStart", 300],
+          ["touchMove", 350],
+          ["touchEnd", null],
+        ]) {
+          await send("Input.dispatchTouchEvent", {
+            type,
+            touchPoints: y ? [{ x: 40, y }] : [],
+          });
+        }
+        await until(
+          header + ".top === 0",
+          "Swipe down reveals navigation during loading",
+        );
         await evaluate("window.releaseMetadata()");
         await until(
           "window.metadataRequest.aborted",
@@ -482,7 +551,19 @@ export async function checkPlaybackSmoke(
         const box = document.querySelector(".scenario-player :is(video, iframe)").getBoundingClientRect();
         return [box.x, box.y + scrollY, box.width, box.height].map(Math.round);
       })()`);
-      assert.deepEqual(picture, backdrop.bounds);
+      if (lateMetadata) assert.equal(await evaluate(header + ".top"), 0);
+      else
+        assert(
+          await evaluate(header + ".bottom <= 0"),
+          "Header hidden after Start",
+        );
+      const [left, top, widthBefore, heightBefore] = backdrop.bounds;
+      assert.deepEqual(picture, [
+        left,
+        top - headerHeight,
+        widthBefore,
+        heightBefore,
+      ]);
       const times = await evaluate(`(() => {
         const { setup } = JSON.parse(document.querySelector("#verification-data").textContent);
         const video = document.querySelector(".scenario-player video");

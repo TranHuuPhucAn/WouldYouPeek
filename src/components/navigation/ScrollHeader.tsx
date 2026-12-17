@@ -27,11 +27,12 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
     let userScrolling = false;
     let expiry: number;
     let dismissTimer: number | undefined;
-    let hiddenByScroll = false;
+    let hidden = false;
+    let scenarioStarted = false;
     let hovering = header.matches(":hover");
 
     function updateVisibility() {
-      const hide = hiddenByScroll && !hovering && dismissTimer === undefined;
+      const hide = hidden && !hovering && dismissTimer === undefined;
       header.toggleAttribute("data-hidden", hide);
       // Release the initial layout space only while it's still onscreen.
       // A reveal over the reading position must not reinsert that space.
@@ -45,10 +46,29 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
       updateVisibility();
     }
 
+    function startScenario() {
+      stopTracking();
+      distance = 0;
+      scenarioStarted = true;
+      hovering = false;
+      hidden = true;
+      header.setAttribute("data-collapsed", "");
+      cancelDismissal();
+    }
+
+    function restoreNavigation() {
+      stopTracking();
+      distance = 0;
+      scenarioStarted = false;
+      hidden = false;
+      header.removeAttribute("data-collapsed");
+      cancelDismissal();
+    }
+
     function leave() {
       if (!hovering) return;
       hovering = false;
-      if (!hiddenByScroll) return;
+      if (!hidden) return;
       dismissTimer = window.setTimeout(() => {
         dismissTimer = undefined;
         updateVisibility();
@@ -58,9 +78,10 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
     function pointer(event: PointerEvent) {
       if (event.pointerType !== "mouse") return;
       // Use the full destination height even while the links slide in.
-      const hidden =
+      const offscreen =
         header.hasAttribute("data-hidden") && !header.matches(":focus-within");
-      if (event.clientY >= (hidden ? 12 : header.offsetHeight)) return leave();
+      if (event.clientY >= (offscreen ? 12 : header.offsetHeight))
+        return leave();
       if (hovering) return;
       hovering = true;
       cancelDismissal();
@@ -99,6 +120,26 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
         trackGesture();
       else stopTracking();
     }
+    function movement(delta: number) {
+      distance = distance * delta < 0 ? delta : distance + delta;
+      if (distance >= 10 && !header.matches(":focus-within")) {
+        hidden = true;
+        updateVisibility();
+      } else if (distance <= -5) {
+        hidden = false;
+        cancelDismissal();
+      }
+    }
+
+    // At the top there is no scroll event to measure. Count upward intent
+    // here only, so ordinary scrolling still counts document travel once.
+    function gesture(delta: number) {
+      trackGesture();
+      if (window.scrollY > 0) return;
+      if (delta < 0) movement(delta);
+      else if (delta > 0) distance = 0;
+    }
+    let touchY: number | undefined;
     function scroll() {
       const y = Math.max(0, window.scrollY);
 
@@ -106,20 +147,19 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
       previous = y;
       if (!userScrolling || delta === 0) return;
       trackGesture();
-      distance = distance * delta < 0 ? delta : distance + delta;
-      if (distance >= 10 && !header.matches(":focus-within")) {
-        hiddenByScroll = true;
-        updateVisibility();
-      } else if (distance <= -5) {
-        hiddenByScroll = false;
-        cancelDismissal();
-      }
-      if (y === 0 && !header.hasAttribute("data-hidden"))
+      movement(delta);
+      if (!scenarioStarted && y === 0 && !header.hasAttribute("data-hidden"))
         header.removeAttribute("data-collapsed");
     }
 
     const controller = new AbortController();
     const options = { passive: true, signal: controller.signal };
+    window.addEventListener("wyp:scenario-start", startScenario, options);
+    window.addEventListener(
+      "wyp:scenario-interrupted",
+      restoreNavigation,
+      options,
+    );
     window.addEventListener("pointermove", pointer, options);
     root.addEventListener("pointerleave", leave, options);
     window.addEventListener(
@@ -130,8 +170,31 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
       },
       options,
     );
-    window.addEventListener("wheel", trackGesture, options);
-    window.addEventListener("touchmove", trackGesture, options);
+    window.addEventListener(
+      "wheel",
+      (event) => {
+        if (!event.ctrlKey) gesture(event.deltaY);
+      },
+      options,
+    );
+    window.addEventListener(
+      "touchstart",
+      (event) => {
+        touchY =
+          event.touches.length === 1 ? event.touches[0].clientY : undefined;
+      },
+      options,
+    );
+    window.addEventListener(
+      "touchmove",
+      (event) => {
+        if (touchY === undefined || event.touches.length !== 1) return;
+        const y = event.touches[0].clientY;
+        gesture(touchY - y);
+        touchY = y;
+      },
+      options,
+    );
     window.addEventListener("keydown", keyboard, options);
     window.addEventListener("focusin", stopTracking, options);
     window.addEventListener("scroll", scroll, options);
