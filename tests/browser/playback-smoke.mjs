@@ -1,3 +1,4 @@
+import { checkHeader } from "./header.mjs";
 import assert from "node:assert/strict";
 
 import { findButtons, startSessionFixture } from "./chrome.mjs";
@@ -330,6 +331,11 @@ export async function checkPlaybackSmoke(
       ],
     });
   }
+  await checkHeader(
+    { send, evaluate, until, navigate, key },
+    origin,
+    emulateMotion,
+  );
   for (const source of ["upload", "youtube"]) {
     const play = source === "upload" ? "Play" : "Play setup";
     const url = origin + "/playback-verification?source=" + source;
