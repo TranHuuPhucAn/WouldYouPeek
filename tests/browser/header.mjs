@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
+import { setTimeout as settle } from "node:timers/promises";
 
 export async function checkHeader({ send, evaluate, until, key }, openPreview) {
   const box = 'document.querySelector("header").getBoundingClientRect()';
-  async function wheel(deltaY) {
+  function move(x, y) {
+    return send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  }
+  async function wheel(deltaY, x = 20, y = 340) {
     const target = (await evaluate("scrollY")) + deltaY;
     await send("Input.dispatchMouseEvent", {
       type: "mouseWheel",
-      x: 20,
-      y: 340,
+      x,
+      y,
       deltaX: 0,
       deltaY,
     });
@@ -40,6 +44,10 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
         requestAnimationFrame(observe);
       });
     }`);
+    await move(60, 36);
+    await move(60, 340);
+    await settle(500);
+    assert.equal(await evaluate(box + ".top"), 0);
     await wheel(6);
     await wheel(3);
     assert.equal(await evaluate(box + ".top"), 0);
@@ -62,12 +70,72 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
     assert.equal(await evaluate(heading), before + 1);
     await wheel(10);
     await until(box + ".bottom <= 0", "Header hidden again");
+    const readingPosition = await evaluate(heading);
+    await move(60, 12);
+    await settle(500);
+    assert(await evaluate(box + ".bottom <= 0"));
+    await evaluate("window.slid = false");
+    await move(60, 11);
+    await until(box + ".top === 0", "Top edge reveals navigation");
+    assert.equal(await evaluate("window.slid"), !reduced);
+    assert.equal(await evaluate(heading), readingPosition);
+    const library = `document.querySelector('header nav a[href="/library"]')`;
+    const [x, y] = await evaluate(`(() => {
+      const link = ${library};
+      const rect = link.getBoundingClientRect();
+      return [rect.x + rect.width / 2, rect.y + rect.height / 2];
+    })()`);
+    await move(60, 36);
+    await move(x, y);
+    await move(x, 340);
+    await move(x, y);
+    await settle(500);
+    const overLibrary = library + '.matches(":hover")';
+    assert(await evaluate(overLibrary));
+    await evaluate("window.slid = false");
+    await move(60, 340);
+    await until(box + ".bottom <= 0", "Leaving dismisses navigation");
+    assert.equal(await evaluate("window.slid"), !reduced);
+    assert.equal(await evaluate(heading), readingPosition);
+
+    await move(60, 4);
+    await until(box + ".top === 0", "Hover again");
+    await move(x, y);
+    await wheel(10, x, y);
+    await settle(500);
+    assert(await evaluate(overLibrary), "Keep the link usable during scroll");
+    await wheel(-5, x, y);
+    await move(60, 340);
+    await settle(500);
+    assert.equal(await evaluate(box + ".top"), 0);
+    await move(x, y);
+    await wheel(10, x, y);
+    await settle(500);
+    assert(await evaluate(overLibrary));
+    await move(60, 340);
+    await until(box + ".bottom <= 0", "Downward scroll takes effect on exit");
+
+    await move(60, 4);
+    await until(box + ".top === 0", "Reveal before scrolling up");
+    await move(60, 340);
+    await wheel(-5);
+    await settle(500);
+    assert.equal(await evaluate(box + ".top"), 0);
+    await wheel(10);
+    await until(box + ".bottom <= 0", "Hidden before keyboard navigation");
+    // Exercise Tab from both a hidden header and a temporary reveal.
+    if (width === 390) {
+      await move(60, 4);
+      await until(box + ".top === 0", "Temporary reveal before Tab");
+    }
     await key("Tab", 9);
     await until(
       'document.activeElement.matches("header a") && ' + box + ".top === 0",
       "Visible focused link",
     );
     await key("Tab", 9);
+    await move(60, 340);
+    await settle(500);
     assert(
       await evaluate(`(() => {
       const link = document.activeElement;

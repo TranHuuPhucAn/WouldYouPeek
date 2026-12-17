@@ -26,6 +26,41 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
     let distance = 0;
     let userScrolling = false;
     let expiry: number;
+    let dismiss: number | undefined;
+    let hiddenByScroll = false;
+    let hovering = header.matches(":hover");
+
+    function updateVisibility() {
+      const hide = hiddenByScroll && !hovering && dismiss === undefined;
+      header.toggleAttribute("data-hidden", hide);
+      // Release the initial layout space only while it's still onscreen.
+      // A reveal over the reading position must not reinsert that space.
+      if (hide && window.scrollY < header.offsetHeight)
+        header.setAttribute("data-collapsed", "");
+    }
+
+    function leave() {
+      if (!hovering) return;
+      hovering = false;
+      if (!hiddenByScroll) return;
+      dismiss = window.setTimeout(() => {
+        dismiss = undefined;
+        updateVisibility();
+      }, 200);
+    }
+
+    function pointer(event: PointerEvent) {
+      if (event.pointerType !== "mouse") return;
+      // Use the full destination height even while the links slide in.
+      const hidden =
+        header.hasAttribute("data-hidden") && !header.matches(":focus-within");
+      if (event.clientY >= (hidden ? 12 : header.offsetHeight)) return leave();
+      if (hovering) return;
+      hovering = true;
+      window.clearTimeout(dismiss);
+      dismiss = undefined;
+      updateVisibility();
+    }
 
     // Only measure document travel initiated by the reader. Focus, playback
     // and layout can all move the viewport without a scroll gesture.
@@ -69,12 +104,13 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
       trackGesture();
       distance = distance * delta < 0 ? delta : distance + delta;
       if (distance >= 10 && !header.matches(":focus-within")) {
-        header.setAttribute("data-hidden", "");
-        // Release the initial layout space only while it's still onscreen.
-        // A reveal over the reading position must not reinsert that space.
-        if (y < header.offsetHeight) header.setAttribute("data-collapsed", "");
+        hiddenByScroll = true;
+        updateVisibility();
       } else if (distance <= -5) {
-        header.removeAttribute("data-hidden");
+        hiddenByScroll = false;
+        window.clearTimeout(dismiss);
+        dismiss = undefined;
+        updateVisibility();
       }
       if (y === 0 && !header.hasAttribute("data-hidden"))
         header.removeAttribute("data-collapsed");
@@ -82,6 +118,8 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
 
     const controller = new AbortController();
     const options = { passive: true, signal: controller.signal };
+    window.addEventListener("pointermove", pointer, options);
+    root.addEventListener("pointerleave", leave, options);
     window.addEventListener(
       "pointerdown",
       (event) => {
@@ -97,6 +135,7 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
     window.addEventListener("scroll", scroll, options);
     window.addEventListener("scrollend", stopTracking, options);
     return () => {
+      window.clearTimeout(dismiss);
       stopTracking();
       controller.abort();
       resize?.disconnect();
