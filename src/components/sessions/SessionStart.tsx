@@ -68,16 +68,14 @@ function SessionStartState({
       startButton.current?.focus();
     }
   }, [active]);
-  function interruptStart() {
-    if (target.kind === "scenario")
-      window.dispatchEvent(new Event("wyp:scenario-interrupted"));
-  }
   useEffect(() => {
     valid.current = true;
-    const invalidate = () => {
-      if (request.current) interruptStart();
+    const cancelRequest = () => {
       valid.current = false;
       request.current?.abort();
+    };
+    const invalidate = () => {
+      cancelRequest();
       setActive(null);
       setActiveSnapshot(null);
       setOldest(undefined);
@@ -85,18 +83,22 @@ function SessionStartState({
     };
     window.addEventListener("wyp:identity-invalidated", invalidate);
     return () => {
-      if (request.current) interruptStart();
-      valid.current = false;
-      request.current?.abort();
+      cancelRequest();
       window.removeEventListener("wyp:identity-invalidated", invalidate);
     };
   }, [identity, viewer?.id]);
   async function startScenario() {
     if (request.current || !valid.current || !viewer?.emailVerified) return;
-    if (target.kind === "scenario")
-      window.dispatchEvent(new Event("wyp:scenario-start"));
-    onStartRequest?.();
     const controller = new AbortController();
+    function interruptStart() {
+      if (target.kind === "scenario")
+        window.dispatchEvent(new Event("wyp:scenario-interrupted"));
+    }
+    if (target.kind === "scenario") {
+      controller.signal.addEventListener("abort", interruptStart, { once: true });
+      window.dispatchEvent(new Event("wyp:scenario-start"));
+    }
+    onStartRequest?.();
     request.current = controller;
     requestId.current ??= crypto.randomUUID();
     command.current ??=

@@ -89,11 +89,27 @@ function installSmokeFixture() {
       init?.method === "POST" &&
       window.failStart
     ) {
-      window.failStart = false;
+      const code = window.failStart;
+      window.failStart = null;
       await new Promise((resolve) => {
         window.releaseFailure = resolve;
       });
-      throw new Error("Connection interrupted");
+      window.releaseFailure = null;
+      if (code === "offline") throw new Error("Connection interrupted");
+      const { session } = JSON.parse(
+        document.querySelector("#verification-data").textContent,
+      );
+      const activeSession = { ...session, answeredCount: 0, totalCount: 1 };
+      return Response.json(
+        {
+          error: {
+            code,
+            message: "Start interrupted",
+            details: { activeSession },
+          },
+        },
+        { status: 409 },
+      );
     }
     if (new URLSearchParams(location.search).has("lateMetadata")) {
       if (path === "/api/sessions" && init?.method === "POST")
@@ -365,15 +381,38 @@ export async function checkPlaybackSmoke(
   await openPreview(origin + "/playback-verification?source=upload", {
     width: 390,
     height: 900,
+    portrait: true,
   });
-  await until("window.entrance?.at(-1)?.opacity === 1", "Preview ready");
-  await evaluate("window.failStart = true");
-  await click("Start Scenario");
   await until(
-    "!!window.releaseFailure && " + header + ".bottom <= 0",
-    "Hidden during request",
+    `document.readyState === "complete" && window.entrance?.at(-1)?.opacity === 1 &&
+      document.querySelector(".scenario-backdrop").offsetHeight > document.querySelector(".scenario-backdrop").offsetWidth`,
+    "Portrait preview ready",
   );
-  await evaluate("window.releaseFailure()");
+  async function interruptStart(code) {
+    await evaluate("window.failStart = " + JSON.stringify(code));
+    await click("Start Scenario");
+    await until(
+      "!!window.releaseFailure && " + header + ".bottom <= 0",
+      "Hidden during request",
+    );
+    await evaluate("window.releaseFailure()");
+    await until(header + ".top === 0", "Navigation restored on " + code);
+  }
+  await interruptStart("SESSION_LIMIT_REACHED");
+  await until(
+    'document.querySelector("dialog:modal:focus-within") && findButton("Continue") && !!findButton("Continue and do not warn me again")',
+    "Replacement warning holds focus and offers both choices",
+  );
+  await key("Escape", 27);
+  await until('!document.querySelector("dialog[open]")', "Warning dismissed");
+  assert.equal(await evaluate(header + ".top"), 0);
+  await interruptStart("ACTIVE_SESSION_EXISTS");
+  await until(
+    'findButton("End current session") && document.body.innerText.includes("Resume current session")',
+    "Conflict offers resume or end",
+  );
+  await click("Cancel");
+  await interruptStart("offline");
   await until(
     "findButton('Retry starting scenario') && " + header + ".top === 0",
     "Navigation restored with retry",
@@ -384,7 +423,12 @@ export async function checkPlaybackSmoke(
     header + ".bottom <= 0 && !!findButton('Lock in your call')",
     "Retry opens player",
   );
+  await until(
+    '!document.querySelector(".scenario-panel")?.getAnimations().some(a => a.playState === "running")',
+    "Decision panel settled",
+  );
   await evaluate("window.scrollTo({top: 0, behavior: 'instant'})");
+  await until("scrollY === 0", "Player at the top");
   const pictureTop =
     'document.querySelector(".scenario-player video").getBoundingClientRect().top';
   const beforeReveal = await evaluate(pictureTop);
