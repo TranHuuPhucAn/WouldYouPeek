@@ -237,6 +237,18 @@ node scripts/playwright-ticket.mjs <id> done
 
 Use `sign-in creator` for a local creator, `sign-in` for a local learner, `tab-new --isolated-context=device2` followed by `sign-in` for the same learner on a second device, and `sign-in other` for a separate account. Use `snapshot --boxes` for geometry or `screenshot` for a PNG under `test-results/review-<id>/`. Record the action and observation for each browser criterion.
 
+Use viewport CSS pixels for `mousemove x y`, `drag x y endX endY`, `tap x y` and `swipe x y endX endY`. Coordinates are integers from 0 to 32767. Choose points inside the current viewport. Use `mousedown` and `mouseup` with an optional left (default), right or middle button. `mousewheel dx dy` accepts signed integer deltas up to 32767 in magnitude. Firefox emulates touchscreen taps. Swipes simulate DOM touch events on the starting element and cannot prove native scrolling. Check the reported mode and errors. Neither gesture falls back to mouse input.
+
+Use `keydown Shift`, `press Tab` and `keyup Shift` to hold and release a modifier. Held inputs persist between commands. Release them before switching tabs. Supported keys for holds and sequence presses are single ASCII letters or digits, Shift, Control, Alt, Meta, Tab, Enter, Space, Escape, Backspace, Delete, Home, End, PageUp, PageDown and ArrowUp/Down/Left/Right. Standalone `press` also accepts Playwright shortcuts.
+
+Run up to 32 of these inputs and `wait ms` steps in one command. Use JSON numbers for coordinates, deltas and milliseconds. Each wait allows 0–2000 ms and total waits cannot exceed 5000 ms.
+
+```bash
+node scripts/playwright-ticket.mjs <id> sequence '[["mousemove",100,300],["wait",50],["mousemove",100,11],["wait",300]]'
+```
+
+Invalid sequences run no steps. Dispatch stops on the first error or before starting another step after 10 seconds. Inspect the returned steps for errors and any cleanup errors. Failure and shutdown release held inputs. Compare cumulative planned waits (`requestedMs`) with actual dispatch start and finish offsets (`elapsedMs`, `completedMs`). `timestampMs` is Unix time in milliseconds. Multi-step commands also report up to 256 main-window events timestamped on receipt. Include a final wait for asynchronous wheel delivery. Navigation can lose the event list (`null`). A missing event or a final snapshot alone cannot establish continuous visibility.
+
 The launcher starts a fresh Firefox container and routes its requests through a gateway that enforces the ticket’s allowed pages across links, redirects and new tabs. The first review builds the browser image. Finish with the scoped `done` command or interrupt the CI runner to cancel. Wait for the runner to finish cleaning up the browser, gateway, app, worker, backend and workspace.
 
 Ticket reviews run offline. Firefox loads a labelled simulated YouTube player with a clock and no video metadata. Enter credits manually and use the real creator controls to seek, confirm marks, replay clips and inspect previews. Record these observations as simulated. Check availability, provider overlays, actual frames, sound and spoiler timing separately with live YouTube playback. The review configuration leaves development, production and `npm run test:browser:youtube` unchanged.

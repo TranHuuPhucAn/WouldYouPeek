@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { serveBrowserActions } from "./control.mjs";
 import { TEST_APP_ORIGIN } from "../local-target.mjs";
 import { parseTicketPages } from "./scope.mjs";
+import { parseInputs, inputProgram } from "./inputs.mjs";
 
 const image = "wyp-review-cli:0.1.25";
 const commands = new Set([
@@ -29,8 +30,7 @@ const commands = new Set([
   "screenshot",
   "mousewheel",
   "set-reduced-motion",
-  "clear-reduced-motion"
-
+  "clear-reduced-motion",
 ]);
 
 function cliArguments(args) {
@@ -41,7 +41,7 @@ function cliArguments(args) {
       (arg) =>
         typeof arg !== "string" ||
         (arg.startsWith("-") &&
-        !/^-\d+$/.test(arg) &&
+          !/^-\d+$/.test(arg) &&
           !(args[0] === "snapshot" && arg === "--boxes") &&
           !(
             args[0] === "tab-new" &&
@@ -165,8 +165,18 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
   await cli("open", "--browser=firefox", "--config=/review/cli.config.json");
   const accounts = new Set();
   let screenshot = 0;
+  let held = [];
 
   async function execute(args) {
+    const steps = parseInputs(args);
+    if (steps) {
+      const output = await cli("--raw", "run-code", inputProgram(steps, held));
+      const result = JSON.parse(output);
+      held = result.held;
+      return JSON.stringify(result);
+    }
+    if (held.length && args[0].startsWith("tab-"))
+      throw new Error("Release held inputs before changing tabs.");
     if (args[0] === "sign-in") {
       const account = args[1] ?? "learner";
       if (args.length > 2 || !/^[a-zA-Z0-9_-]{1,40}$/.test(account))
@@ -212,14 +222,35 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
     return (await cli("--raw", ...browserArgs)).trim();
   }
 
-  await serveBrowserActions(target, signal, execute, () => {
-    console.log("Review ready. Allowed pages:", pages.join(", "));
-    console.log(
-      "Use the playwright-cli skill. Run each action from this checkout:",
-    );
-    console.log(
-      `node scripts/playwright-ticket.mjs ${target.runId} <action> [arguments...]`,
-    );
-    console.log("Commands:", [...commands, "sign-in", "done"].join(", "));
-  });
+  try {
+    await serveBrowserActions(target, signal, execute, () => {
+      console.log("Review ready. Allowed pages:", pages.join(", "));
+      console.log(
+        "Use the playwright-cli skill. Run each action from this checkout:",
+      );
+      console.log(
+        `node scripts/playwright-ticket.mjs ${target.runId} <action> [arguments...]`,
+      );
+      console.log("Commands:", [...commands, "sign-in", "done"].join(", "));
+      console.log(
+        "mousemove x y | mousedown/up [left|middle|right] (mousedown, mouseup) | drag x y endX endY | mousewheel dx dy | keydown/keyup key | tap x y (emulated touch) | swipe x y endX endY (simulated DOM touch) | wait ms",
+      );
+      console.log(
+        'sequence \'[["mousemove",100,250],["wait",50],["mousemove",100,11]]\' accepts these inputs and press key. Max 32 steps, 2000 ms per wait, 5000 ms total waits, 10 s dispatch cutoff, 256 events. Invalid sequences do nothing. Failed steps stop and release inputs. See README for keys and timing.',
+      );
+    });
+  } finally {
+    if (held.length)
+      await docker(
+        [
+          "exec",
+          browser,
+          "playwright-cli",
+          "--raw",
+          "run-code",
+          inputProgram(held.slice().reverse(), held),
+        ],
+        { signal: undefined },
+      );
+  }
 }
