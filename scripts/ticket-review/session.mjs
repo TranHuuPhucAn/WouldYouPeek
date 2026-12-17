@@ -27,6 +27,10 @@ const commands = new Set([
   "snapshot",
   "find",
   "screenshot",
+  "mousewheel",
+  "set-reduced-motion",
+  "clear-reduced-motion"
+
 ]);
 
 function cliArguments(args) {
@@ -37,6 +41,7 @@ function cliArguments(args) {
       (arg) =>
         typeof arg !== "string" ||
         (arg.startsWith("-") &&
+        !/^-\d+$/.test(arg) &&
           !(args[0] === "snapshot" && arg === "--boxes") &&
           !(
             args[0] === "tab-new" &&

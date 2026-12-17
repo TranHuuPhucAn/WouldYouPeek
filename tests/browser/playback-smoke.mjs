@@ -1,3 +1,4 @@
+import { checkHeader } from "./header.mjs";
 import assert from "node:assert/strict";
 
 import { findButtons, startSessionFixture } from "./chrome.mjs";
@@ -83,6 +84,33 @@ function installSmokeFixture() {
   });
   window.fetch = async (input, init) => {
     const path = String(input);
+    if (
+      path === "/api/sessions" &&
+      init?.method === "POST" &&
+      window.failStart
+    ) {
+      const code = window.failStart;
+      window.failStart = null;
+      await new Promise((resolve) => {
+        window.releaseFailure = resolve;
+      });
+      window.releaseFailure = null;
+      if (code === "offline") throw new Error("Connection interrupted");
+      const { session } = JSON.parse(
+        document.querySelector("#verification-data").textContent,
+      );
+      const activeSession = { ...session, answeredCount: 0, totalCount: 1 };
+      return Response.json(
+        {
+          error: {
+            code,
+            message: "Start interrupted",
+            details: { activeSession },
+          },
+        },
+        { status: 409 },
+      );
+    }
     if (new URLSearchParams(location.search).has("lateMetadata")) {
       if (path === "/api/sessions" && init?.method === "POST")
         await new Promise((resolve) => {
@@ -330,6 +358,93 @@ export async function checkPlaybackSmoke(
       ],
     });
   }
+  async function openPreview(
+    url,
+    { width, height = 720, reducedMotion, portrait, lateMetadata },
+  ) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await emulateMotion(reducedMotion);
+    await navigate(
+      url +
+        "&fresh=" +
+        crypto.randomUUID() +
+        (portrait ? "&portrait=1" : "") +
+        (lateMetadata ? "&lateMetadata=1" : ""),
+    );
+  }
+  const header = 'document.querySelector("header").getBoundingClientRect()';
+  await openPreview(origin + "/playback-verification?source=upload", {
+    width: 390,
+    height: 900,
+    portrait: true,
+  });
+  await until(
+    `document.readyState === "complete" && window.entrance?.at(-1)?.opacity === 1 &&
+      document.querySelector(".scenario-backdrop").offsetHeight > document.querySelector(".scenario-backdrop").offsetWidth`,
+    "Portrait preview ready",
+  );
+  async function interruptStart(code) {
+    await evaluate("window.failStart = " + JSON.stringify(code));
+    await click("Start Scenario");
+    await until(
+      "!!window.releaseFailure && " + header + ".bottom <= 0",
+      "Hidden during request",
+    );
+    await evaluate("window.releaseFailure()");
+    await until(header + ".top === 0", "Navigation restored on " + code);
+  }
+  await interruptStart("SESSION_LIMIT_REACHED");
+  await until(
+    'document.querySelector("dialog:modal:focus-within") && findButton("Continue") && !!findButton("Continue and do not warn me again")',
+    "Replacement warning holds focus and offers both choices",
+  );
+  await key("Escape", 27);
+  await until('!document.querySelector("dialog[open]")', "Warning dismissed");
+  assert.equal(await evaluate(header + ".top"), 0);
+  await interruptStart("ACTIVE_SESSION_EXISTS");
+  await until(
+    'findButton("End current session") && document.body.innerText.includes("Resume current session")',
+    "Conflict offers resume or end",
+  );
+  await click("Cancel");
+  await interruptStart("offline");
+  await until(
+    "findButton('Retry starting scenario') && " + header + ".top === 0",
+    "Navigation restored with retry",
+  );
+
+  await click("Retry starting scenario");
+  await until(
+    header + ".bottom <= 0 && !!findButton('Lock in your call')",
+    "Retry opens player",
+  );
+  await until(
+    '!document.querySelector(".scenario-panel")?.getAnimations().some(a => a.playState === "running")',
+    "Decision panel settled",
+  );
+  await evaluate("window.scrollTo({top: 0, behavior: 'instant'})");
+  await until("scrollY === 0", "Player at the top");
+  const pictureTop =
+    'document.querySelector(".scenario-player video").getBoundingClientRect().top';
+  const beforeReveal = await evaluate(pictureTop);
+  await send("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    x: 30,
+    y: 300,
+    deltaX: 0,
+    deltaY: -5,
+  });
+  await until(header + ".top === 0", "Wheel at the top reveals navigation");
+  assert.equal(await evaluate(pictureTop), beforeReveal);
+
+  await checkHeader({ send, evaluate, until, key }, (options) =>
+    openPreview(origin + "/playback-verification?source=upload", options),
+  );
   for (const source of ["upload", "youtube"]) {
     const play = source === "upload" ? "Play" : "Play setup";
     const url = origin + "/playback-verification?source=" + source;
@@ -346,20 +461,7 @@ export async function checkPlaybackSmoke(
       { width: 390, blocked: true, reducedMotion: true },
       { width: 1440, reducedMotion: true },
     ]) {
-      await send("Emulation.setDeviceMetricsOverride", {
-        width,
-        height: 720,
-        deviceScaleFactor: 1,
-        mobile: false,
-      });
-      await emulateMotion(reducedMotion);
-      await navigate(
-        url +
-          "&fresh=" +
-          crypto.randomUUID() +
-          (portrait ? "&portrait=1" : "") +
-          (lateMetadata ? "&lateMetadata=1" : ""),
-      );
+      await openPreview(url, { width, reducedMotion, portrait, lateMetadata });
       // Sample two full cycles on mobile and take measurements in the following rest.
       const sampleUntil = width === 390 && !portrait ? 8100 : 2200;
       await until(
@@ -379,6 +481,8 @@ export async function checkPlaybackSmoke(
         );
       }
       checkEntrance(await evaluate("window.entrance"), reducedMotion);
+      assert.equal(await evaluate(header + ".top"), 0);
+      const headerHeight = await evaluate(header + ".height");
       const backdrop = await evaluate(`(() => {
         const button = findButton("Start Scenario").getBoundingClientRect();
         const box = document.querySelector(".scenario-backdrop").getBoundingClientRect();
@@ -442,6 +546,25 @@ export async function checkPlaybackSmoke(
           "Start stops shaking while the request is pending",
           300,
         );
+        await until(
+          header + ".bottom <= 0",
+          "Keyboard Start hides navigation while pending",
+        );
+        await evaluate("window.scrollTo({top: 0, behavior: 'instant'})");
+        for (const [type, y] of [
+          ["touchStart", 300],
+          ["touchMove", 350],
+          ["touchEnd", null],
+        ]) {
+          await send("Input.dispatchTouchEvent", {
+            type,
+            touchPoints: y ? [{ x: 40, y }] : [],
+          });
+        }
+        await until(
+          header + ".top === 0",
+          "Swipe down reveals navigation during loading",
+        );
         await evaluate("window.releaseMetadata()");
         await until(
           "window.metadataRequest.aborted",
@@ -472,7 +595,19 @@ export async function checkPlaybackSmoke(
         const box = document.querySelector(".scenario-player :is(video, iframe)").getBoundingClientRect();
         return [box.x, box.y + scrollY, box.width, box.height].map(Math.round);
       })()`);
-      assert.deepEqual(picture, backdrop.bounds);
+      if (lateMetadata) assert.equal(await evaluate(header + ".top"), 0);
+      else
+        assert(
+          await evaluate(header + ".bottom <= 0"),
+          "Header hidden after Start",
+        );
+      const [left, top, widthBefore, heightBefore] = backdrop.bounds;
+      assert.deepEqual(picture, [
+        left,
+        top - headerHeight,
+        widthBefore,
+        heightBefore,
+      ]);
       const times = await evaluate(`(() => {
         const { setup } = JSON.parse(document.querySelector("#verification-data").textContent);
         const video = document.querySelector(".scenario-player video");
