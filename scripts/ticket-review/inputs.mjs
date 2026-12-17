@@ -169,10 +169,14 @@ async function dispatch(page, steps, held) {
     return page.evaluate(
       ([x, y, endX, endY]) => {
         const target = document.elementFromPoint(x, y);
-        if (!target || !navigator.maxTouchPoints)
+        if (
+          !target ||
+          target.localName === "iframe" ||
+          typeof Event !== "function"
+        )
           throw new Error("Simulated swipe unsupported at this point");
         function send(type, fraction) {
-          // Firefox can emulate taps without exposing a Touch constructor.
+          // Hardware touch counts don't describe simulated DOM event support.
           // Deliver only the DOM listener contract, never a native scroll.
           const touch = {
             identifier: 1,

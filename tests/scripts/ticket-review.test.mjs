@@ -286,13 +286,14 @@ test("simulated swipes deliver a touch path without a Touch constructor", async 
     target.addEventListener(name, (e) =>
       path.push([name, e.changedTouches[0].clientY, e.touches.length]),
     );
-  const navigator = { maxTouchPoints: 1 };
+  const navigator = { maxTouchPoints: 0 };
+  let hit = target;
   page.evaluate = async (fn, args) =>
     runInNewContext("(" + fn + ")", {
       navigator,
       window: {},
       Event,
-      document: { elementFromPoint: () => target },
+      document: { elementFromPoint: () => hit },
     })(args);
   const swipe = async () =>
     JSON.parse(await action("swipe", "20", "40", "20", "120")).steps[0];
@@ -300,6 +301,6 @@ test("simulated swipes deliver a touch path without a Touch constructor", async 
   assert.deepEqual(path[0], ["touchstart", 40, 1]);
   assert.deepEqual(path.at(-2), ["touchmove", 120, 1]);
   assert.deepEqual(path.at(-1), ["touchend", 120, 0]);
-  navigator.maxTouchPoints = 0;
+  hit = null;
   assert.match((await swipe()).error, /unsupported/);
 });
