@@ -128,7 +128,7 @@ async function startReview(t) {
     },
     {
       signal: controller.signal,
-      async run(command, args) {
+      async run(command, args, { signal }) {
         assert.equal(command, "docker");
         if (args[0] === "create")
           return args.includes("none") ? "browser" : "gateway";
@@ -136,9 +136,9 @@ async function startReview(t) {
           assert.deepEqual(args.slice(1, 3), ["browser", "playwright-cli"]);
           if (args[4] === "run-code") {
             const { runInNewContext } = await import("node:vm");
-            return JSON.stringify(
-              await runInNewContext(args[5], { setTimeout })(page),
-            );
+            const result = await runInNewContext(args[5], { setTimeout })(page);
+            signal?.throwIfAborted();
+            return JSON.stringify(result);
           }
           return JSON.stringify(args.slice(3));
         }
@@ -166,7 +166,7 @@ async function startReview(t) {
     "--raw",
     "snapshot",
   ]);
-  return { action, review, controller, events };
+  return { action, review, controller, events, page };
 }
 test(
   "separate reviewer commands share the scoped browser and expire on done",
@@ -259,4 +259,47 @@ test("interrupting a review releases held inputs and expires the attempt", async
     ["up", "Shift"],
   ]);
   await assert.rejects(action("snapshot"), /Review is not active/);
+});
+
+test("interruption during dispatch releases the newly held key", async (t) => {
+  const { action, controller, events, review, page } = await startReview(t);
+  page.keyboard.down = (key) => {
+    events.push(["down", key]);
+    controller.abort();
+  };
+  await Promise.all([
+    assert.rejects(action("sequence", '[["keydown","Shift"],["wait",10]]')),
+    assert.rejects(review, { name: "AbortError" }),
+  ]);
+  assert.deepEqual(events, [
+    ["down", "Shift"],
+    ["up", "Shift"],
+  ]);
+});
+
+test("simulated swipes deliver a touch path without a Touch constructor", async (t) => {
+  const { action, page } = await startReview(t);
+  const { runInNewContext } = await import("node:vm");
+  const target = new EventTarget();
+  const path = [];
+  for (const name of ["touchstart", "touchmove", "touchend"])
+    target.addEventListener(name, (e) =>
+      path.push([name, e.changedTouches[0].clientY, e.touches.length]),
+    );
+  const navigator = { maxTouchPoints: 1 };
+  page.evaluate = async (fn, args) =>
+    runInNewContext("(" + fn + ")", {
+      navigator,
+      window: {},
+      Event,
+      document: { elementFromPoint: () => target },
+    })(args);
+  const swipe = async () =>
+    JSON.parse(await action("swipe", "20", "40", "20", "120")).steps[0];
+  assert.equal((await swipe()).error, undefined);
+  assert.deepEqual(path[0], ["touchstart", 40, 1]);
+  assert.deepEqual(path.at(-2), ["touchmove", 120, 1]);
+  assert.deepEqual(path.at(-1), ["touchend", 120, 0]);
+  navigator.maxTouchPoints = 0;
+  assert.match((await swipe()).error, /unsupported/);
 });

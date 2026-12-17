@@ -125,91 +125,88 @@ async function dispatch(page, steps, held) {
     if (!held.some(([type, key]) => type === kind && key === value))
       held.push([kind, value]);
   }
-  async function perform([name, x, y, endX, endY]) {
-    switch (name) {
-      case "wait":
-        return new Promise((resolve) => setTimeout(resolve, x));
-      case "mousemove":
-        return page.mouse.move(x, y);
-      case "mousewheel":
-        return page.mouse.wheel(x, y);
-      case "mousedown":
-        hold("mouseup", x);
-        return page.mouse.down({ button: x });
-      case "keydown":
-        hold("keyup", x);
-        return page.keyboard.down(x);
-      case "mouseup":
-      case "keyup":
-        return release([name, x]);
-      case "press":
-        return page.keyboard.press(x);
-      case "drag":
+  const actions = {
+    wait: ["wait", (ms) => new Promise((resolve) => setTimeout(resolve, ms))],
+    mousemove: ["mouse", (x, y) => page.mouse.move(x, y)],
+    mousewheel: ["mouse", (dx, dy) => page.mouse.wheel(dx, dy)],
+    mousedown: ["mouse", mouseDown],
+    mouseup: ["mouse", (button) => release(["mouseup", button])],
+    keydown: [
+      "keyboard",
+      (key) => {
+        hold("keyup", key);
+        return page.keyboard.down(key);
+      },
+    ],
+    keyup: ["keyboard", (key) => release(["keyup", key])],
+    press: ["keyboard", (key) => page.keyboard.press(key)],
+    drag: [
+      "mouse",
+      async (x, y, endX, endY) => {
         await page.mouse.move(x, y);
-        await perform(["mousedown", "left"]);
+        await mouseDown("left");
         await page.mouse.move(endX, endY, { steps: 8 });
-        return release(["mouseup", "left"]);
-      case "tap":
+        await release(["mouseup", "left"]);
+      },
+    ],
+    tap: [
+      "emulated-touch",
+      async (x, y) => {
         try {
           await page.touchscreen.tap(x, y);
         } catch (error) {
           throw new Error("Touch tap unsupported or failed: " + error.message);
         }
-        break;
-      case "swipe":
-        return page.evaluate(
-          ([x, y, endX, endY]) => {
-            const target = document.elementFromPoint(x, y);
-            if (
-              !target ||
-              !navigator.maxTouchPoints ||
-              !window.Touch ||
-              !window.TouchEvent
-            )
-              throw new Error("Simulated swipe unsupported at this point");
-            function send(type, fraction) {
-              const touch = new Touch({
-                identifier: 1,
-                target,
-                clientX: x + (endX - x) * fraction,
-                clientY: y + (endY - y) * fraction,
-              });
-              const active = type === "touchend" ? [] : [touch];
-              target.dispatchEvent(
-                new TouchEvent(type, {
-                  bubbles: true,
-                  cancelable: true,
-                  touches: active,
-                  targetTouches: active,
-                  changedTouches: [touch],
-                }),
-              );
-            }
-            send("touchstart", 0);
-            try {
-              for (let i = 1; i <= 8; i++) send("touchmove", i / 8);
-            } finally {
-              send("touchend", 1);
-            }
-          },
-          [x, y, endX, endY],
-        );
-    }
+      },
+    ],
+    swipe: ["simulated-dom-touch", swipe],
+  };
+  function mouseDown(button) {
+    hold("mouseup", button);
+    return page.mouse.down({ button });
+  }
+  function swipe(x, y, endX, endY) {
+    return page.evaluate(
+      ([x, y, endX, endY]) => {
+        const target = document.elementFromPoint(x, y);
+        if (!target || !navigator.maxTouchPoints)
+          throw new Error("Simulated swipe unsupported at this point");
+        function send(type, fraction) {
+          // Firefox can emulate taps without exposing a Touch constructor.
+          // Deliver only the DOM listener contract, never a native scroll.
+          const touch = {
+            identifier: 1,
+            target,
+            clientX: x + (endX - x) * fraction,
+            clientY: y + (endY - y) * fraction,
+          };
+          const active = type === "touchend" ? [] : [touch];
+          target.dispatchEvent(
+            Object.assign(
+              new Event(type, { bubbles: true, cancelable: true }),
+              {
+                touches: active,
+                targetTouches: active,
+                changedTouches: [touch],
+              },
+            ),
+          );
+        }
+        send("touchstart", 0);
+        try {
+          for (let i = 1; i <= 8; i++) send("touchmove", i / 8);
+        } finally {
+          send("touchend", 1);
+        }
+      },
+      [x, y, endX, endY],
+    );
   }
   const cleanupErrors = [];
   for (const step of steps) {
     const timestampMs = Date.now();
-    const name = step[0];
-    const mode =
-      name === "tap"
-        ? "emulated-touch"
-        : name === "swipe"
-          ? "simulated-dom-touch"
-          : name === "wait"
-            ? "wait"
-            : name.startsWith("key") || name === "press"
-              ? "keyboard"
-              : "mouse";
+    const [name, ...args] = step;
+    const [mode, perform] = actions[name];
     const result = {
       step,
       mode,
@@ -221,7 +218,7 @@ async function dispatch(page, steps, held) {
     try {
       if (result.elapsedMs >= 10000)
         throw new Error("Sequence deadline exceeded");
-      await perform(step);
+      await perform(...args);
       result.completedMs = Date.now() - started;
       if (name === "wait") requestedMs += step[1];
     } catch (error) {

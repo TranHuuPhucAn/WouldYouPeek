@@ -166,11 +166,25 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
   const accounts = new Set();
   let screenshot = 0;
   let held = [];
+  // Killing docker exec can lose the result while Firefox still receives the
+  // inputs. Drain the bounded command before releasing its holds on shutdown.
+  const dispatch = (steps) =>
+    docker(
+      [
+        "exec",
+        browser,
+        "playwright-cli",
+        "--raw",
+        "run-code",
+        inputProgram(steps, held),
+      ],
+      { signal: undefined },
+    );
 
   async function execute(args) {
     const steps = parseInputs(args);
     if (steps) {
-      const output = await cli("--raw", "run-code", inputProgram(steps, held));
+      const output = await dispatch(steps);
       const result = JSON.parse(output);
       held = result.held;
       return JSON.stringify(result);
@@ -240,17 +254,6 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
       );
     });
   } finally {
-    if (held.length)
-      await docker(
-        [
-          "exec",
-          browser,
-          "playwright-cli",
-          "--raw",
-          "run-code",
-          inputProgram(held.slice().reverse(), held),
-        ],
-        { signal: undefined },
-      );
+    if (held.length) await dispatch(held.slice().reverse());
   }
 }
