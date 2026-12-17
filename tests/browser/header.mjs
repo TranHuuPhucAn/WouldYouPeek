@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { setTimeout as settle } from "node:timers/promises";
+import { setTimeout as delay } from "node:timers/promises";
+
+// Give unintended dismissal or motion a chance to surface before checking stability.
+const settle = () => delay(500);
 
 export async function checkHeader({ send, evaluate, until, key }, openPreview) {
   const box = 'document.querySelector("header").getBoundingClientRect()';
@@ -46,7 +49,7 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
     }`);
     await move(60, 36);
     await move(60, 340);
-    await settle(500);
+    await settle();
     assert.equal(await evaluate(box + ".top"), 0);
     await wheel(6);
     await wheel(3);
@@ -72,7 +75,7 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
     await until(box + ".bottom <= 0", "Header hidden again");
     const readingPosition = await evaluate(heading);
     await move(60, 12);
-    await settle(500);
+    await settle();
     assert(await evaluate(box + ".bottom <= 0"));
     await evaluate("window.slid = false");
     await move(60, 11);
@@ -89,7 +92,7 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
     await move(x, y);
     await move(x, 340);
     await move(x, y);
-    await settle(500);
+    await settle();
     const overLibrary = library + '.matches(":hover")';
     assert(await evaluate(overLibrary));
     await evaluate("window.slid = false");
@@ -98,20 +101,21 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
     assert.equal(await evaluate("window.slid"), !reduced);
     assert.equal(await evaluate(heading), readingPosition);
 
+    async function scrollOverLibrary(message) {
+      await move(x, y);
+      await wheel(10, x, y);
+      await settle();
+      assert(await evaluate(overLibrary), message);
+    }
+
     await move(60, 4);
     await until(box + ".top === 0", "Hover again");
-    await move(x, y);
-    await wheel(10, x, y);
-    await settle(500);
-    assert(await evaluate(overLibrary), "Keep the link usable during scroll");
+    await scrollOverLibrary("Keep temporary navigation usable during scroll");
     await wheel(-5, x, y);
     await move(60, 340);
-    await settle(500);
+    await settle();
     assert.equal(await evaluate(box + ".top"), 0);
-    await move(x, y);
-    await wheel(10, x, y);
-    await settle(500);
-    assert(await evaluate(overLibrary));
+    await scrollOverLibrary("Keep scroll-revealed navigation usable until exit");
     await move(60, 340);
     await until(box + ".bottom <= 0", "Downward scroll takes effect on exit");
 
@@ -119,7 +123,7 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
     await until(box + ".top === 0", "Reveal before scrolling up");
     await move(60, 340);
     await wheel(-5);
-    await settle(500);
+    await settle();
     assert.equal(await evaluate(box + ".top"), 0);
     await wheel(10);
     await until(box + ".bottom <= 0", "Hidden before keyboard navigation");
@@ -135,7 +139,7 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
     );
     await key("Tab", 9);
     await move(60, 340);
-    await settle(500);
+    await settle();
     assert(
       await evaluate(`(() => {
       const link = document.activeElement;

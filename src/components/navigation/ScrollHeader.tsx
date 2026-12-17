@@ -26,12 +26,12 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
     let distance = 0;
     let userScrolling = false;
     let expiry: number;
-    let dismiss: number | undefined;
+    let dismissTimer: number | undefined;
     let hiddenByScroll = false;
     let hovering = header.matches(":hover");
 
     function updateVisibility() {
-      const hide = hiddenByScroll && !hovering && dismiss === undefined;
+      const hide = hiddenByScroll && !hovering && dismissTimer === undefined;
       header.toggleAttribute("data-hidden", hide);
       // Release the initial layout space only while it's still onscreen.
       // A reveal over the reading position must not reinsert that space.
@@ -39,12 +39,18 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
         header.setAttribute("data-collapsed", "");
     }
 
+    function cancelDismissal() {
+      window.clearTimeout(dismissTimer);
+      dismissTimer = undefined;
+      updateVisibility();
+    }
+
     function leave() {
       if (!hovering) return;
       hovering = false;
       if (!hiddenByScroll) return;
-      dismiss = window.setTimeout(() => {
-        dismiss = undefined;
+      dismissTimer = window.setTimeout(() => {
+        dismissTimer = undefined;
         updateVisibility();
       }, 200);
     }
@@ -57,9 +63,7 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
       if (event.clientY >= (hidden ? 12 : header.offsetHeight)) return leave();
       if (hovering) return;
       hovering = true;
-      window.clearTimeout(dismiss);
-      dismiss = undefined;
-      updateVisibility();
+      cancelDismissal();
     }
 
     // Only measure document travel initiated by the reader. Focus, playback
@@ -108,9 +112,7 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
         updateVisibility();
       } else if (distance <= -5) {
         hiddenByScroll = false;
-        window.clearTimeout(dismiss);
-        dismiss = undefined;
-        updateVisibility();
+        cancelDismissal();
       }
       if (y === 0 && !header.hasAttribute("data-hidden"))
         header.removeAttribute("data-collapsed");
@@ -135,7 +137,7 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
     window.addEventListener("scroll", scroll, options);
     window.addEventListener("scrollend", stopTracking, options);
     return () => {
-      window.clearTimeout(dismiss);
+      window.clearTimeout(dismissTimer);
       stopTracking();
       controller.abort();
       resize?.disconnect();
