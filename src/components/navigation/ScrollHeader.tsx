@@ -25,17 +25,28 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
     let previous = window.scrollY;
     let distance = 0;
     let userScrolling = false;
+    let expiry: number;
 
     // Only measure document travel initiated by the reader. Focus, playback
     // and layout can all move the viewport without a scroll gesture.
-    function begin() {
+    function trackGesture() {
+      // At a boundary or inside a nested scroller the document may never
+      // receive scrollend. Expire the input without resetting travel.
+      window.clearTimeout(expiry);
+      expiry = window.setTimeout(stopTracking, 150);
       userScrolling = true;
     }
-    function end() {
+    function stopTracking() {
+      window.clearTimeout(expiry);
       userScrolling = false;
     }
     function keyboard(event: KeyboardEvent) {
       if (
+        !event.defaultPrevented &&
+        !(
+          event.target instanceof HTMLElement &&
+          event.target.matches("input, textarea, select, [contenteditable]")
+        ) &&
         [
           "ArrowUp",
           "ArrowDown",
@@ -46,8 +57,8 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
           " ",
         ].includes(event.key)
       )
-        begin();
-      else end();
+        trackGesture();
+      else stopTracking();
     }
     function scroll() {
       const y = Math.max(0, window.scrollY);
@@ -55,6 +66,7 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
       const delta = y - previous;
       previous = y;
       if (!userScrolling || delta === 0) return;
+      trackGesture();
       distance = distance * delta < 0 ? delta : distance + delta;
       if (distance >= 10 && !header.matches(":focus-within")) {
         header.setAttribute("data-hidden", "");
@@ -70,13 +82,22 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
 
     const controller = new AbortController();
     const options = { passive: true, signal: controller.signal };
-    window.addEventListener("wheel", begin, options);
-    window.addEventListener("touchmove", begin, options);
+    window.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (event.clientX >= root.clientWidth) trackGesture();
+        else stopTracking();
+      },
+      options,
+    );
+    window.addEventListener("wheel", trackGesture, options);
+    window.addEventListener("touchmove", trackGesture, options);
     window.addEventListener("keydown", keyboard, options);
-    window.addEventListener("focusin", end, options);
+    window.addEventListener("focusin", stopTracking, options);
     window.addEventListener("scroll", scroll, options);
-    window.addEventListener("scrollend", end, options);
+    window.addEventListener("scrollend", stopTracking, options);
     return () => {
+      stopTracking();
       controller.abort();
       resize?.disconnect();
       root.style.removeProperty("--header-height");

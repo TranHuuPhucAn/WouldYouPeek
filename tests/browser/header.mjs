@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function checkHeader(
-  { send, evaluate, until, navigate, key },
-  origin,
-  emulateMotion,
-) {
+export async function checkHeader({ send, evaluate, until, key }, openPreview) {
   const box = 'document.querySelector("header").getBoundingClientRect()';
   async function wheel(deltaY) {
     const target = (await evaluate("scrollY")) + deltaY;
@@ -31,19 +27,11 @@ export async function checkHeader(
     [1440, false],
     [390, true],
   ]) {
-    await send("Emulation.setDeviceMetricsOverride", {
-      width,
-      height: 400,
-      deviceScaleFactor: 1,
-      mobile: false,
-    });
-    await emulateMotion(reduced);
-    await navigate(
-      origin +
-        "/playback-verification?source=upload&fresh=" +
-        crypto.randomUUID(),
+    await openPreview({ width, height: 400, reducedMotion: reduced });
+    await until(
+      `document.readyState === 'complete' && findButton("Start Scenario")?.checkVisibility({opacityProperty: true, visibilityProperty: true})`,
+      "Preview ready",
     );
-    await until("window.entrance?.at(-1)?.elapsed > 2000", "Preview ready");
     await evaluate(`{
       window.slid = false;
       requestAnimationFrame(function observe() {

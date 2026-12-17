@@ -331,10 +331,27 @@ export async function checkPlaybackSmoke(
       ],
     });
   }
-  await checkHeader(
-    { send, evaluate, until, navigate, key },
-    origin,
-    emulateMotion,
+  async function openPreview(
+    url,
+    { width, height = 720, reducedMotion, portrait, lateMetadata },
+  ) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await emulateMotion(reducedMotion);
+    await navigate(
+      url +
+        "&fresh=" +
+        crypto.randomUUID() +
+        (portrait ? "&portrait=1" : "") +
+        (lateMetadata ? "&lateMetadata=1" : ""),
+    );
+  }
+  await checkHeader({ send, evaluate, until, key }, (options) =>
+    openPreview(origin + "/playback-verification?source=upload", options),
   );
   for (const source of ["upload", "youtube"]) {
     const play = source === "upload" ? "Play" : "Play setup";
@@ -352,20 +369,7 @@ export async function checkPlaybackSmoke(
       { width: 390, blocked: true, reducedMotion: true },
       { width: 1440, reducedMotion: true },
     ]) {
-      await send("Emulation.setDeviceMetricsOverride", {
-        width,
-        height: 720,
-        deviceScaleFactor: 1,
-        mobile: false,
-      });
-      await emulateMotion(reducedMotion);
-      await navigate(
-        url +
-          "&fresh=" +
-          crypto.randomUUID() +
-          (portrait ? "&portrait=1" : "") +
-          (lateMetadata ? "&lateMetadata=1" : ""),
-      );
+      await openPreview(url, { width, reducedMotion, portrait, lateMetadata });
       // Sample two full cycles on mobile and take measurements in the following rest.
       const sampleUntil = width === 390 && !portrait ? 8100 : 2200;
       await until(
