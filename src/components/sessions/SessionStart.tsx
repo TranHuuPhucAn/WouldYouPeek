@@ -14,6 +14,7 @@ import { ApiClientError } from "@/lib/client/api-response";
 import { rememberVerificationScenario } from "@/lib/auth/verification-scenario";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import { ReplacementDialog } from "./ReplacementDialog";
+import { ScenarioPreviewFrame } from "../challenge/ScenarioPreviewFrame";
 import { ActiveSessionEndControl } from "./ActiveSessionEndControl";
 type SessionStartProps = {
   target: SessionTarget;
@@ -294,14 +295,7 @@ function SessionStartState({
         </>
       ) : (
         startControl && (
-          <div className="recorded-stage">
-            <div className="scenario-screen">
-              <div className="scenario-preview">
-                <div className="scenario-backdrop" aria-hidden="true" />
-                {startControl}
-              </div>
-            </div>
-          </div>
+          <ScenarioPreviewFrame>{startControl}</ScenarioPreviewFrame>
         )
       )}
       {oldest && (

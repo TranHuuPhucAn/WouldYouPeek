@@ -4,6 +4,7 @@ import type { ChallengeDetail } from "@/contracts/challenge";
 import {
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   type ReactNode,
   type RefObject,
@@ -11,6 +12,8 @@ import {
 
 export function ScenarioStage({
   stageRef,
+  panelRef,
+  replayRef,
   source,
   decision,
   results,
@@ -22,6 +25,8 @@ export function ScenarioStage({
   children,
 }: {
   stageRef: RefObject<HTMLDivElement | null>;
+  panelRef?: RefObject<HTMLDivElement | null>;
+  replayRef?: RefObject<HTMLButtonElement | null>;
   source: ChallengeDetail["setup"]["kind"];
   decision?: ReactNode;
   results?: ReactNode;
@@ -33,6 +38,9 @@ export function ScenarioStage({
   children: ReactNode;
 }) {
   const [fullscreen, setFullscreen] = useState(false);
+  const localPanel = useRef<HTMLDivElement>(null);
+  const panelElement = panelRef ?? localPanel;
+  const actions = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
   const [lastDecision, setLastDecision] = useState<{
     panel: ReactNode;
@@ -45,7 +53,7 @@ export function ScenarioStage({
   const [overlay, setOverlay] = useState(false);
   useLayoutEffect(() => {
     if (!closing) return;
-    const panel = stageRef.current?.querySelector(".scenario-panel");
+    const panel = panelElement.current;
     if (panel?.contains(document.activeElement)) {
       stageRef.current?.focus({ preventScroll: true });
     }
@@ -63,19 +71,23 @@ export function ScenarioStage({
     return () => {
       active = false;
     };
-  }, [closing, stageRef]);
+  }, [closing, stageRef, panelElement]);
   useLayoutEffect(() => {
     if (!decision) return;
-    const panel = stageRef.current?.querySelector(".scenario-panel");
-    if (!panel) return;
+    const panel = panelElement.current;
+    const bar = actions.current;
+    if (!panel || !bar) return;
+    // A panel covering the picture starts above the playback actions.
     const update = () =>
-      setOverlay(getComputedStyle(panel).gridRowStart === "picture");
+      setOverlay(
+        panel.getBoundingClientRect().top < bar.getBoundingClientRect().top,
+      );
     update();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(update);
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [!!decision, stageRef]);
+  }, [!!decision, panelElement]);
   useEffect(() => {
     const update = () =>
       setFullscreen(document.fullscreenElement === stageRef.current);
@@ -133,9 +145,14 @@ export function ScenarioStage({
         {closing && overlay && source === "youtube"
           ? closing.playback
           : children}
-        <div className="scenario-player-actions" inert={controlsInert}>
+        <div
+          ref={actions}
+          className="scenario-player-actions"
+          inert={controlsInert}
+        >
           {(decision || results) && (
             <button
+              ref={replayRef}
               type="button"
               aria-label={replayLabel}
               disabled={replayDisabled}
@@ -188,7 +205,11 @@ export function ScenarioStage({
         </div>
         {error && <p role="alert">{error}</p>}
         {(decision || results || closing) && (
-          <div className="scenario-panel" inert={!!closing || controlsInert}>
+          <div
+            ref={panelElement}
+            className="scenario-panel"
+            inert={!!closing || controlsInert}
+          >
             {decision || results || closing?.panel}
           </div>
         )}

@@ -1,4 +1,4 @@
-import { useId, type ComponentPropsWithRef } from "react";
+import { useId, type ComponentPropsWithRef, type ReactNode } from "react";
 import type {
   AnswerResponse,
   Assessment,
@@ -15,6 +15,7 @@ export function ResultsPanel({
   options,
   answer,
   continueButton,
+  afterContinue,
   onContinue,
 }: {
   options: ChallengeOption[];
@@ -26,6 +27,7 @@ export function ResultsPanel({
     "ref" | "aria-describedby" | "inert"
   >;
   onContinue: () => void;
+  afterContinue?: ReactNode;
 }) {
   const headingId = useId();
 
@@ -72,6 +74,7 @@ export function ResultsPanel({
       >
         Continue <span aria-hidden="true">→</span>
       </button>
+      {afterContinue}
     </section>
   );
 }

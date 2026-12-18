@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode, Ref } from "react";
-import type { ChallengeDetail } from "@/contracts/challenge";
+import type { ChallengeDetail, ChallengeSource } from "@/contracts/challenge";
 import type { PlaylistSessionMetadata } from "@/contracts/playlist";
 
 export type ScenarioPhase =
@@ -17,7 +17,12 @@ export function ScenarioHeader({
   children,
   preview = false,
 }: {
-  challenge: Pick<ChallengeDetail, "title" | "topic" | "source">;
+  challenge: Pick<ChallengeDetail, "title" | "topic"> & {
+    source?: Pick<
+      ChallengeSource,
+      "player" | "map" | "agent" | "round" | "side" | "score"
+    >;
+  };
   phase: ScenarioPhase;
   index?: number;
   total?: number;

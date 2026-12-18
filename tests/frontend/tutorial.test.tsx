@@ -13,6 +13,13 @@ function visit() {
   return render(<Tutorial {...getStaticProps().props} />);
 }
 
+it("publishes just the teaching example without editorial notes or other questions", () => {
+  const pageData = JSON.stringify(getStaticProps().props);
+  expect(pageData).toContain(title);
+  expect(pageData).not.toMatch(/reviewedBy|dateNote|knownFacts|unknowns/);
+  expect(pageData).not.toMatch(/At 35 HP|The round is now 3v1/);
+});
+
 it("opens on a single Scenario Card with a warning and no slideshow navigation", async () => {
   const user = userEvent.setup();
   visit();
@@ -49,6 +56,9 @@ it("opens the preview by keyboard, ignores misses and restarts when reopened", a
   expect(screen.getByText("2 of 13")).toBeVisible();
   expect(screen.getByRole("heading", { name: "Ready to play?" })).toBeVisible();
   expect(screen.getByText(/TenZ \/ Bind \/ Clove/)).toBeVisible();
+  const context = within(screen.getByRole("region", { name: "The situation" }));
+  expect(context.getByText(/Bind, attacking at 7–3/)).toBeVisible();
+  expect(context.getByText("Curated · AI-authored analysis")).toBeVisible();
   const start = screen.getByRole("button", { name: "Start Scenario" });
   expect(start).toHaveFocus();
   expect(start).toHaveAccessibleDescription(/watching a real match/);
@@ -328,13 +338,7 @@ it("skips a failed Continuation to Results for the confirmed choice, then contin
   act(() => player.change(1, 1718));
   expect(screen.getByText("7 of 13")).toBeVisible();
   expect(screen.getByText(differentCall)).toBeVisible();
-  const results = within(screen.getByRole("region", { name: "Results" }));
-  expect(results.getByText("You").closest("li")).toHaveTextContent(
-    /Advance with a teammate/,
-  );
-  expect(results.getByText("Pro").closest("li")).toHaveTextContent(
-    /Throw Meddle/,
-  );
+  expectResultLabels(/Advance with a teammate/);
   await user.keyboard("{Enter}");
   expect(screen.getByText("8 of 13")).toBeVisible();
   expect(screen.getByRole("button", { name: "Continue" })).toHaveFocus();
@@ -368,6 +372,24 @@ it("plays the Continuation locally and keeps Results hidden while paused", async
   }
 });
 
+function expectResultLabels(answer: RegExp) {
+  const results = within(screen.getByRole("region", { name: "Results" }));
+  const rows = results.getAllByRole("listitem");
+  expect(rows).toHaveLength(3);
+  for (const row of rows) {
+    const choice = within(row);
+    expect(choice.getByText("Defensible")).toBeVisible();
+    if (choice.queryByText(answer))
+      expect(choice.getByText("You")).toBeVisible();
+    else expect(choice.queryByText("You")).toBeNull();
+    if (choice.queryByText(/Throw Meddle/))
+      expect(choice.getByText("Pro")).toBeVisible();
+    else expect(choice.queryByText("Pro")).toBeNull();
+  }
+  expect(results.getByText("You")).toBeVisible();
+  expect(results.getByText("Pro")).toBeVisible();
+}
+
 const sameCall =
   "You made the same call as TenZ! Let's find out what made it work.";
 const differentCall =
@@ -390,15 +412,7 @@ it.each([
     expect(
       screen.getByRole("heading", { name: "How did you do?" }),
     ).toBeVisible();
-    const results = within(screen.getByRole("region", { name: "Results" }));
-    const rows = results.getAllByRole("listitem");
-    expect(rows).toHaveLength(3);
-    for (const row of rows)
-      expect(within(row).getByText("Defensible")).toBeVisible();
-    expect(results.getByText("You").closest("li")).toHaveTextContent(answer);
-    expect(results.getByText("Pro").closest("li")).toHaveTextContent(
-      /Throw Meddle/,
-    );
+    expectResultLabels(answer);
     expect(screen.getByText(message)).toBeVisible();
     expect(
       screen.queryByText(message === sameCall ? differentCall : sameCall),
@@ -553,6 +567,22 @@ it("returns from every Setup replay to the same decision and restores keyboard f
   expect(request).not.toHaveBeenCalled();
 });
 
+it("keeps the selection and Lock instructions available when tabbing back from Replay setup", async () => {
+  const { user } = await reachDecisionPoint();
+  await user.keyboard("{Enter}");
+  const third = screen.getByRole("radio", { name: /Advance with a teammate/ });
+  await user.click(third);
+  await user.tab({ shift: true });
+  expect(screen.getByRole("button", { name: "Replay setup" })).toHaveFocus();
+  await user.tab();
+  expect(third).toHaveFocus();
+  expect(third).toBeChecked();
+  await user.tab();
+  const lock = screen.getByRole("button", { name: "Lock in your call" });
+  expect(lock).toHaveFocus();
+  expect(lock).toHaveAccessibleDescription(/You can still change your answer/);
+});
+
 async function openDebrief(...choices: number[]) {
   const visit = await lockIn(...choices);
   act(() => visit.player.change(1, 1714));
@@ -591,12 +621,22 @@ it.each(["Conditions & risks", "Other choices"])(
     ).toHaveFocus();
     await user.click(screen.getByText(target));
     expect(screen.getByText("11 of 13")).toBeVisible();
+    const debrief = within(
+      screen.getByRole("region", { name: "Answer feedback" }),
+    );
     expect(
-      screen.getByText("Conditions & risks").closest("details"),
-    ).not.toHaveAttribute("open");
+      debrief.getByText(/A teammate can cover the immediate contact/),
+    ).not.toBeVisible();
     expect(
-      screen.getByText("Other choices").closest("details"),
-    ).toHaveAttribute("open");
+      debrief.getByRole("heading", { name: /Keep the rifle ready/ }),
+    ).toBeVisible();
+    expect(
+      debrief.getByText(/Keeping your rifle ready preserves/),
+    ).toBeVisible();
+    expect(
+      debrief.getByRole("heading", { name: /Advance with a teammate/ }),
+    ).toBeVisible();
+    expect(debrief.getByText(/Moving closer can improve/)).toBeVisible();
   },
 );
 
