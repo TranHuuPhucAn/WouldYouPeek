@@ -11,7 +11,6 @@ body:has(.home) {
   max-width: 1200px;
   margin-inline: auto;
   color: var(--text);
-  font-family: system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
 
@@ -138,8 +137,6 @@ body:has(.home) {
   letter-spacing: 0.1em;
 }
 
-.heroCopy > p:not(.kicker),
-.featureFallback > p:not(.kicker),
 .creatorInvitation p:not(.kicker) {
   color: var(--muted);
   font-size: 14px;
@@ -154,9 +151,6 @@ body:has(.home) {
   min-height: 44px;
   font-size: 13px;
   line-height: 1.5;
-}
-
-.textLink {
   color: var(--text);
 }
 
@@ -183,92 +177,12 @@ body:has(.home) {
   color: var(--mint);
 }
 
-.hero {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  align-items: center;
-  gap: 56px;
-  padding: 8px 0 48px;
-  border-bottom: 1px solid var(--line);
-}
-
-.heroCopy h2 {
-  max-width: 12ch;
-  margin: 24px 0 20px;
-  font-size: clamp(36px, 3.5vw, 52px);
-  line-height: 1.06;
-  letter-spacing: -0.045em;
-  font-weight: 700;
-}
-
-.heroCopy > p:not(.kicker) {
-  max-width: 36ch;
-}
-
-.coralLine {
-  width: 25px;
-  height: 2px;
-  background: var(--coral);
-  flex-shrink: 0;
-}
-
-.heroNote {
-  display: block;
-  margin-top: 30px;
-  color: var(--muted);
-  font: 11px/1.7 var(--font-mono);
-}
-
-.featuredMoment,
-.momentCard,
-.featureFallback {
+.momentCard {
   display: flex;
   flex-direction: column;
   min-width: 0;
   border: 1px solid var(--line);
   background: var(--panel);
-}
-
-.featuredMoment {
-  position: relative;
-  min-height: 360px;
-  padding: 28px 32px 30px;
-  border-top: 2px solid var(--coral);
-  background: linear-gradient(135deg, #222a28, var(--panel) 65%);
-}
-
-.featuredMoment::after {
-  content: "";
-  position: absolute;
-  top: 13px;
-  right: 13px;
-  width: 20px;
-  height: 20px;
-  border-top: 1px solid #56615d;
-  border-right: 1px solid #56615d;
-  pointer-events: none;
-}
-
-.slateTopline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding-bottom: 30px;
-}
-
-.pauseMark {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-}
-
-.pauseMark i {
-  display: block;
-  height: 16px;
-  width: 3px;
-  background: var(--muted);
 }
 
 .topic {
@@ -280,11 +194,6 @@ body:has(.home) {
   font-size: 25px;
   letter-spacing: -0.035em;
   line-height: 1.2;
-}
-
-.featuredMoment h3 {
-  max-width: 20ch;
-  font-size: clamp(27px, 3vw, 41px);
 }
 
 .metadata {
@@ -429,8 +338,7 @@ body:has(.home) {
 
 .notice,
 .sectionNotice,
-.empty,
-.featureFallback {
+.empty {
   padding: 26px;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -439,18 +347,11 @@ body:has(.home) {
   font-size: 14px;
 }
 
-.notice h2,
-.featureFallback h3 {
+.notice h2 {
   color: var(--text);
   font-size: 25px;
   line-height: 1.3;
   margin-bottom: 12px;
-}
-
-.featureFallback {
-  min-height: 320px;
-  justify-content: center;
-  gap: 16px;
 }
 
 .noticeActions {
@@ -484,18 +385,6 @@ body:has(.home) {
   letter-spacing: 0.06em;
 }
 
-@media (max-width: 1000px) {
-  .hero {
-    gap: 30px;
-  }
-  .heroCopy h2 {
-    font-size: 38px;
-  }
-  .featuredMoment {
-    padding: 24px;
-  }
-}
-
 @media (max-width: 800px) {
   .home {
     --section-space: 53px;
@@ -503,30 +392,6 @@ body:has(.home) {
 }
 
 @media (max-width: 760px) {
-  .hero {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-    padding-bottom: 36px;
-  }
-  .heroCopy h2 {
-    max-width: 18ch;
-    margin: 16px 0;
-  }
-  .heroCopy > p:not(.kicker) {
-    max-width: 48ch;
-  }
-  .heroNote {
-    margin-top: 16px;
-  }
-  .desktopBreak {
-    display: none;
-  }
-  .featuredMoment {
-    min-height: 330px;
-  }
-  .featuredMoment h3 {
-    font-size: 36px;
-  }
   .creatorInvitation {
     padding: 24px;
   }
@@ -570,22 +435,12 @@ body:has(.home) {
   .sectionHeading h2 {
     font-size: 26px;
   }
-  .featuredMoment {
-    padding: 22px;
-  }
-  .featuredMoment h3 {
-    font-size: 31px;
-  }
   .momentFooter {
     flex-direction: column;
     align-items: flex-start;
   }
   .momentFooter .attribution {
     flex: none;
-  }
-  .featuredMoment .momentFooter > a {
-    width: 100%;
-    justify-content: space-between;
   }
   .playerCard,
   .momentCard,

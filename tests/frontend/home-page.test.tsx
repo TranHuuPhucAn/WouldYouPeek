@@ -293,7 +293,7 @@ describe("Home account states and saved practice", () => {
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(
-      screen.getByRole("heading", { name: homeScenario().title }),
+      screen.getByRole("heading", { level: 2, name: homeScenario().title }),
     ).toBeVisible();
     expect(
       screen.getByRole("heading", { level: 3, name: "Taking space together" }),
