@@ -364,6 +364,7 @@ test("recording retains intermediate positions and lost nodes across navigation"
   let y = 0;
   nodes[0].getBoundingClientRect = () => ({ x: 0, y, width: 100, height: 50 });
   await read("observe-start", "e0");
+  window.dispatchEvent(new window.Event("pointermove"));
   y = -25;
   await new Promise((resolve) => window.requestAnimationFrame(resolve));
   assert.equal((await read("observe-summary")).extremes.e0.minY, -25);
@@ -371,6 +372,7 @@ test("recording retains intermediate positions and lost nodes across navigation"
   window.dispatchEvent(new window.Event("pagehide"));
   const result = await read("observe-stop");
   assert.equal(result.reason, "document changed");
+  assert.equal(result.events[0].type, "pointermove");
   assert.equal(result.samples[0].targets.e0.y, 0);
   assert.equal(result.samples.at(-1).targets.e0.state, "detached");
 });
@@ -397,13 +399,21 @@ test("diagnostics retain only event categories and outcomes across navigation", 
   await read("console-start");
   await read("trace-start");
   emitter.emit("console", { type: () => "error", text: () => secret });
+  const request = { postData: () => secret };
+  emitter.emit("request", request);
+  emitter.emit("request", {});
   emitter.emit("response", {
+    request: () => request,
     url: () => secret,
     status: () => 401,
     headers: () => ({ cookie: secret }),
   });
   emitter.emit("framenavigated", { url: () => secret });
   const trace = await read("trace-stop");
+  assert.deepEqual(
+    trace.events.slice(1, 4).map((x) => x.requestId),
+    [1, 2, 1],
+  );
   assert.equal(trace.events.find((x) => x.type === "response").status, 401);
   assert.doesNotMatch(
     JSON.stringify(trace),

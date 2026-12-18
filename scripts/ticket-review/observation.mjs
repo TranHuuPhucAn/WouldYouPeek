@@ -195,6 +195,7 @@ function inspect({ nodes, refs, action, condition, timeout, id }) {
       poll();
     });
   if (action === "measure") return sample();
+  if (action !== "observe-start") throw Error("Unknown observation action");
   const controller = new AbortController();
   const options = { capture: true, passive: true, signal: controller.signal };
   let frame,
@@ -218,6 +219,8 @@ function inspect({ nodes, refs, action, condition, timeout, id }) {
   );
   for (const type of [
     "wheel",
+    "pointermove",
+    "touchmove",
     "keydown",
     "keyup",
     "pointerdown",
@@ -271,8 +274,8 @@ function diagnostics(page, action) {
     page.on(name, listener);
     listeners.push([name, listener]);
   }
-  function add(type, status) {
-    result.events.push({ timestampMs: Date.now(), type, status });
+  function add(type, requestId, status) {
+    result.events.push({ timestampMs: Date.now(), type, requestId, status });
     if (result.events.length === 512) finish("truncated");
   }
   function finish(reason) {
@@ -290,15 +293,19 @@ function diagnostics(page, action) {
   });
   listen("pageerror", () => add("pageerror"));
   if (kind === "trace") {
-    for (const name of [
-      "framenavigated",
-      "load",
-      "request",
-      "requestfailed",
-      "requestfinished",
-    ])
+    const ids = new WeakMap();
+    let next = 0;
+    function identify(request) {
+      if (!ids.has(request)) ids.set(request, ++next);
+      return ids.get(request);
+    }
+    for (const name of ["framenavigated", "load"])
       listen(name, () => add(name));
-    listen("response", (response) => add("response", response.status()));
+    for (const name of ["request", "requestfailed", "requestfinished"])
+      listen(name, (request) => add(name, identify(request)));
+    listen("response", (response) =>
+      add("response", identify(response.request()), response.status()),
+    );
   }
   listen("close", () => finish("closed"));
   return result;
