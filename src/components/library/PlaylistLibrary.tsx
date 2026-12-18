@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import type { LibraryPlaylistResponse } from "@/contracts/playlist";
 import { listLibraryPlaylists } from "@/lib/client/playlist-api";
 import { PlaylistCard } from "./PlaylistCard";
@@ -56,33 +55,6 @@ export function PlaylistLibrary({
   }
   return (
     <div className="playlist-library">
-      {!explore && !playerId && (
-        <form
-          action="/library/playlists"
-          className="library-search"
-          role="search"
-        >
-          <label htmlFor="playlist-player-search">
-            Search included players
-          </label>
-          <div>
-            <input
-              id="playlist-player-search"
-              type="search"
-              name="query"
-              defaultValue={query}
-              maxLength={200}
-              placeholder="Search player names"
-            />
-            <button className="button button-secondary">Search</button>
-            {query && (
-              <Link className="text-button" href="/library/playlists">
-                Clear search
-              </Link>
-            )}
-          </div>
-        </form>
-      )}
       {!explore && (
         <p className="quiet-note">
           Every playlist plays its full sequence, including all featured

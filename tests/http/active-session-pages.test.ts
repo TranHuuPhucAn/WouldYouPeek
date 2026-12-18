@@ -124,6 +124,10 @@ it("continues the most recently played Active Session at its saved position", as
     await page.getByRole("region", { name: "Results", exact: true }).waitFor();
     await page.getByRole("region", { name: "Answer feedback" }).waitFor();
     await page.getByRole("link", { name: "Home", exact: true }).click();
+    expect(await resume.getAttribute("href")).toBe(`/play/${older.id}`);
+    await page.goto("/library");
+    expect(await page.getByRole("link", { name: /^Resume/ }).count()).toBe(1);
+    expect(await page.getByRole("button", { name: /Replay/ }).count()).toBe(0);
     await resume.click();
     await page.waitForURL(`**/play/${older.id}`);
     const finish = page.getByRole("button", { name: /Finish session/ });
@@ -186,7 +190,7 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
     const starts = [
       ["/demo", "Start or resume demo"],
       [`/library/playlists/${playlist.id}`, "Start playlist →"],
-      ["/library", "Replay playlist → Last-slot playlist"],
+
       ["/history", "Replay playlist · Last-slot playlist"],
     ] as const;
     for (const [url, label] of starts) {

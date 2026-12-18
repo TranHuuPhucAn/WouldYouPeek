@@ -1,3 +1,4 @@
+import { analysisCredit } from "@/lib/analysis-credit";
 import Link from "next/link";
 import type { HomeScenarioCard, HomeSection } from "@/contracts/home";
 import feature from "./featured.module.css";
@@ -70,7 +71,7 @@ export function HomeHero({
           <LinkArrow diagonal size={23} />
         </span>
         <strong>{moment.editorialPrompt ?? moment.title}</strong>
-        <small>{homeAnalysisLabel(moment)}</small>
+        <small>{analysisCredit(moment)}</small>
       </Link>
     </section>
   );
@@ -92,7 +93,7 @@ export function HomeMomentCard({ moment }: { moment: HomeScenarioCard }) {
         <p className={feature.metadata}>{momentMetadata(moment)}</p>
       </div>
       <div className={styles.momentFooter}>
-        <small>{homeAnalysisLabel(moment)}</small>
+        <small>{analysisCredit(moment)}</small>
         <Link
           href={`/library/${moment.id}`}
           prefetch={false}
@@ -110,15 +111,4 @@ function momentMetadata(moment: HomeScenarioCard) {
   return [moment.player.displayName, moment.map, moment.agent]
     .filter(Boolean)
     .join(" · ");
-}
-
-function homeAnalysisLabel(moment: HomeScenarioCard) {
-  const origin = moment.editorialOrigin === "curated" ? "Curated · " : "";
-  const analysis =
-    moment.provenance === "ai"
-      ? "AI-authored analysis"
-      : moment.provenance === "ai-assisted"
-        ? "Creator-reviewed · AI-assisted analysis"
-        : "Creator-authored analysis";
-  return `${origin}${analysis}`;
 }

@@ -123,6 +123,47 @@ describe("public player catalogue through real Auth and Data API", () => {
   }, 60_000);
   // Publications and pinned history deliberately survive until the owned disposable stack is removed.
 
+  it("continues a six-card Library row without changing compact player lookups", async () => {
+    const name = `Row ${randomUUID()}`;
+    const ids: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const content = validContent();
+      content.source.player = name;
+      content.title = `Decision ${i + 1}`;
+      ids.unshift((await publishScenarioFixture(owner, content)).id);
+    }
+    const compact = await rpc<PlayerListResponse>(
+      guest,
+      "list_library_players",
+      { p_query: name },
+    );
+    expect(compact.players[0].scenarios).toHaveLength(3);
+    await startSingle(owner, ids[0]);
+    for (const client of [guest, revoked.client, owner.client]) {
+      const {
+        players: [row],
+      } = await rpc<PlayerListResponse>(client, "list_library_players", {
+        p_query: name,
+        p_rows: true,
+      });
+      expect(row.scenarioCount).toBe(8);
+      expect(row.scenarios.map((item) => item.id)).toEqual(ids.slice(0, 6));
+      expect(row.nextCursor).toEqual(expect.any(String));
+      const rest = await rpc<LibraryListResponse>(
+        client,
+        "list_library_previews",
+        {
+          p_player_id: row.player.id,
+          p_cursor: row.nextCursor,
+        },
+      );
+      expect(rest.scenarios.map((item) => item.id)).toEqual(ids.slice(6));
+      expect(rest.nextCursor).toBeNull();
+      for (const preview of [...row.scenarios, ...rest.scenarios])
+        expectSafePreview(preview);
+    }
+  }, 60_000);
+
   it("exposes safe published groups to guests and currently unverified JWTs without counting drafts", async () => {
     for (const client of [guest, revoked.client]) {
       const list = await rpc<PlayerListResponse>(

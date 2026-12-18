@@ -4,24 +4,13 @@ import Link from "next/link";
 import type { LibraryListResponse } from "@/contracts/library";
 import { listLibraryScenarios } from "@/lib/client/library-api";
 import { ScenarioCard } from "./ScenarioCard";
-export function ScenarioLibrary({
-  initial,
-  partialPreview = false,
-  exploreCard = false,
-  untouched,
-  playerId,
-}: {
-  initial: LibraryListResponse;
-  partialPreview?: boolean;
-  exploreCard?: boolean;
-  untouched?: boolean;
-  playerId?: string;
-}) {
+export function useScenarioPage(
+  initial: LibraryListResponse,
+  playerId?: string,
+) {
   const [list, setList] = useState(initial),
     [pending, setPending] = useState(false),
     [error, setError] = useState(false);
-  const [needsFirstPage, setNeedsFirstPage] = useState(partialPreview);
-  const hasMore = needsFirstPage || !!list.nextCursor;
   const request = useRef<AbortController | null>(null),
     valid = useRef(true);
   useEffect(() => {
@@ -32,18 +21,17 @@ export function ScenarioLibrary({
     };
   }, []);
   async function loadMore() {
-    if (request.current || !hasMore || !valid.current) return;
+    if (request.current || !list.nextCursor || !valid.current) return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
     setError(false);
     try {
       const next = await listLibraryScenarios(
-        { cursor: list.nextCursor, playerId, untouched },
+        { cursor: list.nextCursor, playerId },
         controller.signal,
       );
       if (!controller.signal.aborted && valid.current) {
-        setNeedsFirstPage(false);
         setList((previous) => ({
           scenarios: [
             ...new Map(
@@ -67,6 +55,17 @@ export function ScenarioLibrary({
       }
     }
   }
+  return { list, pending, error, loadMore };
+}
+
+export function ScenarioLibrary({
+  initial,
+  playerId,
+}: {
+  initial: LibraryListResponse;
+  playerId?: string;
+}) {
+  const { list, pending, error, loadMore } = useScenarioPage(initial, playerId);
   return (
     <>
       {!list.scenarios.length && (
@@ -80,11 +79,7 @@ export function ScenarioLibrary({
       )}
       <div className="library-grid">
         {list.scenarios.map((item) => (
-          <ScenarioCard
-            key={item.id}
-            scenario={item}
-            sharedCard={exploreCard}
-          />
+          <ScenarioCard key={item.id} scenario={item} />
         ))}
       </div>
       {error && (
@@ -92,7 +87,7 @@ export function ScenarioLibrary({
           More scenarios couldn’t load. Try again.
         </p>
       )}
-      {hasMore && (
+      {list.nextCursor && (
         <button
           className="button button-secondary"
           onClick={() => void loadMore()}

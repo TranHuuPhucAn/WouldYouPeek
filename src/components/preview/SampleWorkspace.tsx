@@ -146,12 +146,16 @@ function SampleContent({
               key={query}
               query={query}
               initialPlayers={{
-                players: groups.map((group) => ({
-                  ...group,
-                  scenarios: entries.filter(
-                    (entry) => entry.player.id === group.player.id,
-                  ),
-                })),
+                players: groups
+                  .sort((a, b) =>
+                    a.player.displayName.localeCompare(b.player.displayName),
+                  )
+                  .map((group) => ({
+                    ...group,
+                    scenarios: entries.filter(
+                      (entry) => entry.player.id === group.player.id,
+                    ),
+                  })),
                 nextCursor: null,
               }}
             />

@@ -11,21 +11,15 @@ export function ContinueSessionCard({
   variant?: "home" | "library" | "playlists";
 }) {
   if (session.status !== "in_progress") return null;
-  const librarySection = variant === "library";
-  const home = variant === "home";
-  const Title = librarySection ? "h3" : "h2";
+  const home = variant !== "playlists";
   return (
     <section
       className={home ? styles.card : "surface-card continue-session"}
-      aria-label={librarySection ? "Continue Your Sessions" : "Saved session"}
+      aria-label="Saved session"
     >
       <div>
-        {librarySection ? (
-          <h2>Continue Your Sessions</h2>
-        ) : (
-          <span className="eyebrow">Continue your session</span>
-        )}
-        <Title>{session.title}</Title>
+        <span className="eyebrow">Continue your session</span>
+        <h2>{session.title}</h2>
         {session.playlist && (
           <p className="quiet-note">
             Playlist by {session.playlist.credit.displayName}

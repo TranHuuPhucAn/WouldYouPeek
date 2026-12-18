@@ -3,16 +3,19 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { databaseError } from "@/server/http";
 export async function listPlayerGroups({
   query,
+  rows,
   untouched,
   cursor,
 }: {
   query: string;
+  rows?: boolean;
   untouched?: boolean;
   cursor: string | null;
 }) {
   const client = await createServerSupabaseClient();
   const { data, error } = await client.rpc("list_library_players", {
     p_query: query,
+    ...(rows ? { p_rows: true } : {}),
     ...(cursor ? { p_cursor: cursor } : {}),
     ...(untouched ? { p_untouched: true } : {}),
     p_limit: 12,

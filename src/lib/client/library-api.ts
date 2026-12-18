@@ -12,7 +12,11 @@ import {
   parseChallengePreview,
 } from "./challenge-validation";
 import { isDate, isUuid } from "./session-api";
-import type { PlayerGroup, PlayerListResponse } from "@/contracts/player";
+import {
+  LIBRARY_ROW_LIMIT,
+  type PlayerGroup,
+  type PlayerListResponse,
+} from "@/contracts/player";
 import { isScenarioId } from "@/lib/scenario-id";
 import { parsePlayerSummary } from "./player-validation";
 export function parseLibraryEntry(
@@ -97,13 +101,17 @@ export function parsePlayerGroup(value: unknown): PlayerGroup {
   if (
     !isRecord(value) ||
     Object.keys(value).some(
-      (key) => !["player", "scenarioCount", "scenarios"].includes(key),
+      (key) =>
+        !["player", "scenarioCount", "scenarios", "nextCursor"].includes(key),
     ) ||
+    (value.nextCursor != null &&
+      (typeof value.nextCursor !== "string" ||
+        !/^[A-Za-z0-9_-]{1,1024}$/.test(value.nextCursor))) ||
     !Number.isSafeInteger(value.scenarioCount) ||
     Number(value.scenarioCount) < 1 ||
     !Array.isArray(value.scenarios) ||
     value.scenarios.length < 1 ||
-    value.scenarios.length > 3 ||
+    value.scenarios.length > LIBRARY_ROW_LIMIT ||
     value.scenarios.length > Number(value.scenarioCount)
   )
     invalidResponse();
@@ -114,7 +122,14 @@ export function parsePlayerGroup(value: unknown): PlayerGroup {
     new Set(scenarios.map((item) => item.id)).size !== scenarios.length
   )
     invalidResponse();
-  return { player, scenarios, scenarioCount: value.scenarioCount as number };
+  return {
+    player,
+    scenarios,
+    ...(value.nextCursor !== undefined && {
+      nextCursor: value.nextCursor as string | null,
+    }),
+    scenarioCount: value.scenarioCount as number,
+  };
 }
 
 export function parsePlayerListResponse(value: unknown): PlayerListResponse {
@@ -142,12 +157,19 @@ export function parsePlayerListResponse(value: unknown): PlayerListResponse {
 export async function listLibraryPlayers(
   {
     query = "",
+    rows,
     untouched,
     cursor = null,
-  }: { untouched?: boolean; query?: string; cursor?: string | null } = {},
+  }: {
+    rows?: boolean;
+    untouched?: boolean;
+    query?: string;
+    cursor?: string | null;
+  } = {},
   signal?: AbortSignal,
 ) {
   const params = new URLSearchParams();
+  if (rows) params.set("rows", "1");
   if (untouched) params.set("untouched", "1");
   if (query) params.set("query", query);
   if (cursor) params.set("cursor", cursor);

@@ -1,8 +1,10 @@
+import { analysisCredit } from "@/lib/analysis-credit";
 import type { ReactNode, Ref } from "react";
 import Link from "next/link";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 
 import { LibraryCardCrosshair } from "./LibraryCardCrosshair";
+import portrait from "./PortraitScenarioCard.module.css";
 import styles from "./LibraryCard.module.css";
 
 type CardDetails = Pick<
@@ -21,6 +23,35 @@ export function analysisLabel(
   return item.provenance === "ai-assisted"
     ? "Creator-reviewed · AI-assisted"
     : "Creator-reviewed";
+}
+
+export function PortraitScenarioCard({
+  scenario: item,
+}: {
+  scenario: LibraryScenarioPreview;
+}) {
+  return (
+    <article className={portrait.card}>
+      <Link
+        href={`/library/${item.id}`}
+        aria-label={item.title}
+        prefetch={false}
+      >
+        <span className={portrait.topic}>{item.topic}</span>
+        <h3>{item.title}</h3>
+        <p>
+          {[item.player.displayName, item.source?.agent, item.source?.map]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        <p className={portrait.context}>{item.context}</p>
+        <div className={portrait.footer}>
+          <span>{analysisCredit(item)}</span>
+          <strong>Open scenario →</strong>
+        </div>
+      </Link>
+    </article>
+  );
 }
 
 export function ScenarioCard({

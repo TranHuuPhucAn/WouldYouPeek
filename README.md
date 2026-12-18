@@ -381,7 +381,7 @@ Each session pins immutable scenario versions. Answers and review checkpoints co
 | `POST /api/creator/videos/[id]/retry-validation`     | Retry an eligible temporary validation failure.                              |
 | `POST /api/creator/videos/[id]/delete`               | Remove an unreferenced source and confirm Storage deletion.                  |
 | `POST /api/media/playback`                           | Authorize source, saved creator scenario, library, pinned-session or operator-report playback. |
-| `GET /api/library/players?query=...&cursor=...`        | Public player groups, published counts and up to three previews per group.    |
+| `GET /api/library/players?query=...&cursor=...`        | Public player groups with counts and up to three previews. Add `rows=1` for six previews and a per-player Scenario cursor.    |
 | `GET /api/library/scenarios?playerId=...&cursor=...` | Public published previews, optionally filtered by player, without answers.    |
 | `GET /api/library/scenarios/[id]`                    | One published setup-only preview.                                             |
 | `GET /api/library/playlists?query=...&playerId=...&cursor=...` | Public available playlist cards, filtered by included players.             |

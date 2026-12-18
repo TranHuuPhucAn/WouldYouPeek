@@ -33,6 +33,7 @@ import {
 } from "./helpers/browser";
 
 import { parseHtml } from "./helpers/html.mjs";
+import { launchChrome, restrictToApp } from "./helpers/chrome";
 import { expectLibraryResume } from "./helpers/library";
 
 type PageResult = Awaited<ReturnType<typeof page>>;
@@ -118,7 +119,7 @@ function cursor(value: Record<string, unknown>) {
 
 describe("public player Library through real Next HTTP routes", () => {
   const users: TestUser[] = [];
-  const playerName = `HTTP Library ${randomUUID()}`;
+  const playerName = "Aster";
   let emptyLearner: Browser, unverified: Browser;
   let unverifiedUser: TestUser;
   let playerId: string, draftId: string;
@@ -149,10 +150,14 @@ describe("public player Library through real Next HTTP routes", () => {
     const creator = await createVerifiedCreator();
     // Published fixture ownership is retained in the disposable project because
     // immutable scenario history must not be bypassed for test cleanup.
-    for (let index = 0; index < 4; index++) {
+    for (let index = 0; index < 8; index++) {
       const content = validContent();
       content.source.player = playerName;
-      content.title = `${playerName} scenario ${index + 1}`;
+      content.title =
+        index === 7
+          ? "Holding the short angle while your teammate crosses through smoke with the last flash"
+          : `Aster scenario ${index + 1}`;
+      if (index === 7) content.analysis.author = "ai-assisted";
       publishedIds.push((await publishScenarioFixture(creator, content)).id);
     }
     const draft = validContent();
@@ -165,7 +170,35 @@ describe("public player Library through real Next HTTP routes", () => {
     );
     expect(preview.response.status).toBe(200);
     playerId = preview.data.player.id;
-  });
+    // A single alias search spans a second page, including another full row.
+    const names = [
+      "Aster",
+      "Beryl",
+      "Cedar",
+      "Dawn",
+      "Ember",
+      "Flint",
+      "Gale",
+      "Harborlight",
+      "Iris",
+      "Juniper",
+      "Kite",
+      "Lark",
+      "Merlin",
+    ];
+    for (const name of names.slice(1)) {
+      const count = name === "Beryl" || name === "Merlin" ? 6 : 1;
+      for (let n = 1; n <= count; n++) {
+        const content = validContent();
+        content.source.player = name;
+        content.title = `${name} decision ${n}`;
+        await publishScenarioFixture(creator, content);
+      }
+    }
+    fixtureSql(`insert into private.player_aliases(normalized_key,player_id)
+      select 'side lane ' || normalized_key, id from public.players
+      where display_name in (${names.map((name) => sqlLiteral(name)).join(",")});`);
+  }, 60000);
 
   afterAll(async () => {
     await cleanupTestUsers(users);
@@ -181,7 +214,7 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(groups.data.players).toHaveLength(1);
       const group = groups.data.players[0];
       expect(group.player).toEqual({ id: playerId, displayName: playerName });
-      expect(group.scenarioCount).toBe(4);
+      expect(group.scenarioCount).toBe(8);
       expect(group.scenarios).toHaveLength(3);
       for (const preview of group.scenarios) {
         expect(publishedIds).toContain(preview.id);
@@ -217,6 +250,58 @@ describe("public player Library through real Next HTTP routes", () => {
       ).response.status,
     ).toBe(401);
   });
+
+  it("searches aliases and retries one row without replacing its neighbours", async () => {
+    const origin = appOrigin();
+    const browser = await launchChrome();
+    try {
+      const context = await browser.newContext({
+        baseURL: origin,
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "reduce",
+      });
+      await restrictToApp(context, origin);
+      const tab = await context.newPage();
+      await tab.goto("/library");
+      await tab.getByRole("searchbox").fill("side lane");
+      await tab.getByRole("button", { name: "Search", exact: true }).click();
+      const row = tab.getByRole("region", { name: playerName, exact: true });
+      await row.getByText("8 scenarios", { exact: true }).waitFor();
+      const cards = row.getByRole("article").getByRole("link");
+      expect(
+        await cards.evaluateAll((links) =>
+          links.map((link) => link.getAttribute("href")),
+        ),
+      ).toEqual(
+        publishedIds
+          .slice(-6)
+          .reverse()
+          .map((id) => `/library/${id}`),
+      );
+      await tab.route("**/api/library/scenarios?*", (route) => route.abort(), {
+        times: 1,
+      });
+      await row.getByRole("button", { name: /Next/ }).click();
+      await row.getByRole("alert").waitFor();
+      expect(await cards.count()).toBe(6);
+      await tab
+        .getByRole("region", { name: "Beryl", exact: true })
+        .getByRole("button", { name: /Next/ })
+        .click();
+      await row.getByRole("button", { name: /Retry/ }).click();
+      await row
+        .getByRole("link", { name: "Aster scenario 1", exact: true })
+        .waitFor({ state: "attached" });
+      expect(await cards.count()).toBe(8);
+      await tab.getByRole("button", { name: "Load more players" }).click();
+      const last = tab.getByRole("region", { name: "Merlin", exact: true });
+      await last.getByRole("heading", { name: "Merlin" }).first().waitFor();
+      expect(await last.getByRole("article").count()).toBe(6);
+      expect(await cards.count()).toBe(8);
+    } finally {
+      await browser.close();
+    }
+  }, 60000);
 
   it("serves all original scenario slugs with explicit curated AI attribution", async () => {
     expect(demos).toHaveLength(3);
@@ -420,7 +505,7 @@ describe("public player Library through real Next HTTP routes", () => {
       const explorePath = `/library?query=${encodeURIComponent(playerName)}`;
       const exploreCard = (html: string) =>
         parseHtml(html).querySelector<HTMLAnchorElement>(
-          'section[aria-labelledby="explore-heading"] article a[aria-label]',
+          "main article a[aria-label]",
         );
       const exploreLink = seed
         ? null
@@ -528,19 +613,21 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(completed.response.status).toBe(200);
       await expectLibraryResume(returning, null);
 
-      const listing = parseHtml((await page(returning, "/library")).html);
-      const replayLinks = listing.querySelectorAll(
-        `section[aria-labelledby="replay-heading"] a[href="${scenarioPath}"]`,
+      const listing = parseHtml(
+        (await page(returning, seed ? "/library?query=TenZ" : explorePath))
+          .html,
       );
-      expect(replayLinks).toHaveLength(1);
-      const [replayLink] = replayLinks;
-      expect(replayLink.getAttribute("aria-label")).toBe(title);
-      expect(replayLink.textContent).toContain("Open scenario →");
-      if (exploreLink)
-        expect(replayLink.textContent).toBe(exploreLink.textContent);
-      const preview = parseHtml(
-        (await page(returning, replayLink.getAttribute("href")!)).html,
+      expect(listing.querySelector("main")!.textContent).not.toContain(
+        "Replay a Scenario",
       );
+      if (exploreLink) {
+        const cards = listing.querySelectorAll(
+          `article a[href="${scenarioPath}"]`,
+        );
+        expect(cards).toHaveLength(1);
+        expect(cards[0].textContent).toBe(exploreLink.textContent);
+      }
+      const preview = parseHtml((await page(returning, scenarioPath)).html);
       expect(
         preview.querySelector('[aria-label="The situation"]')?.textContent,
       ).toContain(item.challenge.context);

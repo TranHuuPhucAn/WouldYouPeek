@@ -113,10 +113,18 @@ export function summary(s: SessionSnapshot): SessionSummary {
     totalCount: s.items.length,
   };
 }
+function lastActivity({
+  session,
+  accessedAt,
+}: Pick<SampleState["runs"][string], "session" | "accessedAt">) {
+  return accessedAt && accessedAt > session.updatedAt
+    ? accessedAt
+    : session.updatedAt;
+}
 export function history(state: SampleState) {
   return Object.values(state.runs)
-    .map((r) => summary(r.session))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    .sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)))
+    .map((r) => summary(r.session));
 }
 
 export function catalogue(state: SampleState, query = "") {
@@ -162,10 +170,7 @@ export function sampleScenarioHistory(state: SampleState) {
         .filter(Boolean)
         .join(" · "),
       sessionId: session.id,
-      accessedAt:
-        accessedAt && accessedAt > session.updatedAt
-          ? accessedAt
-          : session.updatedAt,
+      accessedAt: lastActivity({ session, accessedAt }),
       completed: !!item.answer,
       active:
         session.status === "in_progress"

@@ -1,41 +1,55 @@
 import Link from "next/link";
 import type { PlayerGroup } from "@/contracts/player";
-import { ScenarioLibrary } from "./ScenarioLibrary";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
+import { CollectionRow } from "./CollectionRow";
+import { PortraitScenarioCard } from "./ScenarioCard";
+import { useScenarioPage } from "./ScenarioLibrary";
 
-export function PlayerSection({
-  group,
-  untouched,
-}: {
-  group: PlayerGroup;
-  untouched?: boolean;
-}) {
+export function PlayerSection({ group }: { group: PlayerGroup }) {
+  const { player, scenarioCount, scenarios, nextCursor } = group;
+  const { list, pending, error, loadMore } = useScenarioPage(
+    { scenarios, nextCursor: nextCursor ?? null },
+    player.id,
+  );
   return (
-    <section
-      className="player-section"
-      aria-labelledby={`player-${group.player.id}`}
-    >
-      <div className="player-section-heading">
-        <div>
-          <h2 id={`player-${group.player.id}`}>{group.player.displayName}</h2>
-          <p>
-            {group.scenarioCount}{" "}
-            {group.scenarioCount === 1 ? "scenario" : "scenarios"}
+    <CollectionRow
+      title={player.displayName}
+      count={`${scenarioCount} ${scenarioCount === 1 ? "scenario" : "scenarios"}`}
+      itemName={`${player.displayName} scenario`}
+      loadMore={list.nextCursor && !pending && !error ? loadMore : undefined}
+      feedback={
+        <>
+          <p role="status" className={pending ? "quiet-note" : "sr-only"}>
+            {pending
+              ? "Loading more scenarios…"
+              : `${list.scenarios.length} of ${scenarioCount} scenarios loaded for ${player.displayName}`}
           </p>
-        </div>
+          {error && (
+            <div role="alert">
+              <p className="field-error">More scenarios couldn’t load.</p>
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={loadMore}
+              >
+                Retry loading scenarios
+              </button>
+            </div>
+          )}
+        </>
+      }
+      action={
         <Link
-          className="text-button"
-          href={`/library/players/${group.player.id}`}
+          href={`/library/players/${player.id}`}
+          aria-label={`View all ${player.displayName} scenarios →`}
         >
-          View all {group.player.displayName} scenarios →
+          View all <LinkArrow diagonal />
         </Link>
-      </div>
-      <ScenarioLibrary
-        untouched={untouched}
-        exploreCard
-        playerId={group.player.id}
-        initial={{ scenarios: group.scenarios, nextCursor: null }}
-        partialPreview={group.scenarioCount > group.scenarios.length}
-      />
-    </section>
+      }
+    >
+      {list.scenarios.map((item) => (
+        <PortraitScenarioCard key={item.id} scenario={item} />
+      ))}
+    </CollectionRow>
   );
 }

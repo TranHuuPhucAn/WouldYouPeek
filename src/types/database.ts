@@ -286,7 +286,7 @@ isOneToOne: false
 { Args: { "p_cursor"?: string,"p_limit"?: number }; Returns: Json
                            },
 "list_library_players":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string,"p_untouched"?: boolean }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string,"p_rows"?: boolean,"p_untouched"?: boolean }; Returns: Json
                            },
 "list_library_playlists":
 { Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_query"?: string,"p_untouched"?: boolean }; Returns: Json

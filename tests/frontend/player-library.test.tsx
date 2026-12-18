@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LibraryView } from "@/components/library/LibraryView";
 import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 import type { PlayerGroup, PlayerListResponse } from "@/contracts/player";
@@ -85,10 +86,10 @@ describe("public player Library", () => {
       ).toBeInTheDocument();
     },
   );
-  it("shows all players with real counts, three previews, and canonical player links", () => {
+  it("shows all players with real counts, available previews, and canonical player links", () => {
     const tenz = group();
     render(<ExploreLibrary initialPlayers={page([tenz])} />);
-    expect(screen.getByRole("heading", { name: "Explore" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Explore" })).toBeVisible();
     const section = screen.getByRole("region", { name: "TenZ" });
     expect(within(section).getByText("7 scenarios")).toBeVisible();
     expect(within(section).getAllByRole("article")).toHaveLength(3);
@@ -110,16 +111,24 @@ describe("public player Library", () => {
       within(cards[0]).getByText("Curated · AI-authored analysis"),
     ).toBeVisible();
     expect(
-      within(cards[1]).getByText("Creator-reviewed", { exact: true }),
+      within(cards[1]).getByText("Creator-authored analysis", { exact: true }),
     ).toBeVisible();
     expect(
-      within(cards[2]).getByText("Creator-reviewed · AI-assisted"),
+      within(cards[2]).getByText("Creator-reviewed · AI-assisted analysis"),
     ).toBeVisible();
     expect(screen.queryByText(/Meddle is visibly/)).not.toBeInTheDocument();
   });
 
   it("submits accessible search as a GET form and retains the current query", () => {
-    render(<ExploreLibrary query="Ten" initialPlayers={page([group()])} />);
+    render(
+      <LibraryView
+        view="scenarios"
+        query="Ten"
+        saved={{ status: "fulfilled", value: null }}
+      >
+        <ExploreLibrary query="Ten" initialPlayers={page([group()])} />
+      </LibraryView>,
+    );
     const form = screen.getByRole("search") as HTMLFormElement;
     expect(form).toHaveAttribute("action", "/library");
     expect(form.method).toBe("get");
@@ -135,7 +144,7 @@ describe("public player Library", () => {
     expect(
       within(form).getByRole("link", { name: "Clear search" }),
     ).toHaveAttribute("href", "/library");
-    expect(screen.getByRole("heading", { name: "Explore" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Explore" })).toBeVisible();
     expect(listLibraryPlayers).not.toHaveBeenCalled();
   });
 
@@ -143,7 +152,7 @@ describe("public player Library", () => {
     const view = render(<ExploreLibrary initialPlayers={page([])} />);
     expect(
       screen.getByRole("heading", {
-        name: "No scenarios or playlists available yet.",
+        name: "No scenarios available yet.",
       }),
     ).toBeVisible();
     expect(
@@ -191,14 +200,14 @@ describe("public player Library", () => {
     ).toBeVisible();
     expect(listLibraryPlayers).toHaveBeenNthCalledWith(
       1,
-      { query: "en", untouched: false, cursor: "first-cursor" },
+      { query: "en", rows: true, cursor: "first-cursor" },
       expect.any(AbortSignal),
     );
     fireEvent.click(screen.getByRole("button", { name: "Load more players" }));
     await act(async () => {});
     expect(listLibraryPlayers).toHaveBeenNthCalledWith(
       2,
-      { query: "en", untouched: false, cursor: "second-cursor" },
+      { query: "en", rows: true, cursor: "second-cursor" },
       expect.any(AbortSignal),
     );
     expect(
@@ -229,8 +238,8 @@ describe("public player Library", () => {
     expect(
       vi.mocked(listLibraryPlayers).mock.calls.map(([input]) => input),
     ).toEqual([
-      { query: "en", untouched: false, cursor: "next" },
-      { query: "en", untouched: false, cursor: "next" },
+      { query: "en", rows: true, cursor: "next" },
+      { query: "en", rows: true, cursor: "next" },
     ]);
   });
 
@@ -283,9 +292,7 @@ describe("public player Library", () => {
     );
     expect(signal?.aborted).toBe(true);
     await act(async () => resolve(page([group()])));
-    expect(
-      screen.getByRole("searchbox", { name: "Search players" }),
-    ).toHaveValue("Demon");
+    expect(screen.getByRole("region", { name: "Demon1" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Demon1" })).toBeVisible();
     expect(
       screen.queryByRole("region", { name: "TenZ" }),
