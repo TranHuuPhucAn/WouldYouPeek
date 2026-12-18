@@ -135,6 +135,11 @@ a.card:focus-visible .action,
   margin-top: 12px;
 }
 
+.replayAction {
+  composes: action;
+  position: relative;
+  cursor: pointer;
+}
 .historyAction {
   composes: action;
   cursor: pointer;

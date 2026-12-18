@@ -230,6 +230,13 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
     if (setup.kind !== "youtube")
       throw new Error("Expected approved VOD content");
     await screen.findByRole("heading", { level: 1, name: challenge.title });
+    if (index > 0) {
+      expect(
+        screen.getByRole("group", { name: "Scenario playback" }),
+      ).toHaveFocus();
+      expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Situation" })).toBeNull();
+    }
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Play setup" })).toBeEnabled(),
     );
@@ -325,6 +332,7 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
     ).toBeNull();
 
     const proceed = within(results).getByRole("button", { name: "Continue" });
+    expect(proceed).toBeEnabled();
     await user.click(proceed);
     const feedback = await screen.findByRole("region", {
       name: "Answer feedback",
@@ -407,6 +415,68 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
     screen.getByRole("heading", { level: 1, name: /Three calls/ }),
   ).toBeVisible();
   expect(document.querySelectorAll("details.recap-card")).toHaveLength(3);
+});
+
+it("opens a saved recording at Results and keeps the same Debrief through both rewatches", async () => {
+  provider.instances.length = 0;
+  const saved = snapshot();
+  const challenge = getChallenge(listChallenges()[0].id);
+  saved.phase = "review";
+  saved.items[0].challenge = challenge;
+  saved.items[0].answer = {
+    id: "44444444-4444-4444-8444-444444444441",
+    answeredAt: viewer.createdAt,
+    result: submitAnswer(challenge.id, { optionId: "cover-contact" }),
+  };
+  const user = userEvent.setup();
+  render(<ChallengePlayer initialSession={saved} viewer={viewer} />);
+  const feedback = screen.getByRole("region", { name: "Answer feedback" });
+  function checkResults() {
+    const results = screen.getByRole("region", { name: "Results" });
+    expect(
+      within(results).getByRole("button", { name: "Continue" }),
+    ).toBeDisabled();
+    expect(within(results).getByText("You").closest("li")).toHaveTextContent(
+      "Keep the rifle ready and cover the next contact",
+    );
+    expect(feedback).toBeVisible();
+  }
+  checkResults();
+  await screen.findByRole("region", { name: "Results backdrop" });
+  await user.click(screen.getByRole("button", { name: "Watch setup" }));
+  expect(feedback).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Watch continuation" }));
+  expect(feedback).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Skip to results" }));
+  checkResults();
+});
+
+it("reviews an earlier Playlist answer without offering to change the current item", async () => {
+  const saved = snapshot("setup", 1);
+  saved.target = { kind: "playlist", playlistId: "training-playlist" };
+  const challenge = getChallenge(listChallenges()[0].id);
+  saved.items[0].challenge = challenge;
+  saved.items[0].answer!.result = submitAnswer(challenge.id, {
+    optionId: "cover-contact",
+  });
+  render(
+    <ChallengePlayer
+      initialSession={saved}
+      viewer={viewer}
+      reviewScenarioId={challenge.id}
+    />,
+  );
+  expect(screen.getByRole("heading", { name: challenge.title })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  expect(
+    screen.queryByRole("button", {
+      name: /Next scenario|End session early|Replay Scenario/,
+    }),
+  ).toBeNull();
+  expect(screen.getByRole("link", { name: "Resume playlist" })).toHaveAttribute(
+    "href",
+    `/play/${saved.id}`,
+  );
 });
 
 async function reachRecordedDecision() {
@@ -739,5 +809,8 @@ it.each(["play", "skip"] as const)(
     }
     expect(video.paused).toBe(true);
     await openDebriefFromRecoveredResults(user);
+    expect(
+      screen.getByRole("region", { name: "Results backdrop" }),
+    ).toBeVisible();
   },
 );

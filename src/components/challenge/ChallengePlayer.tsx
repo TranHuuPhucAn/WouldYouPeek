@@ -30,11 +30,13 @@ import { ReviewControls } from "./ReviewControls";
 
 export function ChallengePlayer({
   initialSession,
+  reviewScenarioId,
   viewer,
   startedInPlace = false,
   recapOnSessionPage = false,
 }: {
   initialSession: SessionSnapshot;
+  reviewScenarioId?: string;
   startedInPlace?: boolean;
   recapOnSessionPage?: boolean;
   viewer: AccountUser;
@@ -44,7 +46,34 @@ export function ChallengePlayer({
     viewer.id,
     recapOnSessionPage,
   );
-  const { state } = session;
+  // History can point at an answered item behind the session cursor.
+  // Keep its media controls local and leave the active attempt untouched.
+  const [savedMedia, setSavedMedia] = useState<"setup" | "outcome">("outcome");
+  const active = session.state;
+  const savedIndex = initialSession.items.findIndex(
+    (entry, index) =>
+      entry.challenge.id === reviewScenarioId &&
+      entry.answer &&
+      (entry.challenge.setup.kind === "youtube" ||
+        entry.challenge.setup.kind === "uploaded-video") &&
+      !(
+        initialSession.phase === "review" &&
+        initialSession.currentIndex === index
+      ),
+  );
+  const saved = active.snapshot.items[savedIndex];
+  const savedAnswer = saved?.answer;
+  const historical = !!savedAnswer && active.phase !== "auth-required";
+  const state = historical
+    ? {
+        ...active,
+        currentIndex: savedIndex,
+        challenge: saved.challenge,
+        feedback: savedAnswer.result,
+        phase: "review" as const,
+        reviewMedia: savedMedia,
+      }
+    : active;
   const report = useScenarioReport(viewer.id);
   const [endOpen, setEndOpen] = useState(false);
   const terminal = state.phase === "complete" || state.phase === "ended";
@@ -89,9 +118,22 @@ export function ChallengePlayer({
   const analysisHeading = useRef<HTMLHeadingElement>(null);
   const focusAnalysis = useRef(false);
   const analysisId = useId();
+  const focusPlayer =
+    recorded &&
+    !terminal &&
+    !historical &&
+    (state.currentIndex > 0 || !!state.snapshot.replayRevisions);
   useEffect(() => {
+    if (focusPlayer && playbackStage.current) {
+      playbackStage.current.focus({ preventScroll: true });
+      playbackStage.current.scrollIntoView?.({
+        block: "start",
+        behavior: "instant",
+      });
+      return;
+    }
     heading.current?.focus({ preventScroll: startedInPlace && !terminal });
-  }, [state.currentIndex, terminal, startedInPlace]);
+  }, [state.currentIndex, terminal, startedInPlace, focusPlayer]);
   useEffect(() => {
     if (focusAnalysis.current && presentation.analysisVisible) {
       focusAnalysis.current = false;
@@ -112,7 +154,8 @@ export function ChallengePlayer({
   }
   function showMedia(media: "setup" | "outcome") {
     presentation.restartPlayback();
-    if (media === "setup") session.showReviewSetup();
+    if (historical) setSavedMedia(media);
+    else if (media === "setup") session.showReviewSetup();
     else session.showReviewOutcome();
     if (recorded) {
       playbackStage.current?.focus({ preventScroll: true });
@@ -173,7 +216,8 @@ export function ChallengePlayer({
       ending={session.pendingKind === "end"}
     />
   );
-  const endAction = !identityChanged &&
+  const endAction = !historical &&
+    !identityChanged &&
     state.phase !== "auth-required" &&
     answeredCount < state.snapshot.items.length && (
       <div className="session-end-action" tabIndex={-1}>
@@ -193,7 +237,7 @@ export function ChallengePlayer({
     );
   const playerActions = challenge && item && (
     <>
-      {reviewing && (
+      {reviewing && !historical && (
         <ReplayScenario
           compact={recorded}
           key={item.answer?.id}
@@ -227,7 +271,7 @@ export function ChallengePlayer({
     !terminal &&
     !identityChanged &&
     state.phase !== "auth-required" &&
-    state.snapshot.scenarioOwner === undefined;
+    (historical || state.snapshot.scenarioOwner === undefined);
   const showNoticeBelowPlayback = inPlayback && !recorded && startedInPlace;
   return (
     <div>
@@ -288,7 +332,7 @@ export function ChallengePlayer({
                 Sign in
               </Link>
             </div>
-          ) : state.snapshot.scenarioOwner !== undefined ? (
+          ) : !historical && state.snapshot.scenarioOwner !== undefined ? (
             <ScenarioCollision snapshot={state.snapshot} viewerId={viewer.id} />
           ) : challenge && item ? (
             <>
@@ -327,7 +371,7 @@ export function ChallengePlayer({
                 replayDisabled={decisionPending}
                 decision={recorded && decisionPanel}
                 onSkipToResults={
-                  phase === "continuation"
+                  reviewing && mode === "reveal" && !showResults
                     ? presentation.skipToResults
                     : undefined
                 }
@@ -411,7 +455,7 @@ export function ChallengePlayer({
                       onViewAnalysis={viewAnalysis}
                       onShowSetup={() => showMedia("setup")}
                       onShowOutcome={() => showMedia("outcome")}
-                      onNext={session.nextChallenge}
+                      onNext={historical ? undefined : session.nextChallenge}
                       nextLabel={
                         state.currentIndex === state.snapshot.items.length - 1
                           ? "Finish session"
@@ -419,6 +463,16 @@ export function ChallengePlayer({
                       }
                       pending={state.pending}
                     />
+                  )}
+                  {historical && (
+                    <Link
+                      href={`/play/${state.snapshot.id}`}
+                      className="text-button"
+                    >
+                      {state.snapshot.status === "in_progress"
+                        ? "Resume playlist"
+                        : "Session recap"}
+                    </Link>
                   )}
                 </>
               )}

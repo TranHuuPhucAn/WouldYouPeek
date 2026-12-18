@@ -979,6 +979,11 @@ export async function checkPlaybackSmoke(
       await until("!!findButton('Lock in your call')", "Decision Point");
       assert(await evaluate("findButton('Lock in your call').disabled"));
       await checkPanel("decision");
+      const position =
+        source === "upload"
+          ? "document.querySelector('video')?.currentTime"
+          : "window.fixturePlayer?.getCurrentTime()";
+      const decisionFrame = await evaluate(position);
       if (preview && exerciseCards) {
         await evaluate(
           "findButton('Switch scenario').focus({preventScroll:true})",
@@ -1367,7 +1372,7 @@ export async function checkPlaybackSmoke(
         await checkPanel("results");
         assert(
           await evaluate(
-            "document.querySelector('.results-panel li').textContent.includes('You')",
+            "document.querySelector('.results-panel li').textContent.includes('You') && !findButton('Continue').disabled && !document.querySelector('.scenario-debrief')",
           ),
         );
         assert.equal(await evaluate("window.answerRequests"), preview ? 0 : 1);
@@ -1441,6 +1446,11 @@ export async function checkPlaybackSmoke(
       await click("Watch setup");
       assert(await evaluate("!!document.querySelector('.scenario-debrief')"));
       await click("Watch continuation");
+      await until(
+        `findButton("Continue")?.disabled && ${pausedAtEnd}`,
+        "Rewatch restores paused Results with Continue disabled",
+        12000,
+      );
       assert(
         await evaluate(
           "!!document.querySelector('.scenario-debrief') && window.answerRequests === 1",
@@ -1448,19 +1458,17 @@ export async function checkPlaybackSmoke(
       );
       await navigate(url + "&saved=1");
       await until(
-        "!!document.querySelector('.scenario-debrief') && !!findButton('Watch setup')",
+        "!!document.querySelector('.scenario-debrief') && !!findButton('Watch setup') && findButton('Continue')?.disabled && !!findButton('Situation')",
         "Saved Debrief",
       );
-      if (source === "upload")
-        await until(
-          "document.querySelector('video')?.paused && document.querySelector('video')?.currentTime === 3",
-          "Saved recording cued without autoplay",
-        );
-      else
-        await until(
-          "window.fixturePlayer?.getPlayerState() === 5",
-          "Saved YouTube cued without autoplay",
-        );
+      const paused =
+        source === "upload"
+          ? "document.querySelector('video')?.paused"
+          : "window.fixturePlayer?.getPlayerState() === 2";
+      await until(
+        `(${paused}) && Math.abs((${position}) - ${decisionFrame}) < 0.02`,
+        "Saved Results restore the paused Decision Point frame",
+      );
       console.log(
         source +
           " at " +

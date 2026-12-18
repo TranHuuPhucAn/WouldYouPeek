@@ -22,6 +22,7 @@ type Props = {
   onPlaybackEvent?: (event: ScenarioPlaybackEvent) => void;
   autoplay?: boolean;
   hidePlayButton?: boolean;
+  showingResults?: boolean;
   suspended?: boolean;
   hideCaption?: boolean;
   setupPlayLabel?: string;
@@ -36,6 +37,7 @@ export function UploadedScenarioPlayer({
   onPlaybackEvent,
   autoplay,
   hidePlayButton = false,
+  showingResults = false,
   suspended = false,
   hideCaption = false,
   setupPlayLabel,
@@ -399,8 +401,9 @@ export function UploadedScenarioPlayer({
         "The recording could not play. Check your connection and retry playback.",
       );
   }
-  const label =
-    mode === "decision"
+  const label = showingResults
+    ? "Results backdrop"
+    : mode === "decision"
       ? "Decision paused"
       : mode === "reveal"
         ? "Recorded continuation"
@@ -530,13 +533,15 @@ export function UploadedScenarioPlayer({
       ) : (
         <div className="media-action">
           <span>
-            {mode === "decision"
-              ? "Paused for your decision."
-              : finished
-                ? "Segment finished."
-                : playing
-                  ? "Playing"
-                  : "Ready when you are."}
+            {showingResults
+              ? "Results ready."
+              : mode === "decision"
+                ? "Paused for your decision."
+                : finished
+                  ? "Segment finished."
+                  : playing
+                    ? "Playing"
+                    : "Ready when you are."}
           </span>
           {!hidePlayButton && (
             <button
