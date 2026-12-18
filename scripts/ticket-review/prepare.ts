@@ -14,11 +14,10 @@ import {
 import {
   createVerifiedCreator,
   publishScenarioFixture,
-  rpc,
   startSingle,
   validContent,
 } from "../../tests/integration/helpers/creator-scenarios";
-import type { CreateSessionResponse } from "../../src/contracts/session";
+import { startPlaylist } from "../../tests/integration/helpers/playlists";
 
 async function capacity(user: TestUser) {
   // The final review still occupies one slot. Leave the smoke preview untouched.
@@ -27,11 +26,16 @@ async function capacity(user: TestUser) {
     await startSingle(user, "bind-clove-utility-window"),
   );
   // Published content can be pinned by other players. Reuse it across retries.
-  const existing = fixtureSql(`select id from public.scenarios
-    where is_published and title ~ '^Review capacity run [0-9]+$' order by title limit 49`);
+  const { runId } = assertDisposableTarget();
+  const existing = fixtureSql(`select s.id from public.scenarios s
+    join auth.users u on u.id = s.creator_id
+    where s.is_published and u.raw_app_meta_data->>'review_capacity_creator' = ${sqlLiteral(runId)}
+    order by s.title limit 49`);
   const ids = existing ? existing.split("\n") : [];
   if (ids.length < 49) {
-    const creator = await createVerifiedCreator();
+    const creator = await createVerifiedCreator({
+      review_capacity_creator: runId,
+    });
     while (ids.length < 49) {
       const scenario = await publishScenarioFixture(creator, {
         ...validContent(),
@@ -60,15 +64,12 @@ async function progress(user: TestUser, name: string) {
     return {};
   }
   if (name === "capacity") return capacity(user);
-  const { session } = await rpc<CreateSessionResponse>(
-    user.client,
-    "start_playlist_training_session",
-    {
-      p_request_id: crypto.randomUUID(),
-      p_playlist_id: starter.id,
-      p_expected_publication_version: starter.publicationVersion,
-    },
-  );
+  if (name !== "resume" && name !== "conflict")
+    throw Error("Unsupported fixture.");
+  const { session } = await startPlaylist(user, {
+    id: starter.id,
+    publication: { currentVersion: starter.publicationVersion },
+  });
   const first = await answer(user, session);
   if (name === "resume") await advance(user, first);
   else await answer(user, await startSingle(user, "bind-clove-smoke-contest"));

@@ -263,7 +263,7 @@ Run `requests` before Start Scenario to begin recording in this browser context.
 
 Use `hold start-scenario` to pause the next Scenario start in this context for up to 120 seconds from arming. Only one hold is allowed. Demo, playlist and replacement operations pass through. Raw routes and partial names are rejected. Use `click e3` with the Start Scenario ref and read `pending` from the result or `requests` if the fetch starts later. Continue with snapshots, measurements or wheel input. Resolve the hold before switching tabs.
 
-Use `release ID` to forward through the gateway or `fail ID` to simulate a transport failure before submission. Check `requests` again for completion. IDs work once in the originating attempt. Retry proceeds normally. `network-reset`, expiry and teardown disarm the rule and abort pending work. Check `cancellation` for the reason and timestamp. History remains available until teardown.
+Use `release ID` to forward through the gateway or `fail ID` to simulate a transport failure before submission. Check `requests` again for completion. IDs work once in the originating attempt. Retry proceeds normally. `network-reset`, expiry and teardown disarm the rule and abort pending work. Check `cancellation` for the reason and timestamp. Request history belongs to the browser context. Record it before applying or resetting a fixture, closing the context or ending the attempt.
 
 Use `console-start` and `console-stop` for warning and error categories. Wrap a navigation in `trace-start` and `trace-stop` for a JSON event trace including request activity, response statuses and navigation. Each capture ends after 30 seconds or 512 events. Read the result on the same tab before closing it. Evidence stays in the attempt and is returned inline. Raw tracing is disabled because messages, snapshots, URLs, headers and bodies can disclose credentials or authentication state.
 
@@ -281,8 +281,8 @@ Run `fixture list`, then `fixture apply NAME` through the same attempt command. 
 | --- | --- |
 | `unverified` | Start **Contest the smoke at 35 HP** and check the email verification destination. |
 | `resume` | In History resume **TenZ — Three decisions on Bind** at the second Scenario with one saved choice. |
-| `conflict` | Resume that **Playlist** from History, advance from its first Debrief and choose to resume the existing standalone attempt. Reapply and repeat, choosing to restart in the Playlist. |
-| `capacity` | Start the untouched smoke Scenario. Compare the warning with `oldest` (UTC timestamp, title and saved choice count). Dismiss and check History. The first preparation publishes 49 reusable Scenarios and can take longer. |
+| `conflict` | Resume that **Playlist** from History, select **Next scenario** on its first Debrief and choose **Resume** to open the saved standalone attempt. Reapply and repeat, choosing to restart in the Playlist. |
+| `capacity` | Start the untouched smoke Scenario. Compare the warning with `oldest` (UTC timestamp, title and saved choice count). Dismiss and open `/play/<oldest.id>` to verify the saved choice. History lists the answered Scenario under Completed while its final review still occupies a slot. The first preparation publishes 49 reusable Scenarios and can take longer. |
 
 Release held inputs and use `network-reset` for outstanding holds first. Apply and `fixture reset NAME` close all tabs and clear browser state. Reset deletes only that fixture’s tagged player and progress. Apply performs the same reset and signs in a fresh player. Retry either command after interrupted preparation. Published content stays available until teardown because other players can save progress against it. Use `sign-in other` to return to a separate account. After CI exits, start a fresh attempt.
 
