@@ -160,21 +160,8 @@ body:has(.home) {
   color: var(--coral);
 }
 
-.resume :global(.continue-session) {
-  margin: 0;
-  padding: 22px 28px;
-  border-color: #3d5548;
-  border-left: 3px solid var(--mint);
-  background: #19221e;
-}
-
-.resume :global(.continue-session) p,
-.resume :global(.continue-session) :global(.button) {
-  margin: 0;
-}
-
-.resume :global(.continue-session) :global(.eyebrow) {
-  color: var(--mint);
+.resume {
+  margin-top: 44px;
 }
 
 .momentCard {
@@ -347,6 +334,10 @@ body:has(.home) {
   font-size: 14px;
 }
 
+.notice {
+  border-radius: 18px;
+}
+
 .notice h2 {
   color: var(--text);
   font-size: 25px;
@@ -445,9 +436,6 @@ body:has(.home) {
   .playerCard,
   .momentCard,
   .playlistGrid > article {
-    padding: 22px;
-  }
-  .resume :global(.continue-session) {
     padding: 22px;
   }
   .creatorInvitation > a {

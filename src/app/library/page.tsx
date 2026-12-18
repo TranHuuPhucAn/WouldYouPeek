@@ -57,7 +57,7 @@ export default async function LibraryPage({
       </div>
       <LibrarySectionNav view="scenarios" />
       {saved.status === "fulfilled" && saved.value && (
-        <ContinueSessionCard librarySection session={saved.value} />
+        <ContinueSessionCard variant="library" session={saved.value} />
       )}
       {saved.status === "rejected" && (
         <p role="status" className="quiet-note">
