@@ -1,3 +1,4 @@
+import { networkProgram } from "./network.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveBrowserActions } from "./control.mjs";
@@ -167,6 +168,7 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
   const accounts = new Set();
   let screenshot = 0;
   let held = [];
+  let tracking = false;
   // Killing docker exec can lose the result while Firefox still receives the
   // inputs. Drain the bounded command before releasing its holds on shutdown.
   const dispatch = (steps) =>
@@ -183,6 +185,19 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
     );
 
   async function execute(args) {
+    if (tracking && args[0].startsWith("tab-") && args[0] !== "tab-list")
+      throw Error(
+        "Resolve the hold or use network-reset before changing tabs.",
+      );
+    const network = networkProgram(args, env.SUPABASE_TEST_APP_URL, tracking);
+    if (network) {
+      if (args[0] === "hold") tracking = true;
+      const output = (await cli("--raw", "run-code", network)).trim();
+      const result = JSON.parse(output);
+      if (result.error) throw Error(result.error);
+      tracking = Boolean(result.armed || result.pending);
+      return output;
+    }
     const program = observationProgram(args);
     if (program) return (await cli("--raw", "run-code", program)).trim();
     const steps = parseInputs(args);
@@ -250,6 +265,9 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
       );
       console.log("Commands:", [...commands, "sign-in", "done"].join(", "));
       console.log(
+        "requests starts/lists 256 local requests | hold start-scenario | click ref then requests for pending ID | release ID | fail ID | network-reset. One hold per context, 120 s from arming. Resolve before switching tabs. Reset, expiry and shutdown cancel. Stale IDs rejected.",
+      );
+      console.log(
         "measure | observe-start with 1–6 refs (e2 e3:media or e3:media2). observe-summary | observe-stop. Up to 30 s, 3600 frames, 256 events. Check gaps and lost targets. focus | wait-for ref visible|hidden|stable [1–5000 ms].",
       );
       console.log(
@@ -263,6 +281,20 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
       );
     });
   } finally {
-    if (held.length) await dispatch(held.slice().reverse());
+    try {
+      if (tracking) {
+        const reset = networkProgram(
+          ["network-reset"],
+          env.SUPABASE_TEST_APP_URL,
+        );
+        const output = await docker(
+          ["exec", browser, "playwright-cli", "--raw", "run-code", reset],
+          { signal: undefined },
+        );
+        console.log("Network cleanup", JSON.parse(output).cancellation);
+      }
+    } finally {
+      if (held.length) await dispatch(held.slice().reverse());
+    }
   }
 }

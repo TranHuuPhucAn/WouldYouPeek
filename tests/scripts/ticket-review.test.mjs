@@ -446,3 +446,121 @@ test("diagnostics retain only event categories and outcomes across navigation", 
   assert.equal(capped.events.length, 512);
   assert.equal(emitter.listenerCount("load"), 0);
 });
+
+async function networkReview(t) {
+  const review = await startReview(t);
+  const { EventEmitter } = await import("node:events");
+  const context = new EventEmitter();
+  review.page.context = () => context;
+  const sent = [];
+  const aborted = [];
+  let intercept;
+  context.route = (url, handler) => {
+    assert.equal(url, policy.appOrigin + "/api/sessions");
+    intercept = handler;
+  };
+  // Firefox resumes outstanding routes when interception is disabled.
+  const paused = new Set();
+  context.unroute = () => {
+    for (const resume of paused) resume();
+    intercept = undefined;
+  };
+  async function send(kind, url = policy.appOrigin + "/api/sessions") {
+    const request = {
+      url: () => url,
+      method: () => "POST",
+      resourceType: () => "fetch",
+      headers: () => ({ "content-type": "application/json", cookie: "secret" }),
+      postDataJSON: () => ({
+        requestId: "secret",
+        target: { kind, scenarioId: "secret" },
+      }),
+    };
+    context.emit("request", request);
+    const forward = () => {
+      paused.delete(forward);
+      sent.push(kind);
+      context.emit("response", { request: () => request, status: () => 201 });
+      context.emit("requestfinished", request);
+    };
+    paused.add(forward);
+    if (intercept && url === policy.appOrigin + "/api/sessions")
+      await intercept({
+        request: () => request,
+        continue: forward,
+        abort: () => {
+          paused.delete(forward);
+          aborted.push(kind);
+          context.emit("requestfailed", request);
+        },
+      });
+    else forward();
+  }
+  const read = async (...args) => JSON.parse(await review.action(...args));
+  return { ...review, read, sent, aborted, send };
+}
+
+test("requests distinguishes local starts from supporting traffic without disclosing payloads", async (t) => {
+  const { read, send } = await networkReview(t);
+  await read("requests");
+  await send("scenario");
+  await send("demo");
+  await send("secret", policy.appOrigin + "/assets/secret?q=secret");
+  await send("scenario", policy.apiOrigin + "/auth/v1/secret");
+  const result = await read("requests");
+  assert.deepEqual(
+    result.history.map((x) => x.operation),
+    ["start-scenario", "start-demo", "support"],
+  );
+  assert.doesNotMatch(JSON.stringify(result), /secret/);
+  for (const entry of result.history) {
+    assert.equal(entry.status, 201);
+    assert.ok(entry.finishedMs >= entry.startedMs && entry.startedMs > 0);
+  }
+});
+
+test("one held start permits input and other operations, then releases exactly once", async (t) => {
+  const { read, action, send, sent, page } = await networkReview(t);
+  await assert.rejects(action("hold", "/api/sessions"), /start-scenario/);
+  await read("hold", "start-scenario");
+  await send("playlist");
+  page.locator = () => ({ click: async () => send("scenario") });
+  const { pending } = await read("click", "e2");
+  assert.ok(pending);
+  await action("mousewheel", "0", "-60");
+  assert.equal((await read("requests")).pending, pending);
+  await send("scenario");
+  assert.deepEqual(sent, ["playlist", "scenario"]);
+  const other = await networkReview(t);
+  await other.read("hold", "start-scenario");
+  await other.send("scenario");
+  await assert.rejects(other.action("release", pending), /pending/);
+  const result = await read("release", pending);
+  assert.equal(result.history[1].outcome, "completed");
+  assert.deepEqual(sent, ["playlist", "scenario", "scenario"]);
+  await assert.rejects(action("fail", pending), /pending/);
+});
+
+test("failure, reset, expiry and interruption abort without submitting or trapping retries", async (t) => {
+  const { read, action, send, sent, aborted, controller, review } =
+    await networkReview(t);
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  for (const mode of ["fail", "network-reset", "expiry", "interrupt"]) {
+    await read("hold", "start-scenario");
+    await send("scenario");
+    const { pending } = await read("requests");
+    if (mode === "interrupt") {
+      controller.abort();
+      await assert.rejects(review);
+      break;
+    }
+    if (mode === "expiry") t.mock.timers.tick(120001);
+    else await read(mode, ...(mode === "fail" ? [pending] : []));
+    const last = (await read("requests")).history.at(-1);
+    assert.equal(last.outcome, mode === "fail" ? "failed" : "cancelled");
+    await assert.rejects(action("release", pending), /pending/);
+    await send("scenario");
+  }
+  assert.equal(aborted.length, 4);
+  assert.equal(sent.length, 3);
+});

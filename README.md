@@ -259,6 +259,12 @@ Run `observe-start e2 e7` before input. Try `sequence '[["mousewheel",0,9],["wai
 
 Use `focus` after Tab. Try `wait-for e3 visible 1500` with visible, hidden or stable (two matching visible boxes). The default is 2000 ms, range 1–5000 ms after reference lookup. Timeout includes the last sample. Stale or detached targets cannot confirm hiding.
 
+Run `requests` before Start Scenario to begin recording in this browser context. Repeat it to see the latest 256 app requests, dropped count, outcomes and HTTP statuses. Compare epoch milliseconds with motion samples. Supporting traffic appears as `support`. URLs, headers, bodies and direct Supabase traffic are excluded.
+
+Use `hold start-scenario` to pause the next Scenario start in this context for up to 120 seconds from arming. Only one hold is allowed. Demo, playlist and replacement operations pass through. Raw routes and partial names are rejected. Use `click e3` with the Start Scenario ref and read `pending` from the result or `requests` if the fetch starts later. Continue with snapshots, measurements or wheel input. Resolve the hold before switching tabs.
+
+Use `release ID` to forward through the gateway or `fail ID` to simulate a transport failure before submission. Check `requests` again for completion. IDs work once in the originating attempt. Retry proceeds normally. `network-reset`, expiry and teardown disarm the rule and abort pending work. Check `cancellation` for the reason and timestamp. History remains available until teardown.
+
 Use `console-start` and `console-stop` for warning and error categories. Wrap a navigation in `trace-start` and `trace-stop` for a JSON event trace including request activity, response statuses and navigation. Each capture ends after 30 seconds or 512 events. Read the result on the same tab before closing it. Evidence stays in the attempt and is returned inline. Raw tracing is disabled because messages, snapshots, URLs, headers and bodies can disclose credentials or authentication state.
 
 The launcher starts a fresh Firefox container and routes its requests through a gateway that enforces the ticket’s allowed pages across links, redirects and new tabs. The first review builds the browser image. Finish with the scoped `done` command or interrupt the CI runner to cancel. Wait for the runner to finish cleaning up the browser, gateway, app, worker, backend and workspace.
