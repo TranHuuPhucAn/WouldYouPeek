@@ -30,7 +30,13 @@ export default function Tutorial({
   indexable,
   challenge,
 }: ReturnType<typeof getStaticProps>["props"]) {
-  const [stop, setStop] = useState<number | null>(1);
+  const [{ stop, unavailable }, setProgress] = useState<{
+    stop: number | null;
+    unavailable: boolean;
+  }>({ stop: 1, unavailable: false });
+  function setStop(stop: number) {
+    setProgress((current) => ({ ...current, stop }));
+  }
   const [selection, setSelection] = useState<string | null>(null);
   const [clip, setClip] = useState({ run: 0, after: 4 });
   const decision = stop === 4 || stop === 5 || stop === 6;
@@ -53,7 +59,11 @@ export default function Tutorial({
   const playbackKey = `${mode}-${clip.run}`;
   function playClip(after: 4 | 5 | 6 | 7) {
     setClip(({ run }) => ({ run: run + 1, after }));
-    setStop(null);
+    // Keep a failure preparing the opening frame through dismissal of stop 3.
+    setProgress((current) => ({
+      stop: null,
+      unavailable: after === 4 && current.unavailable,
+    }));
   }
   const [touch, setTouch] = useState(false);
   const click = touch ? "Tap" : "Click";
@@ -85,7 +95,7 @@ export default function Tutorial({
         panel &&
         getComputedStyle(panel).gridRowStart === "picture";
       const anchor =
-        stop === 8 && besidePanel
+        (stop === 8 && besidePanel) || (stop === null && unavailable)
           ? target
           : stop === null || besidePanel
             ? stage.current?.querySelector(".scenario-screen")
@@ -101,7 +111,7 @@ export default function Tutorial({
     position();
     document.addEventListener("fullscreenchange", position);
     return () => document.removeEventListener("fullscreenchange", position);
-  }, [stop]);
+  }, [stop, unavailable]);
 
   const exit = (
     <Link ref={exitLink} className={styles.exit} href="/">
@@ -357,26 +367,56 @@ export default function Tutorial({
                 }
               >
                 <div className={styles.media} inert={stop !== null}>
-                  <ScenarioPlayback
-                    challenge={challenge}
-                    answer={answer}
-                    showingResults={results}
-                    hidePlayButton={results}
-                    mode={mode}
-                    analysisVisible={false}
-                    playbackKey={playbackKey}
-                    autoplay={stop === null}
-                    holdSetupStart={stop === 3}
-                    onPlaybackEvent={(event) => {
-                      if (
-                        stop === null &&
-                        event.type === "complete" &&
-                        isCurrentPlaybackEvent(event, { playbackKey, mode })
-                      )
-                        setStop(clip.after);
-                    }}
-                    onReadAnalysis={() => {}}
-                  />
+                  {unavailable ? (
+                    <>
+                      <div className="scenario-preview">
+                        <p id="video-error">This video is unavailable.</p>
+                      </div>
+                      {stop === null && (
+                        <div className="video-message">
+                          <button
+                            type="button"
+                            className="button button-primary"
+                            aria-describedby="video-error"
+                            ref={action}
+                            onClick={() => setStop(clip.after)}
+                          >
+                            Skip the video
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <ScenarioPlayback
+                      challenge={challenge}
+                      answer={answer}
+                      showingResults={results}
+                      hidePlayButton={results}
+                      mode={mode}
+                      analysisVisible={false}
+                      playbackKey={playbackKey}
+                      autoplay={stop === null}
+                      holdSetupStart={stop === 3}
+                      onPlaybackEvent={(event) => {
+                        if (
+                          !isCurrentPlaybackEvent(event, { playbackKey, mode })
+                        )
+                          return;
+                        if (event.type === "blocked" || event.type === "error")
+                          setProgress((current) => ({
+                            ...current,
+                            unavailable: true,
+                          }));
+                        if (event.type === "complete")
+                          setProgress((current) =>
+                            current.stop === null && !current.unavailable
+                              ? { ...current, stop: clip.after }
+                              : current,
+                          );
+                      }}
+                      onReadAnalysis={() => {}}
+                    />
+                  )}
                 </div>
               </ScenarioStage>
             </div>
