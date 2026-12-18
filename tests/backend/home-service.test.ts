@@ -103,24 +103,18 @@ beforeEach(() => {
     playlists: [playlist()],
     nextCursor: null,
   });
-  mocks.getHistory.mockResolvedValue({ sessions: [], nextCursor: null });
   mocks.getActiveSessionSummary.mockResolvedValue(null);
 });
 
 describe("Home bounded read composition", () => {
-  it("recommends Tutorial only to guests and players with known empty History", async () => {
-    expect((await getHomePageData(null)).recommendTutorial).toBe(true);
+  it("loads saved practice without reading History for Tutorial eligibility", async () => {
+    mocks.getActiveSessionSummary.mockResolvedValueOnce(summary());
+    expect((await getHomePageData(null)).resume).toEqual({ status: "guest" });
+    expect((await getHomePageData(viewer)).resume).toEqual({
+      status: "ready",
+      data: summary(),
+    });
     expect(mocks.getHistory).not.toHaveBeenCalled();
-    expect((await getHomePageData(viewer)).recommendTutorial).toBe(true);
-    for (const status of ["in_progress", "completed", "ended"]) {
-      mocks.getHistory.mockResolvedValueOnce({
-        sessions: [{ ...summary(), status }],
-        nextCursor: null,
-      });
-      expect((await getHomePageData(viewer)).recommendTutorial).toBe(false);
-    }
-    mocks.getHistory.mockRejectedValueOnce(new Error("History unavailable"));
-    expect((await getHomePageData(viewer)).recommendTutorial).toBe(false);
   });
 
   it("uses the current preferred feature and two distinct seeded moments with real counts", async () => {
@@ -160,12 +154,14 @@ describe("Home bounded read composition", () => {
         finish = resolve;
       }),
     );
+    const { getHistory, ...homeReads } = mocks;
     const pending = getHomePageData(viewer);
-    for (const mock of Object.values(mocks))
+    for (const mock of Object.values(homeReads))
       expect(mock).toHaveBeenCalledTimes(1);
     finish({ scenarios: previews(), nextCursor: "more-scenarios" });
     await pending;
-    for (const mock of Object.values(mocks))
+    expect(getHistory).not.toHaveBeenCalled();
+    for (const mock of Object.values(homeReads))
       expect(mock).toHaveBeenCalledTimes(1);
   });
 
@@ -334,7 +330,7 @@ describe("Home bounded read composition", () => {
         emailVerified: false,
       });
       expect(result.resume).toEqual({ status: "unverified" });
-      expect(result.recommendTutorial).toBe(true);
+      expect(mocks.getHistory).not.toHaveBeenCalled();
       expect(mocks.getActiveSessionSummary).not.toHaveBeenCalled();
       expect(result.featured.status).toBe("ready");
     },

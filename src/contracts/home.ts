@@ -33,6 +33,5 @@ export type HomePageData = {
   moments: HomeSection<HomeScenarioCard[]>;
   players: HomeSection<HomePlayerCard[]>;
   playlists: HomeSection<PlaylistPreview[]>;
-  recommendTutorial: boolean;
   resume: HomeResume;
 };
