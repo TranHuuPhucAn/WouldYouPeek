@@ -1,4 +1,5 @@
 import { checkInformationHover } from "./information-hover.mjs";
+import { checkInformationLayout } from "./information-layout.mjs";
 import { checkHeader } from "./header.mjs";
 import assert from "node:assert/strict";
 
@@ -735,7 +736,7 @@ export async function checkPlaybackSmoke(
       switchTabs,
     } of [
       ...(source === "upload" ? [{ width: 1280, portrait: true }] : []),
-      { width: 1440 },
+      { width: 1440, longOptions: true },
       { width: 1024, height: 480, longOptions: true, pointerLockIn: true },
       { width: 390 },
       { width: 390, longOptions: true, lockInPage: false, pointerLockIn: true },
@@ -801,7 +802,7 @@ export async function checkPlaybackSmoke(
           if (document.querySelector(".scenario-panel").getAnimations().some(a => a.playState === "running")) return false;
           const screen = document.querySelector("${media}").getBoundingClientRect();
           const panel = document.querySelector(".${phase}-panel").getBoundingClientRect();
-          return innerWidth >= 900
+          return innerWidth >= 900 && screen.width > 480
             ? Math.abs(screen.right - panel.right) < 1 && panel.left >= screen.left - 1 &&
               panel.top >= screen.top - 1 && panel.bottom <= screen.bottom + 1
             : panel.top >= screen.bottom && panel.right <= innerWidth + 1;
@@ -809,6 +810,10 @@ export async function checkPlaybackSmoke(
           phase + " panel placement",
         );
         await until(clearPicture, phase + " frame visible");
+        await checkInformationLayout(
+          { send, evaluate, until, click },
+          { media, longOptions },
+        );
       };
       const pageBounds = await bounds();
       const aspectRatio =

@@ -1,5 +1,6 @@
 "use client";
 
+import { PanelOptions } from "./PanelOptions";
 import { useEffect, useId, useRef } from "react";
 import type { ChallengeOption } from "@/contracts/challenge";
 
@@ -37,62 +38,69 @@ export function DecisionPanel({
 
   return (
     <section className="decision-panel">
-      <div className="section-heading">
-        <div>
-          <span className="eyebrow">YOUR MOVE</span>
-          <h2 ref={heading} tabIndex={-1}>
-            {question ?? "What’s your call?"}
-          </h2>
-        </div>
-        {onReplay && (
-          <button className="text-button" onClick={onReplay} disabled={pending}>
-            ↺ Replay setup
-          </button>
-        )}
-      </div>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           if (selectedOptionId && !pending) onSubmit?.();
         }}
       >
-        <fieldset
-          disabled={pending}
-          aria-describedby={error ? errorId : undefined}
-        >
-          <legend className="sr-only">Choose your action</legend>
-          <div className="option-list">
-            {options.map((option, index) => (
-              <label
-                className={`option-card ${selectedOptionId === option.id ? "is-selected" : ""}`}
-                key={option.id}
+        <PanelOptions>
+          {" "}
+          <div className="section-heading">
+            <div>
+              <span className="eyebrow">YOUR MOVE</span>
+              <h2 ref={heading} tabIndex={-1}>
+                {question ?? "What’s your call?"}
+              </h2>
+            </div>
+            {onReplay && (
+              <button
+                className="text-button"
+                onClick={onReplay}
+                disabled={pending}
               >
-                <input
-                  type="radio"
-                  name="action"
-                  value={option.id}
-                  checked={selectedOptionId === option.id}
-                  onChange={() => onSelect(option.id)}
-                />
-                <span className="option-number" aria-hidden="true">
-                  0{index + 1}
-                </span>
-                <span className="option-label">{option.label}</span>
-                <span className="radio-mark" aria-hidden="true" />
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {error && (
-          <p className="inline-error" id={errorId} role="alert">
-            {error}{" "}
-            {onRetry && (
-              <button type="button" className="text-button" onClick={onRetry}>
-                Retry save
+                ↺ Replay setup
               </button>
             )}
-          </p>
-        )}
+          </div>
+          <fieldset
+            disabled={pending}
+            aria-describedby={error ? errorId : undefined}
+          >
+            <legend className="sr-only">Choose your action</legend>
+            <div className="option-list">
+              {options.map((option, index) => (
+                <label
+                  className={`option-card ${selectedOptionId === option.id ? "is-selected" : ""}`}
+                  key={option.id}
+                >
+                  <input
+                    type="radio"
+                    name="action"
+                    value={option.id}
+                    checked={selectedOptionId === option.id}
+                    onChange={() => onSelect(option.id)}
+                  />
+                  <span className="option-number" aria-hidden="true">
+                    0{index + 1}
+                  </span>
+                  <span className="option-label">{option.label}</span>
+                  <span className="radio-mark" aria-hidden="true" />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {error && (
+            <p className="inline-error" id={errorId} role="alert">
+              {error}{" "}
+              {onRetry && (
+                <button type="button" className="text-button" onClick={onRetry}>
+                  Retry save
+                </button>
+              )}
+            </p>
+          )}
+        </PanelOptions>
         {onSubmit && (
           <div className="decision-footer">
             <span>Choose before seeing the outcome.</span>

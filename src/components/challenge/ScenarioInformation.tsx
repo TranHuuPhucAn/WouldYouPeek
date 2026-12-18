@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ChallengeDetail } from "@/contracts/challenge";
 import { SourceAttribution } from "./SourceAttribution";
@@ -65,6 +65,46 @@ export function ScenarioInformation({
   const grid = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const id = useId();
+  const inline = useRef<HTMLDivElement>(null);
+  const [screen, setScreen] = useState<Element | null>(null);
+  useLayoutEffect(() => {
+    const panel = grid.current?.closest(".scenario-panel");
+    if (!panel || typeof ResizeObserver === "undefined") return;
+    const update = () =>
+      setScreen(
+        getComputedStyle(panel).gridRowStart === "picture"
+          ? panel.closest(".scenario-screen")
+          : inline.current,
+      );
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const popup = card.current;
+    const button = grid.current?.querySelector('[aria-expanded="true"]');
+    const panel = button?.closest("section");
+    if (!panel || !button || !popup || screen === inline.current) return;
+    const place = () => {
+      const bounds = panel.getBoundingClientRect();
+      const trigger = button.getBoundingClientRect();
+      const y =
+        trigger.top - bounds.top + (trigger.height - popup.offsetHeight) / 2;
+      popup.style.top =
+        Math.max(8, Math.min(y, bounds.height - popup.offsetHeight - 8)) + "px";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(panel);
+    observer.observe(popup);
+    panel.addEventListener("scroll", place);
+    return () => {
+      panel.removeEventListener("scroll", place);
+      observer.disconnect();
+    };
+  }, [screen, active]);
+
   useEffect(() => {
     if (!active && !pending) return;
     function dismiss(event: MouseEvent) {
@@ -108,7 +148,6 @@ export function ScenarioInformation({
   );
   if (!topics.length) return null;
 
-  const screen = grid.current?.closest(".scenario-screen");
   return (
     <div className="scenario-information">
       <div
@@ -151,6 +190,7 @@ export function ScenarioInformation({
           </button>
         ))}
       </div>
+      <div ref={inline} />
       {active &&
         screen &&
         createPortal(

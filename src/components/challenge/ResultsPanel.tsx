@@ -1,3 +1,4 @@
+import { PanelOptions } from "./PanelOptions";
 import { useId } from "react";
 import type {
   AnswerResponse,
@@ -28,31 +29,33 @@ export function ResultsPanel({
 
   return (
     <section className="results-panel" aria-labelledby={headingId}>
-      <h2 id={headingId}>Results</h2>
-      <ul className="results-options" role="list">
-        {options.map((option) => {
-          const assessment = answer.optionFeedback.find(
-            (feedback) => feedback.optionId === option.id,
-          )?.assessment;
+      <PanelOptions>
+        <h2 id={headingId}>Results</h2>
+        <ul className="results-options" role="list">
+          {options.map((option) => {
+            const assessment = answer.optionFeedback.find(
+              (feedback) => feedback.optionId === option.id,
+            )?.assessment;
 
-          return (
-            <li key={option.id}>
-              <span>{option.label}</span>
-              <div className="result-labels">
-                {assessment && (
-                  <span className={`assessment ${assessment}`}>
-                    {labels[assessment]}
-                  </span>
-                )}
-                {answer.selectedOptionId === option.id && <span>You</span>}
-                {answer.observedAction?.optionId === option.id && (
-                  <span>Pro</span>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+            return (
+              <li key={option.id}>
+                <span>{option.label}</span>
+                <div className="result-labels">
+                  {assessment && (
+                    <span className={`assessment ${assessment}`}>
+                      {labels[assessment]}
+                    </span>
+                  )}
+                  {answer.selectedOptionId === option.id && <span>You</span>}
+                  {answer.observedAction?.optionId === option.id && (
+                    <span>Pro</span>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </PanelOptions>
       <button
         className="button button-primary"
         onClick={async (event) => {
