@@ -9,6 +9,7 @@ export type HomeScenarioCard = {
   id: string;
   title: string;
   topic: string;
+  editorialPrompt?: string;
   player: PlayerSummary;
   map: string | null;
   agent: string | null;

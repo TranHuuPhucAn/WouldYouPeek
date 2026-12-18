@@ -233,6 +233,9 @@ describe("Home through the production Next server and real account cookies", () 
       const output = await page(null, rsc);
       expectTutorial(output);
       expect(output).toContain("/library/bind-clove-smoke-contest");
+      expect(output).toContain(
+        "At 35 HP and down a player, how do you contest this smoked approach?",
+      );
       for (const scenario of catalogue.data.scenarios
         .filter((item) => item.id !== "bind-clove-smoke-contest")
         .slice(0, 3))

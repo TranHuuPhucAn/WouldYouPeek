@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { HomeScenarioCard, HomeSection } from "@/contracts/home";
+import feature from "./featured.module.css";
 import styles from "./home.module.css";
 
 export function HomeHero({
@@ -7,71 +8,80 @@ export function HomeHero({
 }: {
   featured: HomeSection<HomeScenarioCard | null>;
 }) {
-  return (
-    <section className={styles.hero} aria-labelledby="home-feature-heading">
-      <div className={styles.heroCopy}>
-        <p className={styles.kicker}>
-          <span className={styles.coralLine} aria-hidden="true" /> FEATURED
-          MOMENT
+  const failed = featured.status === "unavailable";
+  const moment = failed ? null : featured.data;
+  if (!moment) {
+    return (
+      <section aria-labelledby="home-feature-label">
+        <p className={feature.label} id="home-feature-label">
+          Featured Moment
         </p>
-        <h2 id="home-feature-heading">
-          A moment worth
-          <br className={styles.desktopBreak} /> a second look.
+        <h2 className={feature.title}>
+          {failed
+            ? "The featured moment couldn’t load."
+            : "Published moments will appear here."}
         </h2>
-        <p>
-          Step into the player’s point of view. Explore the setup before making
-          your own call.
+        {failed ? (
+          <>
+            <p className={feature.metadata}>
+              The Library and other collections are still worth exploring.
+            </p>
+            <a className={feature.link} href="/">
+              Retry featured moment →
+            </a>
+          </>
+        ) : (
+          <>
+            <p className={feature.metadata}>
+              Visit the Library or bring a moment of your own to study.
+            </p>
+            <Link href="/library" prefetch={false} className={feature.link}>
+              Explore the Library →
+            </Link>
+          </>
+        )}
+      </section>
+    );
+  }
+
+  const href = `/library/${moment.id}`;
+  return (
+    <section className={feature.layout} aria-labelledby="home-feature-label">
+      <div>
+        <p className={feature.label} id="home-feature-label">
+          Featured Moment
         </p>
-        <span className={styles.heroNote}>
-          The next move is yours to question.
-        </span>
+        <h2 className={feature.title}>{moment.title}</h2>
+        <p className={feature.metadata}>{momentMetadata(moment)}</p>
+        <Link
+          href={href}
+          prefetch={false}
+          className={feature.link}
+          aria-label={`Explore moment: ${moment.title}`}
+        >
+          Explore moment
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M4 12h16m-7-7 7 7-7 7" />
+          </svg>
+        </Link>
       </div>
-      {featured.status === "unavailable" ? (
-        <div className={styles.featureFallback}>
-          <p className={styles.kicker}>FEATURED MOMENT</p>
-          <h3>The featured moment couldn’t load.</h3>
-          <p>The Library and other collections are still worth exploring.</p>
-          <a href="/" className={styles.textLink}>
-            Retry featured moment →
-          </a>
-        </div>
-      ) : featured.data ? (
-        <HomeMomentCard moment={featured.data} featured />
-      ) : (
-        <div className={styles.featureFallback}>
-          <p className={styles.kicker}>ROOM FOR THE NEXT CALL</p>
-          <h3>Published moments will appear here.</h3>
-          <p>Visit the Library or bring a moment of your own to study.</p>
-          <Link href="/library" prefetch={false} className={styles.textLink}>
-            Explore the Library →
-          </Link>
-        </div>
-      )}
+      <Link className={feature.card} href={href} prefetch={false}>
+        <span className={feature.row}>
+          <span className={feature.label}>{moment.topic}</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M5 19 19 5M6 5h13v13" />
+          </svg>
+        </span>
+        <strong>{moment.editorialPrompt ?? moment.title}</strong>
+        <small>{homeAnalysisLabel(moment)}</small>
+      </Link>
     </section>
   );
 }
 
-export function HomeMomentCard({
-  moment,
-  featured = false,
-}: {
-  moment: HomeScenarioCard;
-  featured?: boolean;
-}) {
-  const metadata = [moment.player.displayName, moment.map, moment.agent].filter(
-    Boolean,
-  );
+export function HomeMomentCard({ moment }: { moment: HomeScenarioCard }) {
   return (
-    <article className={featured ? styles.featuredMoment : styles.momentCard}>
-      {featured && (
-        <div className={styles.slateTopline}>
-          <span className={styles.kicker}>PUBLISHED MOMENT</span>
-          <span className={styles.pauseMark} aria-hidden="true">
-            <i />
-            <i />
-          </span>
-        </div>
-      )}
+    <article className={styles.momentCard}>
       <div className={styles.momentBody}>
         <p className={styles.topic}>{moment.topic}</p>
         <h3>
@@ -79,14 +89,14 @@ export function HomeMomentCard({
             {moment.title}
           </Link>
         </h3>
-        <p className={styles.metadata}>{metadata.join(" · ")}</p>
+        <p className={styles.metadata}>{momentMetadata(moment)}</p>
       </div>
       <div className={styles.momentFooter}>
         <p className={styles.attribution}>{homeAnalysisLabel(moment)}</p>
         <Link
           href={`/library/${moment.id}`}
           prefetch={false}
-          className={featured ? "button button-primary" : styles.textLink}
+          className={styles.textLink}
           aria-label={`Explore moment: ${moment.title}`}
         >
           Explore moment <span aria-hidden="true">↗</span>
@@ -94,6 +104,12 @@ export function HomeMomentCard({
       </div>
     </article>
   );
+}
+
+function momentMetadata(moment: HomeScenarioCard) {
+  return [moment.player.displayName, moment.map, moment.agent]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function homeAnalysisLabel(moment: HomeScenarioCard) {
