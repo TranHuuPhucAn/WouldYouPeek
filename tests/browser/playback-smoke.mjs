@@ -345,6 +345,28 @@ export async function checkPlaybackSmoke(
   const grid =
     "document.querySelector('[aria-label=\"Scenario information\"]')";
   const closed = `!${grid}?.querySelector('[aria-expanded="true"]')`;
+  async function exitFullscreenWithCard() {
+    await click("Source");
+    await until("findButton('Source').ariaPressed === 'true'", "Source pinned");
+    await key("Tab", 9);
+    assert(
+      await evaluate(
+        `document.getElementById(findButton("Source").getAttribute("aria-controls")).contains(document.activeElement)`,
+      ),
+    );
+    // A browser can consume Escape without sending a keydown to the page.
+    await evaluate("void document.exitFullscreen()");
+    await until(
+      "!document.fullscreenElement && !!findButton('Fullscreen')",
+      "Browser exited fullscreen",
+    );
+    assert(
+      await evaluate(
+        `${closed} && document.activeElement === findButton('Source')`,
+      ),
+      "Browser exit closes Source and returns focus",
+    );
+  }
   async function startPendingPreview() {
     const point = await evaluate('scrollToHitTarget(findButton("Situation"))');
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
@@ -1068,6 +1090,8 @@ export async function checkPlaybackSmoke(
         await send("Target.activateTarget", { targetId });
         await send("Target.closeTarget", { targetId });
         await send("Page.bringToFront");
+      } else if (exerciseCards) {
+        await exitFullscreenWithCard();
       } else {
         await evaluate("void document.exitFullscreen()");
       }
@@ -1285,7 +1309,8 @@ export async function checkPlaybackSmoke(
       assert.deepEqual(await bounds(), fullscreenBounds);
       assert.deepEqual(await panelPosition(), decisionPosition);
       if (lockInPage) {
-        await click("Exit fullscreen");
+        if (exerciseCards) await exitFullscreenWithCard();
+        else await click("Exit fullscreen");
         await until(
           "!document.fullscreenElement && !!findButton('Fullscreen')",
           "Results in page view",

@@ -116,21 +116,35 @@ export function ScenarioInformation({
       )
         close();
     }
-    function escape(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
+    function focusTrigger() {
       grid.current
         ?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')
         ?.focus();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      focusTrigger();
       close();
     }
+    function fullscreenChanged() {
+      if (document.fullscreenElement) return;
+      if (
+        card.current?.contains(document.activeElement) ||
+        (pin && document.activeElement === document.body)
+      )
+        focusTrigger();
+      close();
+    }
+    document.addEventListener("fullscreenchange", fullscreenChanged);
     document.addEventListener("click", dismiss, true);
     document.addEventListener("keydown", escape);
     return () => {
+      document.removeEventListener("fullscreenchange", fullscreenChanged);
       document.removeEventListener("click", dismiss, true);
       document.removeEventListener("keydown", escape);
     };
-  }, [active, pending]);
+  }, [active, pending, pin]);
 
   const linkedSource =
     challenge.source?.kind === "youtube"
