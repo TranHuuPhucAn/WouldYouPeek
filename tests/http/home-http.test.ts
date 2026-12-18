@@ -82,7 +82,6 @@ async function page(browser: Browser | null, rsc = false) {
 }
 
 describe("Home through the production Next server and real account cookies", () => {
-  const tutorialHeading = "Learn how to make your first call.";
   const users: TestUser[] = [];
   const marker = randomUUID();
   const privateAnalysis = `Home private analysis ${marker}`;
@@ -115,6 +114,11 @@ describe("Home through the production Next server and real account cookies", () 
     firstContent = validContent();
     firstContent.title = publicFirst;
     firstContent.context = privateContext;
+    // The fixture normally repeats the public Tutorial. Distinguish private text.
+    firstContent.question = `Home private question ${marker}?`;
+    firstContent.options.forEach((option, index) => {
+      option.label = `Home private choice ${index} ${marker}`;
+    });
     firstContent.analysis.rationale = privateAnalysis;
     firstContent.source.player = `AAA Home Alpha ${marker}`;
     firstScenario = await publishScenarioFixture(owner, firstContent);
@@ -182,9 +186,26 @@ describe("Home through the production Next server and real account cookies", () 
     await cleanupTestUsers(users);
   });
 
+  function expectTutorial(output: string) {
+    const tutorial = validContent();
+    expect(output).toContain("Pro level situation.");
+    expect(output).toContain("Make your decision");
+    expect(output).toContain("Start with the tutorial");
+    expect(output).toContain("Visit the library");
+    expect(output).toContain("Start the tutorial with TenZ on Bind");
+    expect(output).toContain("/tutorial/decision.png");
+    expect(output).toContain(tutorial.question);
+    for (const option of tutorial.options)
+      expect(output).toContain(option.label);
+  }
+
   function expectNoPrivatePayload(output: string) {
     for (const value of [
       privateAnalysis,
+      firstContent.question,
+      ...firstContent.options.map((option) => option.label),
+      firstContent.outcomeText,
+      "_yPrykaB2nE", // The Tutorial recording ID
       privateContext,
       privateDraft,
       owner.email,
@@ -210,9 +231,7 @@ describe("Home through the production Next server and real account cookies", () 
       expect(catalogue.response.status).toBe(200);
       expect(collections.response.status).toBe(200);
       const output = await page(null, rsc);
-      // The punctuation is a separate styled node in HTML and the RSC tree.
-      expect(output).toContain("Your film room");
-      expect(output).toContain(tutorialHeading);
+      expectTutorial(output);
       expect(output).toContain("/library/bind-clove-smoke-contest");
       for (const scenario of catalogue.data.scenarios
         .filter((item) => item.id !== "bind-clove-smoke-contest")
@@ -235,11 +254,12 @@ describe("Home through the production Next server and real account cookies", () 
     async (rsc) => {
       const first = await page(a, rsc);
       expect(first).toContain(`/play/${aSession.id}`);
-      expect(first).not.toContain(tutorialHeading);
+      expectTutorial(first);
       expect(first).not.toContain(bSession.id);
       expect(first).not.toContain(gatedSession.id);
       expectNoPrivatePayload(first);
       const second = await page(b, rsc);
+      expectTutorial(second);
       expect(second).toContain(`/play/${bSession.id}`);
       expect(second).not.toContain(aSession.id);
       expect(second).not.toContain(gatedSession.id);
@@ -251,15 +271,18 @@ describe("Home through the production Next server and real account cookies", () 
     },
   );
 
-  it("keeps public discovery useful when the existing database verification gate denies private progress", async () => {
-    const output = await page(dbUnverified);
-    expect(output).toContain("/library/bind-clove-smoke-contest");
-    expect(output).toContain("/history");
-    expect(output).not.toContain(gatedSession.id);
-    expect(output).not.toContain(tutorialHeading);
-    expect(output).toContain("/tutorial");
-    expectNoPrivatePayload(output);
-  });
+  it.each([false, true])(
+    "keeps the Tutorial and discovery when private progress fails (RSC=%s)",
+    async (rsc) => {
+      const output = await page(dbUnverified, rsc);
+      expect(output).toContain("/library/bind-clove-smoke-contest");
+      expect(output).toContain("/history");
+      expect(output).not.toContain(gatedSession.id);
+      expectTutorial(output);
+      expect(output).toContain("/tutorial");
+      expectNoPrivatePayload(output);
+    },
+  );
 
   it("does not create sessions or change saved answers, pins, phases or timestamps on repeated Home reads", async () => {
     async function persistedRows() {
@@ -290,21 +313,21 @@ describe("Home through the production Next server and real account cookies", () 
   it("offers the Tutorial while a signed-in player awaits verification", async () => {
     const home = await page(awaitingVerification);
     expect(home).toContain("Verify your email");
-    expect(home).toContain(tutorialHeading);
+    expectTutorial(home);
   });
 
-  it("keeps the invitation through previews and retires it from the first start through completion", async () => {
-    expect(await page(empty)).toContain(tutorialHeading);
+  it("keeps the Tutorial available through previews, starting and completing practice", async () => {
+    expectTutorial(await page(empty));
     for (const path of ["/tutorial", `/library/${secondScenario.id}`]) {
       expect((await visitPage(empty, path)).response.status).toBe(200);
-      expect(await page(empty)).toContain(tutorialHeading);
+      expectTutorial(await page(empty));
     }
     const start = await api<CreateSessionResponse>(empty, "/api/sessions", {
       requestId: randomUUID(),
       target: { kind: "scenario", scenarioId: secondScenario.id },
     });
     expect(start.response.status).toBe(200);
-    expect(await page(empty)).not.toContain(tutorialHeading);
+    expectTutorial(await page(empty));
     const session = start.data.session;
     const item = session.items[0];
     const answer = await api<SessionMutationResponse>(
@@ -327,7 +350,7 @@ describe("Home through the production Next server and real account cookies", () 
       },
     );
     expect(finish.data.session.phase).toBe("completed");
-    expect(await page(empty)).not.toContain(tutorialHeading);
+    expectTutorial(await page(empty));
   });
 
   it("keeps a creator's unpublished edits out of Home while displaying the current publication", async () => {
