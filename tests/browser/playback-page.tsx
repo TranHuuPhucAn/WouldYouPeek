@@ -72,6 +72,9 @@ export default async function PlaybackVerificationPage({
   if (long)
     challenge = {
       ...challenge,
+      knownFacts: Array(40).fill(
+        challenge.knownFacts?.[0] ?? "Five players alive",
+      ),
       options: challenge.options.map((option) => ({
         ...option,
         label: Array(5).fill(option.label).join(" "),
