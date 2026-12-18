@@ -21,11 +21,7 @@
 }
 
 .intro h1 {
-  font-size: var(--hero-size);
-  font-weight: var(--heading-weight);
   line-height: 1.025;
-  letter-spacing: -0.055em;
-  text-wrap: balance;
 }
 
 .intro p {
@@ -71,32 +67,17 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .intro {
-    animation: arrive var(--hero-time) ease-out;
-  }
-
   .showcase {
-    animation: arrive var(--hero-time) 90ms backwards;
+    animation: var(--entrance) var(--hero-time) 90ms backwards;
   }
 
   @supports (animation-timeline: view()) {
     .home > section:not(:focus-within) {
-      animation: arrive both;
+      animation: var(--entrance) both;
       animation-timeline: view();
       animation-range: entry 0% entry 24%;
     }
   }
-}
-
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-}
-
-.accent {
-  color: var(--coral);
 }
 
 .textLink {

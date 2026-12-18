@@ -14,6 +14,18 @@ export function NavigationLinks({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  // Keep the account link before Menu on phones and after the destinations on desktop.
+  const [compact, setCompact] = useState(true);
+  useEffect(() => {
+    const query = window.matchMedia?.("(max-width: 54em)");
+    function update() {
+      setCompact(query?.matches ?? false);
+      if (!query?.matches) setOpen(false);
+    }
+    update();
+    query?.addEventListener("change", update);
+    return () => query?.removeEventListener("change", update);
+  }, []);
   const trigger = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -31,6 +43,27 @@ export function NavigationLinks({
   }, [open]);
   const currentPath = tutorial ? "/tutorial" : pathname;
   const AccountLink = tutorial ? "a" : Link;
+  const account = signedIn ? (
+    <AccountLink
+      href="/account"
+      aria-current={
+        currentPath === "/account" || currentPath?.startsWith("/account/")
+          ? "page"
+          : undefined
+      }
+    >
+      Account
+    </AccountLink>
+  ) : (
+    !tutorial && (
+      <Link
+        href="/sign-in"
+        aria-current={pathname === "/sign-in" ? "page" : undefined}
+      >
+        Sign in
+      </Link>
+    )
+  );
   const links = [
     { href: "/", label: "Home" },
     { href: "/library", label: "Library" },
@@ -54,27 +87,7 @@ export function NavigationLinks({
         }
       }}
     >
-      {signedIn ? (
-        <AccountLink
-          href="/account"
-          aria-current={
-            currentPath === "/account" || currentPath?.startsWith("/account/")
-              ? "page"
-              : undefined
-          }
-        >
-          Account
-        </AccountLink>
-      ) : (
-        !tutorial && (
-          <Link
-            href="/sign-in"
-            aria-current={pathname === "/sign-in" ? "page" : undefined}
-          >
-            Sign in
-          </Link>
-        )
-      )}
+      {compact && account}
       <button
         type="button"
         className="nav-trigger"
@@ -122,6 +135,7 @@ export function NavigationLinks({
             );
           })}
         </div>
+        {!compact && account}
         {!signedIn && !tutorial && (
           <Link
             href="/sign-up"

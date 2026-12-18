@@ -27,10 +27,10 @@ export function HomePageView({
 }) {
   return (
     <main className={`product ${styles.home}`}>
-      <header className={styles.intro}>
+      <header className={`product-hero ${styles.intro}`}>
         <h1>
           Pro level situation. <br />
-          Make your decision<span className={styles.accent}>.</span>
+          Make your decision<span>.</span>
         </h1>
         <p>
           Step into a pro Valorant player’s POV. Make your call before the

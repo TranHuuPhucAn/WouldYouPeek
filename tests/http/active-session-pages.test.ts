@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { chromium, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { fixtureSql, sqlLiteral } from "../integration/helpers/database";
 import { expect, it } from "vitest";
 import { appOrigin, loginBrowser } from "./helpers/browser";
+import { launchChrome, restrictToApp } from "./helpers/chrome";
 import {
   createVerifiedCreator,
   finishSession,
@@ -53,10 +54,7 @@ async function activeHistory(page: Page) {
 it("continues the most recently played Active Session at its saved position", async () => {
   const origin = appOrigin();
   const learner = await createVerifiedTestUser();
-  const browser = await chromium.launch({
-    channel: "chrome",
-    executablePath: process.env.WYP_CHROME_PATH,
-  });
+  const browser = await launchChrome();
   try {
     const older = await startSingle(learner, "bind-clove-utility-window");
     fixtureSql(`update public.training_sessions set created_at = '2026-01-02'
@@ -88,11 +86,7 @@ it("continues the most recently played Active Session at its saved position", as
       replayed: true,
     });
     const context = await signedInContext(browser, learner, origin);
-    await context.route("**/*", (route) =>
-      new URL(route.request().url()).origin === origin
-        ? route.continue()
-        : route.abort(),
-    );
+    await restrictToApp(context, origin);
     const page = await context.newPage();
     const resume = page
       .getByRole("region", { name: "Saved session" })
@@ -147,10 +141,7 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
   const origin = appOrigin();
   const creator = await createVerifiedCreator();
   const learner = await createVerifiedTestUser();
-  const browser = await chromium.launch({
-    channel: "chrome",
-    executablePath: process.env.WYP_CHROME_PATH,
-  });
+  const browser = await launchChrome();
   try {
     await saveProfile(creator);
     const scenarios = [];

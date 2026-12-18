@@ -8,7 +8,7 @@ export function PageHero({
   description: string;
 }) {
   return (
-    <header className={styles.hero}>
+    <header className={`product-hero ${styles.hero}`}>
       <h1>
         {title}
         <span aria-hidden="true">.</span>

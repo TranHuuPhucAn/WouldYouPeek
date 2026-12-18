@@ -44,6 +44,15 @@ it("offers guests preview and authentication navigation", () => {
     screen.queryByRole("link", { name: "History" }),
   ).not.toBeInTheDocument();
 });
+it("tabs from the primary destinations to sign-in and registration on desktop", async () => {
+  const user = userEvent.setup();
+  render(<SiteHeader viewer={null} />);
+  screen.getByRole("link", { name: "Home" }).focus();
+  for (const name of ["Library", "Tutorial", "Sign in", "Join the lab"]) {
+    await user.tab();
+    expect(screen.getByRole("link", { name })).toHaveFocus();
+  }
+});
 it.each([
   ["/sign-in", "Sign in"],
   ["/sign-up", "Join the lab"],

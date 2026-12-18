@@ -6,14 +6,7 @@
 }
 
 .hero h1 {
-  font-weight: var(--heading-weight);
   line-height: 1.05;
-  letter-spacing: -0.055em;
-  font-size: var(--hero-size);
-}
-
-.hero span {
-  color: var(--coral);
 }
 
 .hero p {
@@ -30,18 +23,5 @@
   .hero p {
     font-size: 1rem;
     margin-top: 12px;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .hero {
-    animation: arrive var(--hero-time) ease-out;
-  }
-}
-
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
   }
 }

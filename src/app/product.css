@@ -18,6 +18,7 @@
   --panel-padding: 28px;
   --control-time: 150ms;
   --hover-time: 200ms;
+  --entrance: product-arrive;
   --hero-time: 500ms;
   --font-sans: "Inter Variable", Arial, sans-serif;
   font-family: var(--font-sans);
@@ -31,6 +32,24 @@ main.product {
   color: var(--text);
   font-size: 1rem;
   overflow-wrap: anywhere;
+}
+
+.product-hero h1 {
+  font-weight: var(--heading-weight);
+  font-size: var(--hero-size);
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+
+.product-hero h1 span {
+  color: var(--coral);
+}
+
+@keyframes product-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
 }
 
 .product :is(button, a):focus-visible {
@@ -93,6 +112,9 @@ main.product {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .product-hero {
+    animation: var(--entrance) var(--hero-time) ease-out;
+  }
   .product .primary-action:hover:not(:disabled, :active) {
     transform: translateY(-2px);
   }

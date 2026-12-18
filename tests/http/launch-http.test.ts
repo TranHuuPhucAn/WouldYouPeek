@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chromium } from "playwright-core";
-import { appOrigin } from "./helpers/browser";
-import { api, loginBrowser } from "./helpers/browser";
+import { api, appOrigin, loginBrowser } from "./helpers/browser";
+import { launchChrome, restrictToApp } from "./helpers/chrome";
 import { createVerifiedCreator } from "../integration/helpers/creator-scenarios";
 import { cleanupTestUsers } from "../integration/helpers/test-users";
 import { moderationSql } from "../integration/helpers/moderation";
@@ -10,20 +9,13 @@ import { parseHtml } from "./helpers/html.mjs";
 describe("public launch HTTP surface", () => {
   it("serves Inter locally and keeps navigation reachable with enlarged text on Home and Help", async () => {
     const origin = appOrigin();
-    const browser = await chromium.launch({
-      channel: "chrome",
-      executablePath: process.env.WYP_CHROME_PATH,
-    });
+    const browser = await launchChrome();
     try {
       const page = await browser.newPage({
         baseURL: origin,
         reducedMotion: "reduce",
       });
-      await page.route("**/*", (route) =>
-        new URL(route.request().url()).origin === origin
-          ? route.continue()
-          : route.abort(),
-      );
+      await restrictToApp(page.context(), origin);
       for (const path of ["/", "/help"]) {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto(path);
