@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  isPlayerRowCursor,
   LIBRARY_ROW_LIMIT,
   type PlayerGroup,
   type PlayerListResponse,
@@ -24,9 +25,7 @@ export function toPlayerGroup(value: unknown): PlayerGroup {
   if (
     !Number.isSafeInteger(v.scenarioCount) ||
     Number(v.scenarioCount) < 1 ||
-    (v.nextCursor != null &&
-      (typeof v.nextCursor !== "string" ||
-        !/^[A-Za-z0-9_-]{1,1024}$/.test(v.nextCursor))) ||
+    !isPlayerRowCursor(v.nextCursor) ||
     !Array.isArray(v.scenarios) ||
     v.scenarios.length < 1 ||
     v.scenarios.length > LIBRARY_ROW_LIMIT ||
@@ -46,7 +45,7 @@ export function toPlayerGroup(value: unknown): PlayerGroup {
   return {
     player,
     ...(v.nextCursor !== undefined && {
-      nextCursor: v.nextCursor as string | null,
+      nextCursor: v.nextCursor,
     }),
     scenarioCount: v.scenarioCount as number,
     scenarios,

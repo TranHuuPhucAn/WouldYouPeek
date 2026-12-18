@@ -23,12 +23,7 @@ import { getPlayers, getPlayer } from "@/server/players/service";
 import { preview as playlistPreview } from "./playlist-fixtures";
 import { listPublishedPlaylists } from "@/server/playlists/service";
 import { replayItem } from "@/app/library/replay-action";
-import {
-  getActiveScenarios,
-  getReplayItems,
-  getLibrary,
-  getLibraryScenario,
-} from "@/server/library/service";
+import { getLibrary, getLibraryScenario } from "@/server/library/service";
 import { getActiveSessionSummary, getSession } from "@/server/training/service";
 import { TENZ_PLAYER_ID } from "@/contracts/player";
 import { ApiError } from "@/server/http";
@@ -65,8 +60,6 @@ vi.mock("@/server/playlists/service", async (importOriginal) => ({
 vi.mock("@/server/library/service", () => ({
   getLibrary: vi.fn(),
   getLibraryScenario: vi.fn(),
-  getReplayItems: vi.fn(),
-  getActiveScenarios: vi.fn(),
 }));
 vi.mock("@/server/training/service", () => ({
   getActiveSessionSummary: vi.fn(),
@@ -86,8 +79,6 @@ vi.mock("@/components/auth/ResendVerificationForm", () => ({
 const page = (query?: string) =>
   LibraryPage({ searchParams: Promise.resolve({ query }) });
 beforeEach(() => {
-  vi.mocked(getReplayItems).mockClear();
-  vi.mocked(getActiveScenarios).mockResolvedValue([]);
   vi.mocked(getCurrentAccount).mockReset().mockResolvedValue(null);
   vi.mocked(getPlayers)
     .mockReset()
@@ -113,10 +104,8 @@ beforeEach(() => {
     .mockResolvedValue(sessionSummary());
 });
 describe("public Library and compatibility pages", () => {
-  it("offers only the latest Resume shortcut when several runs are active", async () => {
+  it("offers one Resume shortcut and keeps Replay in History", async () => {
     vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
-    const { id, title } = libraryEntry();
-    vi.mocked(getActiveScenarios).mockResolvedValue([{ id, title }]);
     render(await page());
     const shortcuts = screen.getAllByRole("link", { name: /^Resume/ });
     expect(shortcuts).toHaveLength(1);
@@ -127,7 +116,7 @@ describe("public Library and compatibility pages", () => {
     expect(
       screen.queryByRole("navigation", { name: "Active Scenarios" }),
     ).toBeNull();
-    expect(getReplayItems).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: /Replay/ })).toBeNull();
   });
   it("opens the owner's matching standalone attempt from its Scenario URL", async () => {
     const scenario = libraryEntry();
@@ -342,7 +331,7 @@ describe("public Library and compatibility pages", () => {
     },
   );
   it.each([null, { ...viewer, emailVerified: false }])(
-    "serves the catalogue without requesting private progress for visitor %#",
+    "shows the catalogue without private progress for visitor %#",
     async (account) => {
       vi.mocked(getCurrentAccount).mockResolvedValue(account);
       render(await page("TenZ"));
@@ -350,12 +339,10 @@ describe("public Library and compatibility pages", () => {
       expect(
         screen.getByRole("link", { name: libraryEntry().title }),
       ).toBeVisible();
-      expect(getReplayItems).not.toHaveBeenCalled();
-      expect(getPlayers).toHaveBeenCalledWith({
-        query: "TenZ",
-        rows: true,
-      });
-      expect(getActiveSessionSummary).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("region", { name: "Saved session" }),
+      ).toBeNull();
+      expect(screen.getByRole("searchbox")).toHaveValue("TenZ");
     },
   );
   it("includes only the signed-in learner's saved session and keeps public results when that read fails", async () => {

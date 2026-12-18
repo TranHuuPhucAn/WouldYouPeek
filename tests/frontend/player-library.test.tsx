@@ -293,7 +293,6 @@ describe("public player Library", () => {
     expect(signal?.aborted).toBe(true);
     await act(async () => resolve(page([group()])));
     expect(screen.getByRole("region", { name: "Demon1" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Demon1" })).toBeVisible();
     expect(
       screen.queryByRole("region", { name: "TenZ" }),
     ).not.toBeInTheDocument();

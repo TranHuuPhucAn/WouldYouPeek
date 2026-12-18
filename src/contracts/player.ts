@@ -14,3 +14,12 @@ export type PlayerListResponse = {
   players: PlayerGroup[];
   nextCursor: string | null;
 };
+
+export function isPlayerRowCursor(
+  value: unknown,
+): value is string | null | undefined {
+  return (
+    value == null ||
+    (typeof value === "string" && /^[A-Za-z0-9_-]{1,1024}$/.test(value))
+  );
+}

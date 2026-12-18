@@ -13,6 +13,7 @@ import {
 } from "./challenge-validation";
 import { isDate, isUuid } from "./session-api";
 import {
+  isPlayerRowCursor,
   LIBRARY_ROW_LIMIT,
   type PlayerGroup,
   type PlayerListResponse,
@@ -104,9 +105,7 @@ export function parsePlayerGroup(value: unknown): PlayerGroup {
       (key) =>
         !["player", "scenarioCount", "scenarios", "nextCursor"].includes(key),
     ) ||
-    (value.nextCursor != null &&
-      (typeof value.nextCursor !== "string" ||
-        !/^[A-Za-z0-9_-]{1,1024}$/.test(value.nextCursor))) ||
+    !isPlayerRowCursor(value.nextCursor) ||
     !Number.isSafeInteger(value.scenarioCount) ||
     Number(value.scenarioCount) < 1 ||
     !Array.isArray(value.scenarios) ||
@@ -126,7 +125,7 @@ export function parsePlayerGroup(value: unknown): PlayerGroup {
     player,
     scenarios,
     ...(value.nextCursor !== undefined && {
-      nextCursor: value.nextCursor as string | null,
+      nextCursor: value.nextCursor,
     }),
     scenarioCount: value.scenarioCount as number,
   };

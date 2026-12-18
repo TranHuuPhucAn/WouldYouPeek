@@ -91,7 +91,7 @@ function HomeResume({ resume }: { resume: HomeResumeState }) {
   if (resume.data?.status !== "in_progress") return null;
   return (
     <div className={styles.resume}>
-      <ContinueSessionCard session={resume.data} variant="home" />
+      <ContinueSessionCard session={resume.data} />
     </div>
   );
 }

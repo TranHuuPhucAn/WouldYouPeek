@@ -288,11 +288,18 @@ describe("public player Library through real Next HTTP routes", () => {
         .getByRole("region", { name: "Beryl", exact: true })
         .getByRole("button", { name: /Next/ })
         .click();
-      await row.getByRole("button", { name: /Retry/ }).click();
+      const retry = row.getByRole("button", { name: /Retry/ });
+      await retry.focus();
+      await retry.press("Enter");
       await row
         .getByRole("link", { name: "Aster scenario 1", exact: true })
         .waitFor({ state: "attached" });
       expect(await cards.count()).toBe(8);
+      expect(
+        await row
+          .getByRole("link", { name: "Aster scenario 2", exact: true })
+          .evaluate((link) => link === document.activeElement),
+      ).toBe(true);
       await tab.getByRole("button", { name: "Load more players" }).click();
       const last = tab.getByRole("region", { name: "Merlin", exact: true });
       await last.getByRole("heading", { name: "Merlin" }).first().waitFor();

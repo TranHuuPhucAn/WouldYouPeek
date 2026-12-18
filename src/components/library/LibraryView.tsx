@@ -49,7 +49,7 @@ export function LibraryView({
       </div>
       {saved.status === "fulfilled" ? (
         saved.value && (
-          <ContinueSessionCard variant="library" session={saved.value} />
+          <ContinueSessionCard session={saved.value} />
         )
       ) : (
         <p role="status">

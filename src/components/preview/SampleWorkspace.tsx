@@ -139,9 +139,7 @@ function SampleContent({
       if (view === "library")
         return (
           <>
-            {active && (
-              <ContinueSessionCard variant="library" session={active} />
-            )}
+            {active && <ContinueSessionCard session={active} />}
             <ExploreLibrary
               key={query}
               query={query}

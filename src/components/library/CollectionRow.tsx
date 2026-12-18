@@ -25,6 +25,7 @@ export function CollectionRow({
   action,
   children,
   loadMore,
+  hasMore,
   feedback,
 }: {
   title: string;
@@ -33,6 +34,7 @@ export function CollectionRow({
   action: ReactNode;
   feedback: ReactNode;
   children: ReactNode;
+  hasMore:boolean;
   loadMore?: () => void;
 }) {
   const heading = useId(),
@@ -124,12 +126,13 @@ export function CollectionRow({
         className={styles.track}
         ref={track}
         data-before={edges.before || undefined}
+        data-more={hasMore || undefined}
         data-after={edges.after || undefined}
         onScroll={(event) => {
           measure();
           if (!loadMore) return;
           const { remaining, step } = bounds(event.currentTarget);
-          if (remaining < step / 2) loadMore?.();
+          if (remaining < step / 2) loadMore();
         }}
         onFocus={(event) => {
           const node = event.currentTarget;

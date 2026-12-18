@@ -15,7 +15,7 @@ describe("Saved-session entry", () => {
       playlist: saved.playlist,
       answeredCount: 3,
     };
-    render(<ContinueSessionCard session={session} variant="home" />);
+    render(<ContinueSessionCard session={session} />);
     expect(screen.getByText(session.title)).toBeVisible();
     expect(screen.getByText("Playlist by Coach Example")).toBeVisible();
     expect(screen.getByText("3 of 3 decisions saved.")).toBeVisible();
