@@ -158,6 +158,29 @@ describe("Home moments", () => {
 });
 
 describe("Home collections", () => {
+  it("offers the full collections in order after Featured Moment", () => {
+    render(<HomePageView data={homeData()} viewer={null} />);
+    const regions = screen.getAllByRole("region", {
+      name: /Featured Moment|Study a player|Playlists to study|Explore moments/,
+    });
+    expect(regions).toHaveLength(4);
+    expect(regions[0]).toHaveAccessibleName("Featured Moment");
+    const destinations = [
+      ["Study a player", "View all players", "/library"],
+      ["Playlists to study", "Browse playlists", "/library/playlists"],
+      ["Explore moments", "Browse scenarios", "/library"],
+    ];
+    destinations.forEach(([heading, name, href], index) => {
+      const collection = regions[index + 1];
+      expect(collection).toHaveAccessibleName(heading);
+      expect(within(collection).getByRole("link", { name })).toHaveAttribute(
+        "href",
+        href,
+      );
+      expect(collection.querySelector("img, video, iframe, audio")).toBeNull();
+    });
+  });
+
   it.each([1, 12])(
     "uses the exact aggregated scenario count of %i and the existing player path",
     (count) => {
@@ -200,9 +223,13 @@ describe("Home collections", () => {
     expect(
       within(section).getByText(`By ${playlist.credit.displayName}`),
     ).toBeVisible();
+    expect(within(section).getByText(playlist.description)).toBeVisible();
+    expect(within(section).getByText("Creator playlist")).toBeVisible();
     expect(
-      within(section).getByText(/2 DECISIONS · CREATOR PLAYLIST/),
-    ).toBeVisible();
+      within(section).getByRole("link", {
+        name: `2 decisions: ${playlist.title}`,
+      }),
+    ).toHaveAttribute("href", `/library/playlists/${playlist.id}`);
     for (const player of playlist.players)
       expect(
         within(section).getByRole("link", { name: player.displayName }),
@@ -220,35 +247,71 @@ describe("Home collections", () => {
     render(
       <HomePlaylistSection section={{ status: "ready", data: [playlist] }} />,
     );
-    expect(screen.getByText(/CURATED PLAYLIST/)).toBeVisible();
+    expect(screen.getByText("Curated playlist")).toBeVisible();
     expect(screen.getByText("By Would You Peek")).toBeVisible();
-    expect(screen.queryByText(/CREATOR PLAYLIST/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Creator playlist/i)).not.toBeInTheDocument();
   });
 
-  it("omits healthy empty optional collections and exposes a failed collection with retry", () => {
-    const view = render(
+  it("opens an additional Scenario preview from its title and Explore action", () => {
+    const moment = homeScenario({
+      id: "bind-clove-utility",
+      title: "Utility before the next fight",
+      topic: "Utility timing",
+    });
+    render(<HomeMomentSection section={{ status: "ready", data: [moment] }} />);
+    expect(screen.getByText(moment.topic)).toBeVisible();
+    expect(screen.getByText("TenZ · Bind · Clove")).toBeVisible();
+    const action = screen.getByRole("link", {
+      name: `Explore moment: ${moment.title}`,
+    });
+    expect(action).toHaveTextContent(/^Explore$/);
+    expect(action).toHaveAttribute("href", "/library/bind-clove-utility");
+    expect(screen.getByRole("link", { name: moment.title })).toHaveAttribute(
+      "href",
+      "/library/bind-clove-utility",
+    );
+  });
+
+  it("omits healthy empty optional collections", () => {
+    render(
       <>
         <HomePlaylistSection section={{ status: "ready", data: [] }} />
         <HomeMomentSection section={{ status: "ready", data: [] }} />
       </>,
     );
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
-    view.rerender(
-      <>
-        <HomePlaylistSection section={{ status: "unavailable" }} />
-        <HomeMomentSection section={{ status: "unavailable" }} />
-        <HomePlayerSection section={{ status: "unavailable" }} />
-      </>,
-    );
-    expect(screen.getAllByRole("region")).toHaveLength(3);
-    for (const name of [
-      "Retry playlists →",
-      "Retry more moments →",
-      "Retry player scenarios →",
-    ])
-      expect(screen.getByRole("link", { name })).toHaveAttribute("href", "/");
-    expect(screen.queryByText(/No player scenarios/)).not.toBeInTheDocument();
   });
+
+  it.each([
+    ["players", "Study a player", "Retry player scenarios"],
+    ["playlists", "Playlists to study", "Retry playlists"],
+    ["moments", "Explore moments", "Retry more moments"],
+  ])(
+    "keeps the other collections usable when %s fail",
+    (key, heading, retry) => {
+      render(
+        <HomePageView
+          data={homeData({ [key]: { status: "unavailable" } })}
+          viewer={null}
+        />,
+      );
+      const failed = screen.getByRole("region", { name: heading });
+      expect(within(failed).getByRole("link", { name: retry })).toHaveAttribute(
+        "href",
+        "/",
+      );
+      expect(screen.queryByText(/No player scenarios/)).not.toBeInTheDocument();
+      for (const [section, name] of [
+        ["Study a player", "TenZ"],
+        ["Playlists to study", "Taking space together"],
+        ["Explore moments", "Utility before the next fight"],
+      ]) {
+        if (section === heading) continue;
+        const healthy = screen.getByRole("region", { name: section });
+        expect(within(healthy).getByRole("link", { name })).toBeVisible();
+      }
+    },
+  );
 
   it("does not speculatively fetch any Home destination, including shared resume and playlist links", () => {
     render(
