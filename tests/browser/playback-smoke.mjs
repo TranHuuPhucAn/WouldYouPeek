@@ -378,20 +378,30 @@ export async function checkPlaybackSmoke(
     await click("Known facts");
     assert.match(await evaluate(content + ".innerText"), /five players alive/);
     assert.doesNotMatch(await evaluate(content + ".innerText"), /Exact enemy/);
-    for (let i = 0; i < 3; i++) await key("Tab", 9);
-    assert(
-      await evaluate(`document.activeElement === ${content}`),
-      "Tab reaches Known facts",
-    );
-    await key("End", 35);
-    await until(
-      `((node) => node.scrollTop > 0 && node.scrollTop + node.clientHeight >= node.scrollHeight - 1)(${content})`,
-      "End reaches last fact",
-    );
-    await key("Escape", 27);
-    assert(
-      await evaluate("document.activeElement === findButton('Known facts')"),
-    );
+    // Exercise End in fullscreen so page scrolling cannot hide the navigation
+    // header during the separate page-position checks.
+    if (await evaluate("!!document.fullscreenElement")) {
+      for (const name of ["Unknowns", "Source"]) {
+        await key("Tab", 9);
+        assert(
+          await evaluate(`document.activeElement === findButton("${name}")`),
+        );
+      }
+      await key("Tab", 9);
+      assert(
+        await evaluate(`document.activeElement === ${content}`),
+        "Tab reaches Known facts",
+      );
+      await key("End", 35);
+      await until(
+        `((node) => node.scrollTop > 0 && node.scrollTop + node.clientHeight >= node.scrollHeight - 1)(${content})`,
+        "End reaches last fact",
+      );
+      await key("Escape", 27);
+      assert(
+        await evaluate("document.activeElement === findButton('Known facts')"),
+      );
+    }
     await click("Unknowns");
     assert.match(await evaluate(content + ".innerText"), /Exact enemy/);
     assert.doesNotMatch(
@@ -428,14 +438,12 @@ export async function checkPlaybackSmoke(
     await key("Enter", 13);
     assert(await evaluate(`!!${card}`));
     await key("Escape", 27);
-    if (!sparse) {
-      for (const reduced of [true, false]) {
-        await emulateMotion(reduced);
-        await checkInformationHover(
-          { send, evaluate, until, click, key },
-          reduced,
-        );
-      }
+    for (const reduced of [true, false]) {
+      await emulateMotion(reduced);
+      await checkInformationHover(
+        { send, evaluate, until, click, key },
+        reduced,
+      );
     }
   }
   async function clickLockIn() {
