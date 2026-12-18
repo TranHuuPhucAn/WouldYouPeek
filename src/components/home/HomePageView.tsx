@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
 import type { AccountUser } from "@/contracts/auth";
 import type {
   HomePageData,
@@ -51,16 +52,7 @@ export function HomePageView({
           </Link>
           <Link href="/library" prefetch={false}>
             Visit the library
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M4 12h16m-7-7 7 7-7 7"
-                stroke="currentColor"
-                fill="none"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <LinkArrow />
           </Link>
         </div>
       </header>

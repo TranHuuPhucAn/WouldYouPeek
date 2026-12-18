@@ -94,6 +94,10 @@ body:has(.home) {
     animation: arrive 650ms ease-out;
   }
 
+  .showcase {
+    animation: arrive 800ms 90ms backwards;
+  }
+
   .start:hover {
     transform: translateY(-2px);
   }
@@ -187,12 +191,7 @@ body:has(.home) {
 
 .creatorInvitation svg {
   width: 16px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
   stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 @media (max-width: 800px) {

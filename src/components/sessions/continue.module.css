@@ -58,16 +58,6 @@
   color: var(--text);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .link svg {
-    transition: transform 200ms;
-  }
-
-  .link:hover svg {
-    transform: translateX(3px);
-  }
-}
-
 @media (max-width: 800px) {
   .card {
     padding: 24px;

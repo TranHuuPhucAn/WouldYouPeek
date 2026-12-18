@@ -6,7 +6,7 @@ import type {
 } from "@/contracts/home";
 import type { PlaylistPreview } from "@/contracts/playlist";
 import { HomeMomentCard } from "./HomeHero";
-import { CollectionArrow } from "./CollectionArrow";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
 import feature from "./featured.module.css";
 import styles from "./collections.module.css";
 
@@ -25,7 +25,7 @@ function CollectionHeading({
     <div className={styles.heading}>
       <h2 id={id}>{title}</h2>
       <Link href={href} prefetch={false} className={styles.link}>
-        {action} <CollectionArrow />
+        {action} <LinkArrow animated />
       </Link>
     </div>
   );
@@ -127,7 +127,7 @@ function HomePlayerCard({ group }: { group: HomePlayerGroup }) {
           {group.scenarioCount === 1 ? "scenario" : "scenarios"}
         </p>
       </div>
-      <CollectionArrow diagonal />
+      <LinkArrow diagonal size={23} />
     </article>
   );
 }
@@ -157,7 +157,7 @@ function HomePlaylistCard({ playlist }: { playlist: PlaylistPreview }) {
           prefetch={false}
           aria-label={`${count}: ${playlist.title}`}
         >
-          {count} <CollectionArrow />
+          {count} <LinkArrow animated />
         </Link>
         <small>By {playlist.credit.displayName}</small>
         <ul aria-label="Included players">
@@ -168,7 +168,7 @@ function HomePlaylistCard({ playlist }: { playlist: PlaylistPreview }) {
                 href={`/library/players/${player.id}?view=playlists`}
                 prefetch={false}
               >
-                {player.displayName} <CollectionArrow diagonal />
+                {player.displayName} <LinkArrow diagonal animated />
               </Link>
             </li>
           ))}
@@ -183,7 +183,7 @@ function HomeSectionUnavailable({ label }: { label: string }) {
     <div className={styles.notice}>
       <p>{label} couldn’t load. Try again in a moment.</p>
       <a href="/" className={styles.link}>
-        Retry {label.toLowerCase()} <CollectionArrow />
+        Retry {label.toLowerCase()} <LinkArrow animated />
       </a>
     </div>
   );

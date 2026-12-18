@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { HomeScenarioCard, HomeSection } from "@/contracts/home";
 import feature from "./featured.module.css";
-import { CollectionArrow } from "./CollectionArrow";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
 import styles from "./collections.module.css";
 
 export function HomeHero({
@@ -61,13 +61,13 @@ export function HomeHero({
           aria-label={`Explore moment: ${moment.title}`}
         >
           Explore moment
-          <CollectionArrow />
+          <LinkArrow animated />
         </Link>
       </div>
       <Link className={feature.card} href={href} prefetch={false}>
         <span className={feature.row}>
           <span className={feature.label}>{moment.topic}</span>
-          <CollectionArrow diagonal />
+          <LinkArrow diagonal size={23} />
         </span>
         <strong>{moment.editorialPrompt ?? moment.title}</strong>
         <small>{homeAnalysisLabel(moment)}</small>
@@ -81,7 +81,7 @@ export function HomeMomentCard({ moment }: { moment: HomeScenarioCard }) {
     <article className={`${styles.card} ${styles.moment}`}>
       <div className={styles.topic}>
         <p className={feature.label}>{moment.topic}</p>
-        <CollectionArrow diagonal />
+        <LinkArrow diagonal size={23} />
       </div>
       <div>
         <h3>
@@ -99,7 +99,7 @@ export function HomeMomentCard({ moment }: { moment: HomeScenarioCard }) {
           className={styles.link}
           aria-label={`Explore moment: ${moment.title}`}
         >
-          Explore <CollectionArrow />
+          Explore <LinkArrow animated />
         </Link>
       </div>
     </article>

@@ -45,21 +45,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .stage {
-    animation: arrive 800ms 90ms backwards;
-  }
   .window {
     transition: transform 450ms;
   }
   .stage:hover .window {
     transform: translateY(-4px);
-  }
-}
-
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
   }
 }
 

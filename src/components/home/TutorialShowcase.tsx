@@ -1,16 +1,8 @@
 import Link from "next/link";
+import { BrandMark } from "@/components/navigation/BrandMark";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
+import home from "./home.module.css";
 import styles from "./showcase.module.css";
-
-function DecisionMark() {
-  return (
-    <svg viewBox="0 0 32 32" aria-hidden="true">
-      <path
-        d="M3 11V4h7m12 0h7v7M3 21v7h7m12 0h7v-7M16 9v14M9 16h14"
-        strokeWidth="2.5"
-      />
-    </svg>
-  );
-}
 
 export function TutorialShowcase() {
   return (
@@ -18,12 +10,12 @@ export function TutorialShowcase() {
       href="/tutorial"
       prefetch={false}
       aria-label="Start the tutorial with TenZ on Bind"
-      className={styles.stage}
+      className={`${styles.stage} ${home.showcase}`}
     >
       <div className={styles.window}>
         <div className={styles.bar}>
           <span className={styles.metadata}>
-            <DecisionMark />
+            <BrandMark />
             TenZ on Bind <small>Clove · Round 11</small>
           </span>
           <span className={styles.steps}>
@@ -34,7 +26,7 @@ export function TutorialShowcase() {
               Watch
             </span>
             <span className={styles.current}>
-              <DecisionMark />
+              <BrandMark />
               Decide
             </span>
             <span>Review</span>
@@ -78,9 +70,7 @@ export function TutorialShowcase() {
             </span>
             <span className={styles.lock}>
               Lock in your call
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 12h16m-7-7 7 7-7 7" />
-              </svg>
+              <LinkArrow />
             </span>
           </div>
         </div>

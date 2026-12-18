@@ -99,6 +99,11 @@ describe("Home account states and saved practice", () => {
     expect(screen.queryByText("Learn how to make your first call.")).toBeNull();
   });
 
+  const creatorMessage =
+    "Turn a decision into a scenario. Put your lessons together in a playlist.";
+  const verificationMessage =
+    "Verify your email to play, save progress, and start creating.";
+
   it.each([
     {
       label: "guest",
@@ -106,6 +111,7 @@ describe("Home account states and saved practice", () => {
       resume: { status: "guest" } as HomePageData["resume"],
       href: "/sign-up?returnTo=%2Faccount",
       action: "Get started as a creator",
+      message: creatorMessage,
     },
     {
       label: "unverified learner",
@@ -113,6 +119,7 @@ describe("Home account states and saved practice", () => {
       resume: { status: "unverified" } as HomePageData["resume"],
       href: "/check-email?returnTo=%2Faccount",
       action: "Verify your email",
+      message: verificationMessage,
     },
     {
       label: "unverified creator",
@@ -120,6 +127,7 @@ describe("Home account states and saved practice", () => {
       resume: { status: "unverified" } as HomePageData["resume"],
       href: "/check-email?returnTo=%2Faccount",
       action: "Verify your email",
+      message: verificationMessage,
     },
     {
       label: "learner",
@@ -127,6 +135,7 @@ describe("Home account states and saved practice", () => {
       resume: { status: "ready", data: null } as HomePageData["resume"],
       href: "/account",
       action: "Create your own scenarios",
+      message: creatorMessage,
     },
     {
       label: "creator",
@@ -134,10 +143,11 @@ describe("Home account states and saved practice", () => {
       resume: { status: "ready", data: null } as HomePageData["resume"],
       href: "/creator",
       action: "Open Creator",
+      message: creatorMessage,
     },
   ])(
     "gives $label the existing account destination and no empty progress card",
-    ({ account, resume, href, action }) => {
+    ({ account, resume, href, action, message }) => {
       const fetch = vi.fn();
       vi.stubGlobal("fetch", fetch);
       render(<HomePageView data={homeData({ resume })} viewer={account} />);
@@ -145,13 +155,7 @@ describe("Home account states and saved practice", () => {
         screen.getByRole("region", { name: "Have a moment worth studying?" }),
       );
       expect(invitation.queryByText(/bring your perspective/i)).toBeNull();
-      expect(
-        invitation.getByText(
-          account && !account.emailVerified
-            ? "Verify your email to play, save progress, and start creating."
-            : "Turn a decision into a scenario. Put your lessons together in a playlist.",
-        ),
-      ).toBeVisible();
+      expect(invitation.getByText(message)).toBeVisible();
       const creatorAction = invitation.getByRole("link");
       expect(creatorAction).toHaveAccessibleName(action);
       expect(creatorAction).toHaveAttribute("href", href);

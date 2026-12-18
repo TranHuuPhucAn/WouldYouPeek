@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CollectionArrow } from "./CollectionArrow";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
 import type { HomeViewer } from "./HomePageView";
 import styles from "./home.module.css";
 
@@ -28,7 +28,7 @@ export function HomeCreatorInvitation({ viewer }: { viewer: HomeViewer }) {
       <div className={styles.actions}>
         <Link href={destination.href} prefetch={false} className={styles.start}>
           {destination.label}
-          <CollectionArrow diagonal />
+          <LinkArrow diagonal />
         </Link>
       </div>
     </section>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
 import type { SessionSummary } from "@/contracts/session";
 import styles from "./continue.module.css";
 
@@ -39,21 +40,7 @@ export function ContinueSessionCard({
         prefetch={home ? false : undefined}
         className={home ? styles.link : "button button-primary"}
       >
-        Resume session{" "}
-        {home ? (
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
-            <path
-              d="M4 12h16m-7-7 7 7-7 7"
-              stroke="currentColor"
-              fill="none"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        ) : (
-          "→"
-        )}
+        Resume session {home ? <LinkArrow animated /> : "→"}
       </Link>
     </section>
   );
