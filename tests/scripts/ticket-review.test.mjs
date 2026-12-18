@@ -564,3 +564,15 @@ test("failure, reset, expiry and interruption abort without submitting or trappi
   assert.equal(aborted.length, 4);
   assert.equal(sent.length, 3);
 });
+
+test("tab changes resume immediately after a hold expires", async (t) => {
+  const { action, read, send } = await networkReview(t);
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  await read("hold", "start-scenario");
+  await send("scenario");
+  const { pending } = await read("requests");
+  await assert.rejects(action("tab-new"), /Resolve the hold/);
+  t.mock.timers.tick(120001);
+  await assert.rejects(action("release", pending), /expired/);
+  assert.deepEqual(await read("tab-new"), ["--raw", "tab-new"]);
+});

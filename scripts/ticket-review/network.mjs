@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-export function networkProgram([action, ...args], origin, tracking) {
+export function networkProgram([action, ...args], origin, holdMayBeActive) {
   if (
-    tracking &&
+    holdMayBeActive &&
     action === "click" &&
     args.length === 1 &&
     /^(?:f\d+)?e\d+$/.test(args[0])
@@ -38,12 +38,14 @@ export function networkProgram([action, ...args], origin, tracking) {
 
 // Runs inside the Playwright CLI daemon. Keep only categorical metadata.
 async function network(context, { origin, action, id }) {
+  const endpoint = origin + "/api/sessions";
+  const holdDurationMs = 120_000;
   if (!context.reviewNetwork) {
     const state = (context.reviewNetwork = { history: [], dropped: 0 });
     const entries = new WeakMap();
     function operation(request) {
       if (
-        request.url() !== origin + "/api/sessions" ||
+        request.url() !== endpoint ||
         request.method() !== "POST" ||
         request.resourceType() !== "fetch" ||
         request.headers()["content-type"] !== "application/json"
@@ -91,7 +93,6 @@ async function network(context, { origin, action, id }) {
     }
     context.on("requestfinished", (request) => finish(request, "completed"));
     context.on("requestfailed", (request) => finish(request, "failed"));
-    const endpoint = origin + "/api/sessions";
     state.clear = () => {
       clearTimeout(state.timer);
       state.pending = state.route = state.armed = state.expiresMs = null;
@@ -129,11 +130,11 @@ async function network(context, { origin, action, id }) {
     state.nextId = id;
     state.matched = new Promise((resolve) => (state.notify = resolve));
     state.cancellation = null;
-    await context.route(origin + "/api/sessions", state.intercept);
-    state.expiresMs = Date.now() + 120000;
+    await context.route(endpoint, state.intercept);
+    state.expiresMs = Date.now() + holdDurationMs;
     state.timer = setTimeout(
       () => state.cancel("expired").catch(() => {}),
-      120000,
+      holdDurationMs,
     );
   }
   if (state.expiresMs && Date.now() >= state.expiresMs)
@@ -146,7 +147,7 @@ async function network(context, { origin, action, id }) {
     state.clear();
     if (action === "release") await route.continue();
     else await route.abort("failed");
-    await context.unroute(origin + "/api/sessions", state.intercept);
+    await context.unroute(endpoint, state.intercept);
   }
   const { history, dropped, armed, pending, cancellation, expiresMs } = state;
   return { history, dropped, armed, pending, cancellation, expiresMs };

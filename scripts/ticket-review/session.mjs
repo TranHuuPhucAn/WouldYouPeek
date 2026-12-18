@@ -168,7 +168,7 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
   const accounts = new Set();
   let screenshot = 0;
   let held = [];
-  let tracking = false;
+  let holdMayBeActive = false;
   // Killing docker exec can lose the result while Firefox still receives the
   // inputs. Drain the bounded command before releasing its holds on shutdown.
   const dispatch = (steps) =>
@@ -184,19 +184,29 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
       { signal: undefined },
     );
 
+  async function runNetwork(program) {
+    const output = (await cli("--raw", "run-code", program)).trim();
+    const result = JSON.parse(output);
+    if (result.error) throw Error(result.error);
+    holdMayBeActive = Boolean(result.armed || result.pending);
+    return output;
+  }
+
   async function execute(args) {
-    if (tracking && args[0].startsWith("tab-") && args[0] !== "tab-list")
-      throw Error(
-        "Resolve the hold or use network-reset before changing tabs.",
-      );
-    const network = networkProgram(args, env.SUPABASE_TEST_APP_URL, tracking);
+    const origin = env.SUPABASE_TEST_APP_URL;
+    const changesTab = args[0].startsWith("tab-") && args[0] !== "tab-list";
+    // The daemon can expire a hold between launcher commands.
+    if (holdMayBeActive && changesTab) {
+      await runNetwork(networkProgram(["requests"], origin));
+      if (holdMayBeActive)
+        throw Error(
+          "Resolve the hold or use network-reset before changing tabs.",
+        );
+    }
+    const network = networkProgram(args, origin, holdMayBeActive);
     if (network) {
-      if (args[0] === "hold") tracking = true;
-      const output = (await cli("--raw", "run-code", network)).trim();
-      const result = JSON.parse(output);
-      if (result.error) throw Error(result.error);
-      tracking = Boolean(result.armed || result.pending);
-      return output;
+      if (args[0] === "hold") holdMayBeActive = true;
+      return runNetwork(network);
     }
     const program = observationProgram(args);
     if (program) return (await cli("--raw", "run-code", program)).trim();
@@ -282,7 +292,7 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
     });
   } finally {
     try {
-      if (tracking) {
+      if (holdMayBeActive) {
         const reset = networkProgram(
           ["network-reset"],
           env.SUPABASE_TEST_APP_URL,
