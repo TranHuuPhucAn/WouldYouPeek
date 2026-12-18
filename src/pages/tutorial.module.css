@@ -1,178 +1,127 @@
-.stop {
-  --caption-height: 8rem;
-  --media-gap: 1rem;
-  grid-template-columns: minmax(0, 1fr);
-  border-top: 1px solid var(--line);
-  padding-block: clamp(1.5rem, 4vw, 3rem);
+.tutorial {
+  min-height: 100svh;
   display: grid;
-  gap: var(--media-gap);
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: 72px 20px 32px;
+  overflow: clip;
+  background: radial-gradient(ellipse at center, #272524, var(--bg));
 }
-.caption {
-  min-height: var(--caption-height);
+.exit {
+  position: fixed;
+  z-index: 10;
+  top: 14px;
+  right: 16px;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 14px;
 }
-.caption h2 {
-  font-size: clamp(1.5rem, 3vw, 2.25rem);
-  line-height: 1.15;
-  margin: 0.25rem 0 0.5rem;
+.exit:hover {
+  text-decoration: underline;
 }
-.caption p {
-  line-height: 1.55;
+.opening {
+  width: min(100%, 455px);
 }
-.counter {
-  color: var(--mint);
-  font-weight: 700;
+.paused {
+  margin-inline: auto;
+  width: min(100%, max(30rem, calc((100svh - 460px) * 1.7778)));
 }
-.picture img:not([hidden]),
-.stop video {
-  display: block;
-  width: 100%;
-  height: auto;
+.paused :global(.recorded-stage) {
+  margin-inline: 0;
 }
-.highlight {
-  position: absolute;
-  border: 3px solid #ffca55;
-  border-radius: 4px;
-  box-shadow: 0 0 0 2px #191a1a;
-}
-.highlight b {
-  position: absolute;
-  bottom: 100%;
-  left: -3px;
-  padding: 0 0.35rem;
-  color: #151717;
-  background: #ffca55;
-  font: bold 14px/1.4 system-ui;
-}
-.detail {
+.paused :global(.media-caption) {
   display: none;
 }
-@media (max-width: 700px) {
-  .detail {
-    display: block;
-    overflow-x: auto;
-    width: fit-content;
-    max-width: 100%;
-    border: 2px solid #ffca55;
-    border-radius: 4px;
-  }
-  .crop {
-    position: relative;
-    overflow: hidden;
-  }
-  .crop img {
-    position: absolute;
-    display: block;
-    max-width: none;
-  }
+.paused :global(.scenario-screen)::after {
+  content: "";
+  grid-row: controls;
+  grid-column: 1 / -1;
+  box-shadow:
+    0 0 0 2px var(--coral),
+    0 0 0 200vmax #0008;
+  pointer-events: none;
+  z-index: 1;
 }
-
-.walkthrough {
-  width: min(100%, calc(100vw - 10rem));
-  margin: 1.25rem auto 3rem;
-}
-.walkthrough > header {
-  margin-bottom: 1rem;
-}
-.closingActions {
-  display: flex;
-  gap: 0.75rem;
-}
-.mediaRow {
-  position: relative;
-  --arrow-size: 36px;
-  --arrow-gap: 6px;
-  /* Leave room below the picture when the count is scrolled into view. */
-  width: min(
-    100%,
-    max(
-      16rem,
-      calc(
-        (100svh - var(--caption-height) - var(--media-gap) - 1rem) *
-          var(--capture-ratio)
-      )
-    )
-  );
-  margin-inline: auto;
-}
-.picture {
+.tutorial > :global(.scenario-player) {
   width: 100%;
-  display: block;
-  position: relative;
-  aspect-ratio: var(--capture-ratio);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
 }
-.previous,
-.next {
-  position: absolute;
-  z-index: 2;
-  top: 50%;
-  transform: translateY(-50%);
-  width: var(--arrow-size);
-  height: var(--arrow-size);
+.preview {
+  background: #080b0e;
+  min-height: clamp(310px, 48vw, 500px);
   display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid white;
-  border-radius: 50%;
-  background: var(--bg);
-  color: white;
-  cursor: pointer;
+  justify-items: center;
+  align-content: center;
+  padding: 20px 8px;
 }
-.previous {
-  right: calc(100% + var(--arrow-gap));
+.guide {
+  position: relative;
+  z-index: 2;
+  margin: 0 auto 22px;
+  width: min(100%, 360px);
+  background: #fff4e8;
+  border-radius: 10px;
+  color: #211c19;
+  padding: 18px 22px;
+  box-shadow: 0 8px 22px #0004;
+  line-height: 1.45;
+  font-size: 15px;
 }
-.next {
-  left: calc(100% + var(--arrow-gap));
+.guide::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 10px);
+  bottom: -10px;
+  border: 10px solid transparent;
+  border-bottom: 0;
+  border-top-color: #fff4e8;
 }
-.previous:disabled,
-.next:disabled {
-  opacity: 0.45;
-  cursor: default;
+.paused .guide {
+  margin: 22px auto 0;
+  width: min(100%, 440px);
 }
-.mediaRow svg {
-  width: 24px;
-  height: 24px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 3px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.paused .guide::after {
+  top: -10px;
+  bottom: auto;
+  transform: rotate(180deg);
 }
-@media (min-width: 701px) and (max-width: 900px) {
-  .stop {
-    --caption-height: 10rem;
-  }
+.guide button {
+  margin-top: 12px;
+  font-weight: bold;
+  color: #96351d;
 }
-@media (max-width: 700px) {
-  .walkthrough,
-  .mediaRow {
-    width: 100%;
-  }
-  .previous {
-    inset: 0 auto 0 0;
-    transform: none;
-    width: 50%;
-    height: 100%;
-    background: transparent;
-    color: transparent;
-    border: 0;
-    border-radius: 0;
-  }
-  .next {
-    display: none;
-  }
-  .stop {
-    --caption-height: 13.5rem;
-    margin-inline: calc(-1 * var(--page-gutter));
-  }
-  .caption {
-    margin-inline: var(--page-gutter);
-  }
-  .detail {
-    max-width: calc(100% - 4rem);
-    justify-self: center;
-  }
+.guide button:focus-visible {
+  outline-color: #96351d;
+}
+.count {
+  font: 700 13px var(--font-mono);
+  color: #96351d;
+}
+.guide h1 {
+  font-size: 20px;
+  font-weight: bold;
+  margin: 4px 0;
+  line-height: 1.2;
+}
+.spotlight {
+  border-radius: 9px;
+  box-shadow:
+    0 0 0 2px var(--coral),
+    0 0 0 200vmax #0009;
+}
+.opening .spotlight {
+  background: #221d1b;
+}
+.spotlight:focus-visible,
+.spotlight button:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: 5px;
+}
+.warning {
+  position: relative;
+  margin-top: 22px;
+  text-align: center;
+  color: var(--amber);
+  font-size: 14px;
 }

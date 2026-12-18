@@ -15,6 +15,7 @@
   border: 1px solid color-mix(in srgb, var(--coral) 50%, transparent);
   border-radius: 8px;
   background: transparent;
+  text-align: start;
 }
 .kicker {
   margin: 0 0 14px;
@@ -111,8 +112,8 @@
   text-align: start;
 }
 
-a.card:hover .action,
-a.card:focus-visible .action,
+.card:hover .action,
+.card:focus-visible .action,
 .card a:hover,
 .action:is(:hover, :focus-visible) {
   text-decoration: underline;

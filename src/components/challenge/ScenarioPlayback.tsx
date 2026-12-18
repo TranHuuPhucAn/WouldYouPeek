@@ -24,6 +24,7 @@ export function ScenarioPlayback({
   onComplete,
   onReadAnalysis,
   setupPlayLabel,
+  holdSetupStart,
 }: {
   challenge: Pick<ChallengeDetail, "setup" | "decision">;
   answer?: Pick<AnswerResponse, "reveal"> | null;
@@ -39,6 +40,7 @@ export function ScenarioPlayback({
   onComplete?: () => void;
   onReadAnalysis: () => void;
   setupPlayLabel?: string;
+  holdSetupStart?: boolean;
 }) {
   const reveal = answer?.reveal;
   const hideCaption = mode === "reveal" && !analysisVisible;
@@ -73,6 +75,7 @@ export function ScenarioPlayback({
   if (challenge.setup.kind === "youtube")
     return (
       <YouTubeScenarioPlayer
+        holdSetupStart={holdSetupStart}
         showingResults={showingResults}
         decisionAlt={challenge.decision.alt}
         setup={challenge.setup}

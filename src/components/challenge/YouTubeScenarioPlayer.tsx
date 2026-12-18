@@ -29,6 +29,7 @@ type Props = {
   suspended?: boolean;
   hideCaption?: boolean;
   showingResults?: boolean;
+  holdSetupStart?: boolean;
 };
 type Status = "loading" | "ready" | "playing" | "paused" | "complete";
 const FINAL_FRAME_MARGIN_SECONDS = 0.05;
@@ -55,6 +56,7 @@ export function YouTubeScenarioPlayer({
   suspended = false,
   hideCaption = false,
   showingResults = false,
+  holdSetupStart = false,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<YouTubePlayer | null>(null);
@@ -67,6 +69,7 @@ export function YouTubeScenarioPlayer({
     onPlaybackEvent,
     autoplay,
     suspended,
+    holdSetupStart,
   });
   current.current = {
     setup,
@@ -77,6 +80,7 @@ export function YouTubeScenarioPlayer({
     onPlaybackEvent,
     autoplay,
     suspended,
+    holdSetupStart,
   };
   const active = useRef<Activation | null>(null);
   const generation = useRef(0);
@@ -221,6 +225,17 @@ export function YouTubeScenarioPlayer({
       if (!running.positioned) return;
       if (playing && time >= running.segment.startSeconds)
         setPictureReady(true);
+      if (current.current.holdSetupStart && running.mode === "setup") {
+        // A cued embed shows a thumbnail. Decode silently and hold the first
+        // authored frame without reporting that Setup playback has begun.
+        if (playing && time >= running.segment.startSeconds) {
+          target.pauseVideo();
+          if (time !== running.segment.startSeconds)
+            target.seekTo(running.segment.startSeconds, true);
+          setStatus("paused");
+        }
+        return;
+      }
       if (
         playing &&
         !running.started &&
@@ -404,6 +419,14 @@ export function YouTubeScenarioPlayer({
       }
       return;
     }
+    if (holdSetupStart && mode === "setup") {
+      if (!player.current.isMuted?.()) {
+        player.current.mute?.();
+        mutedForFrame.current = true;
+      }
+      startSegment(setup, true);
+      return;
+    }
     if (mutedForFrame.current) {
       player.current.unMute?.();
       mutedForFrame.current = false;
@@ -419,6 +442,7 @@ export function YouTubeScenarioPlayer({
   }, [
     mode,
     ready,
+    holdSetupStart,
     playbackKey,
     setup.videoId,
     setup.startSeconds,
@@ -510,7 +534,7 @@ export function YouTubeScenarioPlayer({
         className="youtube-viewport"
         ref={host}
         style={{ visibility: pictureReady ? "visible" : "hidden" }}
-        inert={mode === "decision" || suspended}
+        inert={mode === "decision" || suspended || holdSetupStart}
       />
       {error ? (
         <div className="video-message" role="alert">
@@ -526,23 +550,27 @@ export function YouTubeScenarioPlayer({
       ) : (
         <div className="video-controls">
           <p role="status" aria-live="polite">
-            {showingResults
-              ? "Results ready."
-              : mode === "decision"
-                ? "Paused for your decision."
-                : !ready || cuePending
-                  ? "Connecting to YouTube…"
-                  : status === "complete"
-                    ? continuation
-                      ? "Continuation complete."
-                      : "Setup complete."
-                    : status === "playing"
+            {holdSetupStart
+              ? pictureReady
+                ? "Setup paused."
+                : "Preparing the Setup…"
+              : showingResults
+                ? "Results ready."
+                : mode === "decision"
+                  ? "Paused for your decision."
+                  : !ready || cuePending
+                    ? "Connecting to YouTube…"
+                    : status === "complete"
                       ? continuation
-                        ? "Watching the pro's action…"
-                        : "Watch closely. The video will pause for your decision."
-                      : status === "loading"
-                        ? "Loading video… If it doesn't start, press Play."
-                        : "Press Play when you're ready."}
+                        ? "Continuation complete."
+                        : "Setup complete."
+                      : status === "playing"
+                        ? continuation
+                          ? "Watching the pro's action…"
+                          : "Watch closely. The video will pause for your decision."
+                        : status === "loading"
+                          ? "Loading video… If it doesn't start, press Play."
+                          : "Press Play when you're ready."}
           </p>
           <label className="volume-control">
             Volume
@@ -552,7 +580,7 @@ export function YouTubeScenarioPlayer({
               max="100"
               step="5"
               value={volume}
-              disabled={!ready || suspended}
+              disabled={!ready || suspended || holdSetupStart}
               onChange={(event) => {
                 const next = Number(event.target.value);
                 userVolume.current = next;
@@ -564,7 +592,7 @@ export function YouTubeScenarioPlayer({
           {mode !== "decision" && !hidePlayButton && (
             <button
               className="button button-secondary"
-              disabled={!ready || cuePending || suspended}
+              disabled={!ready || cuePending || suspended || holdSetupStart}
               onClick={status === "playing" ? pause : play}
             >
               {status === "playing"
