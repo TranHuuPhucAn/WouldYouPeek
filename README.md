@@ -271,7 +271,20 @@ The launcher starts a fresh Firefox container and routes its requests through a 
 
 Ticket reviews run offline. Firefox loads a labelled simulated YouTube player with a clock and no video metadata. Enter credits manually and use the real creator controls to seek, confirm marks, replay clips and inspect previews. Record these observations as simulated. Check availability, provider overlays, actual frames, sound and spoiler timing separately with live YouTube playback. The review configuration leaves development, production and `npm run test:browser:youtube` unchanged.
 
-**Database warning.** Review mode applies migrations and writes fixtures to the disposable CI database. The `sign-in` command creates an account there.
+#### Prepared players
+
+**Database warning.** Review mode applies existing migrations and writes seed data, accounts and progress to the attempt’s disposable Supabase database. These fixtures require no schema migration.
+
+Run `fixture list`, then `fixture apply NAME` through the same attempt command. Use `goto` with the returned `start` path. Compare the player ID, session details and expected steps with the app. Only the four names below are accepted. A ticket must permit the starting page and each subsequent destination.
+
+| Name | What to check |
+| --- | --- |
+| `unverified` | Start **Contest the smoke at 35 HP** and check the email verification destination. |
+| `resume` | In History resume **TenZ — Three decisions on Bind** at the second Scenario with one saved choice. |
+| `conflict` | Resume that **Playlist** from History, advance from its first Debrief and choose to resume the existing standalone attempt. Reapply and repeat, choosing to restart in the Playlist. |
+| `capacity` | Start the untouched smoke Scenario. Compare the warning with `oldest` (UTC timestamp, title and saved choice count). Dismiss and check History. The first preparation publishes 49 reusable Scenarios and can take longer. |
+
+Release held inputs and use `network-reset` for outstanding holds first. Apply and `fixture reset NAME` close all tabs and clear browser state. Reset deletes only that fixture’s tagged player and progress. Apply performs the same reset and signs in a fresh player. Retry either command after interrupted preparation. Published content stays available until teardown because other players can save progress against it. Use `sign-in other` to return to a separate account. After CI exits, start a fresh attempt.
 
 
 `db:seed:generate` regenerates SQL from the canonical fixtures; `db:types` regenerates TypeScript from the local schema. Their `:check` counterparts detect drift. These scripts accept no extra remote-target arguments. Type checking generates Next.js route types and checks without the incremental cache. Builds use Webpack; development uses Turbopack.

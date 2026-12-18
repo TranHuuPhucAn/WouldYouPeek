@@ -3,7 +3,6 @@ import {
   createVerifiedCreator,
   publishScenarioFixture,
   finishSession,
-  rpc,
   startSingle,
   validContent,
 } from "../../tests/integration/helpers/creator-scenarios";
@@ -17,22 +16,19 @@ import {
   selected,
   startPlaylist,
 } from "../../tests/integration/helpers/playlists";
-import type {
-  SessionMutationResponse,
-  SessionSnapshot,
-} from "../../src/contracts/session";
-import { createServerClient } from "@supabase/ssr";
+import { browserState, answer, advance } from "./player";
 import { createVerifiedTestUser } from "../../tests/integration/helpers/test-users";
-import { getLocalTestConfig } from "../../tests/integration/helpers/local-supabase";
 
-const config = getLocalTestConfig();
 const account = process.argv[2];
 const user =
   account === "creator"
     ? await createVerifiedCreator()
     : await createVerifiedTestUser();
 if (account === "completed-history") {
-  await finishSession(user, await startSingle(user, "bind-clove-smoke-contest"));
+  await finishSession(
+    user,
+    await startSingle(user, "bind-clove-smoke-contest"),
+  );
 }
 if (
   ["at-capacity", "other-at-capacity", "retry-at-capacity"].includes(account)
@@ -68,30 +64,6 @@ if (
     `);
   }
 }
-async function answer(session: SessionSnapshot) {
-  const item = session.items[session.currentIndex!];
-  return (
-    await rpc<SessionMutationResponse>(user.client, "submit_session_answer", {
-      p_request_id: crypto.randomUUID(),
-      p_expected_revision: session.revision,
-      p_session_id: session.id,
-      p_item_id: item.id,
-      p_option_id: item.challenge.options[0].id,
-    })
-  ).session;
-}
-
-async function advance(session: SessionSnapshot) {
-  return (
-    await rpc<SessionMutationResponse>(user.client, "advance_training_session", {
-      p_session_id: session.id,
-      p_from_item_id: session.items[session.currentIndex!].id,
-      p_expected_revision: session.revision,
-      p_request_id: crypto.randomUUID(),
-    })
-  ).session;
-}
-
 if (account === "long-history") {
   const creator = await createVerifiedCreator();
   await saveProfile(creator);
@@ -132,8 +104,11 @@ if (account === "playlist-history") {
     selections,
     "History practice",
   );
-  const first = await answer((await startPlaylist(user, playlist)).session);
-  await advance(first);
+  const first = await answer(
+    user,
+    (await startPlaylist(user, playlist)).session,
+  );
+  await advance(user, first);
 }
 
 if (account === "replay-at-capacity") {
@@ -143,7 +118,7 @@ if (account === "replay-at-capacity") {
     publishScenarioFixture(creator, { ...validContent(), title });
   const standalone = await publish("Standalone replay");
   await finishSession(user, await startSingle(user, standalone.id));
-  const active = await answer(await startSingle(user, standalone.id));
+  const active = await answer(user, await startSingle(user, standalone.id));
   const playlist = await publishPlaylist(
     creator,
     [
@@ -152,8 +127,11 @@ if (account === "replay-at-capacity") {
     ],
     "Playlist replay",
   );
-  const first = await answer((await startPlaylist(user, playlist)).session);
-  await answer(await advance(first));
+  const first = await answer(
+    user,
+    (await startPlaylist(user, playlist)).session,
+  );
+  await answer(user, await advance(user, first));
   fixtureSql(`update public.training_sessions set created_at = created_at - interval '7 days'
     where id in (${sqlLiteral(active.id)}::uuid, ${sqlLiteral(first.id)}::uuid)`);
   for (let index = 1; index <= 48; index++)
@@ -174,41 +152,15 @@ if (
       [selected(first), selected(shared)],
       name + " Playlist",
     );
-    const opening = await answer((await startPlaylist(user, playlist)).session);
+    const opening = await answer(
+      user,
+      (await startPlaylist(user, playlist)).session,
+    );
     if (account === "playlist-transfer" && name === "North") {
-      await answer(await advance(opening));
+      await answer(user, await advance(user, opening));
     }
   }
   if (account === "scenario-collision")
-    await answer(await startSingle(user, shared.id));
+    await answer(user, await startSingle(user, shared.id));
 }
-const cookies = new Map<string, string>();
-const client = createServerClient(config.url, config.publishableKey, {
-  cookies: {
-    getAll: () => [],
-    setAll: (values) => {
-      for (const { name, value } of values) cookies.set(name, value);
-    },
-  },
-});
-const { error } = await client.auth.signInWithPassword({
-  email: user.email,
-  password: user.password,
-});
-if (error || !cookies.size)
-  throw new Error("Could not sign in the disposable reviewer account.");
-process.stdout.write(
-  JSON.stringify({
-    origins: [],
-    cookies: [...cookies].map(([name, value]) => ({
-      name,
-      value,
-      domain: "localhost",
-      path: "/",
-      expires: -1,
-      httpOnly: false,
-      secure: false,
-      sameSite: "Lax",
-    })),
-  }),
-);
+process.stdout.write(JSON.stringify(await browserState(user)));

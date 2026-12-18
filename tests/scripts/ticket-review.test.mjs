@@ -76,7 +76,7 @@ test("a page with no-referrer can recheck its account without enabling account A
   );
 });
 
-async function startReview(t) {
+async function startReview(t, prepare) {
   const { randomUUID } = await import("node:crypto");
   const { mkdirSync, writeFileSync, rmSync } = await import("node:fs");
   const { join } = await import("node:path");
@@ -94,10 +94,14 @@ async function startReview(t) {
   mkdirSync(join(target.workspace, ".next"), { recursive: true });
   t.after(() => rmSync(target.workspace, { recursive: true, force: true }));
   const ticket = join(target.workspace, "ticket.md");
-  writeFileSync(ticket, "**Pages for testing:** /library");
+  writeFileSync(
+    ticket,
+    "**Pages for testing:** /library" +
+      (prepare ? ", /history, /library/[scenarioId]" : ""),
+  );
   writeFileSync(
     join(target.workspace, ".next/routes-manifest.json"),
-    '{"staticRoutes":[],"dynamicRoutes":[]}',
+    JSON.stringify({ staticRoutes: [], dynamicRoutes: routes }),
   );
   const controller = new AbortController();
   const events = [];
@@ -128,11 +132,19 @@ async function startReview(t) {
     },
     {
       signal: controller.signal,
-      async run(command, args, { signal }) {
+      async run(command, args, { signal, input }) {
+        if (command === process.execPath && prepare)
+          return prepare(...args.slice(3));
         assert.equal(command, "docker");
         if (args[0] === "create")
           return args.includes("none") ? "browser" : "gateway";
         if (args[0] === "exec") {
+          if (args[1] === "-i") {
+            events.push(["state", JSON.parse(input)]);
+            return "";
+          }
+          if (prepare && ["close", "open", "state-load"].includes(args[3]))
+            events.push(args.slice(3));
           assert.deepEqual(args.slice(1, 3), ["browser", "playwright-cli"]);
           if (args[4] === "run-code") {
             const { runInNewContext } = await import("node:vm");
@@ -195,6 +207,58 @@ test(
     await assert.rejects(action("snapshot"), /Review is not active/);
   },
 );
+
+test("fixture catalogue accepts only named cases and permitted starting pages", async (t) => {
+  const { action } = await startReview(t);
+  const list = JSON.parse(await action("fixture", "list"));
+  assert.deepEqual(Object.keys(list), [
+    "unverified",
+    "resume",
+    "conflict",
+    "capacity",
+  ]);
+  assert.match(list.capacity, /50 Active Sessions/);
+  for (const args of [
+    ["apply", "creator"],
+    ["reset", "__proto__"],
+    ["apply", "resume", "select *"],
+    ["list", "extra"],
+    ["reset"],
+  ])
+    await assert.rejects(action("fixture", ...args), /fixture list/);
+  await assert.rejects(
+    action("fixture", "apply", "resume"),
+    /history.*not permitted/,
+  );
+});
+
+test("fixture changes discard stale browser state and never return private worker output", async (t) => {
+  let attempt = 0;
+  const { action, events } = await startReview(t, (operation, name) => {
+    if (operation === "reset") return "";
+    if (++attempt === 2) throw Error("private password");
+    return JSON.stringify({
+      state: { cookies: ["secret-" + attempt] },
+      player: name,
+    });
+  });
+  const apply = () => action("fixture", "apply", "resume");
+  const result = JSON.parse(await apply());
+  assert.equal(result.start, "/history");
+  assert.match(result.steps, /one saved choice/);
+  assert.equal(result.player, "resume");
+  assert.doesNotMatch(JSON.stringify(result), /secret|cookies/);
+  await assert.rejects(apply(), /^Error: Fixture preparation failed/);
+  await action("fixture", "reset", "resume");
+  await apply();
+  assert.deepEqual(
+    events
+      .filter(([kind]) => kind === "state")
+      .map(([, state]) => state.cookies[0]),
+    ["secret-1", "secret-3"],
+  );
+  assert.equal(events.filter(([kind]) => kind === "close").length, 4);
+});
 
 test("invalid sequences dispatch no prefix", async (t) => {
   const { action, events } = await startReview(t);

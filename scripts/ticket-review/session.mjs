@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveBrowserActions } from "./control.mjs";
 import { TEST_APP_ORIGIN } from "../local-target.mjs";
-import { parseTicketPages } from "./scope.mjs";
+import { matchesPage, parseTicketPages } from "./scope.mjs";
+import { fixtureCommand, fixtures } from "./fixtures.mjs";
 import { parseInputs, inputProgram } from "./inputs.mjs";
 import { observationProgram } from "./observation.mjs";
 
@@ -140,7 +141,16 @@ export function ticketReview(ticket) {
         "/review/loopback.mjs",
         ...origins.map((origin) => new URL(origin).port),
       ]);
-      await interact({ browser, docker, target, env, pages, signal, run });
+      await interact({
+        browser,
+        docker,
+        target,
+        env,
+        pages,
+        routes,
+        signal,
+        run,
+      });
     } finally {
       // Remove the consumer first so Docker can release the gateway's anonymous volume.
       const errors = [];
@@ -162,9 +172,20 @@ export function ticketReview(ticket) {
   };
 }
 
-async function interact({ browser, docker, target, env, pages, signal, run }) {
+async function interact({
+  browser,
+  docker,
+  target,
+  env,
+  pages,
+  routes,
+  signal,
+  run,
+}) {
   const cli = (...args) => docker(["exec", browser, "playwright-cli", ...args]);
-  await cli("open", "--browser=firefox", "--config=/review/cli.config.json");
+  const open = () =>
+    cli("open", "--browser=firefox", "--config=/review/cli.config.json");
+  await open();
   const accounts = new Set();
   let screenshot = 0;
   let held = [];
@@ -192,7 +213,61 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
     return output;
   }
 
+  async function saveState(file, state) {
+    await docker(
+      [
+        "exec",
+        "-i",
+        browser,
+        "sh",
+        "-c",
+        'umask 077 && cat > "$1"',
+        "save-state",
+        file,
+      ],
+      { input: state },
+    );
+  }
+
   async function execute(args) {
+    if (args[0] === "fixture") {
+      const { action, name, start, steps } = fixtureCommand(args);
+      if (action === "list")
+        return JSON.stringify(
+          Object.fromEntries(
+            Object.entries(fixtures).map(([name, entry]) => [
+              name,
+              entry.start + " — " + entry.steps,
+            ]),
+          ),
+        );
+      if (action === "apply" && !matchesPage(pages, routes, start))
+        throw Error(start + " is not permitted by this ticket.");
+      if (held.length || holdMayBeActive)
+        throw Error(
+          "Release held inputs and run network-reset before changing fixtures.",
+        );
+      // Drop all tabs, cached documents and isolated contexts before changing identity.
+      await cli("close");
+      await open();
+      try {
+        const output = await run(
+          process.execPath,
+          ["--import", "tsx", "scripts/ticket-review/prepare.ts", action, name],
+          { cwd: target.workspace, env, signal, capture: true },
+        );
+        if (action === "reset") return `Reset ${name}. Browser signed out.`;
+        const { state, player, session, oldest } = JSON.parse(output);
+        const file = "/tmp/fixture.json";
+        await saveState(file, JSON.stringify(state));
+        await cli("state-load", file);
+        return JSON.stringify({ name, player, start, steps, session, oldest });
+      } catch {
+        throw Error(
+          "Fixture preparation failed. Reset or reapply the named fixture.",
+        );
+      }
+    }
     const origin = env.SUPABASE_TEST_APP_URL;
     const changesTab = args[0].startsWith("tab-") && args[0] !== "tab-list";
     // The daemon can expire a hold between launcher commands.
@@ -230,19 +305,7 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
           ["--import", "tsx", "scripts/ticket-review/sign-in.ts", account],
           { cwd: target.workspace, env, signal, capture: true },
         );
-        await docker(
-          [
-            "exec",
-            "-i",
-            browser,
-            "sh",
-            "-c",
-            'umask 077 && cat > "$1"',
-            "save-state",
-            file,
-          ],
-          { input: state },
-        );
+        await saveState(file, state);
         accounts.add(account);
       }
       await cli("state-load", file);
@@ -273,7 +336,13 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
       console.log(
         `node scripts/playwright-ticket.mjs ${target.runId} <action> [arguments...]`,
       );
-      console.log("Commands:", [...commands, "sign-in", "done"].join(", "));
+      console.log(
+        "Commands:",
+        [...commands, "sign-in", "fixture", "done"].join(", "),
+      );
+      console.log(
+        "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Closes all tabs. Release inputs and reset holds first. Use goto with the reported start path. On failure reset or reapply.",
+      );
       console.log(
         "requests starts/lists 256 local requests | hold start-scenario | click ref then requests for pending ID | release ID | fail ID | network-reset. One hold per context, 120 s from arming. Resolve before switching tabs. Reset, expiry and shutdown cancel. Stale IDs rejected.",
       );
