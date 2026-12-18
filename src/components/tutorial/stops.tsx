@@ -19,12 +19,18 @@ export type Stop = keyof typeof stops;
 export const order = Object.keys(stops);
 
 const cardHints = {
-  mouse: ["Hover over any card to preview it.", "Well done! Click to continue"],
-  touch: ["Tap any card to open it.", "Well done! Tap to continue"],
-  keyboard: [
-    "Focus any card and press Enter or Space to open it.",
-    "Well done! Press Enter to continue",
-  ],
+  mouse: {
+    instruction: "Hover over any card to preview it.",
+    success: "Well done! Click to continue",
+  },
+  touch: {
+    instruction: "Tap any card to open it.",
+    success: "Well done! Tap to continue",
+  },
+  keyboard: {
+    instruction: "Focus any card and press Enter or Space to open it.",
+    success: "Well done! Press Enter to continue",
+  },
 };
 
 export type CardInput = keyof typeof cardHints;
@@ -86,7 +92,11 @@ export function instructions(
           <h1>Need more context?</h1>
           <p>These cards give you more information about the scenario.</p>
           <p>
-            <strong>{cardHints[input][discovered ? 1 : 0]}</strong>
+            <strong>
+              {discovered
+                ? cardHints[input].success
+                : cardHints[input].instruction}
+            </strong>
           </p>
         </>
       );

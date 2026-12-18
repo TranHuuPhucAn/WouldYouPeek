@@ -165,7 +165,8 @@
   :global(.scenario-player-actions) {
   pointer-events: none;
 }
-.playback[data-stop="continue"] :global(.scenario-panel) {
+.playback:is([data-stop="continue"], [data-stop="information"])
+  :global(.scenario-panel) {
   box-shadow: 0 0 0 200vmax #0009;
 }
 .playback[data-stop="continue"] :global(.panel-options) {
@@ -186,9 +187,6 @@
 .playback[data-stop="continue"] .guide {
   margin-bottom: 0;
   scroll-margin-top: 90px;
-}
-.playback[data-stop="information"] :global(.scenario-panel) {
-  box-shadow: 0 0 0 200vmax #0009;
 }
 .playback[data-stop="information"] :global(.panel-options) {
   opacity: 0.5;

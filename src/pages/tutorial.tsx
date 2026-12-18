@@ -371,10 +371,10 @@ function TutorialVisit({
       lang="en"
       onPointerDown={({ pointerType }) => {
         if (stop === "replaySetup" || lesson)
-          setCardInput(pointerType === "mouse" && !touch ? "mouse" : "touch");
+          setCardInput(pointerType === "mouse" ? "mouse" : "touch");
       }}
       onPointerMove={({ pointerType }) => {
-        if (lesson && pointerType === "mouse" && !touch) setCardInput("mouse");
+        if (lesson && pointerType === "mouse") setCardInput("mouse");
       }}
       onFocusCapture={({ target }) => {
         if (
