@@ -134,7 +134,7 @@ function inspect({ nodes, refs, action, condition, timeout, id }) {
   const targets = nodes.map((node, i) => {
     const [, media] = refs[i].split(":");
     return media && node
-      ? node.querySelectorAll("img,video,iframe,canvas")[
+      ? node.querySelectorAll("img,video,iframe,canvas,.scenario-backdrop")[
           Number(media.slice(5) || 1) - 1
         ]
       : node;

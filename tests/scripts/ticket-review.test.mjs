@@ -355,6 +355,16 @@ test("measure shares one viewport sample and scopes embedded media to a snapshot
   assert.equal(sample.targets.e99.state, "stale");
   const reloaded = await read("measure", "f1e1:media");
   assert.equal(reloaded.targets["f1e1:media"].width, 105.75);
+  nodes[1].innerHTML =
+    '<div class="scenario-backdrop" aria-hidden="true"></div>';
+  nodes[1].firstChild.getBoundingClientRect = () => ({
+    x: 64,
+    y: 430,
+    width: 1152,
+    height: 648,
+  });
+  const preview = await read("measure", "f1e1:media");
+  assert.equal(preview.targets["f1e1:media"].width, 1152);
   await assert.rejects(action("measure", "e1:body"), /target/);
 });
 
