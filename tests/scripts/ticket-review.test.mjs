@@ -136,7 +136,10 @@ async function startReview(t) {
           assert.deepEqual(args.slice(1, 3), ["browser", "playwright-cli"]);
           if (args[4] === "run-code") {
             const { runInNewContext } = await import("node:vm");
-            const result = await runInNewContext(args[5], { setTimeout })(page);
+            const result = await runInNewContext(args[5], {
+              setTimeout,
+              clearTimeout,
+            })(page);
             signal?.throwIfAborted();
             return JSON.stringify(result);
           }
@@ -303,4 +306,109 @@ test("simulated swipes deliver a touch path without a Touch constructor", async 
   assert.deepEqual(path.at(-1), ["touchend", 120, 0]);
   hit = null;
   assert.match((await swipe()).error, /unsupported/);
+});
+
+async function observationReview(t) {
+  const { JSDOM } = await import("jsdom");
+  const review = await startReview(t);
+  const { window } = new JSDOM(
+    '<header></header><main><iframe></iframe></main><input type=password value="credential">',
+    { pretendToBeVisual: true, runScripts: "outside-only" },
+  );
+  t.after(() => window.close());
+  const { document } = window;
+  const nodes = [
+    document.querySelector("header"),
+    document.querySelector("main"),
+    document.querySelector("input"),
+  ];
+  const frame = document.querySelector("iframe");
+  frame.getBoundingClientRect = () => ({
+    x: 4.25,
+    y: 51,
+    width: 105.75,
+    height: 100,
+  });
+  const { page, action } = review;
+  page.locator = (selector) => ({
+    elementHandle: async () =>
+      nodes[Number(selector.match(/^aria-ref=e(\d+)$/)[1])] || null,
+  });
+  page.evaluate = (fn, arg) => window.eval("(" + fn + ")")(arg);
+  return {
+    ...review,
+    window,
+    nodes,
+    read: async (...args) => JSON.parse(await action(...args)),
+  };
+}
+
+test("measure shares one viewport sample and scopes embedded media to a snapshot ref", async (t) => {
+  const { read, nodes, action } = await observationReview(t);
+  nodes[2].focus();
+  const sample = await read("measure", "e0", "e1:media", "e2", "e99");
+  assert.ok(sample.timestampMs > 1e12);
+  assert.equal(sample.scrollY, 0);
+  assert.equal(sample.targets["e1:media"].x, 4.25);
+  assert.equal(sample.targets["e1:media"].width, 105.75);
+  assert.equal(sample.targets.e2.focused, true);
+  assert.equal(sample.targets.e99.state, "stale");
+  await assert.rejects(action("measure", "e1:body"), /target/);
+});
+
+test("recording retains intermediate positions and lost nodes across navigation", async (t) => {
+  const { window, page, nodes, read } = await observationReview(t);
+  page.exposeBinding = async (name, fn) => {
+    window[name] = (data) => fn({ page }, data);
+  };
+  let y = 0;
+  nodes[0].getBoundingClientRect = () => ({ x: 0, y, width: 100, height: 50 });
+  await read("observe-start", "e0");
+  y = -25;
+  await new Promise((resolve) => window.requestAnimationFrame(resolve));
+  assert.equal((await read("observe-summary")).extremes.e0.minY, -25);
+  nodes[0].remove();
+  window.dispatchEvent(new window.Event("pagehide"));
+  const result = await read("observe-stop");
+  assert.equal(result.reason, "document changed");
+  assert.equal(result.samples[0].targets.e0.y, 0);
+  assert.equal(result.samples.at(-1).targets.e0.state, "detached");
+});
+
+test("wait returns the last sample on timeout and never treats stale as hidden", async (t) => {
+  const { read, nodes } = await observationReview(t);
+  nodes[2].focus();
+  assert.equal((await read("focus")).tag, "input");
+  assert.equal(
+    (await read("wait-for", "e2", "visible", "30")).result,
+    "timeout",
+  );
+  assert.equal((await read("wait-for", "e99", "hidden")).result, "stale");
+});
+
+test("diagnostics retain only event categories and outcomes across navigation", async (t) => {
+  const { page, read, action } = await observationReview(t);
+  const { EventEmitter } = await import("node:events");
+  const emitter = new EventEmitter();
+  page.on = emitter.on.bind(emitter);
+  page.off = emitter.off.bind(emitter);
+  const secret = "Bearer credential Cookie password payload";
+  await assert.rejects(action("trace-start", "raw"), /authentication/);
+  await read("console-start");
+  await read("trace-start");
+  emitter.emit("console", { type: () => "error", text: () => secret });
+  emitter.emit("response", {
+    url: () => secret,
+    status: () => 401,
+    headers: () => ({ cookie: secret }),
+  });
+  emitter.emit("framenavigated", { url: () => secret });
+  const trace = await read("trace-stop");
+  assert.equal(trace.events.find((x) => x.type === "response").status, 401);
+  assert.doesNotMatch(
+    JSON.stringify(trace),
+    /credential|Cookie|password|payload/,
+  );
+  assert.equal((await read("console-stop")).events[0].type, "error");
+  assert.equal(emitter.listenerCount("console"), 0);
 });

@@ -1,0 +1,305 @@
+export function observationProgram([action, ...args]) {
+  if (/^(console|trace)-(start|stop)$/.test(action)) {
+    if (args.length)
+      throw Error(
+        "Only metadata capture is supported. Raw traces can expose authentication state.",
+      );
+    return `async page => (${diagnostics})(page,${JSON.stringify(action)})`;
+  }
+  if (
+    ![
+      "measure",
+      "observe-start",
+      "observe-summary",
+      "observe-stop",
+      "focus",
+      "wait-for",
+    ].includes(action)
+  )
+    return;
+  const targets = ["measure", "observe-start", "wait-for"].includes(action);
+  let condition, timeout;
+  if (action === "wait-for") {
+    if (
+      args.length < 2 ||
+      args.length > 3 ||
+      !["visible", "hidden", "stable"].includes(args[1]) ||
+      !/^([1-9]\d{0,2}|[1-4]\d{3}|5000)$/.test(args[2] ?? "2000")
+    )
+      throw Error("Use wait-for target visible|hidden|stable [1-5000 ms]");
+    [, condition, timeout = "2000"] = args;
+    args.length = 1;
+  }
+  if (
+    (targets ? !args.length || args.length > 6 : args.length) ||
+    args.some((x) => !/^e\d{1,9}(?::media(?:[1-9]\d?)?)?$/.test(x))
+  )
+    throw Error("Expected 1-6 snapshot targets like e3 or e3:media");
+  return `async page => (${run})(page,${JSON.stringify({ action, refs: args, condition, timeout: Number(timeout) })},${inspect})`;
+}
+
+async function run(page, options, inspect) {
+  if (options.action === "observe-start") {
+    if (page.reviewMotion) throw Error("Use observe-stop first");
+    if (!page.reviewBound) {
+      await page.exposeBinding("__reviewFrame", ({ frame }, data) => {
+        if (frame && frame !== page.mainFrame()) return;
+        const recording = page.reviewMotion;
+        if (!recording || recording.reason || recording.id !== data.id) return;
+        if (data.event) {
+          if (recording.events.length < 256) recording.events.push(data.event);
+          else recording.eventsTruncated = true;
+          return;
+        }
+        if (recording.samples.length < 3602)
+          recording.samples.push(data.sample);
+        recording.reason = data.reason;
+      });
+      page.reviewBound = true;
+    }
+    options.id = Date.now();
+    page.reviewMotion = { id: options.id, samples: [], events: [] };
+  }
+  if (["observe-summary", "observe-stop"].includes(options.action)) {
+    const recording = page.reviewMotion;
+    if (!recording) throw Error("No recording on this tab");
+    const stop = options.action === "observe-stop";
+    if (!recording.reason) {
+      const present = await page
+        .evaluate((stop) => window.__reviewMotion?.(stop), stop)
+        .catch(() => false);
+      if (!present)
+        recording.reason = "document changed, last frame may be missing";
+    }
+    const { samples, events, eventsTruncated, reason } = recording;
+    const extremes = {},
+      gaps = [];
+    for (const [i, s] of samples.entries()) {
+      if (i && s.timestampMs - samples[i - 1].timestampMs > 34)
+        gaps.push({
+          at: s.timestampMs,
+          gapMs: s.timestampMs - samples[i - 1].timestampMs,
+        });
+      for (const [ref, { x, y }] of Object.entries(s.targets)) {
+        if (y === undefined) continue;
+        const e = (extremes[ref] ??= { minY: y, maxY: y, minX: x, maxX: x });
+        e.minY = Math.min(e.minY, y);
+        e.maxY = Math.max(e.maxY, y);
+        e.minX = Math.min(e.minX, x);
+        e.maxX = Math.max(e.maxX, x);
+      }
+    }
+    if (stop) delete page.reviewMotion;
+    return {
+      reason: reason || "recording",
+      events,
+      eventsTruncated,
+      gaps,
+      extremes,
+      count: samples.length,
+      baseline: samples[0],
+      final: samples.at(-1),
+      samples: stop ? samples : undefined,
+    };
+  }
+  const nodes = await Promise.all(
+    options.refs.map((ref) =>
+      page
+        .locator("aria-ref=" + ref.split(":")[0])
+        .elementHandle({ timeout: 500 })
+        .catch(() => null),
+    ),
+  );
+  try {
+    return await page.evaluate(inspect, { ...options, nodes });
+  } catch (error) {
+    if (options.action === "observe-start") delete page.reviewMotion;
+    throw error;
+  } finally {
+    await Promise.all(nodes.map((node) => node?.dispose?.().catch(() => {})));
+  }
+}
+
+function inspect({ nodes, refs, action, condition, timeout, id }) {
+  if (action === "focus") {
+    const el = document.activeElement;
+    return {
+      tag: el?.localName,
+      type: el?.type,
+      role: el?.getAttribute("role"),
+      name:
+        el?.getAttribute("aria-label") || el?.textContent?.trim().slice(0, 80),
+    };
+  }
+  const targets = nodes.map((node, i) => {
+    const [, media] = refs[i].split(":");
+    return media && node
+      ? node.querySelectorAll("img,video,iframe,canvas")[
+          Number(media.slice(5) || 1) - 1
+        ]
+      : node;
+  });
+  function bounds(node) {
+    if (!node) return { state: "stale" };
+    if (!node.isConnected) return { state: "detached" };
+    const { x, y, width, height } = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    const visible =
+      width > 0 &&
+      height > 0 &&
+      style.visibility === "visible" &&
+      style.display !== "none";
+    return {
+      state: visible ? "visible" : "hidden",
+      x,
+      y,
+      width,
+      height,
+      opacity: Number(style.opacity || 1),
+      focused: document.activeElement === node,
+    };
+  }
+  function sample() {
+    return {
+      timestampMs: performance.timeOrigin + performance.now(),
+      scrollX,
+      scrollY,
+      viewport: { width: innerWidth, height: innerHeight },
+      targets: Object.fromEntries(
+        refs.map((ref, i) => [ref, bounds(targets[i])]),
+      ),
+    };
+  }
+  if (action === "wait-for")
+    return new Promise((resolve) => {
+      let previous, last, frame;
+      const timer = setTimeout(() => finish("timeout"), timeout);
+      function finish(result) {
+        clearTimeout(timer);
+        cancelAnimationFrame(frame);
+        resolve({ result, last });
+      }
+      function poll() {
+        last = sample();
+        const { state, x, y, width, height } = last.targets[refs[0]];
+        if (["stale", "detached"].includes(state)) return finish(state);
+        const key = JSON.stringify([x, y, width, height]);
+        if (
+          state === condition ||
+          (condition === "stable" && state === "visible" && previous === key)
+        )
+          return finish(condition);
+        previous = state === "visible" ? key : null;
+        frame = requestAnimationFrame(poll);
+      }
+      poll();
+    });
+  if (action === "measure") return sample();
+  const controller = new AbortController();
+  const options = { capture: true, passive: true, signal: controller.signal };
+  let frame,
+    count = 0;
+  const timer = setTimeout(() => finish("timeout"), 30000);
+  function finish(reason) {
+    controller.abort();
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    delete window.__reviewMotion;
+    return window.__reviewFrame({ id, reason, sample: sample() });
+  }
+  window.__reviewMotion = async (stop) => {
+    if (stop) await finish("stopped");
+    return true;
+  };
+  window.addEventListener(
+    "pagehide",
+    () => finish("document changed"),
+    options,
+  );
+  for (const type of [
+    "wheel",
+    "keydown",
+    "keyup",
+    "pointerdown",
+    "pointerup",
+    "click",
+    "touchstart",
+    "touchend",
+    "scroll",
+  ]) {
+    window.addEventListener(
+      type,
+      () =>
+        window.__reviewFrame({
+          id,
+          event: {
+            type,
+            timestampMs: performance.timeOrigin + performance.now(),
+          },
+        }),
+      options,
+    );
+  }
+  function tick() {
+    if (++count >= 3600) return finish("truncated");
+    window.__reviewFrame({ id, sample: sample() });
+    frame = requestAnimationFrame(tick);
+  }
+  const baseline = sample();
+  frame = requestAnimationFrame(tick);
+  return Promise.resolve(window.__reviewFrame({ id, sample: baseline })).then(
+    () => baseline,
+  );
+}
+
+// Keep diagnostics in the Playwright process, outside the document. Never
+// serialize a message, request, URL, header, stack, DOM snapshot or body.
+function diagnostics(page, action) {
+  const [kind, operation] = action.split("-");
+  const key = "review-" + kind;
+  if (operation === "stop") {
+    const capture = page[key];
+    if (!capture) throw Error("No active " + kind + " on this tab");
+    capture.finish("stopped");
+    delete page[key];
+    return capture.result;
+  }
+  if (page[key]) throw Error("Stop the previous " + kind + " first");
+  const result = { startedMs: Date.now(), events: [] };
+  const listeners = [];
+  function listen(name, listener) {
+    page.on(name, listener);
+    listeners.push([name, listener]);
+  }
+  function add(type, status) {
+    result.events.push({ timestampMs: Date.now(), type, status });
+    if (result.events.length === 512) finish("truncated");
+  }
+  function finish(reason) {
+    if (result.reason) return;
+    clearTimeout(timer);
+    for (const [name, fn] of listeners) page.off(name, fn);
+    result.reason = reason;
+    result.finishedMs = Date.now();
+  }
+  const timer = setTimeout(() => finish("timeout"), 30000);
+  page[key] = { finish, result };
+  listen("console", (msg) => {
+    const type = msg.type();
+    if (["error", "warning"].includes(type)) add(type);
+  });
+  listen("pageerror", () => add("pageerror"));
+  if (kind === "trace") {
+    for (const name of [
+      "framenavigated",
+      "load",
+      "request",
+      "requestfailed",
+      "requestfinished",
+    ])
+      listen(name, () => add(name));
+    listen("response", (response) => add("response", response.status()));
+  }
+  listen("close", () => finish("closed"));
+  return result;
+}

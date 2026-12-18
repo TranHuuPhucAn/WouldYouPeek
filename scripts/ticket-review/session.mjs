@@ -4,6 +4,7 @@ import { serveBrowserActions } from "./control.mjs";
 import { TEST_APP_ORIGIN } from "../local-target.mjs";
 import { parseTicketPages } from "./scope.mjs";
 import { parseInputs, inputProgram } from "./inputs.mjs";
+import { observationProgram } from "./observation.mjs";
 
 const image = "wyp-review-cli:0.1.25";
 const commands = new Set([
@@ -182,6 +183,8 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
     );
 
   async function execute(args) {
+    const program = observationProgram(args);
+    if (program) return (await cli("--raw", "run-code", program)).trim();
     const steps = parseInputs(args);
     if (steps) {
       const output = await dispatch(steps);
@@ -246,6 +249,12 @@ async function interact({ browser, docker, target, env, pages, signal, run }) {
         `node scripts/playwright-ticket.mjs ${target.runId} <action> [arguments...]`,
       );
       console.log("Commands:", [...commands, "sign-in", "done"].join(", "));
+      console.log(
+        "measure | observe-start with 1–6 refs (e2 e3:media or e3:media2). observe-summary | observe-stop. Up to 30 s, 3600 frames, 256 events. Check gaps and lost targets. focus | wait-for ref visible|hidden|stable [1–5000 ms].",
+      );
+      console.log(
+        "console-start | console-stop | trace-start | trace-stop. Metadata only, 30 s or 512 events. Raw traces risk authentication leaks. Stop on the same tab before closing.",
+      );
       console.log(
         "mousemove x y | mousedown/up [left|middle|right] (mousedown, mouseup) | drag x y endX endY | mousewheel dx dy | keydown/keyup key | tap x y (emulated touch) | swipe x y endX endY (simulated DOM touch) | wait ms",
       );
