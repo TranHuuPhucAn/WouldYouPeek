@@ -11,6 +11,7 @@ import { DecisionPanel } from "@/components/challenge/DecisionPanel";
 import { FeedbackPanel } from "@/components/challenge/FeedbackPanel";
 import { ResultsPanel } from "@/components/challenge/ResultsPanel";
 import { ScenarioHeader } from "@/components/challenge/ScenarioHeader";
+import { ScenarioInformation } from "@/components/challenge/ScenarioInformation";
 import { ScenarioContext } from "@/components/challenge/ScenarioContext";
 import { ScenarioPlayback } from "@/components/challenge/ScenarioPlayback";
 import { ScenarioStage } from "@/components/challenge/ScenarioStage";
@@ -129,6 +130,7 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
         decision={
           state.phase === "decision" && (
             <DecisionPanel
+              information={<ScenarioInformation challenge={challenge} />}
               question={challenge.question}
               options={challenge.options}
               selectedOptionId={state.selectedOptionId}
@@ -152,6 +154,7 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
           showResults &&
           answer && (
             <ResultsPanel
+              information={<ScenarioInformation challenge={challenge} />}
               options={challenge.options}
               answer={answer}
               onContinue={showAnalysis}
@@ -179,7 +182,9 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
           onReadAnalysis={showAnalysis}
         />
       </ScenarioStage>
-      <ScenarioContext challenge={challenge} />
+      {state.phase !== "decision" && !showResults && (
+        <ScenarioContext challenge={challenge} />
+      )}
       {state.phase === "review" && answer && (
         <>
           {presentation.analysisVisible && (

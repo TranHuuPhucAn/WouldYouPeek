@@ -741,6 +741,7 @@ export async function checkPlaybackSmoke(
       {
         width: 1440,
         preview: true,
+        longOptions: true,
         lockInPage: false,
         switchTabs: source === "youtube",
       },
@@ -923,7 +924,7 @@ export async function checkPlaybackSmoke(
           getComputedStyle(card.querySelector(".radio-mark"), "::after").borderRightWidth === "2px";
       })()`),
       );
-      const cards = width === 1440 && !preview;
+      const cards = width === 1440;
       if (cards || width === 1024) {
         const frame =
           source === "upload"
@@ -1051,6 +1052,7 @@ export async function checkPlaybackSmoke(
       await key("Enter", 13);
       await until("!findButton('Lock in your call')", "Replay started");
       await until(clearPicture, "Visible replay");
+      assert(await evaluate(context));
       assert(
         await evaluate("document.activeElement.matches('.recorded-stage')"),
         "Keyboard focus returns to the player during replay",
@@ -1201,7 +1203,7 @@ export async function checkPlaybackSmoke(
         await click("Fullscreen");
         await until("!!document.fullscreenElement", "Fullscreen Results");
       }
-      if ((width === 1440 && !preview) || (width === 390 && preview)) {
+      if (cards || (width === 390 && preview)) {
         if (cards) {
           await checkInformation(source, false);
           await click("Situation");
@@ -1222,6 +1224,7 @@ export async function checkPlaybackSmoke(
           "!!document.fullscreenElement?.querySelector('.results-panel')",
           "Results return in fullscreen",
         );
+        await checkPanel("results");
         assert(
           await evaluate(
             "document.querySelector('.results-panel li').textContent.includes('You')",
@@ -1264,8 +1267,8 @@ export async function checkPlaybackSmoke(
         })()`,
         "Debrief scroll",
       );
-      if (preview) continue;
       assert(await evaluate(context));
+      if (preview) continue;
       assert(
         await evaluate(
           "!!findButton('Next scenario') && document.querySelector('.scenario-debrief details[open] .option-feedback') !== null",
