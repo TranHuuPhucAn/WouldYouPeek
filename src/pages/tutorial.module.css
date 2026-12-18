@@ -24,17 +24,34 @@
 .opening {
   width: min(100%, 455px);
 }
-.paused {
+.playback {
   margin-inline: auto;
+  width: min(100%, max(30rem, calc((100svh - 204px) * 1.7778)));
+}
+.playback[data-stop="3"] {
   width: min(100%, max(30rem, calc((100svh - 460px) * 1.7778)));
 }
-.paused :global(.recorded-stage) {
+.playback :global(.recorded-stage:not(:fullscreen)) {
   margin-inline: 0;
 }
-.paused :global(.media-caption) {
+.media {
+  display: contents;
+}
+.playback :global(.media-caption) {
   display: none;
 }
-.paused :global(.scenario-screen)::after {
+@container (width < 36rem) {
+  .playback :global(.video-controls) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.playback :global(.scenario-screen) {
+  grid-template-areas:
+    "heading heading" "picture picture" "controls actions"
+    "guide guide" "panel panel" "caption caption";
+}
+.playback[data-stop="3"] :global(.scenario-screen)::after {
   content: "";
   grid-row: controls;
   grid-column: 1 / -1;
@@ -77,14 +94,77 @@
   border-bottom: 0;
   border-top-color: #fff4e8;
 }
-.paused .guide {
+.playback .guide {
+  grid-area: guide;
   margin: 22px auto 0;
   width: min(100%, 440px);
+  scroll-margin-top: 76px;
 }
-.paused .guide::after {
+.playback:is([data-stop="3"], [data-stop="4"]) .guide::after {
   top: -10px;
   bottom: auto;
   transform: rotate(180deg);
+}
+.playback[data-stop="4"] .guide {
+  margin-right: 0;
+}
+.playback[data-stop="4"] .guide::after {
+  left: auto;
+  right: 70px;
+}
+.playback[data-stop="4"] :global(.scenario-player-actions button:first-child),
+.playback:is([data-stop="5"], [data-stop="6"]) :global(.scenario-panel) {
+  z-index: 2;
+  animation-fill-mode: backwards;
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 2px var(--coral),
+    0 0 0 200vmax #0009;
+}
+.playback:is([data-stop="5"], [data-stop="6"]) .guide {
+  z-index: 3;
+  margin-block: 22px;
+}
+.playback:is([data-stop="5"], [data-stop="6"])
+  :global(.scenario-player-actions button:first-child) {
+  z-index: 3;
+  outline: 1px solid var(--mint);
+  border-radius: 8px;
+}
+.playback :global(.scenario-player-actions button:focus-visible) {
+  outline: 3px solid var(--mint);
+  outline-offset: 3px;
+}
+@media (min-width: 900px) {
+  @container (width > 44rem) {
+    .playback:is([data-stop="5"], [data-stop="6"]) :global(.scenario-screen) {
+      --choices: clamp(20rem, 40%, 32rem);
+    }
+    .playback:is([data-stop="5"], [data-stop="6"]) :global(.scenario-panel) {
+      width: var(--choices);
+      margin-inline-end: 0;
+    }
+    .playback:is([data-stop="5"], [data-stop="6"]) .guide {
+      grid-area: picture;
+      align-self: center;
+      margin: 0 calc(var(--choices) + 22px) 0 auto;
+      width: min(360px, calc(100% - var(--choices) - 44px));
+    }
+    .playback:is([data-stop="5"], [data-stop="6"]) .guide::after {
+      bottom: 50%;
+      left: auto;
+      right: -15px;
+      transform: rotate(-90deg);
+    }
+  }
+  @container (width <= 44rem) {
+    .playback :global(.scenario-panel) {
+      grid-area: panel;
+      width: 100%;
+      margin: 0;
+      contain: none;
+    }
+  }
 }
 .guide button {
   margin-top: 12px;

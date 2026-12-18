@@ -5,6 +5,8 @@ import { ScenarioHeader } from "@/components/challenge/ScenarioHeader";
 import { ScenarioPlayback } from "@/components/challenge/ScenarioPlayback";
 import { ScenarioStage } from "@/components/challenge/ScenarioStage";
 import { ScenarioCardButton } from "@/components/library/ScenarioCard";
+import { DecisionPanel } from "@/components/challenge/DecisionPanel";
+import { isCurrentPlaybackEvent } from "@/lib/video/playback-events";
 import type { AuthoredChallenge } from "@/server/challenges/data";
 import fixtures from "../../supabase/fixtures/demo-scenarios.json";
 import styles from "./tutorial.module.css";
@@ -27,7 +29,17 @@ export default function Tutorial({
   indexable,
   challenge,
 }: ReturnType<typeof getStaticProps>["props"]) {
-  const [stop, setStop] = useState(1);
+  const [stop, setStop] = useState<number | null>(1);
+  const [selection, setSelection] = useState<string | null>(null);
+  const [clip, setClip] = useState({ run: 0, after: 4 });
+  const decision = stop !== null && stop >= 4;
+  const explanation = stop === 3 || stop === 4;
+  const mode = decision ? "decision" : "setup";
+  const playbackKey = `${mode}-${clip.run}`;
+  function playSetup(after: 4 | 5 | 6) {
+    setClip(({ run }) => ({ run: run + 1, after }));
+    setStop(null);
+  }
   const [touch, setTouch] = useState(false);
   const click = touch ? "Tap" : "Click";
   useEffect(() => {
@@ -40,33 +52,74 @@ export default function Tutorial({
   }, []);
   const action = useRef<HTMLButtonElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  const playback = useRef<HTMLDivElement>(null);
+  const exitLink = useRef<HTMLAnchorElement>(null);
+  const instruction = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    action.current?.focus({ preventScroll: true });
-    (playback.current ?? action.current)?.scrollIntoView?.({
-      block: "center",
-      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-        ? "instant"
-        : "smooth",
-    });
+    function position() {
+      const deciding = stop === 5 || stop === 6;
+      const choice =
+        deciding &&
+        stage.current?.querySelector<HTMLInputElement>(
+          stop === 6 ? "input[type=radio]:checked" : "input[type=radio]",
+        );
+      const target = choice || action.current || stage.current;
+      target?.focus({ preventScroll: true });
+      const besidePanel = deciding && stage.current?.dataset.overlay;
+      const anchor =
+        stop === null || besidePanel
+          ? stage.current?.querySelector(".scenario-screen")
+          : (instruction.current ?? target);
+      anchor?.scrollIntoView?.({
+        block: deciding && !besidePanel ? "start" : "center",
+        behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")
+          .matches
+          ? "instant"
+          : "smooth",
+      });
+    }
+    position();
+    document.addEventListener("fullscreenchange", position);
+    return () => document.removeEventListener("fullscreenchange", position);
   }, [stop]);
 
+  const exit = (
+    <Link ref={exitLink} className={styles.exit} href="/">
+      Exit tutorial
+    </Link>
+  );
   return (
     <main
       className={styles.tutorial}
       lang="en"
       onClickCapture={(event) => {
         if (
-          stop === 3 ||
           !(event.target instanceof Element) ||
-          event.target.closest("a") ||
-          action.current?.contains(event.target)
+          exitLink.current?.contains(event.target)
         )
           return;
+        if (explanation) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (stop === 3) playSetup(4);
+          else setStop(5);
+          return;
+        }
+        if (stop === null || action.current?.contains(event.target)) return;
+        if (
+          (stop === 5 || stop === 6) &&
+          event.target.closest(
+            ".option-card, .decision-footer button:enabled, .scenario-player-actions button:enabled",
+          )
+        )
+          return;
+        event.preventDefault();
+        event.stopPropagation();
         const still = window.matchMedia?.(
           "(prefers-reduced-motion: reduce)",
         ).matches;
-        action.current?.animate?.(
+        (
+          action.current ?? stage.current?.querySelector(".scenario-panel")
+        )?.animate?.(
           {
             outline: "3px solid #fff4e8",
             outlineOffset: still ? "5px" : ["3px", "10px", "3px"],
@@ -79,9 +132,7 @@ export default function Tutorial({
         <title>Tutorial · Would You Peek?</title>
         {!indexable && <meta name="robots" content="noindex,nofollow" />}
       </Head>
-      <Link className={styles.exit} href="/">
-        Exit tutorial
-      </Link>
+      {(stop === 1 || stop === 2) && exit}
       {stop === 1 ? (
         <div className={styles.opening}>
           <div className={styles.guide} id="instruction" aria-live="polite">
@@ -108,7 +159,7 @@ export default function Tutorial({
         </div>
       ) : (
         <div className="scenario-player">
-          <ScenarioHeader challenge={challenge} phase="setup" preview />
+          <ScenarioHeader challenge={challenge} phase={mode} preview />
           {stop === 2 ? (
             <div className={styles.preview}>
               <div className={styles.guide} id="instruction" aria-live="polite">
@@ -133,46 +184,117 @@ export default function Tutorial({
               </button>
             </div>
           ) : (
-            <div className={styles.paused} ref={playback}>
-              <div inert>
-                <ScenarioStage
-                  stageRef={stage}
-                  source={challenge.setup.kind}
-                  onReplay={() => {}}
-                >
+            <div className={styles.playback} data-stop={stop}>
+              <ScenarioStage
+                stageRef={stage}
+                source={challenge.setup.kind}
+                controlsInert={explanation}
+                fullscreenDisabled={decision}
+                decision={
+                  decision && (
+                    <DecisionPanel
+                      question={challenge.question}
+                      options={challenge.options}
+                      selectedOptionId={selection}
+                      pending={false}
+                      error={null}
+                      onSelect={(id) => {
+                        if (stop !== 5 && stop !== 6) return;
+                        setSelection(id);
+                        setStop(6);
+                      }}
+                      onSubmit={stop === 5 || stop === 6 ? () => {} : undefined}
+                    />
+                  )
+                }
+                onReplay={() => {
+                  if (stop === 5 || stop === 6) playSetup(stop);
+                }}
+                overlayContent={
+                  <>
+                    {exit}
+                    {stop !== null && (
+                      <div
+                        ref={instruction}
+                        className={styles.guide}
+                        aria-live="polite"
+                      >
+                        <div id="instruction">
+                          <span className={styles.count}>{stop} of 13</span>
+                          {stop === 3 ? (
+                            <>
+                              <h1>You're in control</h1>
+                              <p>
+                                Here you can adjust the volume, pause the video
+                                or enter fullscreen.
+                              </p>
+                              <p>
+                                Pay attention to what's happening. You'll soon
+                                have to make a decision!
+                              </p>
+                            </>
+                          ) : stop === 4 ? (
+                            <>
+                              <h1>Missed something?</h1>
+                              <p>
+                                You can replay the footage as many times as you
+                                need before making your decision.
+                              </p>
+                            </>
+                          ) : stop === 5 ? (
+                            <>
+                              <h1>What would you do?</h1>
+                              <p>
+                                Put yourself in TenZ's shoes. Read the situation
+                                and choose what you would do next.
+                              </p>
+                              <p>{click} on an answer to select it.</p>
+                            </>
+                          ) : (
+                            <>
+                              <h1>Happy with your decision?</h1>
+                              <p>You can still change your answer.</p>
+                              <p>
+                                {click} <strong>Lock in your call</strong> to
+                                see what TenZ did.
+                              </p>
+                            </>
+                          )}
+                        </div>
+                        {explanation && (
+                          <button
+                            ref={action}
+                            type="button"
+                            aria-describedby="instruction"
+                          >
+                            {touch ? "Tap" : "Left-click"} anywhere to continue
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </>
+                }
+              >
+                <div className={styles.media} inert={stop !== null}>
                   <ScenarioPlayback
                     challenge={challenge}
-                    mode="setup"
+                    mode={mode}
                     analysisVisible={false}
-                    playbackKey="opening"
-                    autoplay={false}
-                    holdSetupStart
-                    onPlaybackEvent={() => {}}
+                    playbackKey={playbackKey}
+                    autoplay={stop === null}
+                    holdSetupStart={stop === 3}
+                    onPlaybackEvent={(event) => {
+                      if (
+                        stop === null &&
+                        event.type === "complete" &&
+                        isCurrentPlaybackEvent(event, { playbackKey, mode })
+                      )
+                        setStop(clip.after);
+                    }}
                     onReadAnalysis={() => {}}
                   />
-                </ScenarioStage>
-              </div>
-              <div className={styles.guide} aria-live="polite">
-                <div id="instruction">
-                  <span className={styles.count}>3 of 13</span>
-                  <h1>You're in control</h1>
-                  <p>
-                    Here you can adjust the volume, pause the video or enter
-                    fullscreen.
-                  </p>
-                  <p>
-                    Pay attention to what's happening. You'll soon have to make
-                    a decision!
-                  </p>
                 </div>
-                <button
-                  ref={action}
-                  type="button"
-                  aria-describedby="instruction"
-                >
-                  {touch ? "Tap" : "Left-click"} anywhere to continue
-                </button>
-              </div>
+              </ScenarioStage>
             </div>
           )}
           <section className="scenario-context" aria-label="The situation">

@@ -16,6 +16,9 @@ export function ScenarioStage({
   results,
   onReplay,
   replayDisabled = false,
+  controlsInert = false,
+  fullscreenDisabled = false,
+  overlayContent,
   children,
 }: {
   stageRef: RefObject<HTMLDivElement | null>;
@@ -24,6 +27,9 @@ export function ScenarioStage({
   results?: ReactNode;
   onReplay: () => void;
   replayDisabled?: boolean;
+  controlsInert?: boolean;
+  fullscreenDisabled?: boolean;
+  overlayContent?: ReactNode;
   children: ReactNode;
 }) {
   const [fullscreen, setFullscreen] = useState(false);
@@ -127,7 +133,7 @@ export function ScenarioStage({
         {closing && overlay && source === "youtube"
           ? closing.playback
           : children}
-        <div className="scenario-player-actions">
+        <div className="scenario-player-actions" inert={controlsInert}>
           {(decision || results) && (
             <button
               type="button"
@@ -157,6 +163,7 @@ export function ScenarioStage({
           <button
             type="button"
             aria-label={label}
+            disabled={fullscreenDisabled}
             onClick={toggleFullscreen}
           >
             <svg
@@ -181,10 +188,11 @@ export function ScenarioStage({
         </div>
         {error && <p role="alert">{error}</p>}
         {(decision || results || closing) && (
-          <div className="scenario-panel" inert={!!closing}>
+          <div className="scenario-panel" inert={!!closing || controlsInert}>
             {decision || results || closing?.panel}
           </div>
         )}
+        {overlayContent}
       </div>
     </div>
   );

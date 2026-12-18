@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type {
   VideoBounds,
   YouTubeApi,
@@ -170,5 +170,146 @@ it("starts without saved play and holds the Setup at its opening frame while the
   expect(player.getCurrentTime()).toBe(1705);
   expect(screen.getByText("3 of 13")).toBeVisible();
   expect(screen.queryByRole("radio")).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+});
+
+async function openPlayback() {
+  const ready = installYouTube();
+  const user = userEvent.setup();
+  visit();
+  await user.click(screen.getByRole("button", { name: title }));
+  await user.click(screen.getByRole("button", { name: "Start Scenario" }));
+  const player = await ready();
+  act(() => player.change(1, 1705));
+  return { user, player };
+}
+
+it("consumes the explanation click over fullscreen and waits for the Decision Point", async () => {
+  const { user, player } = await openPlayback();
+  fireEvent.scroll(window);
+  expect(screen.getByText("3 of 13")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Fullscreen" }));
+  expect(screen.queryByText(/anywhere to continue/)).toBeNull();
+  expect(screen.queryByText(/fullscreen is unavailable/i)).toBeNull();
+  expect(player.isMuted()).toBe(false);
+  expect(screen.getByRole("link", { name: "Exit tutorial" })).toBeVisible();
+  act(() => player.change(1, 1707));
+  await user.click(screen.getByRole("button", { name: "Pause video" }));
+  expect(player.getPlayerState()).toBe(2);
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.queryByText("Skip the video")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Play setup" }));
+  act(() => player.change(1, 1712.8));
+  expect(player.getPlayerState()).toBe(2);
+  expect(screen.getByText("4 of 13")).toBeVisible();
+  expect(screen.getByText("Missed something?")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Left-click anywhere to continue" }),
+  ).toHaveFocus();
+});
+
+async function reachDecisionPoint() {
+  const visit = await openPlayback();
+  await visit.user.keyboard("{Enter}");
+  act(() => visit.player.change(1, 1712.8));
+  return visit;
+}
+
+it("tapping Replay setup at the explanation shows the original question without replay or spoilers", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(pointer: coarse)",
+  }));
+  const { user, player } = await reachDecisionPoint();
+  fireEvent.scroll(window);
+  expect(
+    screen.getByRole("button", { name: "Tap anywhere to continue" }),
+  ).toHaveFocus();
+  await user.click(screen.getByRole("button", { name: "Replay setup" }));
+  expect(screen.getByText("5 of 13")).toBeVisible();
+  expect(screen.getByText("Tap on an answer to select it.")).toBeVisible();
+  expect(player.getPlayerState()).toBe(2);
+  expect(
+    screen.getByRole("heading", {
+      name: "You are finishing your reload while your team takes A. What do you do next?",
+    }),
+  ).toBeVisible();
+  const options = screen.getAllByRole("radio");
+  expect(options).toHaveLength(3);
+  expect(options[0]).toHaveAccessibleName(
+    "Throw Meddle toward site cover, then ready the rifle",
+  );
+  expect(options[1]).toHaveAccessibleName(
+    "Keep the rifle ready and cover the next contact",
+  );
+  expect(options[2]).toHaveAccessibleName(
+    "Advance with a teammate and retain Meddle",
+  );
+  expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Lock in your call" }),
+  ).toBeDisabled();
+  expect(screen.queryByText(/Defensible|Results|^Pro$/)).toBeNull();
+});
+
+it("lets a player choose and reconsider every answer without submitting or saving", async () => {
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  const { user, player } = await reachDecisionPoint();
+  await user.keyboard(" ");
+  const options = screen.getAllByRole("radio");
+  expect(options[0]).toHaveFocus();
+  await user.click(screen.getByRole("heading", { name: title }));
+  expect(screen.getByText("5 of 13")).toBeVisible();
+  for (const index of [1, 0, 2]) {
+    await user.click(options[index]);
+    expect(screen.getByText("6 of 13")).toBeVisible();
+    expect(screen.getByRole("radio", { checked: true })).toBe(options[index]);
+    expect(
+      screen.getByRole("button", { name: "Lock in your call" }),
+    ).toBeEnabled();
+  }
+  await user.keyboard("{ArrowUp}");
+  expect(options[1]).toBeChecked();
+  await user.click(screen.getByText("Happy with your decision?"));
+  expect(screen.getByText("6 of 13")).toBeVisible();
+  expect(screen.queryByText(/Defensible|Results|^Pro$/)).toBeNull();
+  expect(player.getPlayerState()).toBe(2);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("returns from every Setup replay to the same decision and restores keyboard focus", async () => {
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  const { user, player } = await reachDecisionPoint();
+  await user.keyboard("{Enter}");
+  for (const stop of [5, 6]) {
+    if (stop === 6) await user.keyboard("{ArrowDown}");
+    for (let replay = 0; replay < 2; replay++) {
+      await user.tab({ shift: true });
+      expect(
+        screen.getByRole("button", { name: "Replay setup" }),
+      ).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(player.getCurrentTime()).toBe(1705);
+      act(() => player.change(1, 1709));
+      expect(screen.queryByText(/of 13/)).toBeNull();
+      expect(screen.queryByRole("radio")).toBeNull();
+      act(() => player.change(0, 1713));
+      expect(screen.getByText(`${stop} of 13`)).toBeVisible();
+      expect(screen.queryByText("Missed something?")).toBeNull();
+      if (stop === 5) {
+        expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+        expect(screen.getAllByRole("radio")[0]).toHaveFocus();
+      } else {
+        expect(
+          screen.getByRole("radio", { checked: true }),
+        ).toHaveAccessibleName(/Keep the rifle ready/);
+        expect(screen.getByRole("radio", { checked: true })).toHaveFocus();
+        expect(
+          screen.getByRole("button", { name: "Lock in your call" }),
+        ).toBeEnabled();
+      }
+    }
+  }
   expect(request).not.toHaveBeenCalled();
 });
