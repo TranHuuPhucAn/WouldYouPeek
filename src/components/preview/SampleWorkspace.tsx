@@ -36,6 +36,7 @@ type View =
   | "history"
   | "resume";
 export default function SampleWorkspace(props: {
+  reviewScenarioId?: string;
   view: View;
   id?: string;
   query?: string;
@@ -65,12 +66,14 @@ function Resume({ href }: { href: string }) {
   return <Link href={href}>Continue →</Link>;
 }
 function SampleContent({
+  reviewScenarioId,
   state,
   view,
   id = "",
   query = "",
 }: {
   state: SampleState;
+  reviewScenarioId?: string;
   view: View;
   id?: string;
   query?: string;
@@ -109,6 +112,8 @@ function SampleContent({
       if (Object.hasOwn(state.runs, id))
         return (
           <ChallengePlayer
+            key={reviewScenarioId}
+            reviewScenarioId={reviewScenarioId}
             initialSession={state.runs[id].session}
             viewer={viewer}
           />

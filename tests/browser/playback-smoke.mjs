@@ -984,6 +984,7 @@ export async function checkPlaybackSmoke(
           ? "document.querySelector('video')?.currentTime"
           : "window.fixturePlayer?.getCurrentTime()";
       const decisionFrame = await evaluate(position);
+      const visibleDebrief = `document.querySelector('[aria-label="Answer feedback"]')?.checkVisibility({ visibilityProperty: true })`;
       if (preview && exerciseCards) {
         await evaluate(
           "findButton('Switch scenario').focus({preventScroll:true})",
@@ -1372,7 +1373,7 @@ export async function checkPlaybackSmoke(
         await checkPanel("results");
         assert(
           await evaluate(
-            "document.querySelector('.results-panel li').textContent.includes('You') && !findButton('Continue').disabled && !document.querySelector('.scenario-debrief')",
+            `findButton('Continue').closest('section').querySelector('li').innerText.includes('You') && !findButton('Continue').disabled && !${visibleDebrief}`,
           ),
         );
         assert.equal(await evaluate("window.answerRequests"), preview ? 0 : 1);
@@ -1433,7 +1434,12 @@ export async function checkPlaybackSmoke(
           "getComputedStyle(beforeContinue.button).backgroundColor !== beforeContinue.color",
           "Continue dims",
         );
-        await click("Situation");
+        await until(
+          "!!scrollToHitTarget(findButton('Situation'))",
+          "Situation reachable after Continue",
+        );
+        await evaluate("findButton('Situation').focus()");
+        await key("Enter", 13);
         await until(situationPinned, "Pinned after Continue");
         await key("Escape", 27);
         await until(closed, "Dismissed after Continue");
@@ -1444,7 +1450,7 @@ export async function checkPlaybackSmoke(
         ),
       );
       await click("Watch setup");
-      assert(await evaluate("!!document.querySelector('.scenario-debrief')"));
+      assert(await evaluate(visibleDebrief));
       await click("Watch continuation");
       await until(
         `findButton("Continue")?.disabled && ${pausedAtEnd}`,
@@ -1452,13 +1458,11 @@ export async function checkPlaybackSmoke(
         12000,
       );
       assert(
-        await evaluate(
-          "!!document.querySelector('.scenario-debrief') && window.answerRequests === 1",
-        ),
+        await evaluate(`${visibleDebrief} && window.answerRequests === 1`),
       );
       await navigate(url + "&saved=1");
       await until(
-        "!!document.querySelector('.scenario-debrief') && !!findButton('Watch setup') && findButton('Continue')?.disabled && !!findButton('Situation')",
+        `${visibleDebrief} && !!findButton('Watch setup') && findButton('Continue')?.disabled && !!findButton('Situation')`,
         "Saved Debrief",
       );
       const paused =

@@ -417,48 +417,51 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
   expect(document.querySelectorAll("details.recap-card")).toHaveLength(3);
 });
 
-it("opens a saved recording at Results and keeps the same Debrief through both rewatches", async () => {
-  provider.instances.length = 0;
-  const saved = snapshot();
+function recordedReview(saved = snapshot("review")) {
   const challenge = getChallenge(listChallenges()[0].id);
-  saved.phase = "review";
   saved.items[0].challenge = challenge;
   saved.items[0].answer = {
     id: "44444444-4444-4444-8444-444444444441",
     answeredAt: viewer.createdAt,
     result: submitAnswer(challenge.id, { optionId: "cover-contact" }),
   };
+  return saved;
+}
+
+it("opens a saved recording at Results and keeps the same Debrief through both rewatches", async () => {
+  provider.instances.length = 0;
+  const saved = recordedReview();
   const user = userEvent.setup();
   render(<ChallengePlayer initialSession={saved} viewer={viewer} />);
-  const feedback = screen.getByRole("region", { name: "Answer feedback" });
+  const choice = "Keep the rifle ready and cover the next contact";
+  function checkDebrief() {
+    const feedback = screen.getByRole("region", { name: "Answer feedback" });
+    expect(within(feedback).getByText(choice)).toBeVisible();
+  }
   function checkResults() {
     const results = screen.getByRole("region", { name: "Results" });
     expect(
       within(results).getByRole("button", { name: "Continue" }),
     ).toBeDisabled();
     expect(within(results).getByText("You").closest("li")).toHaveTextContent(
-      "Keep the rifle ready and cover the next contact",
+      choice,
     );
-    expect(feedback).toBeVisible();
+    checkDebrief();
   }
   checkResults();
   await screen.findByRole("region", { name: "Results backdrop" });
   await user.click(screen.getByRole("button", { name: "Watch setup" }));
-  expect(feedback).toBeVisible();
+  checkDebrief();
   await user.click(screen.getByRole("button", { name: "Watch continuation" }));
-  expect(feedback).toBeVisible();
+  checkDebrief();
   await user.click(screen.getByRole("button", { name: "Skip to results" }));
   checkResults();
 });
 
 it("reviews an earlier Playlist answer without offering to change the current item", async () => {
-  const saved = snapshot("setup", 1);
+  const saved = recordedReview(snapshot("setup", 1));
   saved.target = { kind: "playlist", playlistId: "training-playlist" };
-  const challenge = getChallenge(listChallenges()[0].id);
-  saved.items[0].challenge = challenge;
-  saved.items[0].answer!.result = submitAnswer(challenge.id, {
-    optionId: "cover-contact",
-  });
+  const { challenge } = saved.items[0];
   render(
     <ChallengePlayer
       initialSession={saved}
@@ -482,18 +485,11 @@ it("reviews an earlier Playlist answer without offering to change the current it
 async function reachRecordedDecision() {
   provider.instances.length = 0;
   const initial = snapshot();
-  const challenge = getChallenge(listChallenges()[0].id);
+  const saved = recordedReview();
+  const { challenge } = saved.items[0];
   const setup = challenge.setup;
   if (setup.kind !== "youtube") throw new Error("Expected YouTube setup");
   initial.items[0].challenge = challenge;
-  const saved = structuredClone(initial);
-  saved.phase = "review";
-  saved.revision++;
-  saved.items[0].answer = {
-    id: "44444444-4444-4444-8444-444444444441",
-    answeredAt: viewer.createdAt,
-    result: submitAnswer(challenge.id, { optionId: "cover-contact" }),
-  };
   const user = userEvent.setup();
   render(<ChallengePlayer initialSession={initial} viewer={viewer} />);
   const play = screen.getByRole("button", { name: "Play setup" });
