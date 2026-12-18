@@ -341,7 +341,9 @@ export async function checkPlaybackSmoke(
   await send("Page.addScriptToEvaluateOnNewDocument", {
     source: bootstrap,
   });
-  const context = "!!document.querySelector(\"[aria-label='The situation']\")";
+  const context = `document.body.innerText.includes(
+    JSON.parse(document.querySelector("#verification-data").textContent).session.items[0].challenge.context
+  )`;
   const grid =
     "document.querySelector('[aria-label=\"Scenario information\"]')";
   const closed = `!${grid}?.querySelector('[aria-expanded="true"]')`;

@@ -2,6 +2,8 @@
 
 import { useScenarioReplay } from "@/hooks/use-scenario-replay";
 
+const replayWarning = "Clears saved choice";
+
 export function ReplayScenario({
   viewerId,
   sessionId,
@@ -28,12 +30,12 @@ export function ReplayScenario({
         className={
           compact ? "text-button replay-compact" : "button button-secondary"
         }
-        aria-description={compact ? "Clears saved choice" : undefined}
+        aria-description={compact ? replayWarning : undefined}
         disabled={disabled || pending}
         onClick={() => void replay()}
       >
         {pending ? "Opening Setup…" : "Replay Scenario"}
-        {compact && <small aria-hidden="true">Clears saved choice</small>}
+        {compact && <small aria-hidden="true">{replayWarning}</small>}
       </button>
       {!compact && (
         <p className="quiet-note">
