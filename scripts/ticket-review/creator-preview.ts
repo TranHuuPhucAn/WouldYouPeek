@@ -8,10 +8,7 @@ import {
   uploadedContent,
   uploadReady,
 } from "../../tests/integration/helpers/videos";
-import {
-  fixtureSql,
-  sqlLiteral,
-} from "../../tests/integration/helpers/database";
+import { fixtureSql } from "../../tests/integration/helpers/database";
 import { createLocalTestClient } from "../../tests/integration/helpers/local-supabase";
 import type { TestUser } from "../../tests/integration/helpers/test-users";
 
@@ -48,10 +45,9 @@ export async function creatorPreviews(creator: TestUser) {
 
 // Auth deletion alone detaches drafts and assets. Remove their dependencies
 // while the tagged owner still identifies interrupted preparations.
-export async function resetPreviews(owner: string) {
-  const creators = `select id from auth.users where raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}`;
+export async function resetPreviews(ownerIdsSql: string) {
   const paths = fixtureSql(
-    `select object_path from private.video_assets where owner_id in (${creators})`,
+    `select object_path from private.video_assets where owner_id in (${ownerIdsSql})`,
   );
   if (paths) {
     const { error } = await createLocalTestClient("admin")
@@ -61,7 +57,7 @@ export async function resetPreviews(owner: string) {
   }
   fixtureSql(`
     begin;
-    create temporary table preview_owners on commit drop as ${creators};
+    create temporary table preview_owners on commit drop as ${ownerIdsSql};
     create temporary table preview_scenarios on commit drop as
       select id from public.scenarios where creator_id in (select id from preview_owners);
     delete from private.scenario_draft_assets where scenario_id in (select id from preview_scenarios);

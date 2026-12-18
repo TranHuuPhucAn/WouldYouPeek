@@ -87,22 +87,24 @@ async function prepare() {
   // Auth creates this admin-only tag atomically with the account. Even a crash
   // before login leaves a recoverable owner, independent of browser cookies.
   const owner = target.runId + "/" + name;
-  if (name === "creator-preview") await resetPreviews(owner);
-  else
-    fixtureSql(
-      `delete from auth.users where raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}`,
-    );
-  if (action === "reset") return;
   const tag = { review_fixture: owner };
-  const user =
-    name === "creator-preview"
-      ? await createVerifiedCreator(tag)
-      : await createVerifiedTestUser({}, tag);
-  const state = await browserState(user);
-  const details =
-    name === "creator-preview"
-      ? { drafts: await creatorPreviews(user) }
-      : await progress(user, name);
+  const owners = `select id from auth.users where raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}`;
+  let user: TestUser;
+  let state, details;
+  if (name === "creator-preview") {
+    await resetPreviews(owners);
+    if (action === "reset") return;
+    user = await createVerifiedCreator(tag);
+    state = await browserState(user);
+    details = { drafts: await creatorPreviews(user) };
+  } else {
+    fixtureSql(`delete from auth.users where id in (${owners})`);
+    if (action === "reset") return;
+    user = await createVerifiedTestUser({}, tag);
+    // Sign in before the unverified fixture revokes confirmation.
+    state = await browserState(user);
+    details = await progress(user, name);
+  }
   process.stdout.write(JSON.stringify({ state, player: user.id, ...details }));
 }
 
