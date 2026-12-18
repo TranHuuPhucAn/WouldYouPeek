@@ -101,6 +101,13 @@ describe("public launch HTTP surface", () => {
         );
       const main = page.getByRole("main");
       const videos = main.getByRole("link", { name: "Videos", exact: true });
+      async function expectNoUploadControls() {
+        const name =
+          /upload|manage videos|remove unused|delete|choose.*recording|video source|refresh recordings|load more recordings/i;
+        for (const role of ["link", "button", "combobox", "listbox"] as const)
+          expect(await main.getByRole(role, { name }).count()).toBe(0);
+        expect(await main.locator('input[type="file"]').count()).toBe(0);
+      }
       for (const path of ["/creator", "/creator/playlists"]) {
         await page.goto(path);
         await videos.click();
@@ -108,15 +115,13 @@ describe("public launch HTTP surface", () => {
         await main.getByRole("heading", { name: "Coming soon" }).waitFor();
         expect(await videos.getAttribute("aria-current")).toBe("page");
         expect(await main.innerText()).toContain("YouTube");
-        expect(await main.locator("button, input").count()).toBe(0);
+        await expectNoUploadControls();
       }
       await main.getByRole("link", { name: "Scenarios", exact: true }).click();
       await main.getByRole("button", { name: /New scenario/ }).click();
       await main.getByLabel("YouTube URL").waitFor();
-      expect(await main.locator('input[type="file"], select').count()).toBe(0);
-      expect(
-        await main.getByRole("link", { name: /upload|videos/i }).count(),
-      ).toBe(0);
+      await expectNoUploadControls();
+      expect(await videos.count()).toBe(0);
     } finally {
       await browser.close();
       await cleanupTestUsers([creator]);

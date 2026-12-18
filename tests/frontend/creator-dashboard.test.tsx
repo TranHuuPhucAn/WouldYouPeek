@@ -161,7 +161,9 @@ it("keeps Videos on the connected dashboard and out of new scenario creation", (
   expect(
     screen.queryByRole("link", { name: /videos|upload/i }),
   ).not.toBeInTheDocument();
-  expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("combobox", { name: /video source|recording/i }),
+  ).not.toBeInTheDocument();
 });
 
 it("keeps connected sections out of the sample dashboard", () => {

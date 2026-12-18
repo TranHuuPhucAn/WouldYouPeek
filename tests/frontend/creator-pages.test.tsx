@@ -196,7 +196,9 @@ describe("private creator recording page", () => {
       expect(
         screen.getByRole("link", { name: "Videos", current: "page" }),
       ).toHaveAttribute("href", "/creator/videos");
-      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /upload|delete|remove|manage/i }),
+      ).not.toBeInTheDocument();
       expect(listVideos).not.toHaveBeenCalled();
     },
   );

@@ -103,13 +103,15 @@ export function ScenarioEditor({
   const structural = [...validateDraftContent(normalized), ...inputIssues];
   const readiness = validatePublishContent(normalized);
   const issues = showIssues ? [...structural, ...readiness] : inputIssues;
+  const hasSavedUpload =
+    state.content.source.kind === "uploaded" && !!state.content.source.assetId;
   function replaceSource(url: string) {
     const { media, source } = state.content;
     const hasMarks =
       [media.startSeconds, media.decisionSeconds, media.endSeconds].some(
         (value) => value !== null,
       ) || !!(media.setupAlt || media.decisionAlt || media.revealAlt);
-    if (hasMarks || (source.kind === "uploaded" && source.assetId)) {
+    if (hasMarks || hasSavedUpload) {
       const field = source.kind === "uploaded" ? "source.kind" : "source.url";
       setPendingSource({ url, field });
       return false;
@@ -191,8 +193,7 @@ export function ScenarioEditor({
         >
           <h2 id="source-change-title">Change the source recording?</h2>
           <p id="source-change-description">
-            {state.content.source.kind === "uploaded" &&
-              state.content.source.assetId &&
+            {hasSavedUpload &&
               "Once you save, you can’t select this upload again while uploads are paused. "}
             This clears the three timestamps and media descriptions. Your
             question, choices, and analysis stay in the draft. Check them
