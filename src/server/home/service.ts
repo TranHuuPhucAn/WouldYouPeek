@@ -17,9 +17,14 @@ import { ApiError } from "@/server/http";
 import { getLibrary, getLibraryScenario } from "@/server/library/service";
 import { getPlayers } from "@/server/players/service";
 import { listPublishedPlaylists } from "@/server/playlists/service";
-import { getActiveSessionSummary, getHistory } from "@/server/training/service";
-import { HOME_LIMITS, PREFERRED_HOME_SCENARIO_ID } from "./config";
-import { toHomePlayerCard, toHomeScenarioCard } from "./projections";
+import { getActiveSessionSummary } from "@/server/training/service";
+import {
+  HOME_LIMITS,
+  PREFERRED_HOME_SCENARIO_ID,
+  homeMoments,
+  homePlayers,
+  toHomeScenarioCard,
+} from "@/lib/home/catalogue";
 
 type ReadResult<T> = PromiseSettledResult<T>;
 
@@ -54,13 +59,11 @@ function selectHomeMoments(
   featured: HomePageData["featured"],
 ): HomePageData["moments"] {
   if (library.status === "rejected") return { status: "unavailable" };
-  const featuredId = featured.status === "ready" ? featured.data?.id : null;
+  const featuredId =
+    featured.status === "ready" ? featured.data?.id : undefined;
   return {
     status: "ready",
-    data: library.value.scenarios
-      .filter((scenario) => scenario.id !== featuredId)
-      .slice(0, HOME_LIMITS.moments)
-      .map(toHomeScenarioCard),
+    data: homeMoments(library.value.scenarios, featuredId),
   };
 }
 
@@ -70,9 +73,7 @@ function selectHomePlayers(
   if (result.status === "rejected") return { status: "unavailable" };
   return {
     status: "ready",
-    data: result.value.players
-      .slice(0, HOME_LIMITS.players)
-      .map(toHomePlayerCard),
+    data: homePlayers(result.value.players),
   };
 }
 
@@ -101,14 +102,13 @@ function selectHomeResume(
 export async function getHomePageData(
   viewer: AccountUser | null,
 ): Promise<HomePageData> {
-  const [library, players, playlists, preferred, active, history] =
+  const [library, players, playlists, preferred, active] =
     await Promise.allSettled([
       getLibrary(),
       getPlayers(),
       listPublishedPlaylists(),
       loadPreferredScenario(),
       viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
-      viewer?.emailVerified ? getHistory(null, 1) : null,
     ]);
   const featured = selectFeaturedScenario(preferred, library);
   return {
@@ -116,9 +116,6 @@ export async function getHomePageData(
     moments: selectHomeMoments(library, featured),
     players: selectHomePlayers(players),
     playlists: selectHomePlaylists(playlists),
-    recommendTutorial:
-      !viewer?.emailVerified ||
-      (history.status === "fulfilled" && history.value?.sessions.length === 0),
     resume: selectHomeResume(viewer, active),
   };
 }

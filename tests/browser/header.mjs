@@ -39,6 +39,11 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
       `document.readyState === 'complete' && findButton("Start Scenario")?.checkVisibility({opacityProperty: true, visibilityProperty: true})`,
       "Preview ready",
     );
+    const library = `document.querySelector('header nav a[href="/library"]')`;
+    const menu = `document.querySelector('header button[aria-label="Menu"]')`;
+    const mobile = width === 390;
+    assert.equal(await evaluate(menu + ".checkVisibility()"), mobile);
+    assert.equal(await evaluate(library + ".checkVisibility()"), !mobile);
     await evaluate(`{
       window.slid = false;
       requestAnimationFrame(function observe() {
@@ -82,9 +87,11 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
     await until(box + ".top === 0", "Top edge reveals navigation");
     assert.equal(await evaluate("window.slid"), !reduced);
     assert.equal(await evaluate(heading), readingPosition);
-    const library = `document.querySelector('header nav a[href="/library"]')`;
+    const visibleLink = mobile
+      ? `document.querySelector('header nav a[href="/sign-in"], header nav a[href="/account"]')`
+      : library;
     const [x, y] = await evaluate(`(() => {
-      const link = ${library};
+      const link = ${visibleLink};
       const rect = link.getBoundingClientRect();
       return [rect.x + rect.width / 2, rect.y + rect.height / 2];
     })()`);
@@ -93,29 +100,29 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
     await move(x, 340);
     await move(x, y);
     await settle();
-    const overLibrary = library + '.matches(":hover")';
-    assert(await evaluate(overLibrary));
+    const overLink = visibleLink + '.matches(":hover")';
+    assert(await evaluate(overLink));
     await evaluate("window.slid = false");
     await move(60, 340);
     await until(box + ".bottom <= 0", "Leaving dismisses navigation");
     assert.equal(await evaluate("window.slid"), !reduced);
     assert.equal(await evaluate(heading), readingPosition);
 
-    async function scrollOverLibrary(message) {
+    async function scrollOverLink(message) {
       await move(x, y);
       await wheel(10, x, y);
       await settle();
-      assert(await evaluate(overLibrary), message);
+      assert(await evaluate(overLink), message);
     }
 
     await move(60, 4);
     await until(box + ".top === 0", "Hover again");
-    await scrollOverLibrary("Keep temporary navigation usable during scroll");
+    await scrollOverLink("Keep temporary navigation usable during scroll");
     await wheel(-5, x, y);
     await move(60, 340);
     await settle();
     assert.equal(await evaluate(box + ".top"), 0);
-    await scrollOverLibrary("Keep scroll-revealed navigation usable until exit");
+    await scrollOverLink("Keep scroll-revealed navigation usable until exit");
     await move(60, 340);
     await until(box + ".bottom <= 0", "Downward scroll takes effect on exit");
 
@@ -128,7 +135,7 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
     await wheel(10);
     await until(box + ".bottom <= 0", "Hidden before keyboard navigation");
     // Exercise Tab from both a hidden header and a temporary reveal.
-    if (width === 390) {
+    if (mobile) {
       await move(60, 4);
       await until(box + ".top === 0", "Temporary reveal before Tab");
     }
@@ -149,5 +156,19 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
       ));
     })()`),
     );
+    if (mobile) {
+      await key("Tab", 9);
+      assert(await evaluate(menu + " === document.activeElement"));
+      await key("Enter", 13);
+      await until(library + ".checkVisibility()", "Menu opens");
+      await key("Tab", 9);
+      await key("Tab", 9);
+      assert(await evaluate(library + '.matches(":focus-visible")'));
+      await key("Escape", 27);
+      await until(
+        `!${library}.checkVisibility() && ${menu}.matches(":focus-visible")`,
+        "Escape dismisses the menu and returns focus",
+      );
+    }
   }
 }

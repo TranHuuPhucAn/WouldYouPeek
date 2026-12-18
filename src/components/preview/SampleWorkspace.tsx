@@ -12,6 +12,12 @@ import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 import { ScenarioLibrary } from "@/components/library/ScenarioLibrary";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import { HomePageView } from "@/components/home/HomePageView";
+import {
+  PREFERRED_HOME_SCENARIO_ID,
+  homeMoments,
+  homePlayers,
+  toHomeScenarioCard,
+} from "@/lib/home/catalogue";
 import { sampleCreator as viewer } from "@/lib/sample-preview/account";
 import { creatorList, reviewPreview } from "@/lib/sample-preview/commands";
 import { libraryEntry } from "@/lib/sample-preview/scenarios";
@@ -133,7 +139,9 @@ function SampleContent({
       if (view === "library")
         return (
           <>
-            {active && <ContinueSessionCard librarySection session={active} />}
+            {active && (
+              <ContinueSessionCard variant="library" session={active} />
+            )}
             <ExploreLibrary
               key={query}
               query={query}
@@ -166,20 +174,23 @@ function SampleContent({
           );
         break;
       }
-      const moments = entries.map((e) => ({
-        ...e,
-        map: e.source?.map ?? null,
-        agent: e.source?.agent ?? null,
-      }));
+      const featured =
+        entries.find((entry) => entry.id === PREFERRED_HOME_SCENARIO_ID) ??
+        entries[0];
       return (
         <HomePageView
           viewer={viewer}
           data={{
-            featured: { status: "ready", data: moments[0] ?? null },
-            moments: { status: "ready", data: moments },
-            players: { status: "ready", data: groups },
+            featured: {
+              status: "ready",
+              data: featured ? toHomeScenarioCard(featured) : null,
+            },
+            moments: {
+              status: "ready",
+              data: homeMoments(entries, featured?.id),
+            },
+            players: { status: "ready", data: homePlayers(groups) },
             playlists: { status: "ready", data: [] },
-            recommendTutorial: sessions.length === 0,
             resume: { status: "ready", data: active ?? null },
           }}
         />

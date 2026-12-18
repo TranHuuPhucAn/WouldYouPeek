@@ -43,7 +43,6 @@ export function homeData(overrides: Partial<HomePageData> = {}): HomePageData {
       data: [{ player: homeScenario().player, scenarioCount: 3 }],
     },
     playlists: { status: "ready", data: [preview()] },
-    recommendTutorial: true,
     resume: { status: "guest" },
     ...overrides,
   };

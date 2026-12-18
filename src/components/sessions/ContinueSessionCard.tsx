@@ -1,27 +1,29 @@
 import Link from "next/link";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
 import type { SessionSummary } from "@/contracts/session";
+import styles from "./continue.module.css";
 
 export function ContinueSessionCard({
   session,
-  prefetch,
-  librarySection = false,
+  variant = "playlists",
 }: {
   session: SessionSummary;
-  prefetch?: boolean;
-  librarySection?: boolean;
+  variant?: "home" | "library" | "playlists";
 }) {
   if (session.status !== "in_progress") return null;
+  const librarySection = variant === "library";
+  const home = variant === "home";
   const Title = librarySection ? "h3" : "h2";
   return (
     <section
-      className="surface-card continue-session"
+      className={home ? styles.card : "surface-card continue-session"}
       aria-label={librarySection ? "Continue Your Sessions" : "Saved session"}
     >
       <div>
         {librarySection ? (
           <h2>Continue Your Sessions</h2>
         ) : (
-          <span className="eyebrow">CONTINUE YOUR SESSION</span>
+          <span className="eyebrow">Continue your session</span>
         )}
         <Title>{session.title}</Title>
         {session.playlist && (
@@ -35,10 +37,10 @@ export function ContinueSessionCard({
       </div>
       <Link
         href={`/play/${session.id}`}
-        prefetch={prefetch}
-        className="button button-primary"
+        prefetch={home ? false : undefined}
+        className={home ? styles.link : "button button-primary"}
       >
-        Resume session →
+        Resume session {home ? <LinkArrow animated /> : "→"}
       </Link>
     </section>
   );

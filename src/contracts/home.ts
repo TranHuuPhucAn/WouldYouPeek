@@ -9,6 +9,7 @@ export type HomeScenarioCard = {
   id: string;
   title: string;
   topic: string;
+  editorialPrompt?: string;
   player: PlayerSummary;
   map: string | null;
   agent: string | null;
@@ -32,6 +33,5 @@ export type HomePageData = {
   moments: HomeSection<HomeScenarioCard[]>;
   players: HomeSection<HomePlayerCard[]>;
   playlists: HomeSection<PlaylistPreview[]>;
-  recommendTutorial: boolean;
   resume: HomeResume;
 };

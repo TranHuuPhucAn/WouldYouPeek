@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { AccountUser } from "@/contracts/auth";
+import { BrandMark } from "./BrandMark";
 import { NavigationLinks } from "./NavigationLinks";
 import { ScrollHeader } from "./ScrollHeader";
 export function SiteHeader({
@@ -12,19 +13,17 @@ export function SiteHeader({
   const BrandLink = tutorial ? "a" : Link;
   return (
     <ScrollHeader>
-      <BrandLink className="brand" href="/" aria-label="Would You Peek home">
-        <span className="brand-mark" aria-hidden="true">
-          +
-        </span>
-        <span>
-          WOULD YOU <strong>PEEK?</strong>
-        </span>
-      </BrandLink>
-      <NavigationLinks
-        tutorial={tutorial}
-        signedIn={!!viewer}
-        creator={viewer?.role === "creator"}
-      />
+      <div className="site-header-inner">
+        <BrandLink className="brand" href="/" aria-label="Would You Peek? home">
+          <BrandMark />
+          Would You Peek?
+        </BrandLink>
+        <NavigationLinks
+          tutorial={tutorial}
+          signedIn={!!viewer}
+          creator={viewer?.role === "creator"}
+        />
+      </div>
     </ScrollHeader>
   );
 }

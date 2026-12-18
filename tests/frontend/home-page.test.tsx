@@ -37,7 +37,10 @@ describe("Home server route", () => {
     ]);
     render(result);
     expect(
-      screen.getByRole("heading", { level: 1, name: "Your film room." }),
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Pro level situation. Make your decision.",
+      }),
     ).toBeVisible();
     expect(screen.queryByText(viewer.email)).not.toBeInTheDocument();
   });
@@ -46,23 +49,20 @@ describe("Home server route", () => {
     render(await HomePage());
     expect(getHomePageData).toHaveBeenCalledExactlyOnceWith(null);
     expect(
-      screen
-        .getAllByRole("heading", { level: 2 })
-        .slice(0, 2)
-        .map((heading) => heading.textContent),
-    ).toEqual([
-      "Learn how to make your first call.",
-      "A moment worth a second look.",
-    ]);
+      screen.getByText(
+        "Step into a pro Valorant player’s POV. Make your call before the action unfolds, then see what they did and understand the reasoning behind each choice.",
+      ),
+    ).toBeVisible();
     expect(
-      within(
-        screen.getByRole("region", {
-          name: "Learn how to make your first call.",
-        }),
-      ).getByRole("link", { name: "Take the Tutorial" }),
+      screen.getByRole("link", { name: "Start with the tutorial" }),
     ).toHaveAttribute("href", "/tutorial");
     expect(
-      screen.getByRole("link", { name: homeScenario().title }),
+      screen.getByRole("link", { name: "Visit the library" }),
+    ).toHaveAttribute("href", "/library");
+    expect(
+      screen.getByRole("link", {
+        name: `Explore moment: ${homeScenario().title}`,
+      }),
     ).toHaveAttribute("href", `/library/${homeScenario().id}`);
   });
 
@@ -76,6 +76,34 @@ describe("Home server route", () => {
 });
 
 describe("Home account states and saved practice", () => {
+  it("offers one unanswered TenZ Decision Point as a link to the start of the Tutorial", () => {
+    render(<HomePageView data={homeData()} viewer={null} />);
+    const preview = screen.getByRole("link", {
+      name: "Start the tutorial with TenZ on Bind",
+    });
+    expect(preview).toHaveAttribute("href", "/tutorial");
+    expect(preview).toHaveTextContent("Clove · Round 11");
+    expect(preview).toHaveTextContent(/Watch.*Decide.*Review/);
+    expect(
+      within(preview).getByRole("img", { name: /TenZ reloading/ }),
+    ).toBeVisible();
+    for (const text of [
+      "You are finishing your reload while your team takes A. What do you do next?",
+      "Throw Meddle toward site cover, then ready the rifle",
+      "Keep the rifle ready and cover the next contact",
+      "Advance with a teammate and retain Meddle",
+    ])
+      expect(within(preview).getByText(text)).toBeVisible();
+    expect(within(preview).queryByRole("button")).toBeNull();
+    expect(within(preview).queryByRole("radio")).toBeNull();
+    expect(screen.queryByText("Learn how to make your first call.")).toBeNull();
+  });
+
+  const creatorMessage =
+    "Turn a decision into a scenario. Put your lessons together in a playlist.";
+  const verificationMessage =
+    "Verify your email to play, save progress, and start creating.";
+
   it.each([
     {
       label: "guest",
@@ -83,6 +111,7 @@ describe("Home account states and saved practice", () => {
       resume: { status: "guest" } as HomePageData["resume"],
       href: "/sign-up?returnTo=%2Faccount",
       action: "Get started as a creator",
+      message: creatorMessage,
     },
     {
       label: "unverified learner",
@@ -90,6 +119,7 @@ describe("Home account states and saved practice", () => {
       resume: { status: "unverified" } as HomePageData["resume"],
       href: "/check-email?returnTo=%2Faccount",
       action: "Verify your email",
+      message: verificationMessage,
     },
     {
       label: "unverified creator",
@@ -97,6 +127,7 @@ describe("Home account states and saved practice", () => {
       resume: { status: "unverified" } as HomePageData["resume"],
       href: "/check-email?returnTo=%2Faccount",
       action: "Verify your email",
+      message: verificationMessage,
     },
     {
       label: "learner",
@@ -104,6 +135,7 @@ describe("Home account states and saved practice", () => {
       resume: { status: "ready", data: null } as HomePageData["resume"],
       href: "/account",
       action: "Create your own scenarios",
+      message: creatorMessage,
     },
     {
       label: "creator",
@@ -111,21 +143,34 @@ describe("Home account states and saved practice", () => {
       resume: { status: "ready", data: null } as HomePageData["resume"],
       href: "/creator",
       action: "Open Creator",
+      message: creatorMessage,
     },
   ])(
     "gives $label the existing account destination and no empty progress card",
-    ({ account, resume, href, action }) => {
+    ({ account, resume, href, action, message }) => {
       const fetch = vi.fn();
       vi.stubGlobal("fetch", fetch);
       render(<HomePageView data={homeData({ resume })} viewer={account} />);
-      expect(
-        screen.getByRole("link", { name: new RegExp(action) }),
-      ).toHaveAttribute("href", href);
+      const invitation = within(
+        screen.getByRole("region", { name: "Have a moment worth studying?" }),
+      );
+      expect(invitation.queryByText(/bring your perspective/i)).toBeNull();
+      expect(invitation.getByText(message)).toBeVisible();
+      const creatorAction = invitation.getByRole("link");
+      expect(creatorAction).toHaveAccessibleName(action);
+      expect(creatorAction).toHaveAttribute("href", href);
       expect(
         screen.queryByRole("region", { name: "Saved session" }),
       ).not.toBeInTheDocument();
       expect(
-        screen.getByRole("link", { name: homeScenario().title }),
+        screen.getByRole("link", {
+          name: "Start the tutorial with TenZ on Bind",
+        }),
+      ).toHaveAttribute("href", "/tutorial");
+      expect(
+        screen.getByRole("link", {
+          name: `Explore moment: ${homeScenario().title}`,
+        }),
       ).toBeVisible();
       expect(
         screen.queryByRole("heading", { name: "Watch. Decide. Compare." }),
@@ -167,6 +212,7 @@ describe("Home account states and saved practice", () => {
         />,
       );
       const saved = screen.getByRole("region", { name: "Saved session" });
+      expect(within(saved).getByText("Continue your session")).toBeVisible();
       expect(
         within(saved).getByRole("heading", { level: 2, name: session.title }),
       ).toBeVisible();
@@ -176,10 +222,17 @@ describe("Home account states and saved practice", () => {
         ),
       ).toBeVisible();
       expect(
-        within(saved).getByRole("link", { name: /Resume session/ }),
+        within(saved).getByRole("link", { name: "Resume session" }),
       ).toHaveAttribute("href", `/play/${session.id}`);
-      const feature = screen.getByRole("region", {
-        name: "A moment worth a second look.",
+      const preview = screen.getByRole("link", {
+        name: "Start the tutorial with TenZ on Bind",
+      });
+      expect(
+        preview.compareDocumentPosition(saved) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      const feature = screen.getByRole("link", {
+        name: `Explore moment: ${homeScenario().title}`,
       });
       expect(
         saved.compareDocumentPosition(feature) &
@@ -202,20 +255,30 @@ describe("Home account states and saved practice", () => {
         viewer={homeViewer()}
       />,
     );
+    const recovery = screen.getByRole("region", {
+      name: "Your saved session couldn’t load.",
+    });
     expect(
-      screen.getByRole("heading", {
-        name: "Your saved session couldn’t load.",
+      within(recovery).getByRole("link", { name: "Retry saved session" }),
+    ).toHaveAttribute("href", "/");
+    expect(
+      within(recovery).getByRole("link", { name: "View History" }),
+    ).toHaveAttribute("href", "/history");
+    for (const name of [
+      "Study a player",
+      "Playlists to study",
+      "Explore moments",
+    ])
+      expect(screen.getByRole("heading", { name })).toBeVisible();
+    expect(
+      screen.getByRole("link", {
+        name: `Explore moment: ${homeScenario().title}`,
       }),
     ).toBeVisible();
     expect(
-      screen.getByRole("link", { name: /Retry saved session/ }),
-    ).toHaveAttribute("href", "/");
-    expect(screen.getByRole("link", { name: /View History/ })).toHaveAttribute(
-      "href",
-      "/history",
-    );
-    expect(
-      screen.getByRole("link", { name: homeScenario().title }),
+      screen.getByRole("link", {
+        name: "Start the tutorial with TenZ on Bind",
+      }),
     ).toBeVisible();
     expect(
       screen.queryByRole("link", { name: /Resume session/ }),
@@ -249,7 +312,7 @@ describe("Home account states and saved practice", () => {
     expect(screen.getAllByRole("main")).toHaveLength(1);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(
-      screen.getByRole("heading", { level: 3, name: homeScenario().title }),
+      screen.getByRole("heading", { level: 2, name: homeScenario().title }),
     ).toBeVisible();
     expect(
       screen.getByRole("heading", { level: 3, name: "Taking space together" }),
