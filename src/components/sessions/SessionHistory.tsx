@@ -40,11 +40,8 @@ function HistoryCard({
     item.active ?? undefined,
   );
   const canReplay = item.completed && item.replayAvailable;
-  const label = item.completed
-    ? canReplay
-      ? "Replay scenario"
-      : "Review saved decision"
-    : "Resume scenario";
+  const label = item.completed ? "Review saved decision" : "Resume scenario";
+  const sessionPath = `/play/${item.sessionId}`;
   return (
     <article className={styles.container}>
       <div className={styles.card}>
@@ -55,23 +52,26 @@ function HistoryCard({
         <p className={styles.context}>{item.context}</p>
         <div className={styles.footer}>
           <AccessTime value={item.accessedAt} />
-          {canReplay ? (
+          <Link
+            className={styles.historyAction}
+            aria-label={`${label} · ${item.title}`}
+            href={
+              item.completed
+                ? `${sessionPath}?review=${encodeURIComponent(item.scenarioId)}`
+                : sessionPath
+            }
+          >
+            {label} →
+          </Link>
+          {canReplay && (
             <button
-              className={styles.historyAction}
-              aria-label={`${label} · ${item.title}`}
+              className={styles.replayAction}
+              aria-label={`Replay scenario · ${item.title}`}
               disabled={pending}
               onClick={() => void replay()}
             >
-              {pending ? "Opening Setup…" : label + " →"}
+              {pending ? "Opening Setup…" : "Replay scenario →"}
             </button>
-          ) : (
-            <Link
-              className={styles.historyAction}
-              aria-label={`${label} · ${item.title}`}
-              href={`/play/${item.sessionId}`}
-            >
-              {label} →
-            </Link>
           )}
         </div>
       </div>

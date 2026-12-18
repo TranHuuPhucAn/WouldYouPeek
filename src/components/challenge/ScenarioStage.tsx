@@ -22,6 +22,8 @@ export function ScenarioStage({
   controlsInert = false,
   fullscreenDisabled = false,
   overlayContent,
+  onSkipToResults,
+  playbackBlocked,
   children,
 }: {
   stageRef: RefObject<HTMLDivElement | null>;
@@ -35,6 +37,8 @@ export function ScenarioStage({
   controlsInert?: boolean;
   fullscreenDisabled?: boolean;
   overlayContent?: ReactNode;
+  onSkipToResults?: () => void;
+  playbackBlocked?: boolean;
   children: ReactNode;
 }) {
   const [fullscreen, setFullscreen] = useState(false);
@@ -203,6 +207,22 @@ export function ScenarioStage({
             <span role="tooltip">{label}</span>
           </button>
         </div>
+        {onSkipToResults && !closing && (
+          <div className="scenario-skip">
+            {playbackBlocked && (
+              <span role="status">
+                Playback needs your permission to start.
+              </span>
+            )}
+            <button
+              className="button button-secondary"
+              type="button"
+              onClick={onSkipToResults}
+            >
+              Skip to results
+            </button>
+          </div>
+        )}
         {error && <p role="alert">{error}</p>}
         {(decision || results || closing) && (
           <div

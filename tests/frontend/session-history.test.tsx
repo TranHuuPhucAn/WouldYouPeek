@@ -39,6 +39,37 @@ it("shows an unfinished Scenario in its row and identifies each empty row", () =
   expect(screen.getByText(/No scenarios/i)).toBeVisible();
 });
 
+it("links to the saved Scenario separately from replacing its attempt", () => {
+  render(
+    <SessionHistory
+      runs={[]}
+      viewerId={viewer.id}
+      hasSessions
+      scenarios={[
+        {
+          scenarioId: "bind-clove-smoke-contest",
+          sessionId,
+          title: "Smoke contest",
+          topic: "Timing",
+          context: "A smoke fades.",
+          players: "TenZ · Bind",
+          accessedAt: viewer.createdAt,
+          completed: true,
+          active: { id: sessionId, revision: 1 },
+          replayAvailable: true,
+        },
+      ]}
+    />,
+  );
+  expect(
+    screen.getByRole("link", { name: /Review saved decision/ }),
+  ).toHaveAttribute(
+    "href",
+    `/play/${sessionId}?review=bind-clove-smoke-contest`,
+  );
+  expect(screen.getByRole("button", { name: /Replay scenario/ })).toBeEnabled();
+});
+
 it("invites a new player to browse the Library once", () => {
   render(
     <SessionHistory

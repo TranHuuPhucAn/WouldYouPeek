@@ -50,6 +50,7 @@ export function ScenarioPlayback({
     mode === "reveal" &&
     seenContinuation.current !== playbackKey;
   const props = {
+    showingResults,
     mode: restoreSetup ? ("decision" as const) : mode,
     playbackKey,
     autoplay,
@@ -76,7 +77,6 @@ export function ScenarioPlayback({
     return (
       <YouTubeScenarioPlayer
         holdSetupStart={holdSetupStart}
-        showingResults={showingResults}
         decisionAlt={challenge.decision.alt}
         setup={challenge.setup}
         reveal={

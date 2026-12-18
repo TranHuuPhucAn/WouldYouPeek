@@ -15,6 +15,8 @@ export function ScenarioHeader({
   playlist,
   headingRef,
   children,
+  actions,
+  notice,
   preview = false,
 }: {
   challenge: Pick<ChallengeDetail, "title" | "topic"> & {
@@ -28,6 +30,8 @@ export function ScenarioHeader({
   total?: number;
   title?: string;
   playlist?: PlaylistSessionMetadata;
+  actions?: ReactNode;
+  notice?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
   children?: ReactNode;
   preview?: boolean;
@@ -59,6 +63,8 @@ export function ScenarioHeader({
           </span>
         </div>
       )}
+      {actions && <div className="scenario-session-actions">{actions}</div>}
+      {notice}
       <p className="scenario-metadata mono">
         {source
           ? [

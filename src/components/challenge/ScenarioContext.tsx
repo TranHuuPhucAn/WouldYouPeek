@@ -20,11 +20,7 @@ export function ScenarioContext({
           ))}
         </ul>
       )}
-      {challenge.linkedScenarioId && (
-        <p className="linked-note">
-          Linked follow-up · Same round, a new balance of risk.
-        </p>
-      )}
+      {challenge.linkedScenarioId && <LinkedNote />}
       <div className="scenario-context-details">
         {!!challenge.unknowns?.length && (
           <details>
@@ -50,5 +46,13 @@ export function ScenarioContext({
         </p>
       )}
     </section>
+  );
+}
+
+export function LinkedNote() {
+  return (
+    <p className="linked-note">
+      Linked follow-up · Same round, a new balance of risk.
+    </p>
   );
 }

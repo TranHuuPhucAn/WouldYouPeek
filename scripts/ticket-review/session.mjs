@@ -257,11 +257,23 @@ async function interact({
           { cwd: target.workspace, env, signal, capture: true },
         );
         if (action === "reset") return `Reset ${name}. Browser signed out.`;
-        const { state, player, session, oldest } = JSON.parse(output);
+        const { state, player, session, oldest, drafts } = JSON.parse(output);
+        const result = { name, player, start, steps, session, oldest };
+        if (name === "creator-preview") {
+          for (const { path } of [drafts.upload, drafts.youtube]) {
+            if (
+              !/^\/creator\/scenarios\/[\w-]+\/review$/.test(path) ||
+              !matchesPage(pages, routes, path)
+            )
+              throw Error("Invalid review path.");
+          }
+          result.start = drafts.upload.path;
+          result.drafts = { upload: drafts.upload, youtube: drafts.youtube };
+        }
         const file = "/tmp/fixture.json";
         await saveState(file, JSON.stringify(state));
         await cli("state-load", file);
-        return JSON.stringify({ name, player, start, steps, session, oldest });
+        return JSON.stringify(result);
       } catch {
         throw Error(
           "Fixture preparation failed. Reset or reapply the named fixture.",

@@ -34,6 +34,8 @@ describe("saved owner preview", () => {
     vi.stubGlobal("fetch", fetcher);
     const p = creatorPreview();
     render(<ScenarioPreview preview={p} />);
+    const player = screen.getByRole("group", { name: "Scenario playback" });
+    expect(screen.queryByRole("region", { name: "The situation" })).toBeNull();
     expect(
       screen.queryByText(
         p.feedbackByOption[p.challenge.options[0].id].takeaway,
@@ -63,8 +65,12 @@ describe("saved owner preview", () => {
     expect(
       screen.queryByRole("region", { name: "Answer feedback" }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "The situation" })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Continuation review" }),
+    ).toBeNull();
     fireEvent.click(
-      screen.getByRole("button", { name: "Finish continuation" }),
+      within(player).getByRole("button", { name: "Skip to results" }),
     );
     const results = screen.getByRole("region", { name: "Results" });
     expect(within(results).getByText("You").closest("li")).toHaveTextContent(
@@ -79,7 +85,23 @@ describe("saved owner preview", () => {
     expect(
       screen.queryByRole("button", { name: "Try another choice" }),
     ).toBeNull();
-    fireEvent.click(within(results).getByRole("button", { name: "Continue" }));
+    fireEvent.click(
+      within(player).getByRole("button", { name: "Replay continuation" }),
+    );
+    expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Finish continuation" }),
+    );
+    const proceed = within(player).getByRole("button", { name: "Continue" });
+    expect(proceed).toBeEnabled();
+    fireEvent.click(proceed);
+    expect(
+      within(screen.getByRole("region", { name: "Results" })).getByRole(
+        "button",
+        { name: "Continue" },
+      ),
+    ).toBeDisabled();
+    expect(screen.queryByRole("region", { name: "The situation" })).toBeNull();
     const debrief = screen.getByRole("region", { name: "Answer feedback" });
     expect(within(debrief).getByRole("heading", { level: 2 })).toHaveFocus();
     for (const feedback of p.feedbackByOption[option.id].optionFeedback) {
@@ -107,6 +129,12 @@ describe("saved owner preview", () => {
       "reveal",
     );
     expect(debrief).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Finish continuation" }),
+    );
+    expect(
+      within(player).getByRole("button", { name: "Continue" }),
+    ).toBeDisabled();
     expect(fetcher).not.toHaveBeenCalled();
   });
   it("can try a different option without rewriting or finishing a learner session", () => {
@@ -134,6 +162,9 @@ describe("saved owner preview", () => {
       within(firstResults).getByRole("button", { name: "Continue" }),
     );
     fireEvent.click(screen.getByRole("button", { name: /Try another choice/ }));
+    expect(
+      screen.getByRole("group", { name: "Scenario playback" }),
+    ).toHaveFocus();
     expect(screen.getByTestId("preview-player")).toHaveAttribute(
       "data-mode",
       "setup",
@@ -141,7 +172,7 @@ describe("saved owner preview", () => {
     expect(
       screen.queryByText(/Same choice as the pro/),
     ).not.toBeInTheDocument();
-    expect(firstResults).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Reach Decision Point" }),
     );
@@ -158,6 +189,9 @@ describe("saved owner preview", () => {
     expect(within(results).getByText("You").closest("li")).toHaveTextContent(
       differentOption,
     );
+    expect(
+      within(results).getByRole("button", { name: "Continue" }),
+    ).toBeEnabled();
     expect(fetcher).not.toHaveBeenCalled();
   });
 });

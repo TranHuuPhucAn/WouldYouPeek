@@ -8,11 +8,22 @@ import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
 import { RecordSessionResume } from "@/components/sessions/RecordSessionResume";
 export default async function SavedSessionPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ sessionId: string }>;
+  searchParams: Promise<{ review?: string }>;
 }) {
   const { sessionId } = await params;
-  if (isSamplePreview()) return <SampleView view="session" id={sessionId} />;
+  const { review } = await searchParams;
+  const reviewScenarioId = typeof review === "string" ? review : undefined;
+  if (isSamplePreview())
+    return (
+      <SampleView
+        view="session"
+        id={sessionId}
+        reviewScenarioId={reviewScenarioId}
+      />
+    );
   const viewer = await requirePageAccount(`/play/${sessionId}`);
   let snapshot;
   try {
@@ -28,7 +39,8 @@ export default async function SavedSessionPage({
   return (
     <>
       <ChallengePlayer
-        key={`${viewer.id}:${snapshot.id}`}
+        key={`${viewer.id}:${snapshot.id}:${reviewScenarioId ?? ""}`}
+        reviewScenarioId={reviewScenarioId}
         viewer={viewer}
         initialSession={snapshot}
       />
