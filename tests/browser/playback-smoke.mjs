@@ -1372,40 +1372,30 @@ export async function checkPlaybackSmoke(
         );
         assert.equal(await evaluate("window.answerRequests"), preview ? 0 : 1);
       }
-      if (source === "upload") {
-        await until(
-          "document.querySelector('video').paused && Math.abs(document.querySelector('video').currentTime - 5) < 1 / 30",
-          "Uploaded continuation held at authored end",
-        );
-      } else {
-        assert.equal(await evaluate("fixturePlayer.getPlayerState()"), 2);
-        assert(
-          await evaluate(
-            "fixturePlayer.getCurrentTime() === fixturePlayer.bounds.endSeconds",
-          ),
-        );
-      }
+      const pausedAtEnd =
+        source === "upload"
+          ? "document.querySelector('video').paused && Math.abs(document.querySelector('video').currentTime - 5) < 1 / 30"
+          : "fixturePlayer.getPlayerState() === 2 && fixturePlayer.getCurrentTime() === fixturePlayer.bounds.endSeconds";
+      await until(pausedAtEnd, "Continuation held at authored end");
+      const situationPinned = "findButton('Situation').ariaPressed === 'true'";
       if (exerciseCards && !preview) {
         await click("Exit fullscreen");
         await until("!document.fullscreenElement", "Continue in page view");
       }
       if (!preview) {
-        await evaluate(`{
+        await evaluate(`(() => {
           const button = findButton("Continue");
           window.beforeContinue = {
             button, grid: ${grid}, color: getComputedStyle(button).backgroundColor,
             media: document.querySelector("video") ?? window.fixturePlayer,
           };
-        }`);
+        })()`);
       }
       if (exerciseCards) {
         assert(await evaluate(closed));
         await evaluate("findButton('Situation').focus()");
         await key("Enter", 13);
-        await until(
-          "findButton('Situation').ariaPressed === 'true'",
-          "Pinned before Continue",
-        );
+        await until(situationPinned, "Pinned before Continue");
       }
       if (pointerLockIn || preview) {
         await click("Continue");
@@ -1430,11 +1420,7 @@ export async function checkPlaybackSmoke(
         await evaluate(`beforeContinue.button === findButton("Continue") &&
           beforeContinue.button.disabled && beforeContinue.grid === ${grid} &&
           ${closed} && beforeContinue.media === (document.querySelector("video") ?? window.fixturePlayer) &&
-          ${
-            source === "upload"
-              ? "beforeContinue.media.paused && Math.abs(beforeContinue.media.currentTime - 5) < 1 / 30"
-              : "fixturePlayer.getPlayerState() === 2 && fixturePlayer.getCurrentTime() === fixturePlayer.bounds.endSeconds"
-          }`),
+          ${pausedAtEnd}`),
         "Continue preserves the paused frame and grid and closes the card",
       );
       if (exerciseCards) {
@@ -1443,10 +1429,7 @@ export async function checkPlaybackSmoke(
           "Continue dims",
         );
         await click("Situation");
-        await until(
-          "findButton('Situation').ariaPressed === 'true'",
-          "Pinned after Continue",
-        );
+        await until(situationPinned, "Pinned after Continue");
         await key("Escape", 27);
         await until(closed, "Dismissed after Continue");
       }
