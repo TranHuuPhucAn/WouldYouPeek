@@ -3432,7 +3432,7 @@ select:focus-visible {
     .scenario-panel form {
       display: contents;
     }
-    .scenario-panel :is(.decision-footer, .button, .scenario-information, .panel-options) {
+    .scenario-panel :is(.panel-footer, .panel-options) {
       flex: none;
     }
     .scenario-panel .panel-options[data-scroll] {
@@ -3497,7 +3497,7 @@ select:focus-visible {
   gap: 12px;
 }
 .recorded-stage .decision-footer > .button,
-.results-panel > .button {
+.results-panel .panel-footer > .button {
   width: 100%;
 }
 .scenario-stage .is-selected .radio-mark::after {
@@ -3955,6 +3955,9 @@ select:focus-visible {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.panel-footer {
+  display: flow-root;
+}
 .scenario-information {
   padding-top: 12px;
 }
@@ -4017,8 +4020,7 @@ select:focus-visible {
   position: relative;
   overflow: hidden;
 }
-.information-grid button::after {
-  content: "";
+.information-grid button [role="presentation"] {
   position: absolute;
   inset: auto 0 0;
   height: 2px;
@@ -4026,12 +4028,12 @@ select:focus-visible {
   transform-origin: left;
   transform: scaleX(0);
 }
-.information-grid button[aria-expanded="true"]::after,
-.information-grid button[data-pending]::after {
+.information-grid button[aria-expanded="true"] [role="presentation"],
+.information-grid button[data-pending] [role="presentation"] {
   transform: scaleX(1);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .information-grid button[data-pending]::after {
+  .information-grid button[data-pending] [role="presentation"] {
     animation: information-fill 200ms linear;
   }
   .information-card {

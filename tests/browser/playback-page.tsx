@@ -2,7 +2,7 @@ import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
 import { cookies } from "next/headers";
 import { getChallenge, submitAnswer } from "../fixtures/authored-challenges";
 import { snapshot, viewer } from "../frontend/session-fixtures";
-import { ScenarioPreview } from "@/components/creator/ScenarioPreview";
+import { SwitchablePreview } from "./switchable-preview";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import { libraryEntry, creatorSnapshot } from "../frontend/creator-fixtures";
 import fixture from "./playback-fixture.json";
@@ -117,7 +117,7 @@ export default async function PlaybackVerificationPage({
         />
       ) : preview ? (
         <div className="creator-review">
-          <ScenarioPreview
+          <SwitchablePreview
             preview={{
               scenario: creatorSnapshot(),
               challenge,

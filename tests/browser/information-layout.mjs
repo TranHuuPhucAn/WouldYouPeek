@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 
+export const desktopPanel = (media) =>
+  `innerWidth >= 900 && document.querySelector("${media}").getBoundingClientRect().width > 480`;
+
 export async function checkInformationLayout(
   { send, evaluate, until, click },
   { media, longOptions },
 ) {
-  const card = 'document.querySelector("section [aria-expanded=true]")';
+  const card = `document.querySelector("[aria-label='Scenario information'] [aria-expanded=true]")`;
   const region =
     "document.getElementById(" + card + '.getAttribute("aria-controls"))';
   const trigger = 'findButton("Source")';
@@ -22,11 +25,7 @@ export async function checkInformationLayout(
       touchPoints: [],
     });
   };
-  if (
-    await evaluate(
-      `innerWidth < 900 || document.querySelector("${media}").getBoundingClientRect().width <= 480`,
-    )
-  ) {
+  if (!(await evaluate(desktopPanel(media)))) {
     await send("Emulation.setTouchEmulationEnabled", { enabled: true });
     try {
       await tap("Source");
@@ -49,8 +48,16 @@ export async function checkInformationLayout(
     }
     return;
   }
-  const panel = trigger + '.closest("section")';
-  const option = panel + '.querySelector("label, li")';
+  const challenge =
+    "JSON.parse(document.getElementById('verification-data').textContent).session.items[0].challenge";
+  const panel = `[...document.querySelectorAll("[aria-labelledby]")].find(node =>
+    document.getElementById(node.getAttribute("aria-labelledby"))?.textContent ===
+    (findButton("Lock in your call") ? ${challenge}.question : "Results"))`;
+  const rows = `${challenge}.options.map(({label}) =>
+    findButton("Lock in your call")
+      ? [...${panel}.querySelectorAll("input[type=radio]")].map(radio => radio.labels[0]).find(node => node.textContent.includes(label))
+      : [...${panel}.querySelector("[role=list]").children].find(node => node.textContent.includes(label)))`;
+  const option = rows + "[0]";
   const offset = () =>
     evaluate(
       option +
@@ -87,7 +94,7 @@ export async function checkInformationLayout(
       await evaluate(`(() => {
       const info=${region};
       info.scrollTop=info.scrollHeight;
-      return info.scrollTop>0 && info.querySelector("li:last-child").getBoundingClientRect().bottom <= info.getBoundingClientRect().bottom;
+      return info.scrollTop>0 && info.scrollTop + info.clientHeight >= info.scrollHeight - 1;
     })()`),
       "Long facts scroll to last line",
     );
@@ -98,7 +105,7 @@ export async function checkInformationLayout(
     const layout = await evaluate(`(() => {
       const section=${panel};
       const action=findButton("Lock in your call") ?? findButton("Continue");
-      const rows=[...section.querySelectorAll("label,li")];
+      const rows=${rows};
       const source=${trigger};
       const y=node=>node.getBoundingClientRect().top-section.getBoundingClientRect().top;
       const footer=()=>[y(action),y(source)];

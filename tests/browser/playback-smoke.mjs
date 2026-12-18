@@ -1,6 +1,7 @@
 import { checkInformationHover } from "./information-hover.mjs";
-import { checkInformationLayout } from "./information-layout.mjs";
+import { checkInformationLayout, desktopPanel } from "./information-layout.mjs";
 import { checkHeader } from "./header.mjs";
+import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 
 import { findButtons, startSessionFixture } from "./chrome.mjs";
@@ -344,6 +345,17 @@ export async function checkPlaybackSmoke(
   const grid =
     "document.querySelector('[aria-label=\"Scenario information\"]')";
   const closed = `!${grid}?.querySelector('[aria-expanded="true"]')`;
+  async function startPendingPreview() {
+    const point = await evaluate('scrollToHitTarget(findButton("Situation"))');
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+    await delay(70);
+    assert(
+      await evaluate(
+        `findButton("Situation").querySelector("[role=presentation]").getBoundingClientRect().width > 0 && ${closed}`,
+      ),
+      "Preview is pending",
+    );
+  }
   async function checkInformation(source, sparse) {
     assert.equal(await evaluate(context), false);
     assert(await evaluate(closed));
@@ -366,6 +378,20 @@ export async function checkPlaybackSmoke(
     await click("Known facts");
     assert.match(await evaluate(content + ".innerText"), /five players alive/);
     assert.doesNotMatch(await evaluate(content + ".innerText"), /Exact enemy/);
+    for (let i = 0; i < 3; i++) await key("Tab", 9);
+    assert(
+      await evaluate(`document.activeElement === ${content}`),
+      "Tab reaches Known facts",
+    );
+    await key("End", 35);
+    await until(
+      `((node) => node.scrollTop > 0 && node.scrollTop + node.clientHeight >= node.scrollHeight - 1)(${content})`,
+      "End reaches last fact",
+    );
+    await key("Escape", 27);
+    assert(
+      await evaluate("document.activeElement === findButton('Known facts')"),
+    );
     await click("Unknowns");
     assert.match(await evaluate(content + ".innerText"), /Exact enemy/);
     assert.doesNotMatch(
@@ -734,10 +760,18 @@ export async function checkPlaybackSmoke(
       pointerLockIn,
       portrait,
       switchTabs,
+      sparse = false,
+      exerciseCards = false,
     } of [
       ...(source === "upload" ? [{ width: 1280, portrait: true }] : []),
-      { width: 1440, longOptions: true },
-      { width: 1024, height: 480, longOptions: true, pointerLockIn: true },
+      { width: 1440, exerciseCards: true, longOptions: true },
+      {
+        width: 1024,
+        height: 480,
+        sparse: true,
+        longOptions: true,
+        pointerLockIn: true,
+      },
       { width: 390 },
       { width: 390, longOptions: true, lockInPage: false, pointerLockIn: true },
       {
@@ -751,6 +785,7 @@ export async function checkPlaybackSmoke(
       { width: 390, preview: true, lockInPage: false },
       {
         width: 1440,
+        exerciseCards: true,
         preview: true,
         longOptions: true,
         lockInPage: false,
@@ -766,7 +801,7 @@ export async function checkPlaybackSmoke(
       await emulateMotion(reducedMotion);
       const fixtureUrl = new URL(url);
       if (preview) fixtureUrl.searchParams.set("preview", "1");
-      if (width === 1024) fixtureUrl.searchParams.set("sparse", "1");
+      if (sparse) fixtureUrl.searchParams.set("sparse", "1");
       if (longOptions) fixtureUrl.searchParams.set("long", "1");
       if (portrait) fixtureUrl.searchParams.set("portrait", "1");
       await navigate(fixtureUrl.href);
@@ -802,7 +837,7 @@ export async function checkPlaybackSmoke(
           if (document.querySelector(".scenario-panel").getAnimations().some(a => a.playState === "running")) return false;
           const screen = document.querySelector("${media}").getBoundingClientRect();
           const panel = document.querySelector(".${phase}-panel").getBoundingClientRect();
-          return innerWidth >= 900 && screen.width > 480
+          return ${desktopPanel(media)}
             ? Math.abs(screen.right - panel.right) < 1 && panel.left >= screen.left - 1 &&
               panel.top >= screen.top - 1 && panel.bottom <= screen.bottom + 1
             : panel.top >= screen.bottom && panel.right <= innerWidth + 1;
@@ -903,6 +938,37 @@ export async function checkPlaybackSmoke(
       await until("!!findButton('Lock in your call')", "Decision Point");
       assert(await evaluate("findButton('Lock in your call').disabled"));
       await checkPanel("decision");
+      if (preview && exerciseCards) {
+        await evaluate(
+          "findButton('Switch scenario').focus({preventScroll:true})",
+        );
+        if (source === "upload") await startPendingPreview();
+        else {
+          await click("Situation");
+          await evaluate(
+            "findButton('Switch scenario').focus({preventScroll:true})",
+          );
+        }
+        await key("Enter", 13);
+        await until(
+          "document.body.innerText.includes('Second scenario context')",
+          "Scenario changed",
+        );
+        await delay(300);
+        assert(
+          await evaluate(
+            `!${grid} && !document.querySelector('[role=region][aria-label="Situation"]')`,
+          ),
+        );
+        await until(
+          `findButton("${play}") && !findButton("${play}").disabled`,
+          "Second scenario ready",
+        );
+        await click(play);
+        await until("!!findButton('Situation')", "Second scenario decision");
+        assert(await evaluate(closed));
+        await checkPanel("decision");
+      }
       if (width === 1440 && !preview) {
         const time =
           source === "upload"
@@ -939,14 +1005,13 @@ export async function checkPlaybackSmoke(
           getComputedStyle(card.querySelector(".radio-mark"), "::after").borderRightWidth === "2px";
       })()`),
       );
-      const cards = width === 1440;
-      if (cards || width === 1024) {
+      if (exerciseCards || sparse) {
         const frame =
           source === "upload"
             ? "document.querySelector('video').currentTime"
             : "fixturePlayer.getCurrentTime()";
         const before = await evaluate(frame);
-        await checkInformation(source, !cards);
+        await checkInformation(source, sparse);
         assert.equal(await evaluate(frame), before);
         assert(
           await evaluate(
@@ -1062,7 +1127,10 @@ export async function checkPlaybackSmoke(
       const decisionPosition = await panelPosition();
       const fullscreenBounds = await bounds();
       assert.deepEqual(fullscreenBounds, setupFullscreenBounds);
-      if (cards) await click("Situation");
+      if (exerciseCards) {
+        if (preview) await startPendingPreview();
+        else await click("Situation");
+      }
       await evaluate("findButton('Replay setup').focus()");
       await key("Enter", 13);
       await until("!findButton('Lock in your call')", "Replay started");
@@ -1122,7 +1190,7 @@ export async function checkPlaybackSmoke(
         "!document.querySelector('.scenario-panel').getAnimations().some(a => a.playState === 'running')",
         "Reopened choices settled",
       );
-      if (cards) {
+      if (exerciseCards) {
         assert(await evaluate(closed));
         await click("Situation");
       }
@@ -1165,7 +1233,7 @@ export async function checkPlaybackSmoke(
         await bounds(),
         lockInPage ? pageBounds : fullscreenBounds,
       );
-      if (cards) assert(await evaluate(context));
+      if (exerciseCards) assert(await evaluate(context));
       checkMotion(await evaluate("window.panelMotion"), [exitDuration]);
       await until(
         `!document.querySelector(".results-panel") && ${clearPicture}`,
@@ -1218,9 +1286,9 @@ export async function checkPlaybackSmoke(
         await click("Fullscreen");
         await until("!!document.fullscreenElement", "Fullscreen Results");
       }
-      if (cards || (width === 390 && preview)) {
-        if (cards) {
-          await checkInformation(source, false);
+      if (exerciseCards || (width === 390 && preview)) {
+        if (exerciseCards) {
+          await checkInformation(source, sparse);
           await click("Situation");
         }
         await click("Replay continuation");
@@ -1260,7 +1328,7 @@ export async function checkPlaybackSmoke(
           ),
         );
       }
-      if (cards) {
+      if (exerciseCards) {
         assert(await evaluate(closed));
         await evaluate("findButton('Situation').focus()");
         await key("Enter", 13);

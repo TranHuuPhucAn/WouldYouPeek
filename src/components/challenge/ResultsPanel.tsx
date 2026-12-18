@@ -29,7 +29,28 @@ export function ResultsPanel({
 
   return (
     <section className="results-panel" aria-labelledby={headingId}>
-      <PanelOptions>
+      <PanelOptions
+        footer={
+          <>
+            <button
+              className="button button-primary"
+              onClick={async (event) => {
+                if (document.fullscreenElement?.contains(event.currentTarget)) {
+                  try {
+                    await document.exitFullscreen();
+                  } catch {
+                    if (document.fullscreenElement) return;
+                  }
+                }
+                onContinue();
+              }}
+            >
+              Continue <span aria-hidden="true">→</span>
+            </button>
+            {information}
+          </>
+        }
+      >
         <h2 id={headingId}>Results</h2>
         <ul className="results-options" role="list">
           {options.map((option) => {
@@ -56,22 +77,6 @@ export function ResultsPanel({
           })}
         </ul>
       </PanelOptions>
-      <button
-        className="button button-primary"
-        onClick={async (event) => {
-          if (document.fullscreenElement?.contains(event.currentTarget)) {
-            try {
-              await document.exitFullscreen();
-            } catch {
-              if (document.fullscreenElement) return;
-            }
-          }
-          onContinue();
-        }}
-      >
-        Continue <span aria-hidden="true">→</span>
-      </button>
-      {information}
     </section>
   );
 }

@@ -11,14 +11,16 @@ function sampleHover() {
       window.hoverFrames = [];
       function sample() {
         const elapsed = performance.now() - start;
-        const line = getComputedStyle(button, "::after");
+        const line = button
+          .querySelector('[role="presentation"]')
+          .getBoundingClientRect();
         const card = document.getElementById(
           button.getAttribute("aria-controls"),
         );
         const style = card && getComputedStyle(card);
         window.hoverFrames.push({
           elapsed,
-          fill: new DOMMatrix(line.transform).a,
+          fill: line.width / button.clientWidth,
           opacity: style && Number(style.opacity),
           left: card && card.getBoundingClientRect().left,
         });
@@ -53,13 +55,13 @@ export async function checkInformationHover(
   const frames = await evaluate("window.hoverFrames");
   const opened = frames.find((f) => f.opacity !== null);
   assert(opened && Math.abs(opened.elapsed - 200) < 65, JSON.stringify(frames));
-  assert.equal(frames.at(-1).fill, 1);
+  assert(Math.abs(frames.at(-1).fill - 1) < 0.01);
   assert.equal(frames.at(-1).opacity, 1);
   if (reducedMotion) {
     assert(
       frames.every(
         (f) =>
-          [0, 1].includes(f.fill) &&
+          (f.fill === 0 || Math.abs(f.fill - 1) < 0.01) &&
           (f.opacity === null || (f.opacity === 1 && f.left === opened.left)),
       ),
     );
@@ -82,6 +84,19 @@ export async function checkInformationHover(
   const pinned = (label) => `findButton("${label}").ariaPressed === "true"`;
   const closed = `!document.querySelector('[aria-label="Scenario information"] [aria-expanded="true"]')`;
   assert(!(await evaluate(pinned("Situation"))));
+  const heading = await evaluate(`(() => {
+    const title = document.getElementById(findButton("Situation").getAttribute("aria-controls")).getBoundingClientRect();
+    return {x:title.left+23, y:title.top+30};
+  })()`);
+  await move(heading.x, heading.y);
+  for (const type of ["mousePressed", "mouseReleased"])
+    await send("Input.dispatchMouseEvent", {
+      type,
+      ...heading,
+      button: "left",
+      clickCount: 2,
+    });
+  assert.equal(await evaluate("getSelection().toString().trim()"), "Situation");
   await hover("Source");
   await delay(90);
   assert(await evaluate(open("Situation")));
@@ -109,7 +124,7 @@ export async function checkInformationHover(
   assert(await evaluate(closed));
   assert.equal(
     await evaluate(
-      'new DOMMatrix(getComputedStyle(findButton("Situation"),"::after").transform).a',
+      'findButton("Situation").querySelector("[role=presentation]").getBoundingClientRect().width',
     ),
     0,
   );
@@ -122,7 +137,14 @@ export async function checkInformationHover(
   assert(await evaluate(pinned("Known facts")));
   await click("Situation");
   assert(await evaluate(pinned("Situation")));
-  await key("Escape", 27);
+  for (const type of ["mousePressed", "mouseReleased"])
+    await send("Input.dispatchMouseEvent", {
+      type,
+      x: 1,
+      y: 1,
+      button: "left",
+      clickCount: 1,
+    });
   assert(await evaluate(closed));
   await move(1, 1);
   await hover("Source");

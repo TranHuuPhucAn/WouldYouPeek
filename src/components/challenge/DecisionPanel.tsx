@@ -30,6 +30,7 @@ export function DecisionPanel({
   onReplay,
 }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const headingId = useId();
   const errorId = useId();
 
   useEffect(() => {
@@ -37,25 +38,45 @@ export function DecisionPanel({
   }, []);
 
   return (
-    <section className="decision-panel">
+    <section className="decision-panel" aria-labelledby={headingId}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           if (selectedOptionId && !pending) onSubmit?.();
         }}
       >
-        <PanelOptions>
-          {" "}
+        <PanelOptions
+          footer={
+            <>
+              {onSubmit && (
+                <div className="decision-footer">
+                  <span>Choose before seeing the outcome.</span>
+                  <button
+                    className="button button-primary"
+                    disabled={!selectedOptionId || pending}
+                    type="submit"
+                  >
+                    {pending ? "Submitting…" : "Lock in your call"}
+                    <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+              )}
+
+              {information}
+            </>
+          }
+        >
           <div className="section-heading">
             <div>
               <span className="eyebrow">YOUR MOVE</span>
-              <h2 ref={heading} tabIndex={-1}>
+              <h2 id={headingId} ref={heading} tabIndex={-1}>
                 {question ?? "What’s your call?"}
               </h2>
             </div>
             {onReplay && (
               <button
                 className="text-button"
+                type="button"
                 onClick={onReplay}
                 disabled={pending}
               >
@@ -101,21 +122,7 @@ export function DecisionPanel({
             </p>
           )}
         </PanelOptions>
-        {onSubmit && (
-          <div className="decision-footer">
-            <span>Choose before seeing the outcome.</span>
-            <button
-              className="button button-primary"
-              disabled={!selectedOptionId || pending}
-              type="submit"
-            >
-              {pending ? "Submitting…" : "Lock in your call"}
-              <span aria-hidden="true">→</span>
-            </button>
-          </div>
-        )}
       </form>
-      {information}
     </section>
   );
 }

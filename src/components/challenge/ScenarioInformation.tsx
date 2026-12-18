@@ -132,6 +132,10 @@ export function ScenarioInformation({
     };
   }, [active, pending]);
 
+  const linkedSource =
+    challenge.source?.kind === "youtube"
+      ? challenge.source.url
+      : challenge.source?.creditUrl;
   const content = {
     Situation: (challenge.context.trim() || challenge.linkedScenarioId) && (
       <>
@@ -187,6 +191,7 @@ export function ScenarioInformation({
               <path d={icons[topic]} />
             </svg>
             {topic}
+            <span role="presentation" />
           </button>
         ))}
       </div>
@@ -200,7 +205,7 @@ export function ScenarioInformation({
             className="information-card"
             role="region"
             aria-label={active}
-            tabIndex={-1}
+            tabIndex={active === "Source" && linkedSource ? -1 : 0}
             onPointerEnter={() => setHover("card")}
             onPointerLeave={() => setHover(null)}
             onFocus={() => setFocused(active)}
