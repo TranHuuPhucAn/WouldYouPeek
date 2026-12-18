@@ -6,7 +6,9 @@ import {
 } from "../../scripts/ticket-review/scope.mjs";
 
 const pages = ["/library", "/library/[scenarioId]"];
+const creatorReview = "/creator/scenarios/[id]/review";
 const routes = [
+  { page: creatorReview, regex: "^/creator/scenarios/([^/]+)/review/?$" },
   { page: "/library/players", regex: "^/library/players/?$" },
   { page: "/library/[scenarioId]", regex: "^/library/([^/]+)/?$" },
 ];
@@ -76,7 +78,7 @@ test("a page with no-referrer can recheck its account without enabling account A
   );
 });
 
-async function startReview(t, prepare) {
+async function startReview(t, prepare, allowedPages) {
   const { randomUUID } = await import("node:crypto");
   const { mkdirSync, writeFileSync, rmSync } = await import("node:fs");
   const { join } = await import("node:path");
@@ -96,8 +98,9 @@ async function startReview(t, prepare) {
   const ticket = join(target.workspace, "ticket.md");
   writeFileSync(
     ticket,
-    "**Pages for testing:** /library" +
-      (prepare ? ", /history, /library/[scenarioId]" : ""),
+    "**Pages for testing:** " +
+      (allowedPages ??
+        (prepare ? "/library, /history, /library/[scenarioId]" : "/library")),
   );
   writeFileSync(
     join(target.workspace, ".next/routes-manifest.json"),
@@ -216,8 +219,14 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     "resume",
     "conflict",
     "capacity",
+    "creator-preview",
   ]);
   assert.match(list.capacity, /50 Active Sessions/);
+  assert.match(list["creator-preview"], /simulated YouTube/);
+  await assert.rejects(
+    action("fixture", "apply", "creator-preview"),
+    /not permitted/,
+  );
   for (const args of [
     ["apply", "creator"],
     ["reset", "__proto__"],
@@ -230,6 +239,41 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     action("fixture", "apply", "resume"),
     /history.*not permitted/,
   );
+});
+
+test("both Creator Preview paths must be permitted before loading the sign-in", async (t) => {
+  const drafts = {
+    upload: {
+      path: "/creator/scenarios/one/review",
+      expected: { context: "Upload" },
+    },
+    youtube: {
+      path: "/creator/scenarios/two/review",
+      expected: { context: "YouTube" },
+    },
+  };
+  const worker = () =>
+    JSON.stringify({ drafts, state: { cookies: ["secret"] } });
+  const { action, events } = await startReview(t, worker, creatorReview);
+  const apply = () => action("fixture", "apply", "creator-preview");
+  const result = JSON.parse(await apply());
+  assert.equal(result.start, drafts.upload.path);
+  assert.deepEqual(result.drafts, drafts);
+  assert.doesNotMatch(JSON.stringify(result), /secret/);
+  const { allowsActionRedirect } =
+    await import("../../scripts/ticket-review/scope.mjs");
+  const scope = { ...policy, pages: [creatorReview] };
+  for (const draft of Object.values(drafts)) {
+    assert.equal(
+      allowsActionRedirect(scope, draft.path, "/creator;push"),
+      false,
+    );
+    const path = draft.path;
+    draft.path = "/creator";
+    await assert.rejects(apply(), /Fixture preparation failed/);
+    draft.path = path;
+  }
+  assert.equal(events.filter(([kind]) => kind === "state-load").length, 1);
 });
 
 test("fixture changes discard stale browser state and never return private worker output", async (t) => {

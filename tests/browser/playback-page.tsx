@@ -2,7 +2,7 @@ import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
 import { cookies } from "next/headers";
 import { getChallenge, submitAnswer } from "../fixtures/authored-challenges";
 import { snapshot, viewer } from "../frontend/session-fixtures";
-import { ScenarioPreview } from "@/components/creator/ScenarioPreview";
+import { SwitchablePreview } from "./switchable-preview";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import { libraryEntry, creatorSnapshot } from "../frontend/creator-fixtures";
 import fixture from "./playback-fixture.json";
@@ -14,12 +14,14 @@ export default async function PlaybackVerificationPage({
     source?: string;
     saved?: string;
     preview?: string;
+    sparse?: string;
     long?: string;
     fresh?: string;
     resume?: string;
   }>;
 }) {
-  const { source, saved, preview, long, fresh, resume } = await searchParams;
+  const { source, saved, preview, sparse, long, fresh, resume } =
+    await searchParams;
   const active =
     fresh && (await cookies()).get("wyp_playback_active")?.value === fresh;
   const { assetId } = fixture;
@@ -65,9 +67,14 @@ export default async function PlaybackVerificationPage({
     }
   }
 
+  challenge = { ...challenge, linkedScenarioId: "bind-clove-smoke-contest" };
+  if (sparse) challenge = { ...challenge, unknowns: [] };
   if (long)
     challenge = {
       ...challenge,
+      knownFacts: Array(40).fill(
+        challenge.knownFacts?.[0] ?? "Five players alive",
+      ),
       options: challenge.options.map((option) => ({
         ...option,
         label: Array(5).fill(option.label).join(" "),
@@ -110,7 +117,7 @@ export default async function PlaybackVerificationPage({
         />
       ) : preview ? (
         <div className="creator-review">
-          <ScenarioPreview
+          <SwitchablePreview
             preview={{
               scenario: creatorSnapshot(),
               challenge,
