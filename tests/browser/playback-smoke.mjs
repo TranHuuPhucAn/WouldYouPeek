@@ -350,7 +350,7 @@ export async function checkPlaybackSmoke(
         `[...${grid}.querySelectorAll('button')].map(b => b.textContent)`,
       ),
       sparse
-        ? ["Situation", "Unknowns", "Source"]
+        ? ["Situation", "Known facts", "Source"]
         : ["Situation", "Known facts", "Unknowns", "Source"],
     );
     if (sparse) return;

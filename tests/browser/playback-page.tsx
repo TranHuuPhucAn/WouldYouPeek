@@ -68,7 +68,7 @@ export default async function PlaybackVerificationPage({
   }
 
   challenge = { ...challenge, linkedScenarioId: "bind-clove-smoke-contest" };
-  if (sparse) challenge = { ...challenge, knownFacts: [] };
+  if (sparse) challenge = { ...challenge, unknowns: [] };
   if (long)
     challenge = {
       ...challenge,
