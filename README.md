@@ -237,11 +237,54 @@ node scripts/playwright-ticket.mjs <id> done
 
 Use `sign-in creator` for a local creator, `sign-in` for a local learner, `tab-new --isolated-context=device2` followed by `sign-in` for the same learner on a second device, and `sign-in other` for a separate account. Use `snapshot --boxes` for geometry or `screenshot` for a PNG under `test-results/review-<id>/`. Record the action and observation for each browser criterion.
 
+Use viewport CSS pixels for `mousemove x y`, `drag x y endX endY`, `tap x y` and `swipe x y endX endY`. Coordinates are integers from 0 to 32767. Choose points inside the current viewport. Use `mousedown` and `mouseup` with an optional left (default), right or middle button. `mousewheel dx dy` accepts signed integer deltas up to 32767 in magnitude. Firefox emulates touchscreen taps. Swipes simulate DOM touch events on the starting element and cannot prove native scrolling. Check the reported mode and errors. Neither gesture falls back to mouse input.
+
+Use `keydown Shift`, `press Tab` and `keyup Shift` to hold and release a modifier. Held inputs persist between commands. Release them before switching tabs. Supported keys for holds and sequence presses are single ASCII letters or digits, Shift, Control, Alt, Meta, Tab, Enter, Space, Escape, Backspace, Delete, Home, End, PageUp, PageDown and ArrowUp/Down/Left/Right. Standalone `press` also accepts Playwright shortcuts.
+
+Run up to 32 of these inputs and `wait ms` steps in one command. Use JSON numbers for coordinates, deltas and milliseconds. Each wait allows 0–2000 ms and total waits cannot exceed 5000 ms.
+
+```bash
+node scripts/playwright-ticket.mjs <id> sequence '[["mousemove",100,300],["wait",50],["mousemove",100,11],["wait",300]]'
+```
+
+Invalid sequences run no steps. Dispatch stops on the first error or before starting another step after 10 seconds. Inspect the returned steps for errors and any cleanup errors. Failure and shutdown release held inputs. Compare cumulative planned waits (`requestedMs`) with actual dispatch start and finish offsets (`elapsedMs`, `completedMs`). `timestampMs` is Unix time in milliseconds. Multi-step commands also report up to 256 main-window events timestamped on receipt. Include a final wait for asynchronous wheel delivery. Navigation can lose the event list (`null`). A missing event or a final snapshot alone cannot establish continuous visibility.
+
+#### Measure and record a review
+
+Copy the full reference from the latest snapshot, including any frame prefix such as `f1e3` after a reload. Compare normal motion with `set-reduced-motion reduce` and restore with `clear-reduced-motion`.
+
+Use `measure e2 e7` with up to six current snapshot references. Each sample shares one Unix timestamp in milliseconds, viewport size and page scroll offsets. Bounds use fractional viewport CSS pixels. Compare changes in y plus scrollY for a document anchor. For a fixed header compare y directly. Visibility means a nonempty rendered box with visible CSS visibility. Check opacity and viewport intersection separately. Use `e7:media` or `e7:media2` for the first or second descendant image, video, iframe, canvas or Scenario preview backdrop in DOM order. An iframe reports its outer box.
+
+Run `observe-start e2 e7` before input. Try `sequence '[["mousewheel",0,9],["wait",350],["mousewheel",0,1],["wait",350]]'`, then `observe-summary` and `observe-stop` on the same tab. Stop returns the full timeline. Compare event and request timestamps with sample times. Check for gaps over 34 ms, stale references, detached nodes, document changes and truncation. Sampling stops after 30 seconds or 3600 frames and retains up to 256 input and scroll events. A navigation may lose the last frame. Take a new snapshot for replacement nodes. Even equal endpoints and a gap-free report cannot prove uninterrupted visibility.
+
+Use `focus` after Tab. Try `wait-for e3 visible 1500` with visible, hidden or stable (two matching visible boxes). The default is 2000 ms, range 1–5000 ms after reference lookup. Timeout includes the last sample. Stale or detached targets cannot confirm hiding.
+
+Run `requests` before Start Scenario to begin recording in this browser context. Repeat it to see the latest 256 app requests, dropped count, outcomes and HTTP statuses. Compare epoch milliseconds with motion samples. Supporting traffic appears as `support`. URLs, headers, bodies and direct Supabase traffic are excluded.
+
+Use `hold start-scenario` to pause the next Scenario start in this context for up to 120 seconds from arming. Only one hold is allowed. Demo, playlist and replacement operations pass through. Raw routes and partial names are rejected. Use `click e3` with the Start Scenario ref and read `pending` from the result or `requests` if the fetch starts later. Continue with snapshots, measurements or wheel input. Resolve the hold before switching tabs.
+
+Use `release ID` to forward through the gateway or `fail ID` to simulate a transport failure before submission. Check `requests` again for completion. IDs work once in the originating attempt. Retry proceeds normally. `network-reset`, expiry and teardown disarm the rule and abort pending work. Check `cancellation` for the reason and timestamp. Request history belongs to the browser context. Record it before applying or resetting a fixture, closing the context or ending the attempt.
+
+Use `console-start` and `console-stop` for warning and error categories. Wrap a navigation in `trace-start` and `trace-stop` for a JSON event trace including request activity, response statuses and navigation. Each capture ends after 30 seconds or 512 events. Read the result on the same tab before closing it. Evidence stays in the attempt and is returned inline. Raw tracing is disabled because messages, snapshots, URLs, headers and bodies can disclose credentials or authentication state.
+
 The launcher starts a fresh Firefox container and routes its requests through a gateway that enforces the ticket’s allowed pages across links, redirects and new tabs. The first review builds the browser image. Finish with the scoped `done` command or interrupt the CI runner to cancel. Wait for the runner to finish cleaning up the browser, gateway, app, worker, backend and workspace.
 
 Ticket reviews run offline. Firefox loads a labelled simulated YouTube player with a clock and no video metadata. Enter credits manually and use the real creator controls to seek, confirm marks, replay clips and inspect previews. Record these observations as simulated. Check availability, provider overlays, actual frames, sound and spoiler timing separately with live YouTube playback. The review configuration leaves development, production and `npm run test:browser:youtube` unchanged.
 
-**Database warning.** Review mode applies migrations and writes fixtures to the disposable CI database. The `sign-in` command creates an account there.
+#### Prepared players
+
+**Database warning.** Review mode applies existing migrations and writes seed data, accounts and progress to the attempt’s disposable Supabase database. These fixtures require no schema migration.
+
+Run `fixture list`, then `fixture apply NAME` through the same attempt command. Use `goto` with the returned `start` path. Compare the player ID, session details and expected steps with the app. Only the four names below are accepted. A ticket must permit the starting page and each subsequent destination.
+
+| Name | What to check |
+| --- | --- |
+| `unverified` | Start **Contest the smoke at 35 HP** and check the email verification destination. |
+| `resume` | In History resume **TenZ — Three decisions on Bind** at the second Scenario with one saved choice. |
+| `conflict` | Resume that **Playlist** from History, select **Next scenario** on its first Debrief and choose **Resume** to open the saved standalone attempt. Reapply and repeat, choosing to restart in the Playlist. |
+| `capacity` | Start the untouched smoke Scenario. Compare the warning with `oldest` (UTC timestamp, title and saved choice count). Dismiss and open `/play/<oldest.id>` to verify the saved choice. History lists the answered Scenario under Completed while its final review still occupies a slot. The first preparation publishes 49 reusable Scenarios and can take longer. |
+
+Release held inputs and use `network-reset` for outstanding holds first. Apply and `fixture reset NAME` close all tabs and clear browser state. Reset deletes only that fixture’s tagged player and progress. Apply performs the same reset and signs in a fresh player. Retry either command after interrupted preparation. Published content stays available until teardown because other players can save progress against it. Use `sign-in other` to return to a separate account. After CI exits, start a fresh attempt.
 
 
 `db:seed:generate` regenerates SQL from the canonical fixtures; `db:types` regenerates TypeScript from the local schema. Their `:check` counterparts detect drift. These scripts accept no extra remote-target arguments. Type checking generates Next.js route types and checks without the incremental cache. Builds use Webpack; development uses Turbopack.

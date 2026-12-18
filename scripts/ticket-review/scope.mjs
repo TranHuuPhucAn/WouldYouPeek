@@ -16,7 +16,7 @@ export function parseTicketPages(markdown) {
   return pages;
 }
 
-function matchesPage(pages, routes, path) {
+export function matchesPage(pages, routes, path) {
   if (pages.includes(path)) return true;
   const match = routes.find(({ regex }) => new RegExp(regex).test(path));
   return Boolean(match && pages.includes(match.page));

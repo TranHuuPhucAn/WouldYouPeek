@@ -1,3 +1,6 @@
 {
-  "browser": { "initScript": ["/review/youtube.js"] }
+  "browser": {
+    "contextOptions": { "hasTouch": true },
+    "initScript": ["/review/youtube.js"]
+  }
 }

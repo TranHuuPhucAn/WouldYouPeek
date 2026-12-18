@@ -18,6 +18,7 @@ export function newTestCredentials() {
 
 export async function createVerifiedTestUser(
   metadata: Record<string, unknown> = {},
+  appMetadata?: Record<string, unknown>,
 ): Promise<TestUser> {
   getLocalTestConfig();
   const admin = createLocalTestClient("admin");
@@ -27,6 +28,7 @@ export async function createVerifiedTestUser(
     password,
     email_confirm: true,
     user_metadata: metadata,
+    app_metadata: appMetadata,
   });
   if (error || !data.user)
     throw new Error(

@@ -35,8 +35,10 @@ export async function rpc<T>(
   expect(result.error, `${name} must succeed`).toBeNull();
   return result.data as T;
 }
-export async function createVerifiedCreator(): Promise<TestUser> {
-  const user = await createVerifiedTestUser();
+export async function createVerifiedCreator(
+  appMetadata?: Record<string, unknown>,
+): Promise<TestUser> {
+  const user = await createVerifiedTestUser({}, appMetadata);
   await rpc(user.client, "enable_creator");
   return user;
 }

@@ -173,8 +173,13 @@ export async function withdrawScenario(
     )
   ).scenario;
 }
+type PublishedPlaylist = {
+  id: string;
+  publication: { currentVersion: string | null };
+};
+
 export function startArgs(
-  playlist: CreatorPlaylistSnapshot,
+  playlist: PublishedPlaylist,
   requestId = randomUUID(),
 ) {
   if (!playlist.publication.currentVersion)
@@ -187,7 +192,7 @@ export function startArgs(
 }
 export async function startPlaylist(
   user: TestUser,
-  playlist: CreatorPlaylistSnapshot,
+  playlist: PublishedPlaylist,
   requestId = randomUUID(),
 ) {
   return rpc<CreateSessionResponse>(
