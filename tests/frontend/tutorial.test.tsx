@@ -435,3 +435,162 @@ it("returns from every Setup replay to the same decision and restores keyboard f
   }
   expect(request).not.toHaveBeenCalled();
 });
+
+async function openDebrief(...choices: number[]) {
+  const visit = await lockIn(...choices);
+  act(() => visit.player.change(1, 1714));
+  act(() => visit.player.change(0, 1718));
+  await visit.user.keyboard("{Enter}");
+  await visit.user.click(screen.getByRole("button", { name: "Continue" }));
+  return visit;
+}
+
+it("opens and focuses the Debrief for the confirmed call after changing an answer", async () => {
+  await openDebrief(0, 1);
+  expect(screen.getByText("9 of 13")).toBeVisible();
+  expect(screen.getByText("Here's what you can learn")).toBeVisible();
+  const debrief = within(
+    screen.getByRole("region", { name: "Answer feedback" }),
+  );
+  expect(
+    debrief.getByRole("heading", { name: "Different call. Still defensible." }),
+  ).toHaveFocus();
+  expect(debrief.getByText("YOUR CALL")).toBeVisible();
+  expect(debrief.getByText("THE TAKEAWAY")).toBeVisible();
+  expect(
+    debrief.getByText(/Keeping your rifle ready preserves/),
+  ).toAppearBefore(debrief.getByText("Other choices"));
+});
+
+it.each(["Conditions & risks", "Other choices"])(
+  "consumes dismissal over %s without changing the details",
+  async (target) => {
+    const { user } = await openDebrief(0);
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("10 of 13")).toBeVisible();
+    expect(screen.getByText("There's more than one way to play")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /anywhere to continue/ }),
+    ).toHaveFocus();
+    await user.click(screen.getByText(target));
+    expect(screen.getByText("11 of 13")).toBeVisible();
+    expect(
+      screen.getByText("Conditions & risks").closest("details"),
+    ).not.toHaveAttribute("open");
+    expect(
+      screen.getByText("Other choices").closest("details"),
+    ).toHaveAttribute("open");
+  },
+);
+
+it.each(["Watch setup", "Watch continuation", "View analysis"])(
+  "explains %s and Replay Scenario without playing or resetting the decision",
+  async (tool) => {
+    const { user, player } = await openDebrief(2);
+    const pausedAt = player.getCurrentTime();
+    await user.keyboard("{Enter}{Enter}");
+    expect(screen.getByText("Want another look?")).toBeVisible();
+    await user.click(screen.getByText(tool));
+    expect(screen.getByText("12 of 13")).toBeVisible();
+    expect(screen.getByText("Want to try a different decision?")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Replay Scenario" }));
+    expect(screen.getByText("13 of 13")).toBeVisible();
+    expect(
+      screen.getByText("You've completed your first scenario!"),
+    ).toBeVisible();
+    const finish = screen.getByRole("button", { name: "Finish session" });
+    expect(finish).toHaveFocus();
+    expect(finish).toHaveAccessibleDescription(/Click Finish session/);
+    await user.click(screen.getByText("Watch setup"));
+    expect(screen.getByText("13 of 13")).toBeVisible();
+    expect(screen.getByText(/Moving closer can improve/)).toAppearBefore(
+      screen.getByText("Other choices"),
+    );
+    expect(player.getCurrentTime()).toBe(pausedAt);
+    expect(player.getPlayerState()).not.toBe(1);
+  },
+);
+
+function expectStop(stop: number) {
+  expect(screen.getByText(`${stop} of 13`)).toBeVisible();
+  const hint = screen.queryByRole("button", { name: /anywhere to continue/ });
+  if ([3, 4, 7, 9, 10, 11, 12].includes(stop)) expect(hint).toBeVisible();
+  else expect(hint).toBeNull();
+}
+
+it("dismisses over Finish session without finishing early and keeps Exit accessible", async () => {
+  const { user } = await openDebrief(1);
+  for (const stop of [10, 11, 12]) {
+    await user.click(screen.getByRole("button", { name: "Finish session" }));
+    expectStop(stop);
+    await user.tab({ shift: true });
+    expect(screen.getByRole("link", { name: "Exit tutorial" })).toHaveFocus();
+    await user.tab();
+    expect(
+      screen.getByRole("button", { name: /anywhere to continue/ }),
+    ).toHaveFocus();
+  }
+  await user.click(screen.getByRole("button", { name: "Finish session" }));
+  expectStop(13);
+  expect(screen.queryByText("You're ready to play!")).toBeNull();
+});
+
+it.each([
+  [0, /A short protected utility window/],
+  [1, /Keeping your rifle ready preserves/],
+  [2, /Moving closer can improve/],
+] as const)(
+  "completes all 13 stops for choice %i without saving progress",
+  async (choice, reasoning) => {
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
+    const save = vi.spyOn(Storage.prototype, "setItem");
+    const ready = installYouTube();
+    const user = userEvent.setup();
+    visit();
+    for (const stop of [1, 2]) {
+      expectStop(stop);
+      await user.keyboard("{Enter}");
+    }
+    const player = await ready();
+    act(() => player.change(1, 1705));
+    expectStop(3);
+    await user.keyboard("{Enter}");
+    act(() => player.change(1, 1712.8));
+    expectStop(4);
+    await user.keyboard("{Enter}");
+    expectStop(5);
+    await user.click(screen.getAllByRole("radio")[choice]);
+    expectStop(6);
+    await user.click(screen.getByRole("button", { name: "Lock in your call" }));
+    act(() => player.change(1, 1717.9));
+    act(() => player.change(0, 1718));
+    for (const stop of [7, 8, 9, 10, 11, 12]) {
+      expectStop(stop);
+      await user.keyboard("{Enter}");
+    }
+    expectStop(13);
+    expect(screen.getByText(reasoning)).toAppearBefore(
+      screen.getByText("Other choices"),
+    );
+    expect(screen.queryByText("You're ready to play!")).toBeNull();
+    await user.keyboard("{Enter}");
+    expect(
+      screen.getByRole("heading", { name: "You're ready to play!" }),
+    ).toHaveFocus();
+    expect(
+      screen.getByText(
+        "Every scenario is an opportunity to make your own call, challenge your thinking and learn from the outcome.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/of 13|recap|saved|replace/i)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Explore scenarios" }),
+    ).toHaveAttribute("href", "/library");
+    expect(
+      screen.getByRole("button", { name: "Replay tutorial" }),
+    ).toBeVisible();
+    expect(request).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  },
+);

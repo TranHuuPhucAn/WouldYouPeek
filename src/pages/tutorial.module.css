@@ -24,6 +24,25 @@
 .opening {
   width: min(100%, 455px);
 }
+.completion {
+  max-width: 510px;
+  text-align: center;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.completion h1 {
+  font-size: clamp(32px, 5vw, 46px);
+  line-height: 1.1;
+  font-weight: bold;
+  letter-spacing: -0.04em;
+}
+.completion p {
+  color: var(--muted);
+  margin-bottom: 16px;
+  line-height: 1.65;
+}
 .playback {
   margin-inline: auto;
   width: min(100%, max(30rem, calc((100svh - 204px) * 1.7778)));
@@ -233,4 +252,70 @@
   text-align: center;
   color: var(--amber);
   font-size: 14px;
+}
+.tutorial [data-review] .guide {
+  margin-top: 24px;
+  scroll-margin-top: 76px;
+}
+.tutorial [data-review="9"] :global(.scenario-debrief) {
+  border-radius: 9px;
+  padding: 16px;
+  box-shadow:
+    0 0 0 2px var(--coral),
+    0 0 0 200vmax #0009;
+}
+.tutorial [data-review="9"] :global(.debrief-details) {
+  opacity: 0.6;
+}
+.tutorial [data-review="10"] :global(.debrief-details) {
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 0 0 200vmax #0009;
+}
+.tutorial
+  [data-review="10"]
+  :global(.debrief-details > details:nth-child(-n + 2) > summary) {
+  outline: 2px solid var(--coral);
+  outline-offset: -1px;
+  background: var(--panel);
+}
+.replay {
+  margin-top: 20px;
+  text-align: center;
+}
+.replay .guide {
+  text-align: left;
+}
+.tutorial [data-review="11"] :global(.review-controls),
+.tutorial [data-review="12"] .replay > button,
+.tutorial [data-review="13"] :global(.review-controls > button) {
+  position: relative;
+  z-index: 1;
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 2px var(--coral),
+    0 0 0 200vmax #0009;
+}
+.tutorial [data-review="11"] :global(.review-controls) {
+  padding: 16px;
+}
+.tutorial [data-review="11"] :global(.review-controls > button) {
+  opacity: 0.5;
+}
+.tutorial [data-review="13"] .guide::after {
+  top: -10px;
+  bottom: auto;
+  transform: rotate(180deg);
+}
+@media (min-width: 701px) {
+  .tutorial [data-review="11"] .guide {
+    margin-left: 0;
+  }
+  .tutorial [data-review="13"] .guide {
+    margin-right: 0;
+  }
+  .tutorial [data-review="13"] .guide::after {
+    left: auto;
+    right: 64px;
+  }
 }

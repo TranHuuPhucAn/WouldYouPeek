@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import type { ChallengeDetail } from "@/contracts/challenge";
 import type { PlaylistSessionMetadata } from "@/contracts/playlist";
 
@@ -14,6 +14,7 @@ export function ScenarioHeader({
   title,
   playlist,
   headingRef,
+  children,
   preview = false,
 }: {
   challenge: Pick<ChallengeDetail, "title" | "topic" | "source">;
@@ -23,6 +24,7 @@ export function ScenarioHeader({
   title?: string;
   playlist?: PlaylistSessionMetadata;
   headingRef?: Ref<HTMLHeadingElement>;
+  children?: ReactNode;
   preview?: boolean;
 }) {
   const source = challenge.source;
@@ -85,6 +87,7 @@ export function ScenarioHeader({
           </li>
         ))}
       </ol>
+      {children}
       <p className="sr-only" role="status">
         {label}
       </p>

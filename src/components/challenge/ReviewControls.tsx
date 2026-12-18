@@ -1,3 +1,4 @@
+import type { ComponentPropsWithRef } from "react";
 import type { ScenarioPlaybackStatus } from "@/lib/video/playback-events";
 
 export function ReviewControls({
@@ -12,6 +13,8 @@ export function ReviewControls({
   onNext,
   onViewAnalysis,
   nextLabel = "Next scenario",
+  nextButton,
+  mediaTabIndex,
   pending = false,
   preview = false,
 }: {
@@ -26,6 +29,11 @@ export function ReviewControls({
   onShowOutcome: () => void;
   onNext?: () => void;
   nextLabel?: string;
+  nextButton?: Pick<
+    ComponentPropsWithRef<"button">,
+    "ref" | "aria-describedby" | "tabIndex"
+  >;
+  mediaTabIndex?: number;
   pending?: boolean;
   preview?: boolean;
 }) {
@@ -83,6 +91,7 @@ export function ReviewControls({
         <button
           className="button button-secondary"
           aria-pressed={reviewMedia === "setup"}
+          tabIndex={mediaTabIndex}
           onClick={onShowSetup}
         >
           Watch setup
@@ -90,6 +99,7 @@ export function ReviewControls({
         <button
           className="button button-secondary"
           aria-pressed={reviewMedia === "outcome"}
+          tabIndex={mediaTabIndex}
           onClick={onShowOutcome}
         >
           Watch continuation
@@ -98,6 +108,7 @@ export function ReviewControls({
       <a
         className="text-button"
         href={`#${analysisId}`}
+        tabIndex={mediaTabIndex}
         onClick={(event) => {
           event.preventDefault();
           onViewAnalysis();
@@ -107,6 +118,7 @@ export function ReviewControls({
       </a>
       {onNext && (
         <button
+          {...nextButton}
           className="button button-primary"
           onClick={onNext}
           disabled={pending}

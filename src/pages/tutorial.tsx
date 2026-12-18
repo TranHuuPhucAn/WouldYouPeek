@@ -6,6 +6,8 @@ import { ScenarioPlayback } from "@/components/challenge/ScenarioPlayback";
 import { ScenarioStage } from "@/components/challenge/ScenarioStage";
 import { ScenarioCardButton } from "@/components/library/ScenarioCard";
 import { DecisionPanel } from "@/components/challenge/DecisionPanel";
+import { FeedbackPanel } from "@/components/challenge/FeedbackPanel";
+import { ReviewControls } from "@/components/challenge/ReviewControls";
 import { ResultsPanel } from "@/components/challenge/ResultsPanel";
 import { isCurrentPlaybackEvent } from "@/lib/video/playback-events";
 import type { AuthoredChallenge } from "@/server/challenges/data";
@@ -26,25 +28,89 @@ export function getStaticProps() {
   };
 }
 
-export default function Tutorial({
-  indexable,
+type TutorialProps = ReturnType<typeof getStaticProps>["props"];
+
+export default function Tutorial({ indexable, challenge }: TutorialProps) {
+  const [complete, setComplete] = useState(false);
+  const completionHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (complete) completionHeading.current?.focus();
+  }, [complete]);
+
+  return (
+    <>
+      <Head>
+        <title>Tutorial · Would You Peek?</title>
+        {!indexable && <meta name="robots" content="noindex,nofollow" />}
+      </Head>
+      {complete ? (
+        <main className={styles.tutorial} lang="en">
+          <Link className={styles.exit} href="/">
+            Exit tutorial
+          </Link>
+          <div className={styles.completion}>
+            <h1 ref={completionHeading} tabIndex={-1}>
+              You're ready to play!
+            </h1>
+            <p>
+              Every scenario is an opportunity to make your own call, challenge
+              your thinking and learn from the outcome.
+            </p>
+            <Link className="button button-primary" href="/library">
+              Explore scenarios
+            </Link>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setComplete(false)}
+            >
+              Replay tutorial
+            </button>
+          </div>
+        </main>
+      ) : (
+        <TutorialVisit
+          challenge={challenge}
+          onFinish={() => setComplete(true)}
+        />
+      )}
+    </>
+  );
+}
+
+function TutorialVisit({
   challenge,
-}: ReturnType<typeof getStaticProps>["props"]) {
+  onFinish,
+}: {
+  challenge: TutorialProps["challenge"];
+  onFinish: () => void;
+}) {
   const [stop, setStop] = useState<number | null>(1);
   const [selection, setSelection] = useState<string | null>(null);
   const [clip, setClip] = useState({ run: 0, after: 4 });
   const decision = stop === 4 || stop === 5 || stop === 6;
   const results = stop === 7 || stop === 8;
-  const explanation = stop === 3 || stop === 4 || stop === 7;
+  const reviewing = stop !== null && stop >= 9;
+  const explanation =
+    stop === 3 || stop === 4 || stop === 7 || (reviewing && stop !== 13);
   const answer =
     clip.after === 7 && selection
       ? {
           selectedOptionId: selection,
           observedAction: challenge.observedAction,
           matchesPro: selection === challenge.observedAction.optionId,
-          optionFeedback: challenge.options.map(({ id, assessment }) => ({
+          selectedAssessment:
+            challenge.options.find(({ id }) => id === selection)?.assessment ??
+            null,
+          takeaway: challenge.takeaway,
+          analysis: challenge.analysis,
+          outcomeText: challenge.outcomeText,
+          recommendedOptionIds: challenge.options
+            .filter((option) => option.assessment === "recommended")
+            .map((option) => option.id),
+          optionFeedback: challenge.options.map(({ id, ...feedback }) => ({
             optionId: id,
-            assessment,
+            ...feedback,
           })),
           reveal: challenge.reveal,
         }
@@ -66,6 +132,7 @@ export default function Tutorial({
     return () => query.removeEventListener?.("change", update);
   }, []);
   const action = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const exitLink = useRef<HTMLAnchorElement>(null);
   const instruction = useRef<HTMLDivElement>(null);
@@ -77,7 +144,10 @@ export default function Tutorial({
         stage.current?.querySelector<HTMLInputElement>(
           stop === 6 ? "input[type=radio]:checked" : "input[type=radio]",
         );
-      const target = choice || action.current || stage.current;
+      const target =
+        stop === 9
+          ? heading.current
+          : choice || action.current || stage.current;
       target?.focus({ preventScroll: true });
       const panel = stage.current?.querySelector(".scenario-panel");
       const besidePanel =
@@ -91,7 +161,10 @@ export default function Tutorial({
             ? stage.current?.querySelector(".scenario-screen")
             : (instruction.current ?? target);
       anchor?.scrollIntoView?.({
-        block: (deciding || stop === 7) && !besidePanel ? "start" : "center",
+        block:
+          stop === 9 || ((deciding || stop === 7) && !besidePanel)
+            ? "start"
+            : "center",
         behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")
           .matches
           ? "instant"
@@ -108,10 +181,69 @@ export default function Tutorial({
       Exit tutorial
     </Link>
   );
+  const reviewGuide = reviewing && (
+    <div ref={instruction} className={styles.guide} aria-live="polite">
+      <div id="instruction">
+        <span className={styles.count}>{stop} of 13</span>
+        {stop === 9 ? (
+          <>
+            <h1>Here's what you can learn</h1>
+            <p>
+              The Debrief explains why your decision makes sense and what you
+              should consider next time.
+            </p>
+          </>
+        ) : stop === 10 ? (
+          <>
+            <h1>There's more than one way to play</h1>
+            <p>
+              Explore when each decision works, what could go wrong and how the
+              alternatives compare.
+            </p>
+          </>
+        ) : stop === 11 ? (
+          <>
+            <h1>Want another look?</h1>
+            <p>
+              Use these tools to revisit the footage and return to your analysis
+              at any time.
+            </p>
+          </>
+        ) : stop === 12 ? (
+          <>
+            <h1>Want to try a different decision?</h1>
+            <p>Replay Scenario lets you start over and try another approach.</p>
+          </>
+        ) : (
+          <>
+            <h1>You've completed your first scenario!</h1>
+            <p>
+              {click} <strong>Finish session</strong> to wrap things up.
+            </p>
+          </>
+        )}
+      </div>
+      {explanation && (
+        <button ref={action} type="button" aria-describedby="instruction">
+          {touch ? "Tap" : "Left-click"} anywhere to continue
+        </button>
+      )}
+    </div>
+  );
   return (
     <main
       className={styles.tutorial}
       lang="en"
+      onKeyDown={(event) => {
+        if (
+          stop === 9 &&
+          event.target === heading.current &&
+          (event.key === "Enter" || event.key === " ")
+        ) {
+          event.preventDefault();
+          setStop(10);
+        }
+      }}
       onClickCapture={(event) => {
         if (
           !(event.target instanceof Element) ||
@@ -122,8 +254,7 @@ export default function Tutorial({
           event.preventDefault();
           event.stopPropagation();
           if (stop === 3) playClip(4);
-          else if (stop === 4) setStop(5);
-          else if (stop === 7) setStop(8);
+          else if (stop !== null) setStop(stop + 1);
           return;
         }
         if (stop === null || action.current?.contains(event.target)) return;
@@ -150,11 +281,7 @@ export default function Tutorial({
         );
       }}
     >
-      <Head>
-        <title>Tutorial · Would You Peek?</title>
-        {!indexable && <meta name="robots" content="noindex,nofollow" />}
-      </Head>
-      {(stop === 1 || stop === 2) && exit}
+      {(stop === 1 || stop === 2 || reviewing) && exit}
       {stop === 1 ? (
         <div className={styles.opening}>
           <div className={styles.guide} id="instruction" aria-live="polite">
@@ -180,14 +307,36 @@ export default function Tutorial({
           </p>
         </div>
       ) : (
-        <div className="scenario-player">
+        <div
+          className="scenario-player"
+          data-review={reviewing ? stop : undefined}
+        >
           <ScenarioHeader
             challenge={challenge}
             phase={
-              results ? "results" : mode === "reveal" ? "continuation" : mode
+              reviewing
+                ? "analysis"
+                : results
+                  ? "results"
+                  : mode === "reveal"
+                    ? "continuation"
+                    : mode
             }
             preview
-          />
+          >
+            {reviewing && (
+              <div className={styles.replay}>
+                {stop === 12 && reviewGuide}
+                <button
+                  className="button button-secondary"
+                  type="button"
+                  tabIndex={-1}
+                >
+                  Replay Scenario
+                </button>
+              </div>
+            )}
+          </ScenarioHeader>
           {stop === 2 ? (
             <div className={styles.preview}>
               <div className={styles.guide} id="instruction" aria-live="polite">
@@ -222,8 +371,8 @@ export default function Tutorial({
               <ScenarioStage
                 stageRef={stage}
                 source={challenge.setup.kind}
-                controlsInert={stop === 3 || stop === 4}
-                fullscreenDisabled={decision || results}
+                controlsInert={stop === 3 || stop === 4 || reviewing}
+                fullscreenDisabled={decision || results || reviewing}
                 replayDisabled={results}
                 results={
                   results &&
@@ -239,7 +388,7 @@ export default function Tutorial({
                               "aria-describedby": "instruction",
                             }
                       }
-                      onContinue={() => {}}
+                      onContinue={() => setStop(9)}
                     />
                   )
                 }
@@ -267,8 +416,8 @@ export default function Tutorial({
                 }}
                 overlayContent={
                   <>
-                    {exit}
-                    {stop !== null && (
+                    {!reviewing && exit}
+                    {stop !== null && !reviewing && (
                       <div
                         ref={instruction}
                         className={styles.guide}
@@ -363,7 +512,8 @@ export default function Tutorial({
                     showingResults={results}
                     hidePlayButton={results}
                     mode={mode}
-                    analysisVisible={false}
+                    analysisVisible={reviewing}
+                    suspended={reviewing}
                     playbackKey={playbackKey}
                     autoplay={stop === null}
                     holdSetupStart={stop === 3}
@@ -384,6 +534,43 @@ export default function Tutorial({
           <section className="scenario-context" aria-label="The situation">
             <p className="scenario-situation">{challenge.context}</p>
           </section>
+          {reviewing && answer && (
+            <>
+              {stop === 9 && reviewGuide}
+              <FeedbackPanel
+                challenge={challenge}
+                answer={answer}
+                headingRef={heading}
+                headingId="analysis"
+                headingDescription={stop === 9 ? "instruction" : undefined}
+                beforeDetails={stop === 10 && reviewGuide}
+                detailsTabIndex={-1}
+                expandOptions
+              />
+              {stop === 11 && reviewGuide}
+              <ReviewControls
+                analysisVisible
+                analysisId="analysis"
+                reviewMedia="outcome"
+                status="complete"
+                mediaTabIndex={-1}
+                onShowAnalysis={() => {}}
+                onViewAnalysis={() => {}}
+                onShowSetup={() => {}}
+                onShowOutcome={() => {}}
+                nextButton={
+                  stop === 13
+                    ? { ref: action, "aria-describedby": "instruction" }
+                    : { tabIndex: -1 }
+                }
+                onNext={() => {
+                  if (stop === 13) onFinish();
+                }}
+                nextLabel="Finish session"
+              />
+              {stop === 13 && reviewGuide}
+            </>
+          )}
         </div>
       )}
     </main>
