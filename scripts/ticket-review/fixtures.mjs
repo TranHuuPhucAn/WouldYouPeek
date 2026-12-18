@@ -20,6 +20,10 @@ export const fixtures = {
     steps:
       "50 Active Sessions, warnings on. Start the Untouched Scenario Contest the smoke at 35 HP.",
   },
+  "creator-preview": {
+    start: "/creator/scenarios/[id]/review",
+    steps: "Use goto with either draft path to review the upload or simulated YouTube under one creator sign-in.",
+  },
 };
 
 export function fixtureCommand(args) {

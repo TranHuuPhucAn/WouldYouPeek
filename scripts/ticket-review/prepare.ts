@@ -2,6 +2,7 @@
 import { assertDisposableTarget } from "../local-target.mjs";
 import starter from "../../supabase/fixtures/curated-playlist.json";
 import { fixtureCommand } from "./fixtures.mjs";
+import { creatorPreviews, resetPreviews } from "./creator-preview";
 import { answer, advance, browserState } from "./player";
 import {
   fixtureSql,
@@ -86,13 +87,22 @@ async function prepare() {
   // Auth creates this admin-only tag atomically with the account. Even a crash
   // before login leaves a recoverable owner, independent of browser cookies.
   const owner = target.runId + "/" + name;
-  fixtureSql(
-    `delete from auth.users where raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}`,
-  );
+  if (name === "creator-preview") await resetPreviews(owner);
+  else
+    fixtureSql(
+      `delete from auth.users where raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}`,
+    );
   if (action === "reset") return;
-  const user = await createVerifiedTestUser({}, { review_fixture: owner });
+  const tag = { review_fixture: owner };
+  const user =
+    name === "creator-preview"
+      ? await createVerifiedCreator(tag)
+      : await createVerifiedTestUser({}, tag);
   const state = await browserState(user);
-  const details = await progress(user, name);
+  const details =
+    name === "creator-preview"
+      ? { drafts: await creatorPreviews(user) }
+      : await progress(user, name);
   process.stdout.write(JSON.stringify({ state, player: user.id, ...details }));
 }
 
