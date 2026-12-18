@@ -32,7 +32,7 @@ export function observationProgram([action, ...args]) {
   }
   if (
     (targets ? !args.length || args.length > 6 : args.length) ||
-    args.some((x) => !/^e\d{1,9}(?::media(?:[1-9]\d?)?)?$/.test(x))
+    args.some((x) => !/^(?:f\d{1,9})?e\d{1,9}(?::media(?:[1-9]\d?)?)?$/.test(x))
   )
     throw Error("Expected 1-6 snapshot targets like e3 or e3:media");
   return `async page => (${run})(page,${JSON.stringify({ action, refs: args, condition, timeout: Number(timeout) })},${inspect})`;

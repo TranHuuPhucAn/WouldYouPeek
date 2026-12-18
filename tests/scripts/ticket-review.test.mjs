@@ -332,7 +332,7 @@ async function observationReview(t) {
   const { page, action } = review;
   page.locator = (selector) => ({
     elementHandle: async () =>
-      nodes[Number(selector.match(/^aria-ref=e(\d+)$/)[1])] || null,
+      nodes[Number(selector.match(/^aria-ref=(?:f\d+)?e(\d+)$/)[1])] || null,
   });
   page.evaluate = (fn, arg) => window.eval("(" + fn + ")")(arg);
   return {
@@ -353,6 +353,8 @@ test("measure shares one viewport sample and scopes embedded media to a snapshot
   assert.equal(sample.targets["e1:media"].width, 105.75);
   assert.equal(sample.targets.e2.focused, true);
   assert.equal(sample.targets.e99.state, "stale");
+  const reloaded = await read("measure", "f1e1:media");
+  assert.equal(reloaded.targets["f1e1:media"].width, 105.75);
   await assert.rejects(action("measure", "e1:body"), /target/);
 });
 

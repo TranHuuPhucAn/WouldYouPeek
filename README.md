@@ -251,6 +251,8 @@ Invalid sequences run no steps. Dispatch stops on the first error or before star
 
 #### Measure and record a review
 
+Copy the full reference from the latest snapshot, including any frame prefix such as `f1e3` after a reload. Compare normal motion with `set-reduced-motion reduce` and restore with `clear-reduced-motion`.
+
 Use `measure e2 e7` with up to six current snapshot references. Each sample shares one Unix timestamp in milliseconds, viewport size and page scroll offsets. Bounds use fractional viewport CSS pixels. Compare changes in y plus scrollY for a document anchor. For a fixed header compare y directly. Visibility means a nonempty rendered box with visible CSS visibility. Check opacity and viewport intersection separately. Use `e7:media` or `e7:media2` for the first or second descendant image, video, iframe or canvas in DOM order. An iframe reports its outer box.
 
 Run `observe-start e2 e7` before input. Try `sequence '[["mousewheel",0,9],["wait",350],["mousewheel",0,1],["wait",350]]'`, then `observe-summary` and `observe-stop` on the same tab. Stop returns the full timeline. Compare event and request timestamps with sample times. Check for gaps over 34 ms, stale references, detached nodes, document changes and truncation. Sampling stops after 30 seconds or 3600 frames and retains up to 256 input and scroll events. A navigation may lose the last frame. Take a new snapshot for replacement nodes. Even equal endpoints and a gap-free report cannot prove uninterrupted visibility.
