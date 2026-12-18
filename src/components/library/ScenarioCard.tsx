@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import Link from "next/link";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 
@@ -50,6 +50,33 @@ export function ScenarioCard({
         <CardContents item={item} sharedCard={sharedCard} />
       </Link>
       {children}
+    </article>
+  );
+}
+
+export function ScenarioCardButton({
+  scenario,
+  onOpen,
+  ref,
+  describedBy,
+}: {
+  scenario: CardDetails;
+  onOpen: () => void;
+  ref: Ref<HTMLButtonElement>;
+  describedBy: string;
+}) {
+  return (
+    <article className={styles.container}>
+      <button
+        className={styles.card}
+        ref={ref}
+        aria-describedby={describedBy}
+        type="button"
+        aria-label={scenario.title}
+        onClick={onOpen}
+      >
+        <CardContents item={scenario} sharedCard />
+      </button>
     </article>
   );
 }

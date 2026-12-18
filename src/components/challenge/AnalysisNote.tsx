@@ -6,7 +6,13 @@ export function analysisLabel(author: ScenarioAnalysis["author"]) {
       ? "Creator analysis · AI-assisted"
       : "Creator analysis";
 }
-export function AnalysisNote({ analysis }: { analysis: ScenarioAnalysis }) {
+export function AnalysisNote({
+  analysis,
+  detailsTabIndex,
+}: {
+  analysis: ScenarioAnalysis;
+  detailsTabIndex?: number;
+}) {
   return (
     <section
       className="analysis-note"
@@ -19,7 +25,7 @@ export function AnalysisNote({ analysis }: { analysis: ScenarioAnalysis }) {
       <small>{analysis.notice}</small>
       {analysis.limitations.length > 0 && (
         <details className="analysis-limitations">
-          <summary>What remains uncertain</summary>
+          <summary tabIndex={detailsTabIndex}>What remains uncertain</summary>
           <ul>
             {analysis.limitations.map((value, index) => (
               <li key={index}>{value}</li>

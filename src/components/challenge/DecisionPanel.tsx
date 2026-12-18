@@ -1,7 +1,7 @@
 "use client";
 
 import { PanelOptions } from "./PanelOptions";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ComponentPropsWithRef } from "react";
 import type { ChallengeOption } from "@/contracts/challenge";
 
 type Props = {
@@ -10,9 +10,14 @@ type Props = {
   options: ChallengeOption[];
   selectedOptionId: string | null;
   pending: boolean;
+  choicesInert?: boolean;
   error: string | null;
   onSelect: (id: string) => void;
   onSubmit?: () => void;
+  submitButton?: Pick<
+    ComponentPropsWithRef<"button">,
+    "ref" | "aria-describedby"
+  >;
   onRetry?: () => void;
   onReplay?: () => void;
 };
@@ -23,9 +28,11 @@ export function DecisionPanel({
   options,
   selectedOptionId,
   pending,
+  choicesInert,
   error,
   onSelect,
   onSubmit,
+  submitButton,
   onRetry,
   onReplay,
 }: Props) {
@@ -52,6 +59,7 @@ export function DecisionPanel({
                 <div className="decision-footer">
                   <span>Choose before seeing the outcome.</span>
                   <button
+                    {...submitButton}
                     className="button button-primary"
                     disabled={!selectedOptionId || pending}
                     type="submit"
@@ -85,6 +93,7 @@ export function DecisionPanel({
             )}
           </div>
           <fieldset
+            inert={choicesInert}
             disabled={pending}
             aria-describedby={error ? errorId : undefined}
           >

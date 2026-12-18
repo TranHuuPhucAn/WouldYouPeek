@@ -1,5 +1,10 @@
 import { PanelOptions } from "./PanelOptions";
-import { useId, useState } from "react";
+import {
+  useId,
+  useState,
+  type ComponentPropsWithRef,
+  type ReactNode,
+} from "react";
 import type {
   AnswerResponse,
   Assessment,
@@ -15,6 +20,8 @@ const labels: Record<Assessment, string> = {
 export function ResultsPanel({
   options,
   answer,
+  continueButton,
+  afterContinue,
   information,
   analysisVisible = false,
   onContinue,
@@ -23,9 +30,14 @@ export function ResultsPanel({
   answer: Pick<AnswerResponse, "selectedOptionId" | "observedAction"> & {
     optionFeedback: { optionId: string; assessment: Assessment | null }[];
   };
+  continueButton?: Pick<
+    ComponentPropsWithRef<"button">,
+    "ref" | "aria-describedby" | "inert"
+  >;
   information?: React.ReactNode;
   analysisVisible?: boolean;
   onContinue: () => void;
+  afterContinue?: ReactNode;
 }) {
   const headingId = useId();
   const [exitingFullscreen, setExitingFullscreen] = useState(false);
@@ -36,6 +48,7 @@ export function ResultsPanel({
         footer={
           <>
             <button
+              {...continueButton}
               className="button button-primary"
               disabled={analysisVisible || exitingFullscreen}
               onClick={async (event) => {
@@ -56,6 +69,7 @@ export function ResultsPanel({
             >
               Continue <span aria-hidden="true">→</span>
             </button>
+            {afterContinue}
             {information}
           </>
         }
