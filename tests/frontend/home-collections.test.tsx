@@ -25,22 +25,50 @@ vi.mock("next/link", () => ({
 }));
 
 describe("Home moments", () => {
-  it("renders current metadata as a preview link without media or a made-up publication date", () => {
-    const moment = homeScenario();
+  it("offers the same Library preview through the featured action and editorial card", () => {
+    const moment = homeScenario({
+      topic: "Risk while disadvantaged",
+      editorialPrompt:
+        "At 35 HP and down a player, how do you contest this smoked approach?",
+    });
     const { container } = render(
       <HomeHero featured={{ status: "ready", data: moment }} />,
     );
+    const feature = within(
+      screen.getByRole("region", { name: "Featured Moment" }),
+    );
     expect(
-      screen.getByRole("heading", { level: 3, name: moment.title }),
+      feature.getByRole("heading", { level: 2, name: moment.title }),
     ).toBeVisible();
     expect(screen.getByText("TenZ · Bind · Clove")).toBeVisible();
-    expect(screen.getByText(moment.topic)).toBeVisible();
     expect(
-      screen.getByRole("link", { name: `Explore moment: ${moment.title}` }),
+      feature.getByRole("link", { name: `Explore moment: ${moment.title}` }),
     ).toHaveAttribute("href", `/library/${moment.id}`);
+    const card = feature.getByRole("link", {
+      name: /At 35 HP and down a player/,
+    });
+    expect(card).toHaveAttribute("href", `/library/${moment.id}`);
+    expect(card).toHaveTextContent(moment.topic);
+    expect(card).toHaveTextContent("Curated · AI-authored analysis");
     expect(
       container.querySelector("iframe, video, audio, img, time"),
     ).toBeNull();
+  });
+
+  it("uses a replacement's public title and topic in place of the editorial prompt", () => {
+    const replacement = {
+      ...homeScenario({
+        id: "replacement",
+        title: "Defend the site",
+        topic: "Timing",
+      }),
+      question: "Private replacement question",
+    };
+    render(<HomeHero featured={{ status: "ready", data: replacement }} />);
+    const card = screen.getByRole("link", { name: /Timing/ });
+    expect(card).toHaveAttribute("href", "/library/replacement");
+    expect(card).toHaveTextContent("Defend the site");
+    expect(card).not.toHaveTextContent(/At 35 HP|Private replacement question/);
   });
 
   it.each([
@@ -89,6 +117,22 @@ describe("Home moments", () => {
     expect(screen.queryByText(/null|undefined/)).not.toBeInTheDocument();
   });
 
+  it.each<[string | null, string | null, string]>([
+    [null, "Clove", "TenZ · Clove"],
+    ["Bind", null, "TenZ · Bind"],
+    [null, null, "TenZ"],
+  ])(
+    "shows only available featured metadata for %s and %s",
+    (map, agent, text) => {
+      render(
+        <HomeHero
+          featured={{ status: "ready", data: homeScenario({ map, agent }) }}
+        />,
+      );
+      expect(screen.getByText(text)).toBeVisible();
+    },
+  );
+
   it("distinguishes a healthy empty feature from a failed read", () => {
     const view = render(
       <HomeHero featured={{ status: "ready", data: null }} />,
@@ -97,6 +141,9 @@ describe("Home moments", () => {
       screen.getByText("Published moments will appear here."),
     ).toBeVisible();
     expect(screen.queryByText(/couldn’t load/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Explore the Library/ }),
+    ).toHaveAttribute("href", "/library");
     view.rerender(<HomeHero featured={{ status: "unavailable" }} />);
     expect(
       screen.getByText("The featured moment couldn’t load."),

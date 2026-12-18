@@ -8,9 +8,9 @@ import {
 import { toLibraryPreview } from "@/server/library/projections";
 import { snapshot } from "./helpers/session";
 
-function preview(): LibraryScenarioPreview {
+function preview(index = 0): LibraryScenarioPreview {
   return toLibraryPreview({
-    ...snapshot().items[0].challenge,
+    ...snapshot().items[index].challenge,
     player: { id: TENZ_PLAYER_ID, displayName: "TenZ" },
     editorialOrigin: "curated",
     provenance: "ai",
@@ -19,6 +19,38 @@ function preview(): LibraryScenarioPreview {
 }
 
 describe("Home metadata projections", () => {
+  it("uses approved editorial copy for the original curated smoke contest", () => {
+    expect(toHomeScenarioCard(preview(1))).toMatchObject({
+      id: "bind-clove-smoke-contest",
+      editorialPrompt:
+        "At 35 HP and down a player, how do you contest this smoked approach?",
+    });
+  });
+
+  it.each([
+    { id: "other-contest" },
+    { contentVersion: "vod-2" },
+    { publishedAt: "2026-12-01T00:00:00Z" },
+    { title: "Taking the fight at full health" },
+    { topic: "Post-plant positioning" },
+    { editorialOrigin: "creator" as const },
+    { provenance: "ai-assisted" as const },
+    { player: { id: "other-player", displayName: "TenZ" } },
+    { player: { id: TENZ_PLAYER_ID, displayName: "Other player" } },
+    { source: undefined },
+  ])("omits editorial and private questions after a change to %o", (change) => {
+    const replacement = {
+      ...preview(1),
+      ...change,
+      question: "Private replacement question",
+    };
+    const card = toHomeScenarioCard(replacement);
+    expect(card).not.toHaveProperty("editorialPrompt");
+    expect(JSON.stringify(card)).not.toMatch(
+      /At 35 HP and down a player|Private replacement question/,
+    );
+  });
+
   it("allowlists scenario and nested player fields without media, answers or ownership", () => {
     const original = preview();
     const result = toHomeScenarioCard({
