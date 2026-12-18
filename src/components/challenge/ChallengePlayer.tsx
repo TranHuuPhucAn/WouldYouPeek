@@ -20,6 +20,7 @@ import { FeedbackPanel } from "./FeedbackPanel";
 import { ResultsPanel } from "./ResultsPanel";
 import { SessionRecap } from "./SessionRecap";
 import { ScenarioHeader, type ScenarioPhase } from "./ScenarioHeader";
+import { ScenarioInformation } from "./ScenarioInformation";
 import { ScenarioContext } from "./ScenarioContext";
 import { ScenarioPlayback } from "./ScenarioPlayback";
 import { ScenarioStage } from "@/components/challenge/ScenarioStage";
@@ -127,6 +128,10 @@ export function ChallengePlayer({
     state.pending || state.phase === "submitting" || state.unresolved;
   const decisionPanel = isDecision && challenge && (
     <DecisionPanel
+      information={
+        recorded &&
+        !decisionPending && <ScenarioInformation challenge={challenge} />
+      }
       question={challenge.question}
       options={challenge.options}
       selectedOptionId={state.selectedOptionId}
@@ -260,6 +265,9 @@ export function ChallengePlayer({
                   state.feedback && (
                     <ResultsPanel
                       options={challenge.options}
+                      information={
+                        <ScenarioInformation challenge={challenge} />
+                      }
                       answer={state.feedback}
                       onContinue={showAnalysis}
                     />
@@ -298,7 +306,9 @@ export function ChallengePlayer({
                 />
               </ScenarioStage>
               {showNoticeBelowPlayback && persistenceNotice}
-              <ScenarioContext challenge={challenge} />
+              {(!recorded || (!isDecision && !showResults)) && (
+                <ScenarioContext challenge={challenge} />
+              )}
               {state.phase === "setup" && (
                 <div className="scenario-watch-note">
                   <span className="eyebrow">WATCH THE SETUP</span>

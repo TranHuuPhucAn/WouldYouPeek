@@ -4,6 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import type { ChallengeOption } from "@/contracts/challenge";
 
 type Props = {
+  information?: React.ReactNode;
   question?: string;
   options: ChallengeOption[];
   selectedOptionId: string | null;
@@ -16,6 +17,7 @@ type Props = {
 };
 
 export function DecisionPanel({
+  information,
   question,
   options,
   selectedOptionId,
@@ -105,6 +107,7 @@ export function DecisionPanel({
           </div>
         )}
       </form>
+      {information}
     </section>
   );
 }

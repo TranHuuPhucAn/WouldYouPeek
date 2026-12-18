@@ -14,12 +14,14 @@ const labels: Record<Assessment, string> = {
 export function ResultsPanel({
   options,
   answer,
+  information,
   onContinue,
 }: {
   options: ChallengeOption[];
   answer: Pick<AnswerResponse, "selectedOptionId" | "observedAction"> & {
     optionFeedback: { optionId: string; assessment: Assessment | null }[];
   };
+  information?: React.ReactNode;
   onContinue: () => void;
 }) {
   const headingId = useId();
@@ -66,6 +68,7 @@ export function ResultsPanel({
       >
         Continue <span aria-hidden="true">→</span>
       </button>
+      {information}
     </section>
   );
 }

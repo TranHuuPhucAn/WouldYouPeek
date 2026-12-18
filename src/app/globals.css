@@ -3935,3 +3935,58 @@ select:focus-visible {
 .continuation-fields .creator-field-grid {
   grid-template-columns: minmax(0, 1fr);
 }
+
+.information-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.information-grid button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  border: 1px solid #566061;
+  border-radius: 6px;
+  background: var(--panel-raised);
+  color: var(--text);
+  font-size: 14px;
+}
+.information-grid button[aria-pressed="true"] {
+  border-color: var(--coral);
+}
+.information-card {
+  grid-area: picture;
+  place-self: center end;
+  z-index: 2;
+  width: min(22rem, 40%);
+  margin-right: calc(
+    (100% - var(--picture-width)) / 2 + clamp(20rem, 36%, 32rem) + 12px
+  );
+  max-height: 95%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+  background: var(--panel-raised);
+  border: 1px solid #414b4c;
+  box-shadow: 0 8px 24px #0006;
+  padding: 18px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.information-card h3 {
+  font-size: 17px;
+  margin: 0 0 10px;
+}
+.information-card ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.information-card li + li {
+  margin-top: 6px;
+}
+.recorded-stage[data-panel="closing"] .information-card {
+  display: none;
+}

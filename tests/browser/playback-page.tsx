@@ -14,12 +14,14 @@ export default async function PlaybackVerificationPage({
     source?: string;
     saved?: string;
     preview?: string;
+    sparse?: string;
     long?: string;
     fresh?: string;
     resume?: string;
   }>;
 }) {
-  const { source, saved, preview, long, fresh, resume } = await searchParams;
+  const { source, saved, preview, sparse, long, fresh, resume } =
+    await searchParams;
   const active =
     fresh && (await cookies()).get("wyp_playback_active")?.value === fresh;
   const { assetId } = fixture;
@@ -65,6 +67,8 @@ export default async function PlaybackVerificationPage({
     }
   }
 
+  challenge = { ...challenge, linkedScenarioId: "bind-clove-smoke-contest" };
+  if (sparse) challenge = { ...challenge, knownFacts: [] };
   if (long)
     challenge = {
       ...challenge,
