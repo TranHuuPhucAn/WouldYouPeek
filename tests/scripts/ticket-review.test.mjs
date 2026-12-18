@@ -366,27 +366,33 @@ test("recording retains intermediate positions and lost nodes across navigation"
   let y = 0;
   nodes[0].getBoundingClientRect = () => ({ x: 0, y, width: 100, height: 50 });
   await read("observe-start", "e0");
-  window.dispatchEvent(new window.Event("pointermove"));
+  for (let i = 0; i < 257; i++)
+    window.dispatchEvent(new window.Event("pointermove"));
   y = -25;
   await new Promise((resolve) => window.requestAnimationFrame(resolve));
   assert.equal((await read("observe-summary")).extremes.e0.minY, -25);
   nodes[0].remove();
+  window.document.body.prepend(window.document.createElement("header"));
   window.dispatchEvent(new window.Event("pagehide"));
   const result = await read("observe-stop");
   assert.equal(result.reason, "document changed");
   assert.equal(result.events[0].type, "pointermove");
+  assert.equal(result.events.length, 256);
+  assert.equal(result.eventsTruncated, true);
   assert.equal(result.samples[0].targets.e0.y, 0);
   assert.equal(result.samples.at(-1).targets.e0.state, "detached");
 });
 
 test("wait returns the last sample on timeout and never treats stale as hidden", async (t) => {
-  const { read, nodes } = await observationReview(t);
+  const { read, nodes, action } = await observationReview(t);
   nodes[2].focus();
   assert.equal((await read("focus")).tag, "input");
-  assert.equal(
-    (await read("wait-for", "e2", "visible", "30")).result,
-    "timeout",
-  );
+  const timeout = await read("wait-for", "e2", "visible", "30");
+  assert.equal(timeout.result, "timeout");
+  assert.equal(timeout.last.targets.e2.state, "hidden");
+  assert.equal((await read("wait-for", "e2", "hidden")).result, "hidden");
+  assert.equal((await read("wait-for", "e1:media", "stable")).result, "stable");
+  await assert.rejects(action("wait-for", "e2", "visible", "5001"), /5000/);
   assert.equal((await read("wait-for", "e99", "hidden")).result, "stale");
 });
 
@@ -423,4 +429,10 @@ test("diagnostics retain only event categories and outcomes across navigation", 
   );
   assert.equal((await read("console-stop")).events[0].type, "error");
   assert.equal(emitter.listenerCount("console"), 0);
+  await read("trace-start");
+  for (let i = 0; i < 513; i++) emitter.emit("load");
+  const capped = await read("trace-stop");
+  assert.equal(capped.reason, "truncated");
+  assert.equal(capped.events.length, 512);
+  assert.equal(emitter.listenerCount("load"), 0);
 });
