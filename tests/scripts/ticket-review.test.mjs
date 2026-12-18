@@ -562,9 +562,15 @@ async function networkReview(t) {
   review.page.context = () => context;
   const sent = [];
   const aborted = [];
-  let intercept;
+  const sessions = policy.appOrigin + "/api/sessions";
+  const scenarios = policy.appOrigin + "/api/library/scenarios?";
+  let intercept, match;
   context.route = (url, handler) => {
-    assert.equal(url, policy.appOrigin + "/api/sessions");
+    assert.ok(url === sessions || url === scenarios + "*");
+    match =
+      url === sessions
+        ? (value) => value === sessions
+        : (value) => value.startsWith(scenarios);
     intercept = handler;
   };
   // Firefox resumes outstanding routes when interception is disabled.
@@ -573,10 +579,10 @@ async function networkReview(t) {
     for (const resume of paused) resume();
     intercept = undefined;
   };
-  async function send(kind, url = policy.appOrigin + "/api/sessions") {
+  async function send(kind, url = sessions, method = "POST") {
     const request = {
       url: () => url,
-      method: () => "POST",
+      method: () => method,
       resourceType: () => "fetch",
       headers: () => ({ "content-type": "application/json", cookie: "secret" }),
       postDataJSON: () => ({
@@ -592,7 +598,7 @@ async function networkReview(t) {
       context.emit("requestfinished", request);
     };
     paused.add(forward);
-    if (intercept && url === policy.appOrigin + "/api/sessions")
+    if (intercept && match(url))
       await intercept({
         request: () => request,
         continue: forward,
@@ -625,6 +631,39 @@ test("requests distinguishes local starts from supporting traffic without disclo
     assert.equal(entry.status, 201);
     assert.ok(entry.finishedMs >= entry.startedMs && entry.startedMs > 0);
   }
+});
+
+test("a row hold fails only one local player continuation and permits retry", async (t) => {
+  const { read, action, send, sent, aborted } = await networkReview(t);
+  const path = policy.appOrigin + "/api/library/scenarios?";
+  const row =
+    path + "cursor=secret&playerId=76af0a04-4751-4d26-9233-183a252e124b";
+  await assert.rejects(action("hold", path), /scenario-row/);
+  await read("hold", "scenario-row");
+  await send("first", path + "playerId=secret", "GET");
+  await send("wrong method", row);
+  await send(
+    "other host",
+    row.replace(policy.appOrigin, policy.apiOrigin),
+    "GET",
+  );
+  await send("attempt", row, "GET");
+  const result = await read("requests");
+  assert.ok(result.pending);
+  assert.equal(result.history.at(-1).operation, "scenario-row");
+  assert.doesNotMatch(JSON.stringify(result), /secret|playerId|cursor/);
+  await send("neighbour", row, "GET");
+  await read("fail", result.pending);
+  await send("retry", row, "GET");
+  assert.deepEqual(aborted, ["attempt"]);
+  assert.deepEqual(sent, [
+    "first",
+    "wrong method",
+    "other host",
+    "neighbour",
+    "retry",
+  ]);
+  await assert.rejects(action("release", result.pending), /pending/);
 });
 
 test("one held start permits input and other operations, then releases exactly once", async (t) => {

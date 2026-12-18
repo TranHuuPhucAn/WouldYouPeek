@@ -20,30 +20,52 @@ export function networkProgram([action, ...args], origin, holdMayBeActive) {
     return;
   if (
     action === "hold"
-      ? args.length !== 1 || args[0] !== "start-scenario"
+      ? args.length !== 1 ||
+        !["start-scenario", "scenario-row"].includes(args[0])
       : ["release", "fail"].includes(action)
         ? args.length !== 1
         : args.length
   )
     throw Error(
-      "Use requests, hold start-scenario, release ID, fail ID or network-reset.",
+      "Use requests, hold start-scenario, hold scenario-row, release ID, fail ID or network-reset.",
     );
   const options = {
     origin,
     action,
+    hold: action === "hold" ? args[0] : undefined,
     id: action === "hold" ? randomUUID() : args[0],
   };
   return `async page => (${network})(page.context(),${JSON.stringify(options)})`;
 }
 
 // Runs inside the Playwright CLI daemon. Keep only categorical metadata.
-async function network(context, { origin, action, id }) {
+async function network(context, { origin, action, hold, id }) {
   const endpoint = origin + "/api/sessions";
+  const rowEndpoint = origin + "/api/library/scenarios?";
   const holdDurationMs = 120_000;
   if (!context.reviewNetwork) {
     const state = (context.reviewNetwork = { history: [], dropped: 0 });
     const entries = new WeakMap();
     function operation(request) {
+      if (
+        request.method() === "GET" &&
+        request.resourceType() === "fetch" &&
+        request.url().startsWith(rowEndpoint)
+      ) {
+        const fields = request.url().slice(rowEndpoint.length).split("&");
+        if (
+          fields.length === 2 &&
+          fields.some((field) =>
+            /^cursor=[A-Za-z0-9_-]{1,1024}$/.test(field),
+          ) &&
+          fields.some((field) =>
+            /^playerId=[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(
+              field,
+            ),
+          )
+        )
+          return "scenario-row";
+      }
       if (
         request.url() !== endpoint ||
         request.method() !== "POST" ||
@@ -108,7 +130,7 @@ async function network(context, { origin, action, id }) {
       if (route) finish(route.request(), "cancelled");
       state.clear();
       if (route) await route.abort("failed");
-      await context.unroute(endpoint, state.intercept);
+      await context.unroute(state.matcher, state.intercept);
     };
     state.intercept = (route) => {
       const entry = entries.get(route.request());
@@ -126,11 +148,12 @@ async function network(context, { origin, action, id }) {
   if (action === "hold") {
     if (state.pending || state.armed)
       return { error: "Resolve the existing hold first." };
-    state.armed = "start-scenario";
+    state.armed = hold;
+    state.matcher = hold === "scenario-row" ? rowEndpoint + "*" : endpoint;
     state.nextId = id;
     state.matched = new Promise((resolve) => (state.notify = resolve));
     state.cancellation = null;
-    await context.route(endpoint, state.intercept);
+    await context.route(state.matcher, state.intercept);
     state.expiresMs = Date.now() + holdDurationMs;
     state.timer = setTimeout(
       () => state.cancel("expired").catch(() => {}),
@@ -147,7 +170,7 @@ async function network(context, { origin, action, id }) {
     state.clear();
     if (action === "release") await route.continue();
     else await route.abort("failed");
-    await context.unroute(endpoint, state.intercept);
+    await context.unroute(state.matcher, state.intercept);
   }
   const { history, dropped, armed, pending, cancellation, expiresMs } = state;
   return { history, dropped, armed, pending, cancellation, expiresMs };
