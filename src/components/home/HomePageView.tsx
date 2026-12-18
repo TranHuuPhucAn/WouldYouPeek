@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LinkArrow } from "@/components/navigation/LinkArrow";
+import { HeroHeader } from "@/components/PageHero";
 import type { AccountUser } from "@/contracts/auth";
 import type {
   HomePageData,
@@ -27,7 +28,7 @@ export function HomePageView({
 }) {
   return (
     <main className={`product ${styles.home}`}>
-      <header className={`product-hero ${styles.intro}`}>
+      <HeroHeader className={styles.intro}>
         <h1>
           Pro level situation. <br />
           Make your decision<span>.</span>
@@ -55,7 +56,7 @@ export function HomePageView({
             <LinkArrow />
           </Link>
         </div>
-      </header>
+      </HeroHeader>
       <TutorialShowcase />
       <HomeResume resume={data.resume} />
       <HomeHero featured={data.featured} />

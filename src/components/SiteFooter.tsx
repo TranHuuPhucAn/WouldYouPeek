@@ -7,12 +7,13 @@ import styles from "./SiteFooter.module.css";
 
 export function SiteFooter() {
   const home = usePathname() === "/";
+  const BrandLink = home ? "a" : Link;
   return (
     <footer className={`product ${styles.footer}`}>
-      <a href={home ? "#top" : "/"} className={styles.brand}>
+      <BrandLink href={home ? "#top" : "/"} className={styles.brand}>
         <BrandMark size={24} />
         Would You Peek?
-      </a>
+      </BrandLink>
       <span>Make the call. Then learn why.</span>
       <nav aria-label="Help and information">
         <Link href="/help" prefetch={false}>

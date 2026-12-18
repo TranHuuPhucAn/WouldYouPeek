@@ -112,7 +112,7 @@ main.product {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .product-hero {
+  .product-hero:not([data-returning]) {
     animation: var(--entrance) var(--hero-time) ease-out;
   }
   .product .primary-action:hover:not(:disabled, :active) {

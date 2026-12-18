@@ -67,7 +67,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .showcase {
+  .intro:not([data-returning]) + .showcase {
     animation: var(--entrance) var(--hero-time) 90ms backwards;
   }
 

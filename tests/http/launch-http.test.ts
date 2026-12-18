@@ -36,19 +36,51 @@ describe("public launch HTTP surface", () => {
         expect(typography.family).toContain("Inter Variable");
         expect(typography.weight).toBe("550");
         expect(typography.loaded).toBe(true);
-        await page.setViewportSize({ width: 320, height: 700 });
         await page.evaluate(() => {
           document.documentElement.style.fontSize = "200%";
         });
-        await page.getByRole("button", { name: "Menu" }).click();
-        await page
-          .getByRole("link", { name: "Library", exact: true })
-          .waitFor();
-        expect(
-          await page.evaluate(() => document.documentElement.scrollWidth),
-        ).toBe(320);
-        await page.keyboard.press("Escape");
+        for (const width of [1440, 768, 390, 320]) {
+          await page.setViewportSize({ width, height: 900 });
+          const menu = page.getByRole("button", { name: "Menu" });
+          if (await menu.isVisible()) await menu.click();
+          await page
+            .getByRole("link", { name: "Library", exact: true })
+            .waitFor();
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth),
+          ).toBe(width);
+          await page.keyboard.press("Escape");
+        }
       }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "";
+      });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.getByRole("link", { name: "Browse the Library" }).click();
+      await page.waitForURL("**/library");
+      await page.goBack();
+      const returning = page.getByRole("heading", {
+        name: "Help",
+        exact: true,
+      });
+      expect(
+        await returning.evaluate((heading) => {
+          for (
+            let element: Element | null = heading;
+            element;
+            element = element.parentElement
+          ) {
+            if (
+              element
+                .getAnimations()
+                .some((animation) => animation.playState === "running")
+            )
+              return false;
+          }
+          return true;
+        }),
+      ).toBe(true);
     } finally {
       await browser.close();
     }
