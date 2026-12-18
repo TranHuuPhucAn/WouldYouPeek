@@ -3990,3 +3990,34 @@ select:focus-visible {
 .recorded-stage[data-panel="closing"] .information-card {
   display: none;
 }
+.information-grid button {
+  position: relative;
+  overflow: hidden;
+}
+.information-grid button::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--coral);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.information-grid button[aria-expanded="true"]::after,
+.information-grid button[data-pending]::after {
+  transform: scaleX(1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .information-grid button[data-pending]::after {
+    animation: information-fill 200ms linear;
+  }
+  .information-card {
+    animation: information-enter 150ms ease-out;
+  }
+}
+@keyframes information-fill {
+  from { transform: scaleX(0); }
+}
+@keyframes information-enter {
+  from { opacity: 0; translate: 12px 0; }
+}

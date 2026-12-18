@@ -1,3 +1,4 @@
+import { checkInformationHover } from "./information-hover.mjs";
 import { checkHeader } from "./header.mjs";
 import assert from "node:assert/strict";
 
@@ -400,6 +401,15 @@ export async function checkPlaybackSmoke(
     await key("Enter", 13);
     assert(await evaluate(`!!${card}`));
     await key("Escape", 27);
+    if (!sparse) {
+      for (const reduced of [true, false]) {
+        await emulateMotion(reduced);
+        await checkInformationHover(
+          { send, evaluate, until, click, key },
+          reduced,
+        );
+      }
+    }
   }
   async function clickLockIn() {
     await until(

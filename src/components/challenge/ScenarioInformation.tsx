@@ -33,12 +33,40 @@ export function ScenarioInformation({
     "context" | "knownFacts" | "unknowns" | "source" | "linkedScenarioId"
   >;
 }) {
-  const [active, setActive] = useState<Topic | null>(null);
+  const [pin, setPin] = useState<Topic | null>(null);
+  const [preview, setPreview] = useState<Topic | null>(null);
+  const [hover, setHover] = useState<Topic | "card" | null>(null);
+  const [focused, setFocused] = useState<Topic | null>(null);
+  const active = pin ?? preview;
+  const pending = hover !== "card" && hover !== active ? hover : null;
+  function close() {
+    setHover(null);
+    setPin(null);
+    setPreview(null);
+    setFocused(null);
+  }
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setTimeout(() => {
+      if (!grid.current?.closest('[data-panel="closing"]')) {
+        setFocused(null);
+        setPreview(pending);
+      }
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [pending]);
+
+  useEffect(() => {
+    if (!preview || hover || focused === preview) return;
+    const timer = window.setTimeout(() => setPreview(null), 180);
+    return () => window.clearTimeout(timer);
+  }, [preview, hover, focused]);
+
   const grid = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const id = useId();
   useEffect(() => {
-    if (!active) return;
+    if (!active && !pending) return;
     function dismiss(event: MouseEvent) {
       const target = event.target;
       if (
@@ -46,7 +74,7 @@ export function ScenarioInformation({
         !grid.current?.contains(target) &&
         !card.current?.contains(target)
       )
-        setActive(null);
+        close();
     }
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
@@ -54,7 +82,7 @@ export function ScenarioInformation({
       grid.current
         ?.querySelector<HTMLButtonElement>('[aria-expanded="true"]')
         ?.focus();
-      setActive(null);
+      close();
     }
     document.addEventListener("click", dismiss, true);
     document.addEventListener("keydown", escape);
@@ -62,7 +90,7 @@ export function ScenarioInformation({
       document.removeEventListener("click", dismiss, true);
       document.removeEventListener("keydown", escape);
     };
-  }, [active]);
+  }, [active, pending]);
 
   const content = {
     Situation: (challenge.context.trim() || challenge.linkedScenarioId) && (
@@ -95,8 +123,16 @@ export function ScenarioInformation({
             type="button"
             aria-expanded={active === topic}
             aria-controls={active === topic ? id : undefined}
-            aria-pressed={active === topic}
-            onClick={() => setActive(active === topic ? null : topic)}
+            aria-pressed={pin === topic}
+            data-pending={pending === topic || undefined}
+            onPointerEnter={(event) => {
+              if (event.pointerType === "mouse" && !pin) setHover(topic);
+            }}
+            onPointerLeave={() => setHover(null)}
+            onClick={() => {
+              close();
+              if (pin !== topic) setPin(topic);
+            }}
           >
             <svg
               width="17"
@@ -125,6 +161,10 @@ export function ScenarioInformation({
             role="region"
             aria-label={active}
             tabIndex={-1}
+            onPointerEnter={() => setHover("card")}
+            onPointerLeave={() => setHover(null)}
+            onFocus={() => setFocused(active)}
+            onBlur={() => setFocused(null)}
           >
             <h3>{active}</h3>
             {content[active]}
