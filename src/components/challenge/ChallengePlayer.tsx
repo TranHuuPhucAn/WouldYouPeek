@@ -83,8 +83,7 @@ export function ChallengePlayer({
     requireContinue: recorded,
     autoplayOnMount: startedInPlace && mode === "setup",
   });
-  const showResults =
-    reviewing && presentation.resultsReady && !presentation.analysisVisible;
+  const showResults = reviewing && presentation.resultsReady;
   const heading = useRef<HTMLHeadingElement>(null);
   const playbackStage = useRef<HTMLDivElement>(null);
   const analysisHeading = useRef<HTMLHeadingElement>(null);
@@ -342,6 +341,7 @@ export function ChallengePlayer({
                         <ScenarioInformation challenge={challenge} />
                       }
                       answer={state.feedback}
+                      analysisVisible={presentation.analysisVisible}
                       onContinue={showAnalysis}
                     />
                   )

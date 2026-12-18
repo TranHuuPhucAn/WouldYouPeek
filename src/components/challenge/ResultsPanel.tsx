@@ -1,5 +1,5 @@
 import { PanelOptions } from "./PanelOptions";
-import { useId } from "react";
+import { useId, useState } from "react";
 import type {
   AnswerResponse,
   Assessment,
@@ -16,6 +16,7 @@ export function ResultsPanel({
   options,
   answer,
   information,
+  analysisVisible = false,
   onContinue,
 }: {
   options: ChallengeOption[];
@@ -23,9 +24,11 @@ export function ResultsPanel({
     optionFeedback: { optionId: string; assessment: Assessment | null }[];
   };
   information?: React.ReactNode;
+  analysisVisible?: boolean;
   onContinue: () => void;
 }) {
   const headingId = useId();
+  const [exitingFullscreen, setExitingFullscreen] = useState(false);
 
   return (
     <section className="results-panel" aria-labelledby={headingId}>
@@ -34,13 +37,19 @@ export function ResultsPanel({
           <>
             <button
               className="button button-primary"
+              disabled={analysisVisible || exitingFullscreen}
               onClick={async (event) => {
-                if (document.fullscreenElement?.contains(event.currentTarget)) {
+                const button = event.currentTarget;
+                if (document.fullscreenElement?.contains(button)) {
+                  setExitingFullscreen(true);
                   try {
                     await document.exitFullscreen();
                   } catch {
-                    if (document.fullscreenElement) return;
+                    // Escape can finish the exit before this request settles.
+                  } finally {
+                    setExitingFullscreen(false);
                   }
+                  if (document.fullscreenElement || !button.isConnected) return;
                 }
                 onContinue();
               }}

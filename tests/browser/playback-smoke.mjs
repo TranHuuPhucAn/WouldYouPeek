@@ -1385,10 +1385,27 @@ export async function checkPlaybackSmoke(
           ),
         );
       }
+      if (exerciseCards && !preview) {
+        await click("Exit fullscreen");
+        await until("!document.fullscreenElement", "Continue in page view");
+      }
+      if (!preview) {
+        await evaluate(`{
+          const button = findButton("Continue");
+          window.beforeContinue = {
+            button, grid: ${grid}, color: getComputedStyle(button).backgroundColor,
+            media: document.querySelector("video") ?? window.fixturePlayer,
+          };
+        }`);
+      }
       if (exerciseCards) {
         assert(await evaluate(closed));
         await evaluate("findButton('Situation').focus()");
         await key("Enter", 13);
+        await until(
+          "findButton('Situation').ariaPressed === 'true'",
+          "Pinned before Continue",
+        );
       }
       if (pointerLockIn || preview) {
         await click("Continue");
@@ -1409,6 +1426,30 @@ export async function checkPlaybackSmoke(
       );
       assert.equal(await evaluate(context), !!preview);
       if (preview) continue;
+      assert(
+        await evaluate(`beforeContinue.button === findButton("Continue") &&
+          beforeContinue.button.disabled && beforeContinue.grid === ${grid} &&
+          ${closed} && beforeContinue.media === (document.querySelector("video") ?? window.fixturePlayer) &&
+          ${
+            source === "upload"
+              ? "beforeContinue.media.paused && Math.abs(beforeContinue.media.currentTime - 5) < 1 / 30"
+              : "fixturePlayer.getPlayerState() === 2 && fixturePlayer.getCurrentTime() === fixturePlayer.bounds.endSeconds"
+          }`),
+        "Continue preserves the paused frame and grid and closes the card",
+      );
+      if (exerciseCards) {
+        await until(
+          "getComputedStyle(beforeContinue.button).backgroundColor !== beforeContinue.color",
+          "Continue dims",
+        );
+        await click("Situation");
+        await until(
+          "findButton('Situation').ariaPressed === 'true'",
+          "Pinned after Continue",
+        );
+        await key("Escape", 27);
+        await until(closed, "Dismissed after Continue");
+      }
       assert(
         await evaluate(
           "!!findButton('Next scenario') && document.querySelector('.scenario-debrief details[open] .option-feedback') !== null",

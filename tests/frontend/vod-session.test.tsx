@@ -324,11 +324,16 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
       screen.queryByRole("button", { name: /Next scenario|Finish session/ }),
     ).toBeNull();
 
-    await user.click(within(results).getByRole("button", { name: "Continue" }));
+    const proceed = within(results).getByRole("button", { name: "Continue" });
+    await user.click(proceed);
     const feedback = await screen.findByRole("region", {
       name: "Answer feedback",
     });
     expect(within(feedback).getByRole("heading", { level: 2 })).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Results" })).toBe(results);
+    expect(proceed).toBeDisabled();
+    expect(instance.time).toBe(instance.bounds.endSeconds);
+    expect(instance.state).toBe(2);
     for (const optionFeedback of canonical.items[index].answer!.result
       .optionFeedback) {
       expect(
@@ -352,7 +357,7 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
     expect(
       within(feedback).getByRole("region", { name: "AI analysis" }),
     ).toBeVisible();
-    const video = screen.getByRole("region", { name: "Pro continuation" });
+    const video = screen.getByRole("region", { name: "Results backdrop" });
     expect(
       video.compareDocumentPosition(feedback) &
         Node.DOCUMENT_POSITION_FOLLOWING,
@@ -473,6 +478,57 @@ async function openDebriefFromRecoveredResults(
   }
   expect(screen.getByRole("button", { name: "Next scenario" })).toBeVisible();
 }
+
+it("guards Continue during fullscreen exit and allows retry after failure", async () => {
+  const { user, saved } = await reachRecordedDecision();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ session: saved, replayed: false })),
+  );
+  await user.click(screen.getByRole("button", { name: /Lock in your call/ }));
+  await user.click(
+    await screen.findByRole("button", { name: "Skip to results" }),
+  );
+  const results = screen.getByRole("region", { name: "Results" });
+  const proceed = within(results).getByRole("button", { name: "Continue" });
+  const exit = Promise.withResolvers<void>();
+  let fullscreen: Element | null = screen.getByRole("group", {
+    name: "Scenario playback",
+  });
+  Object.defineProperties(document, {
+    fullscreenElement: { configurable: true, get: () => fullscreen },
+    exitFullscreen: {
+      configurable: true,
+      value: vi
+        .fn()
+        .mockReturnValueOnce(exit.promise)
+        .mockImplementation(async () => {
+          fullscreen = null;
+        }),
+    },
+  });
+  try {
+    await user.click(proceed);
+    expect(proceed).toBeDisabled();
+    await user.click(proceed);
+    expect(document.exitFullscreen).toHaveBeenCalledOnce();
+    await act(async () => exit.reject(new Error("Still fullscreen")));
+    expect(results).toBeVisible();
+    expect(
+      screen.queryByRole("region", { name: "Answer feedback" }),
+    ).toBeNull();
+    expect(proceed).toBeEnabled();
+    await user.click(proceed);
+    expect(document.fullscreenElement).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "Answer feedback" }),
+    ).toBeVisible();
+    expect(proceed).toBeDisabled();
+  } finally {
+    Reflect.deleteProperty(document, "fullscreenElement");
+    Reflect.deleteProperty(document, "exitFullscreen");
+  }
+});
 
 it.each(["failed", "stalled"] as const)(
   "can skip a %s Continuation and open the saved Debrief from Results",
