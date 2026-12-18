@@ -3,17 +3,24 @@ import * as repository from "./repository";
 import { parsePlaylistId, parsePlaylistFilters } from "./validation";
 import { toLibraryPlaylists, toPlaylistDetail } from "./projections";
 import { ApiError } from "@/server/http";
-export async function listPublishedPlaylists(
-  query?: string | null,
-  playerId?: string | null,
-  cursor?: string | null,
-) {
-  const filters = parsePlaylistFilters(query, playerId, cursor);
+export async function listPublishedPlaylists({
+  query,
+  playerId,
+  cursor,
+  untouched,
+}: {
+  query?: string | null;
+  playerId?: string | null;
+  cursor?: string | null;
+  untouched?: boolean;
+} = {}) {
+  const filters = parsePlaylistFilters(query, playerId, cursor, untouched);
   return toLibraryPlaylists(
     await repository.listPublishedPlaylists(
       filters.query,
       filters.playerId,
       filters.cursor,
+      untouched,
     ),
   );
 }

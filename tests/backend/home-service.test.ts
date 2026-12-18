@@ -1,25 +1,53 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountUser } from "@/contracts/auth";
-import type { LibraryScenarioPreview } from "@/contracts/library";
+import type { Database } from "@/types/database";
 import type { PlaylistPreview } from "@/contracts/playlist";
 import type { SessionSummary } from "@/contracts/session";
 import { TENZ_PLAYER_ID } from "@/contracts/player";
-import { ApiError } from "@/server/http";
-import { toLibraryPreview } from "@/server/library/projections";
-import { snapshot } from "./helpers/session";
-
-const mocks = vi.hoisted(() => ({
-  getLibrary: vi.fn(),
-  getLibraryScenario: vi.fn(),
-  getPlayers: vi.fn(),
-  listPublishedPlaylists: vi.fn(),
-  getActiveSessionSummary: vi.fn(),
-}));
-vi.mock("@/server/library/service", () => mocks);
-vi.mock("@/server/players/service", () => mocks);
-vi.mock("@/server/playlists/service", () => mocks);
-vi.mock("@/server/training/service", () => mocks);
 import { getHomePageData } from "@/server/home/service";
+import { snapshot } from "./helpers/session";
+import { playlistId, publicationVersion } from "./helpers/playlist";
+
+vi.mock("next/headers", () => ({ cookies: async () => ({}) }));
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: () => ({
+    auth: {
+      getClaims: async () => ({ data: { claims: { sub: account.id } } }),
+      getUser: async () => ({
+        data: { user: { ...account, email_confirmed_at: account.createdAt } },
+      }),
+    },
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          single: async () => ({
+            data: { role: account.role, created_at: account.createdAt },
+          }),
+        }),
+      }),
+    }),
+    rpc: async (name: Rpc, args?: { p_scenario_id?: string }) => {
+      reads.push(name);
+      if (name === "get_library_preview" && args?.p_scenario_id !== preferredId)
+        return { data: null };
+      const data = await responses[name];
+      if (data instanceof Error) throw data;
+      return { data };
+    },
+  }),
+}));
+
+type Rpc = keyof Database["public"]["Functions"];
+const publicReads = [
+  "get_library_preview",
+  "list_library_players",
+  "list_library_playlists",
+  "list_library_previews",
+];
+const verifiedReads = ["get_active_training_session", ...publicReads];
+const reads: Rpc[] = [];
+let responses: Partial<Record<Rpc, unknown>>;
+let account: AccountUser;
 
 const viewer: AccountUser = {
   id: "10000000-0000-4000-8000-000000000001",
@@ -31,20 +59,21 @@ const viewer: AccountUser = {
 };
 const preferredId = "bind-clove-smoke-contest";
 function previews() {
-  return snapshot().items.map(({ challenge }) =>
-    toLibraryPreview({
-      ...challenge,
-      player: { id: TENZ_PLAYER_ID, displayName: "TenZ" },
-      editorialOrigin: "curated",
-      provenance: "ai",
-      publishedAt: null,
-    }),
-  );
+  return snapshot().items.map(({ challenge }) => ({
+    ...challenge,
+    player: { id: TENZ_PLAYER_ID, displayName: "TenZ" },
+    editorialOrigin: "curated",
+    provenance: "ai",
+    publishedAt: null,
+  }));
+}
+function fixtureId(index: number) {
+  return `40000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
 }
 function playlist(index = 0): PlaylistPreview {
   return {
-    id: `playlist-${index}`,
-    publicationVersion: `version-${index}`,
+    id: fixtureId(index),
+    publicationVersion,
     title: `Collection ${index}`,
     description: "Two perspectives",
     credit: {
@@ -70,8 +99,8 @@ function summary(
     target,
     title: "Saved practice",
     status: "in_progress",
-    answeredCount: 1,
-    totalCount: 3,
+    answeredCount: target.kind === "scenario" ? 0 : 1,
+    totalCount: target.kind === "scenario" ? 1 : 3,
     createdAt: "2026-11-21T00:00:00Z",
     updatedAt: "2026-11-21T00:01:00Z",
     completedAt: null,
@@ -79,7 +108,7 @@ function summary(
     ...(target.kind === "playlist"
       ? {
           playlist: {
-            publicationVersion: "original-version",
+            publicationVersion,
             credit: playlist().credit,
             players: playlist().players,
           },
@@ -88,24 +117,38 @@ function summary(
   };
 }
 beforeEach(() => {
-  Object.values(mocks).forEach((mock) => mock.mockReset());
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://supabase.example.test");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "test-key");
+  account = viewer;
+  reads.length = 0;
   const scenarios = previews();
-  mocks.getLibrary.mockResolvedValue({ scenarios, nextCursor: null });
-  mocks.getLibraryScenario.mockResolvedValue(
-    scenarios.find((item) => item.id === preferredId),
-  );
-  mocks.getPlayers.mockResolvedValue({
-    players: [{ player: scenarios[0].player, scenarioCount: 3, scenarios }],
-    nextCursor: null,
-  });
-  mocks.listPublishedPlaylists.mockResolvedValue({
-    playlists: [playlist()],
-    nextCursor: null,
-  });
-  mocks.getActiveSessionSummary.mockResolvedValue(null);
+  responses = {
+    list_library_previews: { scenarios, nextCursor: null },
+    get_library_preview: scenarios.find((item) => item.id === preferredId),
+    list_library_players: {
+      players: [{ player: scenarios[0].player, scenarioCount: 3, scenarios }],
+      nextCursor: null,
+    },
+    list_library_playlists: { playlists: [playlist()], nextCursor: null },
+    get_active_training_session: null,
+  };
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("Home bounded read composition", () => {
+  it("keeps the same public catalogue with and without saved practice", async () => {
+    responses.get_active_training_session = summary();
+    const guest = await getHomePageData(null);
+    expect(guest.resume).toEqual({ status: "guest" });
+    expect(guest).not.toHaveProperty("recommendTutorial");
+    expect(await getHomePageData(viewer)).toEqual({
+      ...guest,
+      resume: { status: "ready", data: summary() },
+    });
+  });
+
   it("uses the current preferred feature and two distinct seeded moments with real counts", async () => {
     const result = await getHomePageData(null);
     expect(result.featured).toMatchObject({
@@ -124,32 +167,21 @@ describe("Home bounded read composition", () => {
     });
     expect(result.playlists).toEqual({ status: "ready", data: [playlist()] });
     expect(result.resume).toEqual({ status: "guest" });
-    expect(mocks.getLibraryScenario).toHaveBeenCalledExactlyOnceWith(
-      preferredId,
-    );
-    expect(mocks.getLibrary).toHaveBeenCalledExactlyOnceWith();
-    expect(mocks.getPlayers).toHaveBeenCalledExactlyOnceWith();
-    expect(mocks.listPublishedPlaylists).toHaveBeenCalledExactlyOnceWith();
-    expect(mocks.getActiveSessionSummary).not.toHaveBeenCalled();
+    expect(reads.toSorted()).toEqual(publicReads);
   });
 
-  it("reads independent sources concurrently and never follows cursors or adds per-card queries", async () => {
-    let finish!: (value: {
-      scenarios: LibraryScenarioPreview[];
-      nextCursor: string;
-    }) => void;
-    mocks.getLibrary.mockReturnValue(
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-    );
+  it("loads saved practice and discovery in parallel without History or per-card reads", async () => {
+    const catalogue = Promise.withResolvers<unknown>();
+    responses.list_library_previews = catalogue.promise;
+    responses.get_active_training_session = summary();
     const pending = getHomePageData(viewer);
-    for (const mock of Object.values(mocks))
-      expect(mock).toHaveBeenCalledTimes(1);
-    finish({ scenarios: previews(), nextCursor: "more-scenarios" });
-    await pending;
-    for (const mock of Object.values(mocks))
-      expect(mock).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(reads.toSorted()).toEqual(verifiedReads));
+    catalogue.resolve({ scenarios: previews(), nextCursor: "more-scenarios" });
+    expect((await pending).resume).toEqual({
+      status: "ready",
+      data: summary(),
+    });
+    expect(reads.toSorted()).toEqual(verifiedReads);
   });
 
   it("retains ordered limits and a preferred feature outside the first catalogue page", async () => {
@@ -157,23 +189,26 @@ describe("Home bounded read composition", () => {
       ...previews()[0],
       id: `scenario-${index}`,
     }));
-    mocks.getLibrary.mockResolvedValue({
+    responses.list_library_previews = {
       scenarios,
       nextCursor: "next-scenarios",
+    };
+    const groups = Array.from({ length: 12 }, (_, index) => {
+      const player = { id: fixtureId(index), displayName: `Player ${index}` };
+      return {
+        player,
+        scenarioCount: 37 + index,
+        scenarios: [{ ...scenarios[index], player }],
+      };
     });
-    const groups = Array.from({ length: 12 }, (_, index) => ({
-      player: { id: `player-${index}`, displayName: `Player ${index}` },
-      scenarioCount: 37 + index,
-      scenarios: [scenarios[0]],
-    }));
-    mocks.getPlayers.mockResolvedValue({
+    responses.list_library_players = {
       players: groups,
       nextCursor: "next-players",
-    });
-    mocks.listPublishedPlaylists.mockResolvedValue({
+    };
+    responses.list_library_playlists = {
       playlists: Array.from({ length: 20 }, (_, index) => playlist(index)),
       nextCursor: "next-playlists",
-    });
+    };
     const result = await getHomePageData(null);
     expect(result.featured).toMatchObject({ data: { id: preferredId } });
     expect(result.moments).toMatchObject({
@@ -189,23 +224,14 @@ describe("Home bounded read composition", () => {
       status: "ready",
       data: [playlist(0), playlist(1), playlist(2)],
     });
-    for (const mock of [
-      mocks.getLibrary,
-      mocks.getPlayers,
-      mocks.listPublishedPlaylists,
-    ])
-      expect(mock).toHaveBeenCalledTimes(1);
+    expect(reads.toSorted()).toEqual(publicReads);
   });
 
   it.each(["missing", "failed"])(
     "falls back to the ordered catalogue when preferred is %s",
     async (state) => {
-      mocks.getLibraryScenario.mockRejectedValue(
-        new ApiError(
-          state === "missing" ? "SCENARIO_UNAVAILABLE" : "STORAGE_UNAVAILABLE",
-          "private diagnostic",
-        ),
-      );
+      responses.get_library_preview =
+        state === "missing" ? null : new Error("private diagnostic");
       const result = await getHomePageData(null);
       expect(result.featured).toMatchObject({
         status: "ready",
@@ -228,18 +254,11 @@ describe("Home bounded read composition", () => {
   ])(
     "distinguishes preferred %s / catalogue %s as %s",
     async (preferred, catalogue, status) => {
-      mocks.getLibraryScenario.mockRejectedValue(
-        new ApiError(
-          preferred === "missing"
-            ? "SCENARIO_UNAVAILABLE"
-            : "STORAGE_UNAVAILABLE",
-          "hidden",
-        ),
-      );
+      responses.get_library_preview =
+        preferred === "missing" ? null : new Error("hidden");
       if (catalogue === "empty")
-        mocks.getLibrary.mockResolvedValue({ scenarios: [], nextCursor: null });
-      else
-        mocks.getLibrary.mockRejectedValue(new Error("hidden provider error"));
+        responses.list_library_previews = { scenarios: [], nextCursor: null };
+      else responses.list_library_previews = new Error("hidden provider error");
       const result = await getHomePageData(null);
       expect(result.featured).toEqual(
         status === "ready" ? { status, data: null } : { status },
@@ -250,7 +269,7 @@ describe("Home bounded read composition", () => {
   );
 
   it("keeps a healthy feature when its independent catalogue feed fails", async () => {
-    mocks.getLibrary.mockRejectedValue(new Error("private diagnostic"));
+    responses.list_library_previews = new Error("private diagnostic");
     const result = await getHomePageData(null);
     expect(result.featured).toMatchObject({
       status: "ready",
@@ -263,10 +282,11 @@ describe("Home bounded read composition", () => {
   it.each([0, 1, 3])(
     "does not invent moments when %i catalogue entries remain",
     async (size) => {
-      const scenarios = previews()
-        .filter(({ id }) => id !== preferredId)
-        .slice(0, size);
-      mocks.getLibrary.mockResolvedValue({ scenarios, nextCursor: null });
+      const scenarios = Array.from({ length: size }, (_, index) => ({
+        ...previews()[0],
+        id: `scenario-${index}`,
+      }));
+      responses.list_library_previews = { scenarios, nextCursor: null };
       const result = await getHomePageData(null);
       expect(result.moments).toMatchObject({
         status: "ready",
@@ -276,15 +296,9 @@ describe("Home bounded read composition", () => {
   );
 
   it("settles public section and private read failures separately without exposing diagnostics", async () => {
-    mocks.getPlayers.mockRejectedValue(
-      new ApiError("STORAGE_UNAVAILABLE", "private-profile"),
-    );
-    mocks.listPublishedPlaylists.mockRejectedValue(
-      new Error("private-playlist"),
-    );
-    mocks.getActiveSessionSummary.mockRejectedValue(
-      new Error("private-session"),
-    );
+    responses.list_library_players = new Error("private-profile");
+    responses.list_library_playlists = new Error("private-playlist");
+    responses.get_active_training_session = new Error("private-session");
     const result = await getHomePageData(viewer);
     expect(result.players).toEqual({ status: "unavailable" });
     expect(result.playlists).toEqual({ status: "unavailable" });
@@ -297,11 +311,11 @@ describe("Home bounded read composition", () => {
   });
 
   it("represents healthy empty sections separately from failures", async () => {
-    mocks.getPlayers.mockResolvedValue({ players: [], nextCursor: null });
-    mocks.listPublishedPlaylists.mockResolvedValue({
+    responses.list_library_players = { players: [], nextCursor: null };
+    responses.list_library_playlists = {
       playlists: [],
       nextCursor: null,
-    });
+    };
     const result = await getHomePageData(viewer);
     expect(result.players).toEqual({ status: "ready", data: [] });
     expect(result.playlists).toEqual({ status: "ready", data: [] });
@@ -317,7 +331,7 @@ describe("Home bounded read composition", () => {
         emailVerified: false,
       });
       expect(result.resume).toEqual({ status: "unverified" });
-      expect(mocks.getActiveSessionSummary).not.toHaveBeenCalled();
+      expect(reads.toSorted()).toEqual(publicReads);
       expect(result.featured.status).toBe("ready");
     },
   );
@@ -325,17 +339,17 @@ describe("Home bounded read composition", () => {
   it.each([
     { kind: "demo" } as const,
     { kind: "scenario", scenarioId: preferredId } as const,
-    { kind: "playlist", playlistId: "playlist" } as const,
+    { kind: "playlist", playlistId } as const,
   ])(
     "returns the existing verified summary for a $kind session without detail reads",
     async (target) => {
       const active = summary(target);
-      mocks.getActiveSessionSummary.mockResolvedValue(active);
+      responses.get_active_training_session = active;
       expect((await getHomePageData(viewer)).resume).toEqual({
         status: "ready",
         data: active,
       });
-      expect(mocks.getActiveSessionSummary).toHaveBeenCalledExactlyOnceWith();
+      expect(reads.toSorted()).toEqual(verifiedReads);
     },
   );
 
@@ -343,20 +357,20 @@ describe("Home bounded read composition", () => {
     const first = summary(),
       second = {
         ...summary(),
-        id: "different-session",
+        id: fixtureId(5),
         title: "Another private title",
       };
-    mocks.getActiveSessionSummary
-      .mockResolvedValueOnce(first)
-      .mockResolvedValueOnce(second);
+    responses.get_active_training_session = first;
     expect((await getHomePageData(viewer)).resume).toEqual({
       status: "ready",
       data: first,
     });
-    expect(
-      (await getHomePageData({ ...viewer, id: "other-user" })).resume,
-    ).toEqual({ status: "ready", data: second });
+    account = { ...viewer, id: fixtureId(6) };
+    responses.get_active_training_session = second;
+    expect((await getHomePageData(account)).resume).toEqual({
+      status: "ready",
+      data: second,
+    });
     expect((await getHomePageData(null)).resume).toEqual({ status: "guest" });
-    expect(mocks.getActiveSessionSummary).toHaveBeenCalledTimes(2);
   });
 });

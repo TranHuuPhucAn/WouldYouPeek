@@ -13,7 +13,7 @@ import * as session from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { libraryEntry, creatorId, commandId } from "./creator-fixtures";
 import { sessionSummary, snapshot, viewer } from "./session-fixtures";
-const router = vi.hoisted(() => ({ push: vi.fn() }));
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/client/library-api", () => ({ listLibraryScenarios: vi.fn() }));
 vi.mock("@/lib/client/session-api", () => ({ createOrResumeSession: vi.fn() }));
@@ -95,13 +95,14 @@ describe("selected scenario starts", () => {
       new Error("Lost reply"),
     );
     render(<ScenarioStart scenarioId={creatorId} viewer={viewer} />);
-    fireEvent.click(screen.getByRole("button", { name: "Start scenario →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start Scenario" }));
     fireEvent.click(
       await screen.findByRole("button", { name: "Retry starting scenario" }),
     );
     await waitFor(() =>
       expect(router.push).toHaveBeenCalledWith(`/play/${snapshot().id}`),
     );
+    expect(router.refresh).toHaveBeenCalled();
     const calls = vi.mocked(session.createOrResumeSession).mock.calls;
     expect(calls[0][0].target).toEqual({
       kind: "scenario",
@@ -116,11 +117,13 @@ describe("selected scenario starts", () => {
       }),
     );
     render(<ScenarioStart scenarioId={creatorId} viewer={viewer} />);
-    fireEvent.click(screen.getByRole("button", { name: "Start scenario →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start Scenario" }));
     expect(
       await screen.findByRole("link", { name: "Resume current session →" }),
     ).toHaveAttribute("href", `/play/${snapshot().id}`);
-    expect(screen.getByText(/Resume or end your current session/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Resume or end your current session/),
+    ).toBeInTheDocument();
     expect(router.push).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("button", { name: /Retry starting/ }),
@@ -131,7 +134,7 @@ describe("selected scenario starts", () => {
       new ApiClientError("SCENARIO_UNAVAILABLE", "Withdrawn", 404),
     );
     render(<ScenarioStart scenarioId={creatorId} viewer={viewer} />);
-    fireEvent.click(screen.getByRole("button", { name: "Start scenario →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start Scenario" }));
     await screen.findByText(/no longer available for new sessions/);
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(
@@ -148,7 +151,7 @@ describe("selected scenario starts", () => {
     const view = render(
       <ScenarioStart scenarioId={creatorId} viewer={viewer} />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Start scenario →" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start Scenario" }));
     fireEvent.click(screen.getByRole("button", { name: "Opening…" }));
     expect(session.createOrResumeSession).toHaveBeenCalledTimes(1);
     view.unmount();
@@ -167,7 +170,7 @@ it.each([null, { ...viewer, emailVerified: false }])(
   (account) => {
     render(<ScenarioStart scenarioId={creatorId} viewer={account} />);
     const link = screen.getByRole("link", {
-      name: account ? /Verify email to play/ : /Sign in to play/,
+      name: "Start Scenario",
     });
     const url = new URL(link.getAttribute("href")!, "http://localhost");
     expect(url.pathname).toBe(account ? "/check-email" : "/sign-in");

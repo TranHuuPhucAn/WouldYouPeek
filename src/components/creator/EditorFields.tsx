@@ -14,6 +14,7 @@ export type FieldProps = {
   issues?: ValidationIssue[];
   maxLength?: number;
   hint?: string;
+  autoFocus?: boolean;
   multiline?: boolean;
   placeholder?: string;
   type?: string;
@@ -26,6 +27,7 @@ export function TextField({
   issues = [],
   maxLength = 2000,
   hint,
+  autoFocus,
   multiline,
   placeholder,
   type = "text",
@@ -36,6 +38,7 @@ export function TextField({
   const id = fieldId(path);
   const common = {
     id,
+    autoFocus,
     name: path,
     value,
     onChange: (

@@ -146,10 +146,9 @@ describe("playlist server pages", () => {
         searchParams: Promise.resolve({ view: "playlists" }),
       }),
     );
-    expect(publicService.listPublishedPlaylists).toHaveBeenCalledWith(
-      "",
-      candidate().player.id,
-    );
+    expect(publicService.listPublishedPlaylists).toHaveBeenCalledWith({
+      playerId: candidate().player.id,
+    });
     expect(getLibrary).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "aspas" })).toBeVisible();
     expect(getActiveSessionSummary).not.toHaveBeenCalled();

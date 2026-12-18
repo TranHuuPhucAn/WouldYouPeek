@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useId, useRef } from "react";
-import { useScenarioDialog } from "@/components/library/ScenarioInteractionScope";
 import { REPORT_CATEGORIES, type ReportCategory } from "@/contracts/moderation";
 import type { useScenarioReport } from "@/hooks/use-scenario-report";
 export type ReportFormState = ReturnType<typeof useScenarioReport>;
@@ -26,7 +25,6 @@ export function ReportReceiptMessage({ report }: { report: ReportFormState }) {
   );
 }
 export function ReportScenarioDialog({ report }: { report: ReportFormState }) {
-  useScenarioDialog(report.open);
   const element = useRef<HTMLDialogElement>(null),
     cancel = useRef<HTMLButtonElement>(null),
     details = useRef<HTMLTextAreaElement>(null),

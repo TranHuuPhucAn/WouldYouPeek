@@ -1,6 +1,7 @@
 import { isUuid } from "@/lib/validation";
 import type {
   CreatorDraftContent,
+  CreatorSourceAttribution,
   UploadedCreatorSource,
   ValidationIssue,
 } from "@/contracts/creator";
@@ -16,6 +17,7 @@ export const CREATOR_LIMITS = {
   sourceUrl: 2_048,
   listItems: 10,
   options: 5,
+  maxRound: 100,
   sourceSeconds: 43_200,
   setupMinSeconds: 2,
   setupMaxSeconds: 120,
@@ -70,6 +72,39 @@ const optionKeys = [
 ];
 const record = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+function isSourceDate(date: string) {
+  return (
+    /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(Date.parse(date)) &&
+    new Date(date).toISOString().slice(0, 10) === date
+  );
+}
+
+export type VideoCredit = Pick<
+  CreatorSourceAttribution,
+  "title" | "uploader" | "publishedDate"
+>;
+
+export function parseVideoCredit(value: unknown): Partial<VideoCredit> {
+  const credit: Partial<VideoCredit> = {};
+  if (!record(value)) return credit;
+  for (const key of ["title", "uploader"] as const) {
+    const text = value[key];
+    if (
+      typeof text === "string" &&
+      text.trim() &&
+      text.trim().length <= CREATOR_LIMITS.shortText
+    )
+      credit[key] = text.trim();
+  }
+  if (
+    typeof value.publishedDate === "string" &&
+    isSourceDate(value.publishedDate)
+  )
+    credit.publishedDate = value.publishedDate;
+  return credit;
+}
 
 export function createEmptyDraft(): CreatorDraftContent {
   return {
@@ -179,6 +214,20 @@ export function normalizeDraftContent(
 }
 
 export function validateDraftContent(value: unknown): ValidationIssue[] {
+  return checkDraft(value, "save");
+}
+
+// In-progress text and multiline lists can still exceed submission limits.
+export function isRecoverableDraft(
+  value: unknown,
+): value is CreatorDraftContent {
+  return checkDraft(value, "editing").length === 0;
+}
+
+function checkDraft(
+  value: unknown,
+  mode: "save" | "editing",
+): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const issue = (path: string, message: string, code = "INVALID_FIELD") => {
     if (issues.length < 100) issues.push({ path, code, message });
@@ -199,11 +248,14 @@ export function validateDraftContent(value: unknown): ValidationIssue[] {
     return true;
   };
   const text = (v: unknown, max: number, path: string) => {
-    if (typeof v !== "string" || Array.from(v).length > max)
+    if (
+      typeof v !== "string" ||
+      (mode === "save" && Array.from(v).length > max)
+    )
       issue(path, `Enter text of at most ${max} characters.`);
   };
   const list = (v: unknown, path: string) => {
-    if (!Array.isArray(v) || v.length > 10) {
+    if (!Array.isArray(v) || (mode === "save" && v.length > 10)) {
       issue(path, "Use at most ten text entries.");
       return;
     }
@@ -270,9 +322,12 @@ export function validateDraftContent(value: unknown): ValidationIssue[] {
       (typeof s.round !== "number" ||
         !Number.isInteger(s.round) ||
         s.round < 1 ||
-        s.round > 100)
+        s.round > CREATOR_LIMITS.maxRound)
     )
-      issue("source.round", "Use a round from 1 to 100.");
+      issue(
+        "source.round",
+        `Use a round from 1 to ${CREATOR_LIMITS.maxRound}.`,
+      );
   }
   if (shape(value.media, mediaKeys, "media")) {
     for (const key of ["setupAlt", "decisionAlt", "revealAlt"])
@@ -396,12 +451,7 @@ export function validatePublishContent(value: unknown): ValidationIssue[] {
       message: "Use a round score such as 5-6.",
     });
   const date = content.source.publishedDate;
-  if (
-    date &&
-    (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(date) ||
-      !Number.isFinite(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0, 10) !== date)
-  )
+  if (date && !isSourceDate(date))
     issues.push({
       path: "source.publishedDate",
       code: "DATE",

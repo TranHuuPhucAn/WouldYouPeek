@@ -1,0 +1,391 @@
+import { networkProgram } from "./network.mjs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { serveBrowserActions } from "./control.mjs";
+import { TEST_APP_ORIGIN } from "../local-target.mjs";
+import { matchesPage, parseTicketPages } from "./scope.mjs";
+import { fixtureCommand, fixtures } from "./fixtures.mjs";
+import { parseInputs, inputProgram } from "./inputs.mjs";
+import { observationProgram } from "./observation.mjs";
+
+const image = "wyp-review-cli:0.1.25";
+const commands = new Set([
+  "goto",
+  "click",
+  "dblclick",
+  "press",
+  "fill",
+  "type",
+  "select",
+  "check",
+  "uncheck",
+  "hover",
+  "resize",
+  "reload",
+  "go-back",
+  "go-forward",
+  "tab-list",
+  "tab-new",
+  "tab-select",
+  "tab-close",
+  "snapshot",
+  "find",
+  "screenshot",
+  "mousewheel",
+  "set-reduced-motion",
+  "clear-reduced-motion",
+]);
+
+function cliArguments(args) {
+  if (
+    !Array.isArray(args) ||
+    !commands.has(args[0]) ||
+    args.some(
+      (arg) =>
+        typeof arg !== "string" ||
+        (arg.startsWith("-") &&
+          !/^-\d+$/.test(arg) &&
+          !(args[0] === "snapshot" && arg === "--boxes") &&
+          !(
+            args[0] === "tab-new" &&
+            /^--isolated-context=[a-zA-Z0-9_-]+$/.test(arg)
+          )),
+    )
+  )
+    throw new Error(
+      "Use a listed Playwright CLI action and its supported arguments.",
+    );
+  if (["goto", "tab-new"].includes(args[0])) {
+    const urls = args.slice(1).filter((arg) => !arg.startsWith("-"));
+    if (!urls.length) return args;
+    if (urls.length > 1) throw new Error("Expected a single local page.");
+    const index = args.findIndex((arg, i) => i > 0 && !arg.startsWith("-"));
+    const url = new URL(urls[0], TEST_APP_ORIGIN);
+    if (
+      url.protocol !== "http:" ||
+      url.origin !== TEST_APP_ORIGIN ||
+      url.username ||
+      url.password
+    )
+      throw new Error("Use a local app path.");
+    return args.with(index, url.href);
+  }
+  return args;
+}
+
+export function ticketReview(ticket) {
+  const pages = parseTicketPages(readFileSync(ticket, "utf8"));
+  return async (target, env, { signal, run }) => {
+    const { workspace } = target;
+    const directory = join(workspace, "scripts/ticket-review");
+    const manifest = JSON.parse(
+      readFileSync(join(workspace, ".next/routes-manifest.json"), "utf8"),
+    );
+    const routes = [...manifest.staticRoutes, ...manifest.dynamicRoutes];
+    const origins = [env.SUPABASE_TEST_APP_URL, env.SUPABASE_TEST_URL];
+    const policy = JSON.stringify({
+      pages,
+      routes,
+      appOrigin: origins[0],
+      apiOrigin: origins[1],
+    });
+    const docker = (args, options = {}) =>
+      run("docker", args, { capture: true, signal, ...options });
+    const containers = [];
+    async function start(args) {
+      signal?.throwIfAborted();
+      // Acquire the exact ID before observing cancellation, so finally can reclaim it.
+      const id = (
+        await docker(
+          [
+            "create",
+            "--init",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--label",
+            `wyp.review=${target.runId}`,
+            ...args,
+          ],
+          { signal: undefined },
+        )
+      ).trim();
+      containers.unshift(id);
+      await docker(["start", id]);
+      return id;
+    }
+    try {
+      await docker(["build", "--quiet", "-t", image, directory]);
+      const desktop = (
+        await docker(["info", "--format", "{{.OperatingSystem}}"])
+      ).includes("Docker Desktop");
+      const gateway = await start([
+        "--network",
+        desktop ? "bridge" : "host",
+        "--volume",
+        "/connections",
+        "--volume",
+        directory + ":/review:ro",
+        "node:24-bookworm-slim",
+        "node",
+        "/review/gateway.mjs",
+        desktop ? "host.docker.internal" : "127.0.0.1",
+        policy,
+      ]);
+      const browser = await start([
+        "--network",
+        "none",
+        "--volumes-from",
+        gateway + ":ro",
+        image,
+        "node",
+        "/review/loopback.mjs",
+        ...origins.map((origin) => new URL(origin).port),
+      ]);
+      await interact({
+        browser,
+        docker,
+        target,
+        env,
+        pages,
+        routes,
+        signal,
+        run,
+      });
+    } finally {
+      // Remove the consumer first so Docker can release the gateway's anonymous volume.
+      const errors = [];
+      for (const id of containers) {
+        try {
+          await docker(["rm", "--force", "--volumes", id], {
+            signal: undefined,
+          });
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+      if (errors.length)
+        throw new AggregateError(
+          errors,
+          "Could not remove review containers: " + containers.join(", "),
+        );
+    }
+  };
+}
+
+async function interact({
+  browser,
+  docker,
+  target,
+  env,
+  pages,
+  routes,
+  signal,
+  run,
+}) {
+  const cli = (...args) => docker(["exec", browser, "playwright-cli", ...args]);
+  const open = () =>
+    cli("open", "--browser=firefox", "--config=/review/cli.config.json");
+  await open();
+  const accounts = new Set();
+  let screenshot = 0;
+  let held = [];
+  let holdMayBeActive = false;
+  // Killing docker exec can lose the result while Firefox still receives the
+  // inputs. Drain the bounded command before releasing its holds on shutdown.
+  const dispatch = (steps) =>
+    docker(
+      [
+        "exec",
+        browser,
+        "playwright-cli",
+        "--raw",
+        "run-code",
+        inputProgram(steps, held),
+      ],
+      { signal: undefined },
+    );
+
+  async function runNetwork(program) {
+    const output = (await cli("--raw", "run-code", program)).trim();
+    const result = JSON.parse(output);
+    if (result.error) throw Error(result.error);
+    holdMayBeActive = Boolean(result.armed || result.pending);
+    return output;
+  }
+
+  async function saveState(file, state) {
+    await docker(
+      [
+        "exec",
+        "-i",
+        browser,
+        "sh",
+        "-c",
+        'umask 077 && cat > "$1"',
+        "save-state",
+        file,
+      ],
+      { input: state },
+    );
+  }
+
+  async function execute(args) {
+    if (args[0] === "fixture") {
+      const { action, name, start, steps } = fixtureCommand(args);
+      if (action === "list")
+        return JSON.stringify(
+          Object.fromEntries(
+            Object.entries(fixtures).map(([name, entry]) => [
+              name,
+              entry.start + " — " + entry.steps,
+            ]),
+          ),
+        );
+      if (action === "apply" && !matchesPage(pages, routes, start))
+        throw Error(start + " is not permitted by this ticket.");
+      if (held.length || holdMayBeActive)
+        throw Error(
+          "Release held inputs and run network-reset before changing fixtures.",
+        );
+      // Drop all tabs, cached documents and isolated contexts before changing identity.
+      await cli("close");
+      await open();
+      try {
+        const output = await run(
+          process.execPath,
+          ["--import", "tsx", "scripts/ticket-review/prepare.ts", action, name],
+          { cwd: target.workspace, env, signal, capture: true },
+        );
+        if (action === "reset") return `Reset ${name}. Browser signed out.`;
+        const { state, player, session, oldest, drafts } = JSON.parse(output);
+        const result = { name, player, start, steps, session, oldest };
+        if (name === "creator-preview") {
+          for (const { path } of [drafts.upload, drafts.youtube]) {
+            if (
+              !/^\/creator\/scenarios\/[\w-]+\/review$/.test(path) ||
+              !matchesPage(pages, routes, path)
+            )
+              throw Error("Invalid review path.");
+          }
+          result.start = drafts.upload.path;
+          result.drafts = { upload: drafts.upload, youtube: drafts.youtube };
+        }
+        const file = "/tmp/fixture.json";
+        await saveState(file, JSON.stringify(state));
+        await cli("state-load", file);
+        return JSON.stringify(result);
+      } catch {
+        throw Error(
+          "Fixture preparation failed. Reset or reapply the named fixture.",
+        );
+      }
+    }
+    const origin = env.SUPABASE_TEST_APP_URL;
+    const changesTab = args[0].startsWith("tab-") && args[0] !== "tab-list";
+    // The daemon can expire a hold between launcher commands.
+    if (holdMayBeActive && changesTab) {
+      await runNetwork(networkProgram(["requests"], origin));
+      if (holdMayBeActive)
+        throw Error(
+          "Resolve the hold or use network-reset before changing tabs.",
+        );
+    }
+    const network = networkProgram(args, origin, holdMayBeActive);
+    if (network) {
+      if (args[0] === "hold") holdMayBeActive = true;
+      return runNetwork(network);
+    }
+    const program = observationProgram(args);
+    if (program) return (await cli("--raw", "run-code", program)).trim();
+    const steps = parseInputs(args);
+    if (steps) {
+      const output = await dispatch(steps);
+      const result = JSON.parse(output);
+      held = result.held;
+      return JSON.stringify(result);
+    }
+    if (held.length && args[0].startsWith("tab-"))
+      throw new Error("Release held inputs before changing tabs.");
+    if (args[0] === "sign-in") {
+      const account = args[1] ?? "learner";
+      if (args.length > 2 || !/^[a-zA-Z0-9_-]{1,40}$/.test(account))
+        throw new Error("Use sign-in with an optional account name.");
+      const file = "/tmp/review-user-" + account + ".json";
+      if (!accounts.has(account)) {
+        const state = await run(
+          process.execPath,
+          ["--import", "tsx", "scripts/ticket-review/sign-in.ts", account],
+          { cwd: target.workspace, env, signal, capture: true },
+        );
+        await saveState(file, state);
+        accounts.add(account);
+      }
+      await cli("state-load", file);
+      return `Signed in as ${account}. Open or reload a ticket page.`;
+    }
+    const browserArgs = cliArguments(args);
+    if (browserArgs[0] === "screenshot") {
+      await cli(...browserArgs, "--filename=/tmp/review.png");
+      const folder = join(
+        target.sourceRoot,
+        "test-results",
+        "review-" + target.runId,
+      );
+      mkdirSync(folder, { recursive: true });
+      const destination = join(folder, `screenshot-${++screenshot}.png`);
+      await docker(["cp", browser + ":/tmp/review.png", destination]);
+      return destination;
+    }
+    return (await cli("--raw", ...browserArgs)).trim();
+  }
+
+  try {
+    await serveBrowserActions(target, signal, execute, () => {
+      console.log("Review ready. Allowed pages:", pages.join(", "));
+      console.log(
+        "Use the playwright-cli skill. Run each action from this checkout:",
+      );
+      console.log(
+        `node scripts/playwright-ticket.mjs ${target.runId} <action> [arguments...]`,
+      );
+      console.log(
+        "Commands:",
+        [...commands, "sign-in", "fixture", "done"].join(", "),
+      );
+      console.log(
+        "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Closes all tabs. Release inputs and reset holds first. Use goto with the reported start path. On failure reset or reapply.",
+      );
+      console.log(
+        "requests starts/lists 256 local requests | hold start-scenario | click ref then requests for pending ID | release ID | fail ID | network-reset. One hold per context, 120 s from arming. Resolve before switching tabs. Reset, expiry and shutdown cancel. Stale IDs rejected.",
+      );
+      console.log(
+        "measure | observe-start with 1–6 refs (e2 e3:media or e3:media2). observe-summary | observe-stop. Up to 30 s, 3600 frames, 256 events. Check gaps and lost targets. focus | wait-for ref visible|hidden|stable [1–5000 ms].",
+      );
+      console.log(
+        "console-start | console-stop | trace-start | trace-stop. Metadata only, 30 s or 512 events. Raw traces risk authentication leaks. Stop on the same tab before closing.",
+      );
+      console.log(
+        "mousemove x y | mousedown/up [left|middle|right] (mousedown, mouseup) | drag x y endX endY | mousewheel dx dy | keydown/keyup key | tap x y (emulated touch) | swipe x y endX endY (simulated DOM touch) | wait ms",
+      );
+      console.log(
+        'sequence \'[["mousemove",100,250],["wait",50],["mousemove",100,11]]\' accepts these inputs and press key. Max 32 steps, 2000 ms per wait, 5000 ms total waits, 10 s dispatch cutoff, 256 events. Invalid sequences do nothing. Failed steps stop and release inputs. See README for keys and timing.',
+      );
+    });
+  } finally {
+    try {
+      if (holdMayBeActive) {
+        const reset = networkProgram(
+          ["network-reset"],
+          env.SUPABASE_TEST_APP_URL,
+        );
+        const output = await docker(
+          ["exec", browser, "playwright-cli", "--raw", "run-code", reset],
+          { signal: undefined },
+        );
+        console.log("Network cleanup", JSON.parse(output).cancellation);
+      }
+    } finally {
+      if (held.length) await dispatch(held.slice().reverse());
+    }
+  }
+}

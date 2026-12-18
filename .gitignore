@@ -22,6 +22,7 @@ GLOSSARY.md
 .netrc
 .scratch/
 .codex/
+skills-lock.json
 
 # Local project plans and verification notes.
 /docs/
@@ -51,3 +52,6 @@ test-results/
 *.sql.age
 *.agekey
 .pgpass
+
+# Playwright CLI output 
+.playwright-cli/

@@ -19,10 +19,21 @@ function date(v: unknown) {
     Number.isFinite(Date.parse(v))
   );
 }
+export function catalogueCursorBody(value: string, untouched: boolean) {
+  const prefix = "untouched_";
+  if (value.startsWith(prefix) !== untouched)
+    throw new ApiError(
+      "INVALID_REQUEST",
+      "The page cursor is invalid for this view.",
+    );
+  return untouched ? value.slice(prefix.length) : value;
+}
+
 export function parseCatalogueCursor(
   value: unknown,
   kind: "players" | "scenarios",
   filter: string | null,
+  untouched = false,
 ): string | null {
   if (value === undefined || value === null) return null;
   try {
@@ -32,8 +43,9 @@ export function parseCatalogueCursor(
       !/^[A-Za-z0-9_-]+$/.test(value)
     )
       throw new Error();
-    const bytes = Buffer.from(value, "base64url");
-    if (bytes.toString("base64url") !== value) throw new Error();
+    const body = catalogueCursorBody(value, untouched);
+    const bytes = Buffer.from(body, "base64url");
+    if (bytes.toString("base64url") !== body) throw new Error();
     const c = JSON.parse(
       new TextDecoder("utf-8", { fatal: true }).decode(bytes),
     );

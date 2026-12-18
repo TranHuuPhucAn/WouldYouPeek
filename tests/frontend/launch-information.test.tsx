@@ -1,8 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import HelpPage from "@/app/help/page";
 import PrivacyPage from "@/app/privacy/page";
 import { SiteFooter } from "@/components/SiteFooter";
+import { HomePageView } from "@/components/home/HomePageView";
+import { homeData } from "./home-fixtures";
 import ConfirmEmailPage from "@/app/auth/confirm-email/page";
 import { verifyEmailToken } from "@/server/auth/service";
 
@@ -12,12 +14,40 @@ const config = vi.hoisted(() => ({
   supportEmail: "support@example.test" as string | null,
 }));
 vi.mock("server-only", () => ({}));
+const navigation = vi.hoisted(() => ({ pathname: "/help" }));
+vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
 vi.mock("@/server/config", () => ({ getServerAppConfig: () => config }));
 vi.mock("@/server/auth/service", () => ({ verifyEmailToken: vi.fn() }));
 vi.mock("@/app/(auth)/actions", () => ({ confirmEmailAction: vi.fn() }));
 beforeEach(() => {
+  navigation.pathname = "/help";
   config.releaseEnvironment = "production";
   config.supportEmail = "support@example.test";
+});
+
+it("closes Home with a single brand, closing line and set of information links", () => {
+  navigation.pathname = "/";
+  render(
+    <>
+      <HomePageView data={homeData()} viewer={null} />
+      <SiteFooter />
+    </>,
+  );
+  const footer = screen.getByRole("contentinfo");
+  expect(footer).toContainElement(
+    screen.getByText(/make the call\. then learn why\./i),
+  );
+  expect(
+    within(footer).getByRole("link", { name: "Would You Peek?" }),
+  ).toHaveAttribute("href", "#top");
+  for (const [name, href] of [
+    ["Help", "/help"],
+    ["Privacy", "/privacy"],
+  ]) {
+    const link = screen.getByRole("link", { name });
+    expect(footer).toContainElement(link);
+    expect(link).toHaveAttribute("href", href);
+  }
 });
 
 it("offers guest help, a real configured contact and footer destinations", () => {
@@ -36,6 +66,9 @@ it("offers guest help, a real configured contact and footer destinations", () =>
   expect(
     screen.getByRole("navigation", { name: "Help and information" }),
   ).toBeVisible();
+  expect(screen.getByRole("contentinfo")).toHaveTextContent(
+    "Would You Peek? · Make the call.",
+  );
   expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute(
     "href",
     "/privacy",

@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
+import { playlistSession } from "./playlist-fixtures";
 import { reviewWithSavedPeek, snapshot, viewer } from "./session-fixtures";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -115,3 +116,19 @@ it.each([false, true])(
     expect(screen.getByText("Swinging exposes you to a duel.")).toBeVisible();
   },
 );
+
+it("offers Resume and Restart when the current Scenario is already active elsewhere", () => {
+  const pending = {
+    ...playlistSession(),
+    scenarioOwner: { id: viewer.id, revision: 1, title: "Earlier Playlist" },
+  };
+  render(<ChallengePlayer initialSession={pending} viewer={viewer} />);
+  expect(screen.getByRole("button", { name: "Resume" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Restart" })).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "End session early" }),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /Continue to decision/ }),
+  ).toBeNull();
+});

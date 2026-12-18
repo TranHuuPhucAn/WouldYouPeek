@@ -1,7 +1,21 @@
+import type { ReactNode, Ref } from "react";
 import Link from "next/link";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 
-export function analysisLabel(item: LibraryScenarioPreview) {
+import { LibraryCardCrosshair } from "./LibraryCardCrosshair";
+import styles from "./LibraryCard.module.css";
+
+type CardDetails = Pick<
+  LibraryScenarioPreview,
+  "title" | "topic" | "context" | "editorialOrigin" | "provenance"
+> & {
+  player: { displayName: string };
+  source?: { agent?: string | null; map?: string | null } | null;
+};
+
+export function analysisLabel(
+  item: Pick<CardDetails, "editorialOrigin" | "provenance">,
+) {
   if (item.editorialOrigin === "curated")
     return "Curated · AI-authored analysis";
   return item.provenance === "ai-assisted"
@@ -11,27 +25,111 @@ export function analysisLabel(item: LibraryScenarioPreview) {
 
 export function ScenarioCard({
   scenario: item,
+  sharedCard = false,
+  navigationPending = false,
+  children,
 }: {
   scenario: LibraryScenarioPreview;
+  sharedCard?: boolean;
+  navigationPending?: boolean;
+  children?: ReactNode;
 }) {
   return (
-    <article className="library-card-container">
+    <article
+      className={sharedCard ? styles.container : "library-card-container"}
+    >
       <Link
-        className="library-card"
+        className={sharedCard ? styles.card : "library-card"}
         href={`/library/${item.id}`}
         aria-label={item.title}
+        aria-disabled={navigationPending || undefined}
+        onNavigate={
+          navigationPending ? (event) => event.preventDefault() : undefined
+        }
       >
-        <span className="eyebrow">{item.topic}</span>
-        <h3>{item.title}</h3>
-        <p>
-          {item.player.displayName} · {item.source?.agent} · {item.source?.map}
-        </p>
-        <p className="library-context">{item.context}</p>
-        <div className="library-card-footer">
-          <span className="library-analysis-label">{analysisLabel(item)}</span>
-          <span className="text-button">Explore scenario →</span>
-        </div>
+        <CardContents item={item} sharedCard={sharedCard} />
       </Link>
+      {children}
     </article>
+  );
+}
+
+export function ScenarioCardButton({
+  scenario,
+  onOpen,
+  ref,
+  describedBy,
+}: {
+  scenario: CardDetails;
+  onOpen: () => void;
+  ref: Ref<HTMLButtonElement>;
+  describedBy: string;
+}) {
+  return (
+    <article className={styles.container}>
+      <button
+        className={styles.card}
+        ref={ref}
+        aria-describedby={describedBy}
+        type="button"
+        aria-label={scenario.title}
+        onClick={onOpen}
+      >
+        <CardContents item={scenario} sharedCard />
+      </button>
+    </article>
+  );
+}
+
+export function ScenarioCardPreview({ scenario }: { scenario: CardDetails }) {
+  return (
+    <article className={styles.container} aria-label="Scenario Card preview">
+      <div className={styles.card}>
+        <CardContents item={scenario} sharedCard preview />
+      </div>
+    </article>
+  );
+}
+
+function CardContents({
+  item,
+  sharedCard,
+  preview = false,
+}: {
+  item: CardDetails;
+  sharedCard: boolean;
+  preview?: boolean;
+}) {
+  return (
+    <>
+      {sharedCard && <LibraryCardCrosshair />}
+      <span className={sharedCard ? styles.kicker : "eyebrow"}>
+        {sharedCard && (
+          <>
+            <span>Scenario</span> ·{" "}
+          </>
+        )}
+        {item.topic}
+      </span>
+      <h3>{item.title}</h3>
+      <p className={sharedCard ? styles.meta : undefined}>
+        {[item.player.displayName, item.source?.agent, item.source?.map]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      <p className={sharedCard ? styles.context : "library-context"}>
+        {item.context}
+      </p>
+      <div className={sharedCard ? styles.footer : "library-card-footer"}>
+        <span className={sharedCard ? styles.credit : "library-analysis-label"}>
+          {analysisLabel(item)}
+        </span>
+        {!preview && (
+          <span className={sharedCard ? styles.action : "text-button"}>
+            {sharedCard ? "Open scenario →" : "Explore scenario →"}
+          </span>
+        )}
+      </div>
+    </>
   );
 }

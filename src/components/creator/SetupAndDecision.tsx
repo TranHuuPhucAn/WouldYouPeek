@@ -1,0 +1,124 @@
+import { YouTubeScenarioPlayer } from "../challenge/YouTubeScenarioPlayer";
+import { useRef, useState } from "react";
+import { choiceLabel, ChoiceFields, SituationFields } from "./DecisionFields";
+import { DecisionPanel } from "../challenge/DecisionPanel";
+import type { CreatorDraftContent } from "@/contracts/creator";
+import {
+  CREATOR_LIMITS,
+  normalizeDraftContent,
+  validatePublishContent,
+} from "@/lib/creator/content";
+import { ScenarioContext } from "../challenge/ScenarioContext";
+import { TextField } from "./EditorFields";
+
+export function SetupAndDecision({
+  videoId,
+  content,
+  onChange,
+}: {
+  videoId: string;
+  content: CreatorDraftContent;
+  onChange: (value: CreatorDraftContent) => void;
+}) {
+  const playerPreview = useRef<HTMLElement>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [replaying, setReplaying] = useState(false);
+  const preview = normalizeDraftContent(content);
+  const issues = validatePublishContent(preview).filter(
+    (issue) => issue.code !== "REQUIRED" || issue.path === "knownFacts",
+  );
+  const { media } = content;
+  return (
+    <div className="creator-field-grid">
+      <div>
+        <TextField
+          autoFocus
+          path="media.setupAlt"
+          label="Setup description"
+          multiline
+          maxLength={CREATOR_LIMITS.shortText}
+          value={media.setupAlt}
+          onChange={(setupAlt) =>
+            onChange({ ...content, media: { ...media, setupAlt } })
+          }
+        />
+        <TextField
+          path="media.decisionAlt"
+          label="Decision Point description"
+          multiline
+          maxLength={CREATOR_LIMITS.shortText}
+          value={media.decisionAlt}
+          onChange={(decisionAlt) =>
+            onChange({ ...content, media: { ...media, decisionAlt } })
+          }
+        />
+        <SituationFields
+          creating
+          content={content}
+          onChange={onChange}
+          issues={issues}
+        />
+        <ChoiceFields
+          mode="labels"
+          content={content}
+          issues={issues}
+          onChange={onChange}
+        />
+      </div>
+      <section
+        ref={playerPreview}
+        tabIndex={-1}
+        className="decision-preview"
+        aria-label="Player preview"
+      >
+        <p className="eyebrow">Player preview</p>
+        {media.startSeconds !== null && media.decisionSeconds !== null && (
+          <YouTubeScenarioPlayer
+            decisionAlt={media.decisionAlt}
+            setup={{
+              kind: "youtube",
+              videoId,
+              startSeconds: media.startSeconds,
+              endSeconds: media.decisionSeconds,
+              alt: media.setupAlt || "Setup",
+            }}
+            mode={replaying ? "setup" : "decision"}
+            autoplay={replaying}
+            onComplete={() => setReplaying(false)}
+          />
+        )}
+        <p>{media.setupAlt}</p>
+        <p>{media.decisionAlt}</p>
+        <ScenarioContext
+          challenge={{
+            context: preview.context,
+            knownFacts: preview.knownFacts,
+            unknowns: preview.unknowns,
+          }}
+        />
+        {!replaying && (
+          <DecisionPanel
+            onReplay={() => {
+              const panel = playerPreview.current;
+              if (panel) {
+                panel.scrollTop = 0;
+                panel.focus({ preventScroll: true });
+                panel.scrollIntoView?.({ block: "start" });
+              }
+              setReplaying(true);
+            }}
+            question={preview.question || undefined}
+            options={preview.options.map(({ id, label }, index) => ({
+              id,
+              label: choiceLabel(label, index),
+            }))}
+            selectedOptionId={selected}
+            onSelect={setSelected}
+            error={null}
+            pending={false}
+          />
+        )}
+      </section>
+    </div>
+  );
+}

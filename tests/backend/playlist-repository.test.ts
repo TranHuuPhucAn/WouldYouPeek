@@ -102,11 +102,11 @@ describe("narrow caller-scoped playlist persistence", () => {
       "get_creator_playlist_review_preview",
       { p_playlist_id: "playlist", p_revision: 4 },
     );
-    await startOrResumeSession(
-      "request",
-      { kind: "playlist", playlistId: "playlist" },
-      "publication",
-    );
+    await startOrResumeSession({
+      requestId: "request",
+      target: { kind: "playlist", playlistId: "playlist" },
+      expectedPublicationVersion: "publication",
+    });
     expect(rpc).toHaveBeenLastCalledWith("start_playlist_training_session", {
       p_request_id: "request",
       p_playlist_id: "playlist",

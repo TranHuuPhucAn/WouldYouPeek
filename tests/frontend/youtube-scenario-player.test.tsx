@@ -332,11 +332,11 @@ describe("persistent YouTube scenario playback", () => {
     expect(first.player.destroy).toHaveBeenCalledOnce();
     expect(second.player.loadVideoById).toHaveBeenCalledWith({
       videoId: setup.videoId,
-      startSeconds: 1712,
+      startSeconds: 1712.7,
       endSeconds: 1713,
     });
     expect(second.player.cueVideoById).not.toHaveBeenCalled();
-    state(second, 1, 1712.05);
+    state(second, 1, 1712.7);
     expect(second.state).toBe(2);
     expect(complete).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -552,4 +552,12 @@ it("rejects callbacks from a replaced provider and preserves manual volume on re
     mode: "reveal",
     type: "started",
   });
+});
+
+it("keeps the provider thumbnail hidden until Setup plays at the opening mark", async () => {
+  render(<YouTubeScenarioPlayer setup={setup} mode="setup" autoplay />);
+  const instance = await ready();
+  expect(instance.frame).not.toBeVisible();
+  state(instance, 1, setup.startSeconds);
+  expect(instance.frame).toBeVisible();
 });

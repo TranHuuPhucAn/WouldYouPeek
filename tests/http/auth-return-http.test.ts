@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
+import type { CreateSessionResponse } from "@/contracts/session";
 import { parseHtml } from "./helpers/html.mjs";
 import {
   createLocalTestClient,
@@ -9,7 +11,7 @@ import {
   createVerifiedTestUser,
   newTestCredentials,
 } from "../integration/helpers/test-users";
-import { appOrigin } from "./helpers/browser";
+import { api, appOrigin, loginBrowser, page } from "./helpers/browser";
 
 function cookieHeader(response: Response) {
   return response.headers
@@ -144,6 +146,15 @@ describe("email confirmation through the actual explicit form", () => {
         emailVerified: true,
         role: "learner",
       });
+      if (destination === "/library/bind-clove-smoke-contest") {
+        const scenario = await fetch(new URL(destination, origin), {
+          headers: { Cookie: cookies },
+        });
+        expect(scenario.status).toBe(200);
+        expect(
+          parseHtml(await scenario.text()).querySelector("main")?.textContent,
+        ).toContain("Start Scenario");
+      }
       // Reopening a used link stays read-only; explicit replay gets a useful error.
       const replay = await submit(
         await renderedForm(await scanLink(confirmation), "token_hash"),
@@ -153,6 +164,42 @@ describe("email confirmation through the actual explicit form", () => {
     },
     35_000,
   );
+
+  it("returns from the Scenario sign-in form to the account’s saved attempt", async () => {
+    const user = await createVerifiedTestUser();
+    users.push(user);
+    const scenarioId = "bind-clove-smoke-contest";
+    const path = `/library/${scenarioId}`;
+    const { response, data } = await api<CreateSessionResponse>(
+      await loginBrowser(user),
+      "/api/sessions",
+      { requestId: randomUUID(), target: { kind: "scenario", scenarioId } },
+    );
+    expect(response.status).toBe(200);
+    expect(data.created).toBe(true);
+
+    const guest = parseHtml((await page(null, path)).html);
+    const start = [...guest.links].find(
+      (link) => link.textContent === "Start Scenario",
+    );
+    const form = await renderedForm(
+      new URL(start!.getAttribute("href")!, appOrigin()),
+      "email",
+    );
+    form.data.set("email", user.email);
+    form.data.set("password", user.password);
+    const signedIn = await submit(form);
+    expect(signedIn.status).toBe(303);
+    const destination = new URL(signedIn.headers.get("location")!, appOrigin());
+    expect(destination.pathname).toBe(path);
+    const saved = await fetch(destination, {
+      headers: { Cookie: cookieHeader(signedIn) },
+    });
+    expect(saved.status).toBe(200);
+    const player = parseHtml(await saved.text()).querySelector("main");
+    expect(player?.textContent).toContain("Play setup");
+    expect(player?.textContent).not.toContain("Start Scenario");
+  });
 
   it("lets a fresh browser confirm recovery and change the password", async () => {
     const user = await createVerifiedTestUser();

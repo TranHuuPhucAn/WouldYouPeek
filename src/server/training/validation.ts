@@ -50,6 +50,22 @@ export function parseStartSession(value: unknown): StartSessionRequest {
     value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
+  if (Object.hasOwn(raw, "replaceSessionId")) {
+    const { replaceSessionId, rememberReplacement, ...command } = raw;
+    if (
+      rememberReplacement !== undefined &&
+      typeof rememberReplacement !== "boolean"
+    )
+      throw new ApiError(
+        "INVALID_REQUEST",
+        "Choose whether to remember replacement.",
+      );
+    return {
+      ...parseStartSession(command),
+      ...(rememberReplacement && { rememberReplacement: true }),
+      replaceSessionId: parseUuid(replaceSessionId).toLowerCase(),
+    };
+  }
   if (!Object.hasOwn(raw, "target")) {
     const input = object(value, ["requestId"]);
     return { requestId: parseUuid(input.requestId) };

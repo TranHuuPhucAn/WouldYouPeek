@@ -4,6 +4,12 @@ A Valorant decision-practice app for advanced players. Watch a professional play
 
 Matching the pro and making a defensible decision are separate outcomes. Creators can author, review and publish their own scenarios and assemble them into ordered playlists. Explanations distinguish creator-written or AI-assisted analysis; the original demo retains its AI-authored attribution. Observable facts and missing context remain separate from interpretations.
 
+## Test a Vercel branch preview
+
+Open a preview deployment of any Git branch except `main`, `dev`, or a branch starting with `login/`. The app opens as a sample creator using data saved in that browser. Vercel supplies the environment and branch name. Production and the excluded branches use the regular sign-in flow.
+
+Open **Creator** to edit the sample draft, save it, complete its review checklist, and publish it. Open the published scenario in **Library**, finish a practice session, and check **History**. Saved edits and sessions survive a refresh at the same preview URL. A new deployment URL can start fresh. These workflows run without Supabase or Turnstile. Recorded clips use YouTube.
+
 ## Run locally
 
 Install **Node.js 24.x**, npm, **FFmpeg** (including `ffprobe`), and a running **Docker Desktop** (or compatible Docker runtime). On macOS, `brew install ffmpeg` supplies the video tools; on Ubuntu, use `sudo apt-get install ffmpeg`. The Supabase CLI is pinned in the project’s development dependencies; a global installation or hosted Supabase account is unnecessary for local development. Local development uses no paid services or AI APIs. The full verification suite additionally requires **age** for real backup-encryption tests (`brew install age` or `sudo apt-get install age`).
@@ -28,23 +34,31 @@ npm run media:worker
 
 This process checks uploaded file format, size, duration and codecs using `ffprobe`. It does not identify gameplay moments or generate questions. `media:setup` writes an ignored, restricted `.env.media-worker.json` credential valid for eight hours; rerun it and restart the worker when it expires. `npm run media:check` checks local prerequisites. The web app never receives the validator credential. YouTube scenarios continue working while the validator is stopped; new uploads wait for validation.
 
-**Home** is your film room: resume unfinished practice, explore a featured published moment, study players with accurate scenario counts, and discover playlists and more scenarios. Cards open the existing previews; visiting Home never starts or replaces a session. Guests get a short introduction, while account-specific links lead to verification, creator access or the Creator workspace. Home uses the live catalogue and keeps healthy sections available when an individual content or saved-progress read fails.
+**Home** is your film room: resume unfinished practice, explore a featured published moment, study players with accurate scenario counts, and discover playlists and more scenarios. Scenario Cards open the selected Scenario. Playlist Cards open the collection. Guests and players with empty History can open the Tutorial from the TenZ Decision Point frame above Featured moment, including while awaiting email verification. Tutorial stays in the main navigation after a player starts a Scenario. Account-specific links lead to verification, creator access or the Creator workspace. Home uses the live catalogue and keeps healthy sections available when an individual content or saved-progress read fails.
 
-Open **Library** to browse existing scenarios grouped by player, search player names, and view a player's scenarios. The three original TenZ moments are available individually. Guests can view published metadata and YouTube setup clips; playing requires a verified account. Private uploaded videos require verified access even on preview pages.
+Open **Library** to browse existing scenarios grouped by player, search player names, and view a player's scenarios. The three original TenZ moments are available individually. Open a Scenario Card or shared link to read the situation and source credits. The Scenario stays Untouched in Explore until you start an attempt.
 
 Switch to **Playlists** to browse ordered collections, search included player names, or view playlists containing a selected player. A mixed-player collection always plays its full sequence. Its detail page shows the ordered scenario metadata and public creator credit; videos play after starting the saved session. The curated TenZ starter groups the three original moments under a Would You Peek editorial credit.
 
-Choose **Sign in to play** on a scenario or playlist, then register with an email and a password of 8–128 characters including uppercase, lowercase, a number and a symbol. Open the confirmation email in the [local email inbox](http://127.0.0.1:54324), follow its link and press **Verify email**. Opening or scanning the link alone does not consume it. Verification returns you to the selected detail; resend keeps that destination too. These local emails are captured; no real email is sent. Password-reset messages use the same inbox and an explicit confirmation before setting the new password.
+Choose **Start Scenario** on a Scenario or **Sign in to play** on a Playlist, then register with an email and a password of 8–128 characters including uppercase, lowercase, a number and a symbol. Open the confirmation email in the [local email inbox](http://127.0.0.1:54324), follow its link and press **Verify email**. Opening or scanning the link alone does not consume it. Verification returns you to the selected detail; resend keeps that destination too. These local emails are captured; no real email is sent. Password-reset messages use the same inbox and an explicit confirmation before setting the new password.
 
-After verification, start a scenario. Watch setup, select an answer card, and **Lock in your call**. Replay setup keeps your selection. The answer is saved before the pro’s continuation plays; analysis appears below after that continuation finishes. The debrief separates your decision assessment from whether you matched the pro, with expandable conditions, risks and other choices. If playback is blocked or unavailable, use **Read saved analysis** to continue reviewing your saved choice. **Finish session** completes the review.
+After verification, press **Start Scenario** to begin a fresh attempt. The recording opens in place and plays up to the Decision Point. Uploaded recordings use their own proportions when the browser can read their dimensions before starting. Otherwise the opening frame is 16:9 and fullscreen uses the recording’s proportions. If your browser pauses playback, press **Play setup** to continue in the same attempt. Select an answer card and **Lock in your call**. Replay setup keeps your selection. The answer is saved before the pro’s continuation plays; analysis appears below after that continuation finishes. The debrief separates your decision assessment from whether you matched the pro, with expandable conditions, risks and other choices. If playback is blocked or unavailable, use **Read saved analysis** to continue reviewing your saved choice. **Finish session** completes the review.
+
+Verified players can start or resume the three-Scenario demo at `/demo`.
 
 Home and Library offer **Continue your session** when you have unfinished practice. Leaving a page keeps the session resumable. **End session early** permanently closes it after confirmation and preserves submitted decisions in History, labelled **Ended early** with the saved count. Unanswered scenarios receive no saved answer or continuation access through that ended session. A session with no saved decisions can also be ended. Once every decision is saved, use **Finish session** instead.
 
-Refreshing an unanswered scenario restarts setup; reopening a saved answer shows its analysis immediately without autoplay. Completed and early-ended recaps offer optional setup and continuation replay for saved answers, with only one video active at a time. Replay never changes your saved answer or restarts the session. Unsubmitted selections and video time are not persisted. Opening an end confirmation pauses playback; closing it does not resume the video or cancel a request already submitted.
+Refreshing an unanswered scenario restarts setup; reopening a saved answer shows its analysis immediately without autoplay. Completed and early-ended recaps offer optional setup and continuation replay for saved answers, with only one video active at a time. Replaying either clip preserves your saved answer. **Replay Scenario** starts the current Scenario again at Setup and clears its saved choice. A standalone replay resets the start date in the same slot. A Playlist replay keeps the Playlist’s start date, position, and earlier choices. Unsubmitted selections and video time are not persisted. Opening an end confirmation pauses playback; closing it does not resume the video or cancel a request already submitted.
 
-A playlist uses the same saved flow with **Next scenario** between items and **Finish session** at the end. Only one session is active at a time. Starting the same playlist resumes its saved version; a different target offers **Resume current session** or **End current session**. After ending, explicitly start the selected target. If a playlist changes after its preview loads, refresh the preview before starting a new run. Practising a completed playlist again returns to its current preview; old history retains the original order, versions and credit.
+A playlist uses the same saved flow with **Next scenario** between items and **Finish session** at the end. Each player can have 50 unfinished sessions. A whole playlist occupies one slot, including during final review. Starting the same playlist resumes its saved version. At capacity, open History to resume a run, finish it, or end it early. If a playlist changes after its preview loads, refresh the preview before starting a new run. From a completed Playlist’s recap, **View latest playlist** opens its current preview. In the Library, Replay starts a fresh run of a completed Playlist. If that Playlist already has an active run, you can resume it or confirm closing it before replaying. History retains each run’s original order, versions and credit.
 
-Under **Account**, any verified learner can enable creator access. Creators retain learner access. Open **Creator studio** to create a private draft, choose a YouTube source or an owned uploaded recording, write context, choices and analysis, and explicitly save. Incomplete drafts can be saved. Preview uses only the saved draft and does not create a learner session.
+Under **Account**, any verified learner can enable creator access. Creators retain learner access. In **Creator studio**, choose **New scenario**, paste a YouTube watch or share link and select **Use this video**. The player uses YouTube’s current volume and pauses as soon as playback starts. You may hear a brief sound. If your browser blocks autoplay, press **Play** in the YouTube player. Check the video title and channel or enter them yourself. The publication date is optional. Enter the player, agent, map, score before the round, match type and side. **Current Score** updates the round automatically. Go to **Mark and review** and back to revisit these details. Until you choose **Create scenario**, unfinished work stays in this browser under your account. Return through **New scenario** to resume.
+
+Confirm all three marks. Replaying the clips is optional. Complete the remaining sections, then choose **Create scenario** in **Continuation and Result**. If confirmation is interrupted, retry with the same answers. Once the private draft is confirmed, choose **Edit draft** or **Review scenario**. Publication still requires a separate review.
+
+To look up the title, channel and publication date, set `YOUTUBE_DATA_API_KEY` on the server with a key restricted to [YouTube Data API v3](https://developers.google.com/youtube/v3/getting-started). The app requests only those three fields for the selected video. Without a key or when the lookup fails, the form keeps any title and channel available from the embedded player. All three fields remain editable.
+
+Choose **Edit draft** on an existing scenario to change its source, context, choices or analysis and explicitly save. Incomplete drafts can be saved. Preview uses only the saved draft and does not create a learner session.
 
 **Your videos** holds reusable uploads. Supported files are MP4 with H.264 8-bit video and AAC audio (or no audio), up to 2 GiB, two hours and 1920×1080. Each creator can reserve/store up to 10 GiB, with at most three unfinished uploads. Uploads show preparation/transfer progress and then server validation; a completed transfer is not yet a ready source. To resume after a browser reload, reselect the same file. Unsupported files are rejected without automatic conversion.
 
@@ -52,7 +66,7 @@ Cancelling an unfinished upload prevents it from becoming a usable recording. St
 
 In the scenario editor, watch and seek through either source, then use **Set setup start**, **Set decision pause**, and **Set continuation end**, or enter precise timestamps. You choose every moment; there is no automatic extraction. Marking changes the working draft until you save. Replacing a source asks for confirmation and clears its old timing marks and media descriptions. One uploaded recording can support several scenarios without duplicating its bytes.
 
-When the draft is complete, preview it, review the source and explanations, and record the checklist. **Publish** makes that exact reviewed content visible in **Library**, under the source player's name. The editor suggests existing player names; case and whitespace variants share one player group. Drafts do not create public player entries. Learners start one scenario at a time. If another session is active, resume it or explicitly end it before starting a different target.
+When the draft is complete, preview it, review the source and explanations, and record the checklist. **Publish** makes that exact reviewed content visible in **Library**, under the source player's name. The editor suggests existing player names; case and whitespace variants share one player group. Drafts do not create public player entries. Learners can pause one Scenario and start another. History opens each run at its saved position.
 
 Editing a published scenario leaves its previous version available until a new reviewed version is published. Content changes invalidate the review. **Unpublish** removes the scenario from discovery and new starts; existing sessions and history retain their original version. Republishing requires another review. Creator review is self-review; the separate operator controls below handle reported problems.
 
@@ -62,7 +76,7 @@ Set a public creator name under **Account** before reviewing a playlist. Names a
 
 New scenario versions do not silently update playlists: choose **Update to latest** in the playlist draft when desired. Withdrawing any included scenario blocks affected playlist publications from discovery and new starts. Restoring that scenario alone does not restore those playlists; review and publish the collection again, retaining or updating its selected versions. Playlist **Unpublish** also stops new starts. Existing saved sessions remain available throughout. Creator review is self-review; creator labels do not imply endorsement by the featured pro.
 
-**Report a problem** is available on scenario previews, active practice and saved-answer reviews. Sign in and verify your email to submit a report about video availability, pause/spoiler timing, context, analysis or inappropriate content. Reports identify the version you actually viewed; an updated public version requires explicit confirmation before retargeting. Details are limited to 2,000 characters, with an explanation required for Other. Accounts can submit five new reports per rolling hour and have one open report per version/category. Duplicate reports return the existing reference without appending new text. Reports do not automatically hide content or send email.
+**Report a problem** is available beside the situation before starting, during practice and in saved-answer reviews. Sign in and verify your email to submit a report about video availability, pause/spoiler timing, context, analysis or inappropriate content. Reports identify the version you actually viewed; an updated public version requires explicit confirmation before retargeting. Details are limited to 2,000 characters, with an explanation required for Other. Accounts can submit five new reports per rolling hour and have one open report per version/category. Duplicate reports return the existing reference without appending new text. Reports do not automatically hide content or send email.
 
 An explicitly provisioned operator can open **Account → Review scenario reports**. The queue distinguishes open and resolved reports; details show the reported version, its explanation, the current publication and optional setup/continuation playback. Only one preview plays at a time. **Resolve** and **Hide/Restore** are separate actions. Creator enrollment does not grant operator access, and private report text and operator notes are not shown to creators.
 
@@ -180,6 +194,8 @@ Keep `--single-transaction`. The script checks the fixed target, original order,
 
 ## Verify
 
+When code tests alone cannot establish a locally reproducible acceptance criterion, the reviewer must personally run `npm run test:ci -- --review <ticket.md>` and exercise that criterion with the Playwright CLI skill in the ticket’s scoped browser. This applies to marked **Browser proof** criteria and any the ticket author missed. Record each action and observed result. If the reviewer cannot observe the outcome, leave that criterion unverified and name the blocker. [Ticket format and review commands](#review-a-ticket-in-the-running-ci-app)
+
 During implementation and review, run the affected tests and typecheck. Once review is complete and any fixes are committed, run the full local CI suite once from the clean working tree. The runner copies the source at startup, so report the commit tested alongside the result.
 
 ```sh
@@ -194,6 +210,84 @@ The runner first verifies additive upgrades from milestone three to four, four t
 
 For local investigation, `npm run test:ci -- --keep` retains its owned disposable database/workspace after the run; the app and validator still stop. Record the printed workspace and clean it up with the validated `stopTestStack()` and `cleanupTestWorkspace()` helpers after investigation. Never substitute the normal project identity. CI uses the default automatic cleanup.
 
+### Review a ticket in the running CI app
+
+Ticket authors mark each criterion requiring browser observation with **Browser proof.** Describe the visible outcome and include one line listing the allowed app routes, for example:
+
+```md
+**Pages for testing:** /, /history, /library/[scenarioId]
+```
+
+With Docker running, start CI in an interactive terminal from the checkout under review. When delegating, pass an absolute ticket path if the ticket lives in another worktree. The runner snapshots this checkout, builds the production app, and prints the review attempt ID after the HTTP suite passes.
+
+```sh
+npm run test:ci -- --review .scratch/active-session-limit/issues/02-continue-from-home.md
+```
+
+Leave CI running. Follow the `playwright-cli` skill using the command the runner prints as the CLI for this attempt. Run each action in a separate shell invocation from the same checkout. The command sends the arguments to the existing Firefox session and returns the result to the reviewer. For example, on a ticket that includes the Library, replace `<id>` with the printed ID and use the element references from your own snapshot.
+
+```sh
+node scripts/playwright-ticket.mjs <id> goto /library
+node scripts/playwright-ticket.mjs <id> snapshot
+node scripts/playwright-ticket.mjs <id> fill e3 "My playlist"
+node scripts/playwright-ticket.mjs <id> click e4
+node scripts/playwright-ticket.mjs <id> snapshot
+node scripts/playwright-ticket.mjs <id> done
+```
+
+Use `sign-in creator` for a local creator, `sign-in` for a local learner, `tab-new --isolated-context=device2` followed by `sign-in` for the same learner on a second device, and `sign-in other` for a separate account. Use `snapshot --boxes` for geometry or `screenshot` for a PNG under `test-results/review-<id>/`. Record the action and observation for each browser criterion.
+
+Use viewport CSS pixels for `mousemove x y`, `drag x y endX endY`, `tap x y` and `swipe x y endX endY`. Coordinates are integers from 0 to 32767. Choose points inside the current viewport. Use `mousedown` and `mouseup` with an optional left (default), right or middle button. `mousewheel dx dy` accepts signed integer deltas up to 32767 in magnitude. Firefox emulates touchscreen taps. Swipes simulate DOM touch events on the starting element and cannot prove native scrolling. Check the reported mode and errors. Neither gesture falls back to mouse input.
+
+Use `keydown Shift`, `press Tab` and `keyup Shift` to hold and release a modifier. Held inputs persist between commands. Release them before switching tabs. Supported keys for holds and sequence presses are single ASCII letters or digits, Shift, Control, Alt, Meta, Tab, Enter, Space, Escape, Backspace, Delete, Home, End, PageUp, PageDown and ArrowUp/Down/Left/Right. Standalone `press` also accepts Playwright shortcuts.
+
+Run up to 32 of these inputs and `wait ms` steps in one command. Use JSON numbers for coordinates, deltas and milliseconds. Each wait allows 0–2000 ms and total waits cannot exceed 5000 ms.
+
+```bash
+node scripts/playwright-ticket.mjs <id> sequence '[["mousemove",100,300],["wait",50],["mousemove",100,11],["wait",300]]'
+```
+
+Invalid sequences run no steps. Dispatch stops on the first error or before starting another step after 10 seconds. Inspect the returned steps for errors and any cleanup errors. Failure and shutdown release held inputs. Compare cumulative planned waits (`requestedMs`) with actual dispatch start and finish offsets (`elapsedMs`, `completedMs`). `timestampMs` is Unix time in milliseconds. Multi-step commands also report up to 256 main-window events timestamped on receipt. Include a final wait for asynchronous wheel delivery. Navigation can lose the event list (`null`). A missing event or a final snapshot alone cannot establish continuous visibility.
+
+#### Measure and record a review
+
+Copy the full reference from the latest snapshot, including any frame prefix such as `f1e3` after a reload. Compare normal motion with `set-reduced-motion reduce` and restore with `clear-reduced-motion`.
+
+Use `measure e2 e7` with up to six current snapshot references. Each sample shares one Unix timestamp in milliseconds, viewport size and page scroll offsets. Bounds use fractional viewport CSS pixels. Compare changes in y plus scrollY for a document anchor. For a fixed header compare y directly. Visibility means a nonempty rendered box with visible CSS visibility. Check opacity and viewport intersection separately. Use `e7:media` or `e7:media2` for the first or second descendant image, video, iframe, canvas or Scenario preview backdrop in DOM order. An iframe reports its outer box.
+
+Run `observe-start e2 e7` before input. Try `sequence '[["mousewheel",0,9],["wait",350],["mousewheel",0,1],["wait",350]]'`, then `observe-summary` and `observe-stop` on the same tab. Stop returns the full timeline. Compare event and request timestamps with sample times. Check for gaps over 34 ms, stale references, detached nodes, document changes and truncation. Sampling stops after 30 seconds or 3600 frames and retains up to 256 input and scroll events. A navigation may lose the last frame. Take a new snapshot for replacement nodes. Even equal endpoints and a gap-free report cannot prove uninterrupted visibility.
+
+Use `focus` after Tab. Try `wait-for e3 visible 1500` with visible, hidden or stable (two matching visible boxes). The default is 2000 ms, range 1–5000 ms after reference lookup. Timeout includes the last sample. Stale or detached targets cannot confirm hiding.
+
+Run `requests` before Start Scenario to begin recording in this browser context. Repeat it to see the latest 256 app requests, dropped count, outcomes and HTTP statuses. Compare epoch milliseconds with motion samples. Supporting traffic appears as `support`. URLs, headers, bodies and direct Supabase traffic are excluded.
+
+Use `hold start-scenario` to pause the next Scenario start in this context for up to 120 seconds from arming. Only one hold is allowed. Demo, playlist and replacement operations pass through. Raw routes and partial names are rejected. Use `click e3` with the Start Scenario ref and read `pending` from the result or `requests` if the fetch starts later. Continue with snapshots, measurements or wheel input. Resolve the hold before switching tabs.
+
+Use `release ID` to forward through the gateway or `fail ID` to simulate a transport failure before submission. Check `requests` again for completion. IDs work once in the originating attempt. Retry proceeds normally. `network-reset`, expiry and teardown disarm the rule and abort pending work. Check `cancellation` for the reason and timestamp. Request history belongs to the browser context. Record it before applying or resetting a fixture, closing the context or ending the attempt.
+
+Use `console-start` and `console-stop` for warning and error categories. Wrap a navigation in `trace-start` and `trace-stop` for a JSON event trace including request activity, response statuses and navigation. Each capture ends after 30 seconds or 512 events. Read the result on the same tab before closing it. Evidence stays in the attempt and is returned inline. Raw tracing is disabled because messages, snapshots, URLs, headers and bodies can disclose credentials or authentication state.
+
+The launcher starts a fresh Firefox container and routes its requests through a gateway that enforces the ticket’s allowed pages across links, redirects and new tabs. The first review builds the browser image. Finish with the scoped `done` command or interrupt the CI runner to cancel. Wait for the runner to finish cleaning up the browser, gateway, app, worker, backend and workspace.
+
+Ticket reviews run offline. Firefox loads a labelled simulated YouTube player with a clock and no video metadata. Enter credits manually and use the real creator controls to seek, confirm marks, replay clips and inspect previews. Record these observations as simulated. Check availability, provider overlays, actual frames, sound and spoiler timing separately with live YouTube playback. The review configuration leaves development, production and `npm run test:browser:youtube` unchanged.
+
+#### Prepared players
+
+**Database warning.** Review mode applies existing migrations and writes seed data, accounts and progress to the attempt’s disposable Supabase database. These fixtures require no schema migration.
+
+Run `fixture list`, then `fixture apply NAME` through the same attempt command. Use `goto` with the returned `start` path. Compare the player ID, session details and expected steps with the app. Only the names below are accepted. A ticket must permit the starting page and each subsequent destination.
+
+| Name | What to check |
+| --- | --- |
+| `creator-preview` | Open `drafts.upload.path` (also `start`) and `drafts.youtube.path` under one sign-in. Compare cards, choices, assessments, observed action and Debrief with each draft’s `expected` content. YouTube is simulated. Only `/creator/scenarios/[id]/review` is needed. |
+| `unverified` | Start **Contest the smoke at 35 HP** and check the email verification destination. |
+| `resume` | In History resume **TenZ — Three decisions on Bind** at the second Scenario with one saved choice. |
+| `conflict` | Resume that **Playlist** from History, select **Next scenario** on its first Debrief and choose **Resume** to open the saved standalone attempt. Reapply and repeat, choosing to restart in the Playlist. |
+| `capacity` | Start the untouched smoke Scenario. Compare the warning with `oldest` (UTC timestamp, title and saved choice count). Dismiss and open `/play/<oldest.id>` to verify the saved choice. History lists the answered Scenario under Completed while its final review still occupies a slot. The first preparation publishes 49 reusable Scenarios and can take longer. |
+
+Release held inputs and use `network-reset` for outstanding holds first. Apply and `fixture reset NAME` close all tabs and clear browser state. Reset deletes only that fixture’s tagged account and its progress, including preview drafts and their upload for `creator-preview`. Apply performs the same reset and signs in a fresh account. Retry either command after interrupted preparation. Published content stays available until teardown because other players can save progress against it. Use `sign-in other` to return to a separate account. After CI exits, start a fresh attempt.
+
+
 `db:seed:generate` regenerates SQL from the canonical fixtures; `db:types` regenerates TypeScript from the local schema. Their `:check` counterparts detect drift. These scripts accept no extra remote-target arguments. Type checking generates Next.js route types and checks without the incremental cache. Builds use Webpack; development uses Turbopack.
 
 The GitHub Actions workflow runs clean installation, migration/seed/type checks, unit/component tests, real database/integration tests, type checking and a production build for pull requests into `dev` and `main`, and pushes to those branches. GitHub execution begins when you push; local container checks are recorded separately.
@@ -207,7 +301,7 @@ npm run test:browser
 npm run test:browser:youtube
 ```
 
-- The smoke test uses a simulated YouTube iframe and a generated local MP4. At 390 px and 1,200 px it checks Decision and Results panel placement, visible keyboard selection, replay, Debrief scrolling and focus, and saved Debrief without autoplay.
+- The smoke test uses a simulated YouTube iframe and generated local MP4s. At 390 px and 1440 px it checks a fresh start, Backdrop alignment, portrait uploads, the pause at the Decision Point and a blocked-playback retry. At 390 px and 1,200 px it checks Decision and Results panel placement, visible keyboard selection, replay, Debrief scrolling and focus, and saved Debrief without autoplay.
 - The live check tries to reach the authored Decision Point on YouTube. It exits with an error if the player fails to reach it and writes a separate `test-results/youtube-playback-*.json` report with timestamped player states, playhead samples, and any provider error codes.
 
 Both commands start Next.js on loopback inside a fresh `.wyp-test-work/` copy and clean up the copy and Chrome profile when they finish. The fixture route and its Next.js types are generated inside that copy. Neither command requires Docker, a Supabase instance, or test credentials.
@@ -247,13 +341,13 @@ The app uses Next.js App Router, React, TypeScript, Supabase Auth, Postgres and 
 - `supabase/fixtures/curated-playlist.json`: stable editorial starter identity, metadata and references; migration and seed initialization verify the same manifest without rewriting historical content.
 - `tests/backend/`, `tests/frontend/`, `tests/integration/`, `supabase/tests/database/`: complementary unit, component, real-service and permission/transaction tests.
 
-Guests can browse published player groups and setup-only scenario previews. Verified accounts can play and read their own history. Public responses exclude questions, choices, outcomes, private drafts, account details and private video URLs. Creator enrollment affects only the current account and grants no access to others' private drafts or learner records. Private answer keys cannot be read directly through the public Data API. Session and authoring functions use separate restricted non-login roles that do not own application tables or bypass row-level security. A trigger-only role synchronizes trusted email confirmation into a protected profile column; runtime roles need no direct auth-table access.
+Guests can browse published player groups and setup-only scenario previews. Verified accounts can play and read their own history. Public catalogue and preview responses exclude questions, choices, outcomes, private drafts, account details and private video URLs. The public `/tutorial` page deliberately includes the question, choices, clip boundaries, outcome and analysis for one published teaching example, **Utility before the next fight**. Its static page props select those fields from the canonical demo fixture. Guests and signed-in players can try the example locally without creating or updating a session. Creator enrollment affects only the current account and grants no access to others' private drafts or learner records. Private answer keys cannot be read directly through the public Data API. Session and authoring functions use separate restricted non-login roles that do not own application tables or bypass row-level security. A trigger-only role synchronizes trusted email confirmation into a protected profile column; runtime roles need no direct auth-table access.
 
-The player catalogue maps immutable scenario versions to stable player records. Only current published versions contribute to groups and counts; historical attribution is preserved for saved sessions. Player names use Unicode normalization, collapsed whitespace and ASCII case folding, without fuzzy matching different spellings. The curated TenZ scenarios retain their original IDs and AI-analysis attribution. Old `/demo` links redirect to TenZ; `/play` resumes the caller's active session or opens Library, without creating a session.
+The player catalogue maps immutable scenario versions to stable player records. Only current published versions contribute to groups and counts; historical attribution is preserved for saved sessions. Player names use Unicode normalization, collapsed whitespace and ASCII case folding, without fuzzy matching different spellings. The curated TenZ scenarios retain their original IDs and AI-analysis attribution. Guests following old `/demo` links reach TenZ’s catalogue. Verified players see the demo start control. Visiting `/play` opens an unfinished run or the Library.
 
 Playlist filters use their frozen player membership. A player remains reachable through a playlist even when no current standalone scenario names them. Public playlist data contains ordered metadata only, with no questions, answers, media credentials or account identifiers. Withdrawal generations prevent a restored source from silently reactivating an older playlist publication or stale review.
 
-Each session pins immutable scenario versions. Answers and review checkpoints commit together. One account has at most one active session. Commands carry a request UUID and expected revision; retrying an identical command returns the current canonical snapshot of its original session, even after completion. Reusing the UUID with different input fails. Losing a response or encountering a stale tab triggers reconciliation rather than another attempt.
+Each session pins immutable scenario versions. Answers and review checkpoints commit together. Each account can have up to 50 active sessions and one active attempt per Scenario. Commands carry a request UUID and expected revision; retrying an identical command returns the current canonical snapshot of its original session, even after completion. Reusing the UUID with different input fails. Losing a response or encountering a stale tab triggers reconciliation rather than another attempt.
 
 ## API
 
@@ -266,7 +360,7 @@ Each session pins immutable scenario versions. Answers and review checkpoints co
 | `POST /api/account/creator`                            | Verified self-enrollment; empty JSON object.                                    |
 | `GET/PUT /api/account/creator-profile`                 | Verified creator's own public name/revision; writes include request ID and expected revision. |
 | `GET /api/creator/scenarios?status=all&cursor=...`      | Verified creator's own draft/publication summaries.                            |
-| `POST /api/creator/scenarios`                         | `{ requestId }`; create a private draft.                                       |
+| `POST /api/creator/scenarios`                         | `{ requestId, content? }` creates a private draft. Supplied YouTube content must pass the review readiness checks. Omit it for an empty draft. |
 | `GET /api/creator/scenarios/[id]`                     | Owner's current saved draft and publication state.                             |
 | `PUT /api/creator/scenarios/[id]`                     | `{ requestId, expectedRevision, content }`; explicitly save a bounded draft.   |
 | `GET /api/creator/scenarios/[id]/review?revision=...`  | Owner-only preview of the exact saved revision.                                |
@@ -318,7 +412,7 @@ The original system-owned demo remains in the canonical JSON fixture. To maintai
 
 Each scenario needs player-visible context, unknowns, bounded setup/decision/continuation times, options with independent assessments, an observed action, conditional explanations and review evidence. Evaluate choices using information available before the pause. Do not infer a player’s intent or unavailable team communications. AI drafts and source audio need editorial review before publication.
 
-The official YouTube iframe remains mounted through setup and decision. Playback pauses with a 0.30-second margin; browser scheduling and seeking are not frame-perfect. Replaying setup preserves an unsubmitted selection. Post-answer replay is read-only. Errors and blocked autoplay have explicit retry/play controls. The original public video and repository fixture remain inspectable; this is an educational reveal sequence, not an anti-cheating mechanism.
+The official YouTube iframe remains mounted through setup and decision. Playback pauses with a 0.30-second margin; browser scheduling and seeking are not frame-perfect. Replaying setup preserves an unsubmitted selection. Watching the setup or continuation again preserves the Locked Choice. Regular play offers retry and play controls for errors and blocked autoplay. In the Tutorial, an unavailable or blocked clip offers only **Skip the video**. Pausing a working clip leaves the normal play control available. The original public video and repository fixture remain inspectable; this is an educational reveal sequence, not an anti-cheating mechanism.
 
 The seven `artifacts/vod-review/scenario-*.jpg` images preserve visual source evidence. Simulated player tests establish application behavior, not normal-speed audio quality or tactical correctness. Automated upload tests generate original small video files under ignored `test-results/`; no real VODs or uploaded user files belong in Git.
 
@@ -440,6 +534,8 @@ Take protected backups daily while operating and before every populated migratio
 `npm run hosted:release -- smoke` accepts the same explicit target/SHA flags as preflight and performs read-only page/readiness checks. It does not create accounts or replace real playback/email testing. `/api/health` returns only bounded readiness; application errors avoid private payloads and credentials. Use the providers' free dashboards to review usage and failures; no paid monitoring service or learner analytics integration is added.
 
 Keep the previous verified application build and its compatible schema range. Routine rollback changes the application deployment, not saved user data. Use additive migrations and forward fixes. Do not run down migrations, database reset or an old seed as rollback. Emergency data recovery restores privately into another target, validates it, and reviews cutover while preserving the original database and newer writes for reconciliation.
+
+The active-session migration (`20261210000100`) preserves existing runs and allows multiple unfinished runs per player. Apply it before deploying the matching application. Once a player has multiple runs, use a build that supports them for rollback or roll forward with a fix.
 
 ## Project progression
 

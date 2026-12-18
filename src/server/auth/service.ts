@@ -112,9 +112,8 @@ export async function verifyEmailToken(
       "INVALID_REQUEST",
       "This email link is invalid or expired.",
     );
-  const responseHeaders = new Headers();
-  const client = await createServerSupabaseClient(responseHeaders);
-  const { error } = await client.auth.verifyOtp({
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.auth.verifyOtp({
     token_hash: tokenHash,
     type,
   });
@@ -123,7 +122,7 @@ export async function verifyEmailToken(
       error,
       "This email link is invalid or expired. Request a new link.",
     );
-  return responseHeaders;
+  return data?.user?.id;
 }
 export async function updatePassword(input: unknown) {
   await requireVerifiedUser();

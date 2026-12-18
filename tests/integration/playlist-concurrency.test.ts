@@ -236,7 +236,7 @@ describe("playlist concurrency with observed PostgreSQL transaction barriers", (
       ).toBe("New Review Coach");
   });
 
-  it("allows only one competing target for a learner and starts reversed overlapping lists without deadlock", async () => {
+  it("starts reversed overlapping lists without reserving their upcoming scenarios", async () => {
     const owner = await createVerifiedCreator(),
       learner = await createVerifiedTestUser();
     await saveProfile(owner);
@@ -265,15 +265,12 @@ describe("playlist concurrency with observed PostgreSQL transaction barriers", (
           startArgs(reversed),
         ),
     ]);
-    expect(competing.filter((result) => result.error === null)).toHaveLength(1);
-    expect(competing.find((result) => result.error)?.error?.message).toBe(
-      "ACTIVE_SESSION_EXISTS",
-    );
+    expect(competing.map((result) => result.error)).toEqual([null, null]);
     const history = await rpc<SessionHistoryResponse>(
       learner.client,
       "list_training_sessions",
     );
-    expect(history.sessions).toHaveLength(1);
+    expect(history.sessions).toHaveLength(2);
     expect(history.sessions[0].totalCount).toBe(2);
     const left = await createVerifiedTestUser(),
       right = await createVerifiedTestUser();

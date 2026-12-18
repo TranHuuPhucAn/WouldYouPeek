@@ -1,33 +1,39 @@
 import "server-only";
+import { setReplacementHeaders } from "@/server/training/replacement";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { databaseError } from "@/server/http";
 import type {
   AnswerSessionRequest,
   AdvanceSessionRequest,
   EndSessionRequest,
-  SessionTarget,
+  StartSessionRequest,
 } from "@/contracts/session";
-export async function startOrResumeSession(
-  requestId: string,
-  target?: SessionTarget,
-  expectedPublicationVersion?: string,
-) {
+export async function startOrResumeSession({
+  requestId,
+  target,
+  expectedPublicationVersion,
+  replaceSessionId,
+  rememberReplacement,
+}: StartSessionRequest) {
   const client = await createServerSupabaseClient();
-  const { data, error } =
+  const rpc =
     target?.kind === "playlist"
-      ? await client.rpc("start_playlist_training_session", {
+      ? client.rpc("start_playlist_training_session", {
           p_request_id: requestId,
           p_playlist_id: target.playlistId,
           p_expected_publication_version: expectedPublicationVersion!,
         })
       : target
-        ? await client.rpc("start_selected_training_session", {
+        ? client.rpc("start_selected_training_session", {
             p_request_id: requestId,
             p_target: target,
           })
-        : await client.rpc("start_training_session", {
+        : client.rpc("start_training_session", {
             p_request_id: requestId,
           });
+  if (replaceSessionId)
+    setReplacementHeaders(rpc, { replaceSessionId, rememberReplacement });
+  const { data, error } = await rpc;
   if (error) databaseError(error);
   return data;
 }
@@ -39,11 +45,11 @@ export async function findSession(sessionId: string) {
   if (error) databaseError(error);
   return data;
 }
-export async function listSessions(cursor: string | null) {
+export async function listSessions(cursor: string | null, limit: number) {
   const client = await createServerSupabaseClient();
   const { data, error } = await client.rpc("list_training_sessions", {
     ...(cursor ? { p_cursor: cursor } : {}),
-    p_limit: 20,
+    p_limit: limit,
   });
   if (error) databaseError(error);
   return data;
@@ -79,9 +85,13 @@ export async function advanceSession(
   return data;
 }
 
-export async function findActiveSessionSummary() {
+export async function findActiveSessionSummary(scenarioId?: string) {
   const client = await createServerSupabaseClient();
-  const { data, error } = await client.rpc("get_active_training_session");
+  const { data, error } = scenarioId
+    ? await client.rpc("get_active_scenario_session", {
+        p_scenario_id: scenarioId,
+      })
+    : await client.rpc("get_active_training_session");
   if (error) databaseError(error);
   return data;
 }

@@ -245,3 +245,44 @@ export function toHistoryResponse(value: unknown): SessionHistoryResponse {
     nextCursor: input.nextCursor === null ? null : id(input.nextCursor),
   };
 }
+
+export function toScenarioHistory(
+  value: unknown,
+): import("@/contracts/history").ScenarioHistory {
+  const input = record(value);
+  if (!Array.isArray(input.scenarios) || !Array.isArray(input.runs)) invalid();
+  return {
+    hasSessions: boolean(input.hasSessions),
+    runs: input.runs.map((run: unknown) => ({
+      ...toSessionSummary(run),
+      accessedAt: date(record(run).accessedAt),
+    })),
+    scenarios: input.scenarios.map((value: unknown) => {
+      const row = record(value);
+      if (
+        typeof row.scenarioId !== "string" ||
+        typeof row.title !== "string" ||
+        typeof row.topic !== "string" ||
+        typeof row.context !== "string" ||
+        typeof row.players !== "string"
+      )
+        invalid();
+      const active = row.active === null ? null : record(row.active);
+      return {
+        scenarioId: normalizeScenarioId(row.scenarioId),
+        title: row.title,
+        topic: row.topic,
+        context: row.context,
+        players: row.players,
+        sessionId: id(row.sessionId),
+        accessedAt: date(row.accessedAt),
+        completed: boolean(row.completed),
+        active: active && {
+          id: id(active.id),
+          revision: integer(active.revision),
+        },
+        replayAvailable: boolean(row.replayAvailable),
+      };
+    }),
+  };
+}

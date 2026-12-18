@@ -43,7 +43,10 @@ export function createReviewPresentation(
     generation: 0,
     analysisVisible: input.answerKey !== null,
     requireContinue: input.requireContinue ?? false,
-    resultsReady: false,
+    resultsReady:
+      input.requireContinue === true &&
+      input.answerKey !== null &&
+      input.mode === "reveal",
     status: "idle",
     autoplay: input.mode !== "decision" && input.autoplayOnMount === true,
   };
@@ -60,10 +63,12 @@ export function synchronizeReviewPresentation(
     };
   if (state.answerKey !== input.answerKey) {
     const freshAnswer = state.answerKey === null && input.answerKey !== null;
+    const next = createReviewPresentation(input);
     return {
-      ...createReviewPresentation(input),
+      ...next,
       generation: state.generation + 1,
-      analysisVisible: freshAnswer ? false : input.answerKey !== null,
+      resultsReady: !freshAnswer && next.resultsReady,
+      analysisVisible: !freshAnswer && next.analysisVisible,
       autoplay: freshAnswer && input.mode !== "decision",
     };
   }
@@ -118,7 +123,7 @@ export function reviewPresentationReducer(
   // An event handler retained by a preceding item cannot act on its successor.
   if (action.playbackKey !== playbackKey) return state;
   if (action.type === "SKIP_TO_RESULTS") {
-    if (!state.requireContinue || !state.answerKey || state.analysisVisible)
+    if (!state.requireContinue || !state.answerKey || state.mode !== "reveal")
       return state;
     return { ...state, resultsReady: true, autoplay: false };
   }
@@ -134,6 +139,7 @@ export function reviewPresentationReducer(
     ...state,
     generation: state.generation + 1,
     status: "idle",
+    resultsReady: false,
     autoplay: true,
   };
 }

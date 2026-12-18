@@ -7,7 +7,7 @@ export function CreatorSectionNav({
 }: {
   capabilities?: DeploymentCapabilities;
 }) {
-  const path = usePathname();
+  const path = usePathname() ?? "";
   return (
     <nav className="section-nav" aria-label="Creator sections">
       {[

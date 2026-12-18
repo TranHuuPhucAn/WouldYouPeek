@@ -4,6 +4,7 @@ import type { ChallengeDetail } from "@/contracts/challenge";
 import {
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   type ReactNode,
   type RefObject,
@@ -11,18 +12,41 @@ import {
 
 export function ScenarioStage({
   stageRef,
+  panelRef,
+  replayRef,
   source,
   decision,
   results,
+  onReplay,
+  replayDisabled = false,
+  controlsInert = false,
+  panelInert = controlsInert,
+  fullscreenDisabled = false,
+  overlayContent,
+  onSkipToResults,
+  playbackBlocked,
   children,
 }: {
   stageRef: RefObject<HTMLDivElement | null>;
+  panelRef?: RefObject<HTMLDivElement | null>;
+  replayRef?: RefObject<HTMLButtonElement | null>;
   source: ChallengeDetail["setup"]["kind"];
   decision?: ReactNode;
   results?: ReactNode;
+  onReplay: () => void;
+  replayDisabled?: boolean;
+  controlsInert?: boolean;
+  panelInert?: boolean;
+  fullscreenDisabled?: boolean;
+  overlayContent?: ReactNode;
+  onSkipToResults?: () => void;
+  playbackBlocked?: boolean;
   children: ReactNode;
 }) {
   const [fullscreen, setFullscreen] = useState(false);
+  const localPanel = useRef<HTMLDivElement>(null);
+  const panelElement = panelRef ?? localPanel;
+  const actions = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
   const [lastDecision, setLastDecision] = useState<{
     panel: ReactNode;
@@ -35,7 +59,7 @@ export function ScenarioStage({
   const [overlay, setOverlay] = useState(false);
   useLayoutEffect(() => {
     if (!closing) return;
-    const panel = stageRef.current?.querySelector(".scenario-panel");
+    const panel = panelElement.current;
     if (panel?.contains(document.activeElement)) {
       stageRef.current?.focus({ preventScroll: true });
     }
@@ -53,19 +77,23 @@ export function ScenarioStage({
     return () => {
       active = false;
     };
-  }, [closing, stageRef]);
+  }, [closing, stageRef, panelElement]);
   useLayoutEffect(() => {
     if (!decision) return;
-    const panel = stageRef.current?.querySelector(".scenario-panel");
-    if (!panel) return;
+    const panel = panelElement.current;
+    const bar = actions.current;
+    if (!panel || !bar) return;
+    // A panel covering the picture starts above the playback actions.
     const update = () =>
-      setOverlay(getComputedStyle(panel).gridRowStart === "picture");
+      setOverlay(
+        panel.getBoundingClientRect().top < bar.getBoundingClientRect().top,
+      );
     update();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(update);
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [!!decision, stageRef]);
+  }, [!!decision, panelElement]);
   useEffect(() => {
     const update = () =>
       setFullscreen(document.fullscreenElement === stageRef.current);
@@ -87,6 +115,7 @@ export function ScenarioStage({
   if (source !== "youtube" && source !== "uploaded-video")
     return <div className="scenario-stage">{children}</div>;
   const label = fullscreen ? "Exit fullscreen" : "Fullscreen";
+  const replayLabel = decision ? "Replay setup" : "Replay continuation";
   return (
     <div
       className="scenario-stage recorded-stage"
@@ -122,40 +151,91 @@ export function ScenarioStage({
         {closing && overlay && source === "youtube"
           ? closing.playback
           : children}
-        <button
-          type="button"
-          className="fullscreen-toggle"
-          aria-label={label}
-          onClick={toggleFullscreen}
+        <div
+          ref={actions}
+          className="scenario-player-actions"
+          inert={controlsInert}
         >
-          <svg
-            viewBox="0 0 24 24"
-            width="22"
-            height="22"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
+          {(decision || results) && (
+            <button
+              ref={replayRef}
+              type="button"
+              aria-label={replayLabel}
+              disabled={replayDisabled}
+              onClick={() => {
+                stageRef.current?.focus({ preventScroll: true });
+                onReplay();
+              }}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 4v6h6M3.6 9a8.5 8.5 0 1 1 .5 7" />
+              </svg>
+              <span role="tooltip">{replayLabel}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={label}
+            disabled={fullscreenDisabled}
+            onClick={toggleFullscreen}
           >
-            <path
-              d={
-                fullscreen
-                  ? "M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5"
-                  : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"
-              }
-            />
-          </svg>
-          <span role="tooltip">{label}</span>
-        </button>
+            <svg
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path
+                d={
+                  fullscreen
+                    ? "M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5"
+                    : "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"
+                }
+              />
+            </svg>
+            <span role="tooltip">{label}</span>
+          </button>
+        </div>
+        {onSkipToResults && !closing && (
+          <div className="scenario-skip">
+            {playbackBlocked && (
+              <span role="status">
+                Playback needs your permission to start.
+              </span>
+            )}
+            <button
+              className="button button-secondary"
+              type="button"
+              onClick={onSkipToResults}
+            >
+              Skip to results
+            </button>
+          </div>
+        )}
         {error && <p role="alert">{error}</p>}
         {(decision || results || closing) && (
           <div
+            ref={panelElement}
             className="scenario-panel"
-            inert={!!closing}
+            inert={!!closing || panelInert}
           >
             {decision || results || closing?.panel}
           </div>
         )}
+        {overlayContent}
       </div>
     </div>
   );

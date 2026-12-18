@@ -1,9 +1,11 @@
+import type { ReplayConfirmation, ReplayResult } from "@/contracts/library";
+import { usesSampleData, requestSampleData } from "./sample-request";
 import { isOneOf } from "@/lib/validation";
 import type {
   LibraryListResponse,
   LibraryScenarioPreview,
 } from "@/contracts/library";
-import { readApiResponse } from "./api-response";
+import { ApiClientError, readApiResponse } from "./api-response";
 import {
   invalidResponse,
   isRecord,
@@ -70,13 +72,15 @@ export function parseLibraryPage(value: unknown): LibraryListResponse {
 }
 export async function listLibraryScenarios(
   {
+    untouched,
     cursor = null,
     playerId,
-  }: { cursor?: string | null; playerId?: string } = {},
+  }: { untouched?: boolean; cursor?: string | null; playerId?: string } = {},
   signal?: AbortSignal,
 ) {
   if (playerId !== undefined && !isUuid(playerId)) invalidResponse();
   const query = new URLSearchParams();
+  if (untouched) query.set("untouched", "1");
   if (cursor) query.set("cursor", cursor);
   if (playerId) query.set("playerId", playerId);
   return parseLibraryPage(
@@ -138,13 +142,24 @@ export function parsePlayerListResponse(value: unknown): PlayerListResponse {
 export async function listLibraryPlayers(
   {
     query = "",
+    untouched,
     cursor = null,
-  }: { query?: string; cursor?: string | null } = {},
+  }: { untouched?: boolean; query?: string; cursor?: string | null } = {},
   signal?: AbortSignal,
 ) {
   const params = new URLSearchParams();
+  if (untouched) params.set("untouched", "1");
   if (query) params.set("query", query);
   if (cursor) params.set("cursor", cursor);
+  if (usesSampleData())
+    return parsePlayerListResponse(
+      await requestSampleData(
+        `/api/library/players?${params}`,
+        "GET",
+        undefined,
+        signal,
+      ),
+    );
   return parsePlayerListResponse(
     await readApiResponse(
       await fetch(`/api/library/players${params.size ? `?${params}` : ""}`, {
@@ -155,6 +170,16 @@ export async function listLibraryPlayers(
   );
 }
 export async function getLibraryScenario(id: string, signal?: AbortSignal) {
+  if (usesSampleData())
+    return parseLibraryEntry(
+      await requestSampleData(
+        `/api/library/scenarios/${encodeURIComponent(id)}`,
+        "GET",
+        undefined,
+        signal,
+      ),
+      id,
+    );
   return parseLibraryEntry(
     await readApiResponse(
       await fetch(`/api/library/scenarios/${encodeURIComponent(id)}`, {
@@ -164,4 +189,46 @@ export async function getLibraryScenario(id: string, signal?: AbortSignal) {
     ),
     id,
   );
+}
+
+export async function replayScenario(
+  viewerId: string,
+  scenarioId: string,
+  requestId: string,
+  active?: ReplayConfirmation,
+  replacement?: import("@/contracts/session").ReplacementConfirmation,
+): Promise<ReplayResult> {
+  if (usesSampleData()) {
+    if (!active) {
+      const { createOrResumeSession } = await import("./session-api");
+      const result = await createOrResumeSession({
+        requestId,
+        target: { kind: "scenario", scenarioId },
+      });
+      return { sessionId: result.session.id };
+    }
+    try {
+      await requestSampleData(`/api/sessions/${active.id}/replay`, "POST", {
+        requestId,
+        expectedRevision: active.revision,
+        scenarioId,
+      });
+    } catch (error) {
+      if (error instanceof ApiClientError && error.code === "SESSION_CONFLICT")
+        return { error: error.message };
+      throw error;
+    }
+    return { sessionId: active.id };
+  }
+  const { replayItem } = await import("@/app/library/replay-action");
+  if (replacement)
+    return replayItem(
+      viewerId,
+      "scenario",
+      scenarioId,
+      requestId,
+      active,
+      replacement,
+    );
+  return replayItem(viewerId, "scenario", scenarioId, requestId, active);
 }

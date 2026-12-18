@@ -26,7 +26,13 @@ import {
   createVerifiedTestUser,
   type TestUser,
 } from "../integration/helpers/test-users";
-import { api, appOrigin, loginBrowser, type Browser } from "./helpers/browser";
+import {
+  api,
+  appOrigin,
+  loginBrowser,
+  page,
+  type Browser,
+} from "./helpers/browser";
 
 describe("creator publication and selected learning through real Next HTTP routes", () => {
   let creator: Browser, learner: Browser, other: Browser;
@@ -85,6 +91,16 @@ describe("creator publication and selected learning through real Next HTTP route
     expect(result.response.status).toBe(200);
     scenario = result.data.scenario;
   }
+
+  it("limits YouTube credits to creators and a single video ID", async () => {
+    const credit = "/api/creator/youtube?videoId=Z-y_9qK17Ws";
+    expect((await api(null, credit)).response.status).toBe(401);
+    expect((await api(learner, credit)).response.status).toBe(403);
+    expect((await api(creator, credit + ",abcdefghijk")).response.status).toBe(
+      400,
+    );
+    expect((await api(creator, credit)).response.status).toBe(200);
+  });
 
   it("requires verified creator identity and keeps missing/foreign drafts indistinguishable", async () => {
     expect((await api(null, "/api/creator/scenarios")).response.status).toBe(
@@ -223,16 +239,13 @@ describe("creator publication and selected learning through real Next HTTP route
     expect(session.items).toHaveLength(1);
     expect(session.items[0].challenge.contentVersion).toBe("creator-1");
     expect(session.items[0].answer).toBeNull();
-    const conflict = await api<ApiErrorResponse>(learner, "/api/sessions", {
+    const demo = await api<CreateSessionResponse>(learner, "/api/sessions", {
       requestId: randomUUID(),
       target: { kind: "demo" },
     });
-    expect(conflict.response.status).toBe(409);
-    expect(conflict.data.error).toMatchObject({
-      code: "ACTIVE_SESSION_EXISTS",
-      details: { activeSession: { id: session.id, totalCount: 1 } },
-    });
-    expect(JSON.stringify(conflict.data)).not.toContain("observedAction");
+    expect(demo.response.status).toBe(200);
+    expect(demo.data.created).toBe(true);
+    expect(demo.data.session.id).not.toBe(session.id);
   });
 
   it("keeps a pinned learner version while later edits are reviewed and published", async () => {
@@ -343,6 +356,9 @@ describe("creator publication and selected learning through real Next HTTP route
     session = finished.data.session;
     expect(session).toMatchObject({ phase: "completed", revision: 2 });
     const fresh = await loginBrowser(learnerUser);
+    expect((await page(fresh, "/history")).html).toContain(
+      "Review saved decision",
+    );
     expect(
       (await api<SessionSnapshot>(fresh, `/api/sessions/${session.id}`)).data,
     ).toEqual(session);

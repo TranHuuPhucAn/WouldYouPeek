@@ -1,17 +1,13 @@
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { LibraryMediaPreview } from "@/components/library/LibraryMediaPreview";
+import { describe, expect, it, vi } from "vitest";
+import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 import type { AccountUser } from "@/contracts/auth";
 import { libraryEntry } from "./creator-fixtures";
 import { viewer } from "./session-fixtures";
 
-const media = vi.hoisted(() => vi.fn());
-vi.mock("@/components/challenge/ScenarioMedia", () => ({
-  ScenarioMedia: (props: unknown) => {
-    media(props);
-    return <div data-testid="scenario-media" />;
-  },
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
 function uploaded(): LibraryScenarioPreview {
@@ -37,52 +33,37 @@ function uploaded(): LibraryScenarioPreview {
   };
 }
 
-beforeEach(() => media.mockClear());
-
-describe("public Library media access", () => {
+describe("opening a standalone Scenario", () => {
   it.each([
     null,
     { ...viewer, emailVerified: false },
   ] as (AccountUser | null)[])(
-    "does not mount uploaded playback for an unverified visitor %#",
+    "lets an unverified visitor read the situation and credits before starting %#",
     (account) => {
-      render(<LibraryMediaPreview scenario={uploaded()} viewer={account} />);
-      expect(media).not.toHaveBeenCalled();
-      expect(screen.queryByTestId("scenario-media")).not.toBeInTheDocument();
-      const link = screen.getByRole("link", {
-        name: account ? "Verify email →" : "Sign in to preview →",
-      });
-      expect(link.getAttribute("href")).toContain(
-        account ? "/check-email" : "/sign-in",
+      const scenario = uploaded();
+      const fetcher = vi.fn();
+      vi.stubGlobal("fetch", fetcher);
+      const { container, rerender } = render(
+        <LibraryScenarioDetail scenario={scenario} viewer={account} />,
       );
+      expect(
+        screen.getByRole("heading", { name: scenario.title }),
+      ).toBeVisible();
+      expect(screen.getByText(scenario.context)).toBeVisible();
+      expect(screen.getByRole("link", { name: /Source:/ })).toBeVisible();
+      const link = screen.getByRole("link", { name: "Start Scenario" });
       const url = new URL(link.getAttribute("href")!, "http://localhost");
-      expect(url.searchParams.get("returnTo")).toBe(
-        `/library/${uploaded().id}`,
-      );
+      expect(url.pathname).toBe(account ? "/check-email" : "/sign-in");
+      expect(url.searchParams.get("returnTo")).toBe(`/library/${scenario.id}`);
+      expect(fetcher).not.toHaveBeenCalled();
+      rerender(<LibraryScenarioDetail scenario={scenario} viewer={viewer} />);
+      expect(
+        screen.getByRole("button", { name: "Start Scenario" }),
+      ).toBeEnabled();
+      expect(container.querySelector("video, iframe")).toBeNull();
+      expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+        "/api/media/playback",
+      ]);
     },
   );
-
-  it("retains context-authorized uploaded previews for a verified learner", () => {
-    const scenario = uploaded();
-    render(<LibraryMediaPreview scenario={scenario} viewer={viewer} />);
-    expect(screen.getByTestId("scenario-media")).toBeInTheDocument();
-    expect(media).toHaveBeenCalledWith(
-      expect.objectContaining({
-        media: scenario.setup,
-        context: { kind: "library-scenario", scenarioId: scenario.id },
-      }),
-    );
-  });
-
-  it("allows a guest to preview only the published YouTube setup", () => {
-    const scenario = libraryEntry();
-    render(<LibraryMediaPreview scenario={scenario} viewer={null} />);
-    expect(screen.getByTestId("scenario-media")).toBeInTheDocument();
-    expect(media).toHaveBeenCalledWith(
-      expect.objectContaining({ media: scenario.setup }),
-    );
-    const props = media.mock.calls[0][0];
-    expect(props).not.toHaveProperty("reveal");
-    expect(props).not.toHaveProperty("answer");
-  });
 });

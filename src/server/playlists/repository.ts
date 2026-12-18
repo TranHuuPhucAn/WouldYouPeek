@@ -5,12 +5,14 @@ export async function listPublishedPlaylists(
   query: string,
   playerId: string | null,
   cursor: string | null,
+  untouched?: boolean,
 ) {
   const client = await createServerSupabaseClient();
   const { data, error } = await client.rpc("list_library_playlists", {
     p_query: query,
     ...(playerId ? { p_player_id: playerId } : {}),
     ...(cursor ? { p_cursor: cursor } : {}),
+    ...(untouched ? { p_untouched: true } : {}),
     p_limit: 20,
   });
   if (error) databaseError(error);

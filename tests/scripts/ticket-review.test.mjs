@@ -1,0 +1,686 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  parseTicketPages,
+  allowsRequest,
+} from "../../scripts/ticket-review/scope.mjs";
+
+const pages = ["/library", "/library/[scenarioId]"];
+const creatorReview = "/creator/scenarios/[id]/review";
+const routes = [
+  { page: creatorReview, regex: "^/creator/scenarios/([^/]+)/review/?$" },
+  { page: "/library/players", regex: "^/library/players/?$" },
+  { page: "/library/[scenarioId]", regex: "^/library/([^/]+)/?$" },
+];
+const policy = {
+  pages,
+  routes,
+  appOrigin: "http://localhost:3100",
+  apiOrigin: "http://127.0.0.1:55321",
+};
+test("ticket pages admit their concrete routes and exclude unlisted pages, including static siblings", () => {
+  assert.deepEqual(
+    parseTicketPages("**Pages for testing:** /library, /library/[scenarioId]"),
+    pages,
+  );
+  const request = (path, dest = "document") =>
+    allowsRequest(policy, {
+      url: path,
+      method: "GET",
+      headers: {
+        host: "localhost:3100",
+        "sec-fetch-dest": dest,
+        referer: "http://localhost:3100/library",
+      },
+    });
+  assert.ok(request("/library/example?q=one"));
+  assert.ok(request("/_next/static/chunks/app.js", "script"));
+  assert.ok(request("/api/library/scenarios", "empty"));
+  assert.equal(request("/library/players"), false);
+  assert.equal(request("/history", "empty"), false);
+  assert.equal(request("/api/library/scenarios"), false);
+  assert.throws(() => parseTicketPages("**Pages for testing:** /*"));
+});
+
+test("a Server Action may return a bundled redirect only for a page on the ticket", async () => {
+  const { allowsActionRedirect } =
+    await import("../../scripts/ticket-review/scope.mjs");
+  assert.equal(
+    allowsActionRedirect(policy, "/library", "/history;push"),
+    false,
+  );
+  assert.equal(
+    allowsActionRedirect(policy, "/library", "/library/a;replace"),
+    true,
+  );
+});
+
+test("a page with no-referrer can recheck its account without enabling account API navigation", () => {
+  const policy = {
+    pages: ["/auth/error"],
+    routes,
+    appOrigin: "http://localhost:3100",
+    apiOrigin: "http://127.0.0.1:55321",
+  };
+  const headers = {
+    host: "localhost:3100",
+    "sec-fetch-site": "same-origin",
+    "sec-fetch-dest": "empty",
+  };
+  const req = { url: "/api/account", method: "GET", headers };
+  assert.equal(allowsRequest(policy, req), true);
+  assert.equal(
+    allowsRequest(policy, {
+      ...req,
+      headers: { ...headers, "sec-fetch-dest": "document" },
+    }),
+    false,
+  );
+});
+
+async function startReview(t, prepare, allowedPages) {
+  const { randomUUID } = await import("node:crypto");
+  const { mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { setTimeout: delay } = await import("node:timers/promises");
+  const { runBrowserAction } =
+    await import("../../scripts/playwright-ticket.mjs");
+  const { ticketReview } =
+    await import("../../scripts/ticket-review/session.mjs");
+  const runId = randomUUID();
+  const target = {
+    sourceRoot: process.cwd(),
+    runId,
+    workspace: join(process.cwd(), ".wyp-test-work", runId),
+  };
+  mkdirSync(join(target.workspace, ".next"), { recursive: true });
+  t.after(() => rmSync(target.workspace, { recursive: true, force: true }));
+  const ticket = join(target.workspace, "ticket.md");
+  writeFileSync(
+    ticket,
+    "**Pages for testing:** " +
+      (allowedPages ??
+        (prepare ? "/library, /history, /library/[scenarioId]" : "/library")),
+  );
+  writeFileSync(
+    join(target.workspace, ".next/routes-manifest.json"),
+    JSON.stringify({ staticRoutes: [], dynamicRoutes: routes }),
+  );
+  const controller = new AbortController();
+  const events = [];
+  const page = {
+    async evaluate() {
+      return [];
+    },
+    mouse: {
+      wheel: (x, y) => events.push(["wheel", x, y]),
+      down: ({ button }) => events.push(["down", button]),
+      up: ({ button }) => events.push(["up", button]),
+    },
+    keyboard: {
+      down: (key) => events.push(["down", key]),
+      up: (key) => events.push(["up", key]),
+    },
+    touchscreen: {
+      tap() {
+        throw new Error("hasTouch disabled");
+      },
+    },
+  };
+  const review = ticketReview(ticket)(
+    target,
+    {
+      SUPABASE_TEST_APP_URL: policy.appOrigin,
+      SUPABASE_TEST_URL: policy.apiOrigin,
+    },
+    {
+      signal: controller.signal,
+      async run(command, args, { signal, input }) {
+        if (command === process.execPath && prepare)
+          return prepare(...args.slice(3));
+        assert.equal(command, "docker");
+        if (args[0] === "create")
+          return args.includes("none") ? "browser" : "gateway";
+        if (args[0] === "exec") {
+          if (args[1] === "-i") {
+            events.push(["state", JSON.parse(input)]);
+            return "";
+          }
+          if (prepare && ["close", "open", "state-load"].includes(args[3]))
+            events.push(args.slice(3));
+          assert.deepEqual(args.slice(1, 3), ["browser", "playwright-cli"]);
+          if (args[4] === "run-code") {
+            const { runInNewContext } = await import("node:vm");
+            const result = await runInNewContext(args[5], {
+              setTimeout,
+              clearTimeout,
+            })(page);
+            signal?.throwIfAborted();
+            return JSON.stringify(result);
+          }
+          return JSON.stringify(args.slice(3));
+        }
+        return "";
+      },
+    },
+  );
+  // Surface startup errors as well as commands reaching a ready runner.
+  t.after(async () => {
+    controller.abort();
+    await Promise.allSettled([review]);
+  });
+  const action = (...args) => runBrowserAction(runId, args);
+  async function firstSnapshot() {
+    for (;;) {
+      try {
+        return await action("snapshot");
+      } catch (error) {
+        if (!error.message.includes("Review is not active")) throw error;
+        await delay(10, undefined, { signal: controller.signal });
+      }
+    }
+  }
+  assert.deepEqual(JSON.parse(await Promise.race([review, firstSnapshot()])), [
+    "--raw",
+    "snapshot",
+  ]);
+  return { action, review, controller, events, page };
+}
+test(
+  "separate reviewer commands share the scoped browser and expire on done",
+  { timeout: 10000 },
+  async (t) => {
+    const { action, review, events } = await startReview(t);
+    assert.deepEqual(JSON.parse(await action("fill", "e3", "My playlist")), [
+      "--raw",
+      "fill",
+      "e3",
+      "My playlist",
+    ]);
+    await assert.rejects(action("open"), /listed Playwright CLI action/);
+    assert.deepEqual(JSON.parse(await action("click", "e4")), [
+      "--raw",
+      "click",
+      "e4",
+    ]);
+    await action("mousedown");
+    await action("done");
+    await review;
+    assert.deepEqual(events.at(-1), ["up", "left"]);
+    await assert.rejects(action("snapshot"), /Review is not active/);
+  },
+);
+
+test("fixture catalogue accepts only named cases and permitted starting pages", async (t) => {
+  const { action } = await startReview(t);
+  const list = JSON.parse(await action("fixture", "list"));
+  assert.deepEqual(Object.keys(list), [
+    "unverified",
+    "resume",
+    "conflict",
+    "capacity",
+    "creator-preview",
+  ]);
+  assert.match(list.capacity, /50 Active Sessions/);
+  assert.match(list["creator-preview"], /simulated YouTube/);
+  await assert.rejects(
+    action("fixture", "apply", "creator-preview"),
+    /not permitted/,
+  );
+  for (const args of [
+    ["apply", "creator"],
+    ["reset", "__proto__"],
+    ["apply", "resume", "select *"],
+    ["list", "extra"],
+    ["reset"],
+  ])
+    await assert.rejects(action("fixture", ...args), /fixture list/);
+  await assert.rejects(
+    action("fixture", "apply", "resume"),
+    /history.*not permitted/,
+  );
+});
+
+test("both Creator Preview paths must be permitted before loading the sign-in", async (t) => {
+  const drafts = {
+    upload: {
+      path: "/creator/scenarios/one/review",
+      expected: { context: "Upload" },
+    },
+    youtube: {
+      path: "/creator/scenarios/two/review",
+      expected: { context: "YouTube" },
+    },
+  };
+  const worker = () =>
+    JSON.stringify({ drafts, state: { cookies: ["secret"] } });
+  const { action, events } = await startReview(t, worker, creatorReview);
+  const apply = () => action("fixture", "apply", "creator-preview");
+  const result = JSON.parse(await apply());
+  assert.equal(result.start, drafts.upload.path);
+  assert.deepEqual(result.drafts, drafts);
+  assert.doesNotMatch(JSON.stringify(result), /secret/);
+  const { allowsActionRedirect } =
+    await import("../../scripts/ticket-review/scope.mjs");
+  const scope = { ...policy, pages: [creatorReview] };
+  for (const draft of Object.values(drafts)) {
+    assert.equal(
+      allowsActionRedirect(scope, draft.path, "/creator;push"),
+      false,
+    );
+    const path = draft.path;
+    draft.path = "/creator";
+    await assert.rejects(apply(), /Fixture preparation failed/);
+    draft.path = path;
+  }
+  assert.equal(events.filter(([kind]) => kind === "state-load").length, 1);
+});
+
+test("fixture changes discard stale browser state and never return private worker output", async (t) => {
+  let attempt = 0;
+  const { action, events } = await startReview(t, (operation, name) => {
+    if (operation === "reset") return "";
+    if (++attempt === 2) throw Error("private password");
+    return JSON.stringify({
+      state: { cookies: ["secret-" + attempt] },
+      player: name,
+    });
+  });
+  const apply = () => action("fixture", "apply", "resume");
+  const result = JSON.parse(await apply());
+  assert.equal(result.start, "/history");
+  assert.match(result.steps, /one saved choice/);
+  assert.equal(result.player, "resume");
+  assert.doesNotMatch(JSON.stringify(result), /secret|cookies/);
+  await assert.rejects(apply(), /^Error: Fixture preparation failed/);
+  await action("fixture", "reset", "resume");
+  await apply();
+  assert.deepEqual(
+    events
+      .filter(([kind]) => kind === "state")
+      .map(([, state]) => state.cookies[0]),
+    ["secret-1", "secret-3"],
+  );
+  assert.equal(events.filter(([kind]) => kind === "close").length, 4);
+});
+
+test("invalid sequences dispatch no prefix", async (t) => {
+  const { action, events } = await startReview(t);
+  for (const tail of [
+    ["sequence", []],
+    ["if", true],
+    ["fixture", "apply"],
+    ["wait", 2001],
+    ["mousemove", 0, -1],
+    ["mousewheel", null, ["-5"]],
+    ["keydown", "NoSuchKey"],
+    ["run-code", "page => 1"],
+  ]) {
+    await assert.rejects(
+      action("sequence", JSON.stringify([["mousedown"], tail])),
+      /Invalid sequence/,
+    );
+  }
+  for (const steps of [
+    Array(33).fill(["mousedown"]),
+    Array(3).fill(["wait", 2000]),
+  ]) {
+    await assert.rejects(
+      action("sequence", JSON.stringify(steps)),
+      /Invalid sequence/,
+    );
+  }
+  assert.deepEqual(events, []);
+});
+test("failed sequences report timing, skip subsequent inputs and release holds", async (t) => {
+  const { action, events } = await startReview(t);
+  await action("keydown", "Shift");
+  const result = JSON.parse(
+    await action(
+      "sequence",
+      JSON.stringify([
+        ["mousedown"],
+        ["wait", 10],
+        ["mousewheel", 0, -5],
+        ["tap", 10, 20],
+        ["mousewheel", 0, 100],
+      ]),
+    ),
+  );
+  assert.equal(result.steps.length, 4);
+  assert.equal(result.steps[2].requestedMs, 10);
+  assert.ok(result.steps[2].elapsedMs >= 8);
+  assert.ok(result.steps[2].timestampMs >= result.steps[0].timestampMs);
+  assert.match(result.steps[3].error, /unsupported/i);
+  assert.deepEqual(events, [
+    ["down", "Shift"],
+    ["down", "left"],
+    ["wheel", 0, -5],
+    ["up", "left"],
+    ["up", "Shift"],
+  ]);
+});
+test("interrupting a review releases held inputs and expires the attempt", async (t) => {
+  const { action, events, controller, review } = await startReview(t);
+  await action("keydown", "Shift");
+  controller.abort();
+  await assert.rejects(review, { name: "AbortError" });
+  assert.deepEqual(events, [
+    ["down", "Shift"],
+    ["up", "Shift"],
+  ]);
+  await assert.rejects(action("snapshot"), /Review is not active/);
+});
+
+test("interruption during dispatch releases the newly held key", async (t) => {
+  const { action, controller, events, review, page } = await startReview(t);
+  page.keyboard.down = (key) => {
+    events.push(["down", key]);
+    controller.abort();
+  };
+  await Promise.all([
+    assert.rejects(action("sequence", '[["keydown","Shift"],["wait",10]]')),
+    assert.rejects(review, { name: "AbortError" }),
+  ]);
+  assert.deepEqual(events, [
+    ["down", "Shift"],
+    ["up", "Shift"],
+  ]);
+});
+
+test("simulated swipes deliver a touch path without a Touch constructor", async (t) => {
+  const { action, page } = await startReview(t);
+  const { runInNewContext } = await import("node:vm");
+  const target = new EventTarget();
+  const path = [];
+  for (const name of ["touchstart", "touchmove", "touchend"])
+    target.addEventListener(name, (e) =>
+      path.push([name, e.changedTouches[0].clientY, e.touches.length]),
+    );
+  const navigator = { maxTouchPoints: 0 };
+  let hit = target;
+  page.evaluate = async (fn, args) =>
+    runInNewContext("(" + fn + ")", {
+      navigator,
+      window: {},
+      Event,
+      document: { elementFromPoint: () => hit },
+    })(args);
+  const swipe = async () =>
+    JSON.parse(await action("swipe", "20", "40", "20", "120")).steps[0];
+  assert.equal((await swipe()).error, undefined);
+  assert.deepEqual(path[0], ["touchstart", 40, 1]);
+  assert.deepEqual(path.at(-2), ["touchmove", 120, 1]);
+  assert.deepEqual(path.at(-1), ["touchend", 120, 0]);
+  hit = null;
+  assert.match((await swipe()).error, /unsupported/);
+});
+
+async function observationReview(t) {
+  const { JSDOM } = await import("jsdom");
+  const review = await startReview(t);
+  const { window } = new JSDOM(
+    '<header></header><main><iframe></iframe></main><input type=password value="credential">',
+    { pretendToBeVisual: true, runScripts: "outside-only" },
+  );
+  t.after(() => window.close());
+  const { document } = window;
+  const nodes = [
+    document.querySelector("header"),
+    document.querySelector("main"),
+    document.querySelector("input"),
+  ];
+  const frame = document.querySelector("iframe");
+  frame.getBoundingClientRect = () => ({
+    x: 4.25,
+    y: 51,
+    width: 105.75,
+    height: 100,
+  });
+  const { page, action } = review;
+  page.locator = (selector) => ({
+    elementHandle: async () =>
+      nodes[Number(selector.match(/^aria-ref=(?:f\d+)?e(\d+)$/)[1])] || null,
+  });
+  page.evaluate = (fn, arg) => window.eval("(" + fn + ")")(arg);
+  return {
+    ...review,
+    window,
+    nodes,
+    read: async (...args) => JSON.parse(await action(...args)),
+  };
+}
+
+test("measure shares one viewport sample and scopes embedded media to a snapshot ref", async (t) => {
+  const { read, nodes, action } = await observationReview(t);
+  nodes[2].focus();
+  const sample = await read("measure", "e0", "e1:media", "e2", "e99");
+  assert.ok(sample.timestampMs > 1e12);
+  assert.equal(sample.scrollY, 0);
+  assert.equal(sample.targets["e1:media"].x, 4.25);
+  assert.equal(sample.targets["e1:media"].width, 105.75);
+  assert.equal(sample.targets.e2.focused, true);
+  assert.equal(sample.targets.e99.state, "stale");
+  const reloaded = await read("measure", "f1e1:media");
+  assert.equal(reloaded.targets["f1e1:media"].width, 105.75);
+  nodes[1].innerHTML =
+    '<div class="scenario-backdrop" aria-hidden="true"></div>';
+  nodes[1].firstChild.getBoundingClientRect = () => ({
+    x: 64,
+    y: 430,
+    width: 1152,
+    height: 648,
+  });
+  const preview = await read("measure", "f1e1:media");
+  assert.equal(preview.targets["f1e1:media"].width, 1152);
+  await assert.rejects(action("measure", "e1:body"), /target/);
+});
+
+test("recording retains intermediate positions and lost nodes across navigation", async (t) => {
+  const { window, page, nodes, read } = await observationReview(t);
+  page.exposeBinding = async (name, fn) => {
+    window[name] = (data) => fn({ page }, data);
+  };
+  let y = 0;
+  nodes[0].getBoundingClientRect = () => ({ x: 0, y, width: 100, height: 50 });
+  await read("observe-start", "e0");
+  for (let i = 0; i < 257; i++)
+    window.dispatchEvent(new window.Event("pointermove"));
+  y = -25;
+  await new Promise((resolve) => window.requestAnimationFrame(resolve));
+  assert.equal((await read("observe-summary")).extremes.e0.minY, -25);
+  nodes[0].remove();
+  window.document.body.prepend(window.document.createElement("header"));
+  window.dispatchEvent(new window.Event("pagehide"));
+  const result = await read("observe-stop");
+  assert.equal(result.reason, "document changed");
+  assert.equal(result.events[0].type, "pointermove");
+  assert.equal(result.events.length, 256);
+  assert.equal(result.eventsTruncated, true);
+  assert.equal(result.samples[0].targets.e0.y, 0);
+  assert.equal(result.samples.at(-1).targets.e0.state, "detached");
+});
+
+test("wait returns the last sample on timeout and never treats stale as hidden", async (t) => {
+  const { read, nodes, action } = await observationReview(t);
+  nodes[2].focus();
+  assert.equal((await read("focus")).tag, "input");
+  const timeout = await read("wait-for", "e2", "visible", "30");
+  assert.equal(timeout.result, "timeout");
+  assert.equal(timeout.last.targets.e2.state, "hidden");
+  assert.equal((await read("wait-for", "e2", "hidden")).result, "hidden");
+  assert.equal((await read("wait-for", "e1:media", "stable")).result, "stable");
+  await assert.rejects(action("wait-for", "e2", "visible", "5001"), /5000/);
+  assert.equal((await read("wait-for", "e99", "hidden")).result, "stale");
+});
+
+test("diagnostics retain only event categories and outcomes across navigation", async (t) => {
+  const { page, read, action } = await observationReview(t);
+  const { EventEmitter } = await import("node:events");
+  const emitter = new EventEmitter();
+  page.on = emitter.on.bind(emitter);
+  page.off = emitter.off.bind(emitter);
+  const secret = "Bearer credential Cookie password payload";
+  await assert.rejects(action("trace-start", "raw"), /authentication/);
+  await read("console-start");
+  await read("trace-start");
+  emitter.emit("console", { type: () => "error", text: () => secret });
+  const request = { postData: () => secret };
+  emitter.emit("request", request);
+  emitter.emit("request", {});
+  emitter.emit("response", {
+    request: () => request,
+    url: () => secret,
+    status: () => 401,
+    headers: () => ({ cookie: secret }),
+  });
+  emitter.emit("framenavigated", { url: () => secret });
+  const trace = await read("trace-stop");
+  assert.deepEqual(
+    trace.events.slice(1, 4).map((x) => x.requestId),
+    [1, 2, 1],
+  );
+  assert.equal(trace.events.find((x) => x.type === "response").status, 401);
+  assert.doesNotMatch(
+    JSON.stringify(trace),
+    /credential|Cookie|password|payload/,
+  );
+  assert.equal((await read("console-stop")).events[0].type, "error");
+  assert.equal(emitter.listenerCount("console"), 0);
+  await read("trace-start");
+  for (let i = 0; i < 513; i++) emitter.emit("load");
+  const capped = await read("trace-stop");
+  assert.equal(capped.reason, "truncated");
+  assert.equal(capped.events.length, 512);
+  assert.equal(emitter.listenerCount("load"), 0);
+});
+
+async function networkReview(t) {
+  const review = await startReview(t);
+  const { EventEmitter } = await import("node:events");
+  const context = new EventEmitter();
+  review.page.context = () => context;
+  const sent = [];
+  const aborted = [];
+  let intercept;
+  context.route = (url, handler) => {
+    assert.equal(url, policy.appOrigin + "/api/sessions");
+    intercept = handler;
+  };
+  // Firefox resumes outstanding routes when interception is disabled.
+  const paused = new Set();
+  context.unroute = () => {
+    for (const resume of paused) resume();
+    intercept = undefined;
+  };
+  async function send(kind, url = policy.appOrigin + "/api/sessions") {
+    const request = {
+      url: () => url,
+      method: () => "POST",
+      resourceType: () => "fetch",
+      headers: () => ({ "content-type": "application/json", cookie: "secret" }),
+      postDataJSON: () => ({
+        requestId: "secret",
+        target: { kind, scenarioId: "secret" },
+      }),
+    };
+    context.emit("request", request);
+    const forward = () => {
+      paused.delete(forward);
+      sent.push(kind);
+      context.emit("response", { request: () => request, status: () => 201 });
+      context.emit("requestfinished", request);
+    };
+    paused.add(forward);
+    if (intercept && url === policy.appOrigin + "/api/sessions")
+      await intercept({
+        request: () => request,
+        continue: forward,
+        abort: () => {
+          paused.delete(forward);
+          aborted.push(kind);
+          context.emit("requestfailed", request);
+        },
+      });
+    else forward();
+  }
+  const read = async (...args) => JSON.parse(await review.action(...args));
+  return { ...review, read, sent, aborted, send };
+}
+
+test("requests distinguishes local starts from supporting traffic without disclosing payloads", async (t) => {
+  const { read, send } = await networkReview(t);
+  await read("requests");
+  await send("scenario");
+  await send("demo");
+  await send("secret", policy.appOrigin + "/assets/secret?q=secret");
+  await send("scenario", policy.apiOrigin + "/auth/v1/secret");
+  const result = await read("requests");
+  assert.deepEqual(
+    result.history.map((x) => x.operation),
+    ["start-scenario", "start-demo", "support"],
+  );
+  assert.doesNotMatch(JSON.stringify(result), /secret/);
+  for (const entry of result.history) {
+    assert.equal(entry.status, 201);
+    assert.ok(entry.finishedMs >= entry.startedMs && entry.startedMs > 0);
+  }
+});
+
+test("one held start permits input and other operations, then releases exactly once", async (t) => {
+  const { read, action, send, sent, page } = await networkReview(t);
+  await assert.rejects(action("hold", "/api/sessions"), /start-scenario/);
+  await read("hold", "start-scenario");
+  await send("playlist");
+  page.locator = () => ({ click: async () => send("scenario") });
+  const { pending } = await read("click", "e2");
+  assert.ok(pending);
+  await action("mousewheel", "0", "-60");
+  assert.equal((await read("requests")).pending, pending);
+  await send("scenario");
+  assert.deepEqual(sent, ["playlist", "scenario"]);
+  const other = await networkReview(t);
+  await other.read("hold", "start-scenario");
+  await other.send("scenario");
+  await assert.rejects(other.action("release", pending), /pending/);
+  const result = await read("release", pending);
+  assert.equal(result.history[1].outcome, "completed");
+  assert.deepEqual(sent, ["playlist", "scenario", "scenario"]);
+  await assert.rejects(action("fail", pending), /pending/);
+});
+
+test("failure, reset, expiry and interruption abort without submitting or trapping retries", async (t) => {
+  const { read, action, send, sent, aborted, controller, review } =
+    await networkReview(t);
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  for (const mode of ["fail", "network-reset", "expiry", "interrupt"]) {
+    await read("hold", "start-scenario");
+    await send("scenario");
+    const { pending } = await read("requests");
+    if (mode === "interrupt") {
+      controller.abort();
+      await assert.rejects(review);
+      break;
+    }
+    if (mode === "expiry") t.mock.timers.tick(120001);
+    else await read(mode, ...(mode === "fail" ? [pending] : []));
+    const last = (await read("requests")).history.at(-1);
+    assert.equal(last.outcome, mode === "fail" ? "failed" : "cancelled");
+    await assert.rejects(action("release", pending), /pending/);
+    await send("scenario");
+  }
+  assert.equal(aborted.length, 4);
+  assert.equal(sent.length, 3);
+});
+
+test("tab changes resume immediately after a hold expires", async (t) => {
+  const { action, read, send } = await networkReview(t);
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  await read("hold", "start-scenario");
+  await send("scenario");
+  const { pending } = await read("requests");
+  await assert.rejects(action("tab-new"), /Resolve the hold/);
+  t.mock.timers.tick(120001);
+  await assert.rejects(action("release", pending), /expired/);
+  assert.deepEqual(await read("tab-new"), ["--raw", "tab-new"]);
+});

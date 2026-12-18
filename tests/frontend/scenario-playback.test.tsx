@@ -92,6 +92,34 @@ describe("scenario media routing", () => {
     ).toEqual(answer.reveal);
     expect(screen.getByTestId("youtube-provider")).toBe(node);
   });
+  it.each([true, false])(
+    "freezes the last seen segment when skipping (continuation started: %s)",
+    (started) => {
+      const preview = creatorPreview();
+      const challenge = preview.challenge;
+      const props = {
+        ...common(),
+        challenge,
+        answer: preview.feedbackByOption[challenge.options[0].id],
+        mode: "reveal" as const,
+      };
+      const provider = () =>
+        vi.mocked(YouTubeScenarioPlayer).mock.calls.at(-1)![0];
+      const view = render(<ScenarioPlayback {...props} />);
+      if (started) {
+        provider().onPlaybackEvent?.({
+          playbackKey: props.playbackKey,
+          mode: "reveal",
+          type: "started",
+        });
+      }
+      view.rerender(
+        <ScenarioPlayback {...props} autoplay={false} showingResults />,
+      );
+      expect(provider().mode).toBe(started ? "reveal" : "decision");
+      expect(provider().suspended).toBe(started);
+    },
+  );
   it("requires a saved reveal and forwards the exact private playback context", () => {
     const c = {
         ...challenges[0],

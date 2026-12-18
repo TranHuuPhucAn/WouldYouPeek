@@ -31,11 +31,19 @@ export async function findOwnedScenario(id: string) {
   if (error) databaseError(error);
   return data;
 }
-export async function createDraft(requestId: string) {
+export async function createDraft(
+  requestId: string,
+  content?: SaveDraftRequest["content"],
+) {
   const client = await createServerSupabaseClient();
-  const { data, error } = await client.rpc("create_creator_scenario", {
-    p_request_id: requestId,
-  });
+  const { data, error } = content
+    ? await client.rpc("create_populated_scenario", {
+        p_request_id: requestId,
+        p_content: content as unknown as Json,
+      })
+    : await client.rpc("create_creator_scenario", {
+        p_request_id: requestId,
+      });
   if (error) databaseError(error);
   return data;
 }

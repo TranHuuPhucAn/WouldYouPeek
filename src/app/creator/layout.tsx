@@ -1,3 +1,4 @@
+import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { getPrivatePageMetadata } from "@/server/metadata";
 export const metadata = getPrivatePageMetadata("Creator workspace");
 import type { ReactNode } from "react";
@@ -8,6 +9,7 @@ export default async function CreatorLayout({
 }: {
   children: ReactNode;
 }) {
+  if (isSamplePreview()) return children;
   const capabilities = await getDeploymentCapabilities();
   return (
     <>

@@ -21,7 +21,7 @@ export default async function LibraryPlaylistsPage({
     query = typeof params.query === "string" ? params.query.trim() : "";
   const viewer = await getCurrentAccount();
   const [catalogue, saved] = await Promise.allSettled([
-    listPublishedPlaylists(query),
+    listPublishedPlaylists({ query }),
     viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
   ]);
   return (

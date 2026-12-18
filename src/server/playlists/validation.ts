@@ -6,6 +6,7 @@ export function parsePlaylistFilters(
   query?: unknown,
   playerId?: unknown,
   cursor?: unknown,
+  untouched = false,
 ) {
   const q = parsePlayerQuery(query);
   const player =
@@ -15,9 +16,14 @@ export function parsePlaylistFilters(
   return {
     query: q,
     playerId: player,
-    cursor: parsePlaylistCursor(cursor, "library-playlists", {
-      query: q,
-      playerId: player,
-    }),
+    cursor: parsePlaylistCursor(
+      cursor,
+      "library-playlists",
+      {
+        query: q,
+        playerId: player,
+      },
+      untouched,
+    ),
   };
 }

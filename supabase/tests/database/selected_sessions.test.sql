@@ -37,7 +37,7 @@ select is((select value->'target'->>'kind' from selected_state where name='sessi
 select is((select value->>'title' from selected_state where name='session'),'One creator scenario','session pins the selected title');
 select ok((select value->'items'->0->'answer'='null'::jsonb from selected_state where name='session'),'unanswered session does not reveal the answer');
 select ok(not ((select value->'items'->0->'challenge' from selected_state where name='session') ?| array['analysis','observedAction','reveal','optionFeedback']),'unanswered challenge has no private authoring fields');
-select throws_ok($$select public.start_training_session('43000000-0000-4000-8000-000000000021')$$,'P0001','ACTIVE_SESSION_EXISTS','legacy demo start cannot silently substitute an active creator scenario');
+select is(public.start_training_session('43000000-0000-4000-8000-000000000021')->'session'->'target'->>'kind','demo','legacy demo starts alongside the active creator scenario');
 select throws_ok($$select public.start_selected_training_session('43000000-0000-4000-8000-000000000020','{"kind":"demo"}')$$,'P0001','IDEMPOTENCY_CONFLICT','selected receipt cannot change target');
 select throws_like($$update public.training_sessions set target_kind='demo'$$,'%permission denied%','client cannot rewrite its session target');
 select set_config('request.jwt.claims','{"sub":"43000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
@@ -60,7 +60,7 @@ select is((select value->>'phase' from selected_state where name='finished'),'co
 select is((select value->>'title' from selected_state where name='finished'),'One creator scenario','completion retains original title');
 select is(public.start_selected_training_session('43000000-0000-4000-8000-000000000020',jsonb_build_object('kind','scenario','scenarioId',value->>'id'))->'session'->>'phase','completed','start retry returns original completed session even after withdrawal') from selected_state where name='withdrawn';
 select throws_ok(format('select public.start_selected_training_session(%L,%L::jsonb)','43000000-0000-4000-8000-000000000042',jsonb_build_object('kind','scenario','scenarioId',value->>'id')::text),'P0001','SCENARIO_UNAVAILABLE','fresh replay after completion cannot start withdrawn content') from selected_state where name='withdrawn';
-select is(public.list_training_sessions()->'sessions'->0->>'title','One creator scenario','history uses pinned session title');
+select is((select item->>'title' from jsonb_array_elements(public.list_training_sessions()->'sessions') item where item->>'id' = (select value->>'id' from selected_state where name='session')),'One creator scenario','history uses pinned session title');
 select is(jsonb_array_length(public.start_training_session('43000000-0000-4000-8000-000000000043')->'session'->'items'),3,'creator publications never expand the demo session');
 reset role;
 select throws_ok($$update public.training_sessions set target_title='Rewritten' where user_id='43000000-0000-4000-8000-000000000002'$$,'P0001','IMMUTABLE_RECORD','maintenance cannot silently rewrite selected history title');

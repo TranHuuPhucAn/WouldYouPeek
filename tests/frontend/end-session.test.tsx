@@ -2,9 +2,15 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
+import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
-import { snapshot, sessionSummary, viewer } from "./session-fixtures";
-const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+import { selectedSnapshot } from "./creator-fixtures";
+import { snapshot, viewer } from "./session-fixtures";
+const router = vi.hoisted(() => ({
+  push: vi.fn(),
+  replace: vi.fn(),
+  refresh: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/auth/AuthStateSync", () => ({
   invalidateAccountView: () =>
@@ -12,10 +18,39 @@ vi.mock("@/components/auth/AuthStateSync", () => ({
 }));
 beforeEach(() => {
   router.push.mockReset();
+  router.replace.mockReset();
   router.refresh.mockReset();
 });
 
 describe("end session experience", () => {
+  it("opens the saved recap after ending a Scenario whose preview is unavailable", async () => {
+    const attempt = selectedSnapshot();
+    const ended = selectedSnapshot("ended");
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(Response.json({ session: ended, replayed: false })),
+    );
+    const user = userEvent.setup();
+    render(
+      <LibraryScenarioDetail
+        scenario={null}
+        initialSession={attempt}
+        viewer={viewer}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "End session early" }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "End session",
+      }),
+    );
+    expect(await screen.findByText("ENDED EARLY")).toBeVisible();
+    expect(router.replace).toHaveBeenCalledWith(`/play/${attempt.id}`);
+  });
+
   it("cancels with keyboard focus and retains the unsubmitted choice", async () => {
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
@@ -184,21 +219,20 @@ describe("end session experience", () => {
     ).toBeVisible();
     expect(screen.queryByText("ENDED EARLY")).not.toBeInTheDocument();
   });
-  it("labels ended History without a Resume action", () => {
+  it("keeps an ended unanswered attempt out of the resumable rows", () => {
     render(
       <SessionHistory
-        initialHistory={{
-          sessions: [sessionSummary("ended")],
-          nextCursor: null,
-        }}
+        viewerId={viewer.id}
+        hasSessions
+        runs={[]}
+        scenarios={[]}
       />,
     );
-    expect(screen.getByText("ENDED EARLY")).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: /View ended session/ }),
-    ).toBeVisible();
     expect(
       screen.queryByRole("link", { name: /Resume/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /Browse scenarios/ }),
     ).not.toBeInTheDocument();
   });
 });

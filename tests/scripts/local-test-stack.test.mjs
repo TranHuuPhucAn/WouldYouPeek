@@ -48,7 +48,7 @@ test("refresh removes deleted sources while preserving explicit run state", (t) 
   assert.equal(readFileSync(join(target.workspace, "node_modules/sentinel"), "utf8"), "keep");
 });
 
-for (const signal of ["SIGINT", "SIGTERM"]) test(`${signal} cancels owned commands and reaches cleanup`, { timeout: 10_000 }, async (t) => {
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) test(`${signal} cancels owned commands and reaches cleanup`, { timeout: 10_000 }, async (t) => {
   const root = fixtureProject(t), marker = join(root, "cleanup-ran");
   const moduleUrl = new URL("../../scripts/local-test-stack.mjs", import.meta.url).href;
   const script = `
@@ -289,4 +289,15 @@ test("failed launch preservation stops before reset or local upload enabling", a
   assert.ok(fake.calls.includes("moderation-upgrade"));
   assert.equal(fake.calls.includes("db reset --yes"), false);
   assert.equal(fake.calls.includes("configure-local-capabilities"), false);
+});
+
+test("a ticket review uses the running HTTP app and cancellation still tears it down", async (t) => {
+  const target = prepareTestWorkspace(fixtureProject(t));
+  const fake = pipelineFakes(target);
+  const review = async () => {
+    assert.equal(fake.calls.at(-1), "test:http");
+    throw new Error("review interrupted");
+  };
+  await assert.rejects(runVerificationPipeline(target, { ...fake.options, review }), /review interrupted/);
+  assert.deepEqual(fake.calls.slice(-2), ["stop-app", "stop-worker"]);
 });

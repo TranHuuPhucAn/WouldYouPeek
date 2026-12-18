@@ -8,7 +8,7 @@ import {
   validateSessionContinuity,
   createOrResumeSession,
 } from "@/lib/client/session-api";
-import { creatorId, commandId, selectedSnapshot } from "./creator-fixtures";
+import { commandId, selectedSnapshot } from "./creator-fixtures";
 describe("one-scenario session contracts and presentation", () => {
   it.each(["setup", "review", "completed"] as const)(
     "accepts an internally consistent one-scenario %s",
@@ -17,7 +17,7 @@ describe("one-scenario session contracts and presentation", () => {
         selectedSnapshot(phase),
       ),
   );
-  it("rejects a changed target, wrong scenario or silently resumed demo", async () => {
+  it("rejects a changed target and a demo paused on a different scenario", async () => {
     const s = selectedSnapshot();
     expect(() =>
       parseSessionSnapshot({
@@ -49,7 +49,7 @@ describe("one-scenario session contracts and presentation", () => {
     await expect(
       createOrResumeSession({
         requestId: commandId,
-        target: { kind: "scenario", scenarioId: creatorId },
+        target: { kind: "scenario", scenarioId: commandId },
       }),
     ).rejects.toThrow();
   });

@@ -73,12 +73,6 @@ vi.mock("@/components/creator/CreatorReview", () => ({
 vi.mock("@/components/library/ScenarioLibrary", () => ({
   ScenarioLibrary: () => <div>Published previews</div>,
 }));
-vi.mock("@/components/library/ScenarioStart", () => ({
-  ScenarioStart: () => <div>Start selected scenario</div>,
-}));
-vi.mock("@/components/challenge/ScenarioMedia", () => ({
-  ScenarioMedia: () => <div>Safe setup only</div>,
-}));
 beforeEach(() => {
   vi.mocked(getDeploymentCapabilities)
     .mockReset()
@@ -179,7 +173,7 @@ describe("server page authorization and safe load boundaries", () => {
         params: Promise.resolve({ scenarioId: creatorId }),
       }),
     );
-    expect(screen.getByText("Safe setup only")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Start Scenario" })).toBeVisible();
     expect(
       screen.queryByText(creatorSnapshot().draft.content.outcomeText),
     ).not.toBeInTheDocument();

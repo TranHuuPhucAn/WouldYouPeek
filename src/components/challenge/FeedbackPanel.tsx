@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { AnalysisNote, analysisLabel } from "./AnalysisNote";
 import type {
   AnswerResponse,
@@ -7,7 +7,14 @@ import type {
   OptionFeedback,
 } from "@/contracts/challenge";
 
-export function assessmentLabel(assessment: Assessment, isProScenario = true) {
+type DraftFeedback = Omit<OptionFeedback, "assessment"> & {
+  assessment: Assessment | null;
+};
+export function assessmentLabel(
+  assessment: Assessment | null,
+  isProScenario = true,
+) {
+  if (!assessment) return "Awaiting assessment";
   if (!isProScenario) return assessment;
   return {
     recommended: "Preferred under these assumptions",
@@ -19,7 +26,7 @@ function Conditions({
   feedback,
   headingLevel = 4,
 }: {
-  feedback: OptionFeedback;
+  feedback: DraftFeedback;
   headingLevel?: 3 | 4;
 }) {
   const Heading = headingLevel === 3 ? "h3" : "h4";
@@ -53,12 +60,30 @@ export function FeedbackPanel({
   answer,
   headingId,
   headingRef,
+  headingDescription,
+  beforeDetails,
+  detailsTabIndex,
   expandOptions = false,
 }: {
-  challenge: ChallengeDetail;
-  answer: AnswerResponse;
+  challenge: Pick<ChallengeDetail, "options" | "mediaStatus"> & {
+    source?: { player: string };
+  };
+  answer: Omit<
+    AnswerResponse,
+    | "challengeId"
+    | "contentVersion"
+    | "reveal"
+    | "selectedAssessment"
+    | "optionFeedback"
+  > & {
+    selectedAssessment: Assessment | null;
+    optionFeedback: DraftFeedback[];
+  };
   headingId?: string;
   headingRef?: Ref<HTMLHeadingElement>;
+  headingDescription?: string;
+  beforeDetails?: ReactNode;
+  detailsTabIndex?: number;
   expandOptions?: boolean;
 }) {
   const selected = challenge.options.find(
@@ -72,6 +97,7 @@ export function FeedbackPanel({
   );
   const hasComparison =
     !!answer.observedAction && typeof answer.matchesPro === "boolean";
+  const useProLabels = hasComparison || !!challenge.source;
   const player = challenge.source?.player ?? "the pro";
   const observed = challenge.options.find(
     (option) => option.id === answer.observedAction?.optionId,
@@ -90,7 +116,12 @@ export function FeedbackPanel({
       <div className="section-heading">
         <div>
           <span className="eyebrow">THE DEBRIEF</span>
-          <h2 id={headingId} ref={headingRef} tabIndex={-1}>
+          <h2
+            id={headingId}
+            ref={headingRef}
+            tabIndex={-1}
+            aria-describedby={headingDescription}
+          >
             {headline}
           </h2>
         </div>
@@ -101,7 +132,7 @@ export function FeedbackPanel({
           <p className="chosen-call">{selected?.label}</p>
           <span className={`assessment ${answer.selectedAssessment}`}>
             Your decision:{" "}
-            {assessmentLabel(answer.selectedAssessment, hasComparison)}
+            {assessmentLabel(answer.selectedAssessment, useProLabels)}
           </span>
         </div>
         {hasComparison && (
@@ -132,24 +163,29 @@ export function FeedbackPanel({
       {selectedFeedback && (
         <p className="selected-explanation">{selectedFeedback.explanation}</p>
       )}
-      {hasComparison && !answer.recommendedOptionIds.length && (
-        <p className="conditional-note">
-          There is no single preferred answer here. Compare the conditions that
-          make each choice defensible.
-        </p>
-      )}
+      {hasComparison &&
+        answer.optionFeedback.every((f) => f.assessment) &&
+        !answer.recommendedOptionIds.length && (
+          <p className="conditional-note">
+            There is no single preferred answer here. Compare the conditions
+            that make each choice defensible.
+          </p>
+        )}
+      {beforeDetails}
       <div className="debrief-details">
         {selectedFeedback &&
           (!!selectedFeedback.acceptableWhen?.length ||
             !!selectedFeedback.risks?.length) && (
             <details>
-              <summary>Conditions &amp; risks</summary>
+              <summary tabIndex={detailsTabIndex}>
+                Conditions &amp; risks
+              </summary>
               <Conditions feedback={selectedFeedback} headingLevel={3} />
             </details>
           )}
         {!!others.length && (
           <details open={expandOptions || undefined}>
-            <summary>Other choices</summary>
+            <summary tabIndex={detailsTabIndex}>Other choices</summary>
             <div className="option-feedback">
               {others.map((feedback) => (
                 <article key={feedback.optionId} className="feedback-option">
@@ -162,7 +198,7 @@ export function FeedbackPanel({
                       }
                     </h3>
                     <span className={`assessment ${feedback.assessment}`}>
-                      {assessmentLabel(feedback.assessment, hasComparison)}
+                      {assessmentLabel(feedback.assessment, useProLabels)}
                     </span>
                   </div>
                   <p>{feedback.explanation}</p>
@@ -174,12 +210,17 @@ export function FeedbackPanel({
         )}
         {answer.analysis && (
           <details>
-            <summary>Deeper reasoning &amp; limitations</summary>
-            <AnalysisNote analysis={answer.analysis} />
+            <summary tabIndex={detailsTabIndex}>
+              Deeper reasoning &amp; limitations
+            </summary>
+            <AnalysisNote
+              analysis={answer.analysis}
+              detailsTabIndex={detailsTabIndex}
+            />
           </details>
         )}
         <details>
-          <summary>
+          <summary tabIndex={detailsTabIndex}>
             {challenge.mediaStatus === "demo"
               ? "Authored continuation"
               : "Recorded outcome"}

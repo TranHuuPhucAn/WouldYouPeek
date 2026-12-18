@@ -114,7 +114,7 @@ describe("creator publication and saved learner session boundaries", () => {
         .contentVersion,
     ).toBe("creator-2");
   });
-  it("keeps the demo at three items and requires an explicit existing-session choice", async () => {
+  it("keeps the demo at three items and preserves it while starting a standalone Scenario", async () => {
     const scenario = await publishScenarioFixture(creator),
       learner = await createVerifiedTestUser(),
       requestId = randomUUID();
@@ -125,17 +125,8 @@ describe("creator publication and saved learner session boundaries", () => {
     );
     expect(demo.session.items).toHaveLength(3);
     expect(demo.session.target).toEqual({ kind: "demo" });
-    const conflict = await learner.client.rpc(
-      "start_selected_training_session",
-      {
-        p_request_id: randomUUID(),
-        p_target: { kind: "scenario", scenarioId: scenario.id },
-      },
-    );
-    expect(conflict.error?.message).toBe("ACTIVE_SESSION_EXISTS");
-    const details = JSON.parse(conflict.error!.details);
-    expect(details.activeSession.id).toBe(demo.session.id);
-    expect(details.activeSession).not.toHaveProperty("items");
+    const standalone = await startSingle(learner, scenario.id);
+    expect(standalone.id).not.toBe(demo.session.id);
     await finishSession(learner, demo.session);
     const replay = await rpc<CreateSessionResponse>(
       learner.client,

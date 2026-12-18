@@ -1,4 +1,4 @@
-import { findButtons } from "./chrome.mjs";
+import { findButtons, startSessionFixture } from "./chrome.mjs";
 
 function installYouTubeObserver() {
   if (location.pathname !== "/playback-verification") return;
@@ -93,7 +93,7 @@ export async function checkLiveYouTube(browser, origin, report) {
   const { send, evaluate, until, navigate, click } = browser;
   report.phase = "navigation";
   await send("Page.addScriptToEvaluateOnNewDocument", {
-    source: observePlayer,
+    source: observePlayer + startSessionFixture,
   });
   await send("Emulation.setDeviceMetricsOverride", {
     width: 1200,
@@ -101,7 +101,10 @@ export async function checkLiveYouTube(browser, origin, report) {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await navigate(origin + "/playback-verification?source=youtube");
+  const sessionId = crypto.randomUUID();
+  await navigate(
+    origin + "/playback-verification?source=youtube&fresh=" + sessionId,
+  );
   try {
     const { setup, decision } = await evaluate(
       'JSON.parse(document.querySelector("#verification-data").textContent)',
@@ -109,20 +112,45 @@ export async function checkLiveYouTube(browser, origin, report) {
     report.videoId = setup.videoId;
     report.setupStartSeconds = setup.startSeconds;
     report.decisionPointSeconds = decision.atSeconds;
-    report.phase = "waiting-for-player";
+    report.phase = "starting-scenario";
     await until(
-      "findButton('Play setup') && !findButton('Play setup').disabled",
-      "Live YouTube ready",
-      20000,
+      "document.readyState === 'complete' && !!findButton('Start Scenario')",
+      "Fresh Scenario ready",
     );
+    await click("Start Scenario");
     report.phase = "playing-setup";
-    await click("Play setup");
     await until(
-      "!!document.querySelector('.decision-panel input')",
-      "Live YouTube Decision Point",
+      "!!document.querySelector('.decision-panel input') || window.youtubeTimeline.some(sample => sample.event === 'onAutoplayBlocked')",
+      "Live YouTube fresh start",
       40000,
     );
+    if (
+      !(await evaluate("!!document.querySelector('.decision-panel input')"))
+    ) {
+      report.phase = "resuming-blocked-setup";
+      await click("Play setup");
+      await until(
+        "!!document.querySelector('.decision-panel input')",
+        "Live YouTube Decision Point",
+        40000,
+      );
+    }
+    report.startTimeline = await evaluate("window.youtubeTimeline");
     report.phase = "decision-point";
+    await navigate(
+      origin + "/playback-verification?source=youtube&resume=" + sessionId,
+    );
+    await until(
+      "!!document.querySelector('.decision-panel input')",
+      "Live YouTube restored the Decision Point",
+    );
+    await until(
+      `window.youtubeTimeline.some(sample => sample.state === 2 &&
+        Math.abs(sample.playheadSeconds - ${decision.atSeconds - 0.3}) < 0.15)`,
+      "Live YouTube restored the paused Setup frame",
+      20000,
+    );
+    report.phase = "restored-decision-point";
   } finally {
     try {
       report.timeline = (await evaluate("window.youtubeTimeline")) ?? [];

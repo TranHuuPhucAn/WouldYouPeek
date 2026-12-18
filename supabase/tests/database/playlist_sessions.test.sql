@@ -25,7 +25,7 @@ select is(value->'session'->'target','{"kind":"playlist","playlistId":"7ecf3523-
 select is(value->'session'->'playlist'->'credit','{"kind":"editorial","displayName":"Would You Peek"}'::jsonb,'session freezes editorial credit') from playlist_session_state where name='start';
 select is(jsonb_array_length(value->'session'->'items'),3,'session freezes full original order') from playlist_session_state where name='start';
 select is(public.start_playlist_training_session('72000000-0000-4000-8000-000000000010','7ecf3523-18cb-5cbe-a307-5b5cd43d1836','2e061c34-3f9c-58cd-8923-926b353662fc')->>'replayed','true','exact session start retries original receipt');
-select throws_ok($$select public.start_selected_training_session('72000000-0000-4000-8000-000000000011','{"kind":"scenario","scenarioId":"bind-clove-smoke-contest"}')$$,'P0001','ACTIVE_SESSION_EXISTS','other target cannot silently replace playlist');
+select is(public.start_selected_training_session('72000000-0000-4000-8000-000000000011',jsonb_build_object('kind','scenario','scenarioId',value#>>'{session,items,0,challenge,id}'))->'session'->>'id',value->'session'->>'id','selecting the current Scenario resumes the same Playlist slot') from playlist_session_state where name='start';
 reset role;
 update public.scenarios set is_published=false where id='bind-clove-smoke-contest';
 select is((select generation::integer from private.scenario_availability_fences where scenario_id='bind-clove-smoke-contest'),1,'withdrawal advances dependency fence');

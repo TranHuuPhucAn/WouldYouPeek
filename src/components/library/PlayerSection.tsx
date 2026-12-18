@@ -1,8 +1,14 @@
 import Link from "next/link";
 import type { PlayerGroup } from "@/contracts/player";
-import { ScenarioCard } from "./ScenarioCard";
+import { ScenarioLibrary } from "./ScenarioLibrary";
 
-export function PlayerSection({ group }: { group: PlayerGroup }) {
+export function PlayerSection({
+  group,
+  untouched,
+}: {
+  group: PlayerGroup;
+  untouched?: boolean;
+}) {
   return (
     <section
       className="player-section"
@@ -23,11 +29,13 @@ export function PlayerSection({ group }: { group: PlayerGroup }) {
           View all {group.player.displayName} scenarios →
         </Link>
       </div>
-      <div className="library-grid">
-        {group.scenarios.map((scenario) => (
-          <ScenarioCard key={scenario.id} scenario={scenario} />
-        ))}
-      </div>
+      <ScenarioLibrary
+        untouched={untouched}
+        exploreCard
+        playerId={group.player.id}
+        initial={{ scenarios: group.scenarios, nextCursor: null }}
+        partialPreview={group.scenarioCount > group.scenarios.length}
+      />
     </section>
   );
 }

@@ -6,8 +6,9 @@ import { parseCatalogueCursor } from "./cursors";
 export function parseLibraryCursor(
   value?: unknown,
   playerId: string | null = null,
+  untouched = false,
 ) {
-  return parseCatalogueCursor(value, "scenarios", playerId);
+  return parseCatalogueCursor(value, "scenarios", playerId, untouched);
 }
 export function parseLibraryScenarioId(value: unknown) {
   if (!isScenarioId(value))
@@ -15,12 +16,16 @@ export function parseLibraryScenarioId(value: unknown) {
   return normalizeScenarioId(value);
 }
 export function parseLibraryFilters({
+  untouched,
   playerId: rawId,
   cursor: rawCursor,
-}: { playerId?: unknown; cursor?: unknown } = {}) {
+}: { untouched?: boolean; playerId?: unknown; cursor?: unknown } = {}) {
   const playerId =
     rawId === null || rawId === undefined
       ? null
       : parseUuid(rawId).toLowerCase();
-  return { playerId, cursor: parseLibraryCursor(rawCursor, playerId) };
+  return {
+    playerId,
+    cursor: parseLibraryCursor(rawCursor, playerId, untouched),
+  };
 }

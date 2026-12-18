@@ -1,0 +1,114 @@
+// Private worker stdout goes to the launcher, never directly to the reviewer.
+import { assertDisposableTarget } from "../local-target.mjs";
+import starter from "../../supabase/fixtures/curated-playlist.json";
+import { fixtureCommand } from "./fixtures.mjs";
+import { creatorPreviews, resetPreviews } from "./creator-preview";
+import { answer, advance, browserState } from "./player";
+import {
+  fixtureSql,
+  sqlLiteral,
+} from "../../tests/integration/helpers/database";
+import {
+  createVerifiedTestUser,
+  type TestUser,
+} from "../../tests/integration/helpers/test-users";
+import {
+  createVerifiedCreator,
+  publishScenarioFixture,
+  startSingle,
+  validContent,
+} from "../../tests/integration/helpers/creator-scenarios";
+import { startPlaylist } from "../../tests/integration/helpers/playlists";
+
+async function capacity(user: TestUser) {
+  // The final review still occupies one slot. Leave the smoke preview untouched.
+  const oldest = await answer(
+    user,
+    await startSingle(user, "bind-clove-utility-window"),
+  );
+  // Published content can be pinned by other players. Reuse it across retries.
+  const { runId } = assertDisposableTarget();
+  const existing = fixtureSql(`select s.id from public.scenarios s
+    join auth.users u on u.id = s.creator_id
+    where s.is_published and u.raw_app_meta_data->>'review_capacity_creator' = ${sqlLiteral(runId)}
+    order by s.title limit 49`);
+  const ids = existing ? existing.split("\n") : [];
+  if (ids.length < 49) {
+    const creator = await createVerifiedCreator({
+      review_capacity_creator: runId,
+    });
+    while (ids.length < 49) {
+      const scenario = await publishScenarioFixture(creator, {
+        ...validContent(),
+        title: `Review capacity run ${ids.length + 1}`,
+      });
+      ids.push(scenario.id);
+    }
+  }
+  for (const id of ids) await startSingle(user, id);
+  return {
+    oldest: {
+      id: oldest.id,
+      title: oldest.title,
+      createdAt: oldest.createdAt,
+      savedChoices: oldest.items.filter((item) => item.answer).length,
+    },
+  };
+}
+
+async function progress(user: TestUser, name: string) {
+  if (name === "unverified") {
+    // Revoke confirmation after normal sign-in. Auth's trigger also updates the profile.
+    const id = fixtureSql(`update auth.users set email_confirmed_at = null
+      where id = ${sqlLiteral(user.id)} returning id`);
+    if (id !== user.id) throw Error("Could not revoke confirmation.");
+    return {};
+  }
+  if (name === "capacity") return capacity(user);
+  if (name !== "resume" && name !== "conflict")
+    throw Error("Unsupported fixture.");
+  const { session } = await startPlaylist(user, {
+    id: starter.id,
+    publication: { currentVersion: starter.publicationVersion },
+  });
+  const first = await answer(user, session);
+  if (name === "resume") await advance(user, first);
+  else await answer(user, await startSingle(user, "bind-clove-smoke-contest"));
+  return { session: session.id };
+}
+
+async function prepare() {
+  const target = assertDisposableTarget();
+  const { action, name } = fixtureCommand([
+    "fixture",
+    ...process.argv.slice(2),
+  ]);
+  if (!name) throw Error("Expected a named fixture.");
+  // Auth creates this admin-only tag atomically with the account. Even a crash
+  // before login leaves a recoverable owner, independent of browser cookies.
+  const owner = target.runId + "/" + name;
+  const tag = { review_fixture: owner };
+  const owners = `select id from auth.users where raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}`;
+  let user: TestUser;
+  let state, details;
+  if (name === "creator-preview") {
+    await resetPreviews(owners);
+    if (action === "reset") return;
+    user = await createVerifiedCreator(tag);
+    state = await browserState(user);
+    details = { drafts: await creatorPreviews(user) };
+  } else {
+    fixtureSql(`delete from auth.users where id in (${owners})`);
+    if (action === "reset") return;
+    user = await createVerifiedTestUser({}, tag);
+    // Sign in before the unverified fixture revokes confirmation.
+    state = await browserState(user);
+    details = await progress(user, name);
+  }
+  process.stdout.write(JSON.stringify({ state, player: user.id, ...details }));
+}
+
+prepare().catch(() => {
+  // The CI terminal inherits stderr. Do not print provider errors or private rows.
+  process.exitCode = 1;
+});
