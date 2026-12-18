@@ -141,9 +141,20 @@ describe("Home account states and saved practice", () => {
       const fetch = vi.fn();
       vi.stubGlobal("fetch", fetch);
       render(<HomePageView data={homeData({ resume })} viewer={account} />);
+      const invitation = within(
+        screen.getByRole("region", { name: "Have a moment worth studying?" }),
+      );
+      expect(invitation.queryByText(/bring your perspective/i)).toBeNull();
       expect(
-        screen.getByRole("link", { name: new RegExp(action) }),
-      ).toHaveAttribute("href", href);
+        invitation.getByText(
+          account && !account.emailVerified
+            ? "Verify your email to play, save progress, and start creating."
+            : "Turn a decision into a scenario. Put your lessons together in a playlist.",
+        ),
+      ).toBeVisible();
+      const creatorAction = invitation.getByRole("link");
+      expect(creatorAction).toHaveAccessibleName(action);
+      expect(creatorAction).toHaveAttribute("href", href);
       expect(
         screen.queryByRole("region", { name: "Saved session" }),
       ).not.toBeInTheDocument();

@@ -71,10 +71,6 @@ export function HomePageView({
       <HomePlaylistSection section={data.playlists} />
       <HomeMomentSection section={data.moments} />
       <HomeCreatorInvitation viewer={viewer} />
-      <footer className={styles.footer}>
-        <span>MAKE THE CALL. THEN LEARN WHY.</span>
-        <span>Would You Peek?</span>
-      </footer>
     </main>
   );
 }
