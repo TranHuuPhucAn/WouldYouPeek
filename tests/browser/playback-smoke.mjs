@@ -378,30 +378,26 @@ export async function checkPlaybackSmoke(
     await click("Known facts");
     assert.match(await evaluate(content + ".innerText"), /five players alive/);
     assert.doesNotMatch(await evaluate(content + ".innerText"), /Exact enemy/);
-    // Exercise End in fullscreen so page scrolling cannot hide the navigation
-    // header during the separate page-position checks.
-    if (await evaluate("!!document.fullscreenElement")) {
-      for (const name of ["Unknowns", "Source"]) {
-        await key("Tab", 9);
-        assert(
-          await evaluate(`document.activeElement === findButton("${name}")`),
-        );
-      }
+    for (const name of ["Unknowns", "Source"]) {
       await key("Tab", 9);
       assert(
-        await evaluate(`document.activeElement === ${content}`),
-        "Tab reaches Known facts",
-      );
-      await key("End", 35);
-      await until(
-        `((node) => node.scrollTop > 0 && node.scrollTop + node.clientHeight >= node.scrollHeight - 1)(${content})`,
-        "End reaches last fact",
-      );
-      await key("Escape", 27);
-      assert(
-        await evaluate("document.activeElement === findButton('Known facts')"),
+        await evaluate(`document.activeElement === findButton("${name}")`),
       );
     }
+    await key("Tab", 9);
+    assert(
+      await evaluate(`document.activeElement === ${content}`),
+      "Tab reaches Known facts",
+    );
+    await key("End", 35);
+    await until(
+      `((node) => node.scrollTop > 0 && node.scrollTop + node.clientHeight >= node.scrollHeight - 1)(${content})`,
+      "End reaches last fact",
+    );
+    await key("Escape", 27);
+    assert(
+      await evaluate("document.activeElement === findButton('Known facts')"),
+    );
     await click("Unknowns");
     assert.match(await evaluate(content + ".innerText"), /Exact enemy/);
     assert.doesNotMatch(
@@ -829,7 +825,12 @@ export async function checkPlaybackSmoke(
       const bounds = () =>
         evaluate(`(() => {
         const rect = document.querySelector("${media}").getBoundingClientRect();
-        return [rect.left, rect.top + (document.fullscreenElement?.scrollTop ?? scrollY), rect.width, rect.height].map(Math.round);
+        // The site header can release its space on a downward scroll.
+        // Keep comparing the picture against the beginning of the page content.
+        const header = document.querySelector("header");
+        const headerSpace = header.offsetHeight + parseFloat(getComputedStyle(header).marginBottom);
+        const top = rect.top + (document.fullscreenElement?.scrollTop ?? (scrollY - headerSpace));
+        return [rect.left, top, rect.width, rect.height].map(Math.round);
       })()`);
       // Compare positions relative to the picture so scrolling to an action
       // inside fullscreen doesn't change the measurement.
