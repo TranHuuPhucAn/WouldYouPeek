@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type {
   VideoBounds,
   YouTubeApi,
@@ -176,12 +176,12 @@ it("starts without saved play and holds the Setup at its opening frame while the
 async function openPlayback() {
   const ready = installYouTube();
   const user = userEvent.setup();
-  visit();
+  const page = visit();
   await user.click(screen.getByRole("button", { name: title }));
   await user.click(screen.getByRole("button", { name: "Start Scenario" }));
   const player = await ready();
   act(() => player.change(1, 1705));
-  return { user, player };
+  return { user, player, page };
 }
 
 it("consumes the explanation click over fullscreen and waits for the Decision Point", async () => {
@@ -214,6 +214,128 @@ async function reachDecisionPoint() {
   act(() => visit.player.change(1, 1712.8));
   return visit;
 }
+
+async function lockIn(...choices: number[]) {
+  const { user, player, page } = await reachDecisionPoint();
+  await user.keyboard("{Enter}");
+  const options = screen.getAllByRole("radio");
+  for (const choice of choices) await user.click(options[choice]);
+  await user.click(screen.getByRole("button", { name: "Lock in your call" }));
+  return { user, player, page };
+}
+
+it("plays the Continuation locally and keeps Results hidden while paused", async () => {
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    const { user, player } = await lockIn(0, 1);
+    expect(player.getCurrentTime()).toBe(1713);
+    act(() => player.change(1, 1715));
+    expect(screen.queryByText(/of 13/)).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByRole("link", { name: "Exit tutorial" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pause video" }));
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(player.getPlayerState()).toBe(2);
+    expect(screen.queryByText(/Defensible|Results|THE DEBRIEF/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Skip/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Play continuation" }));
+    expect(player.getPlayerState()).toBe(1);
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+const sameCall =
+  "You made the same call as TenZ! Let's find out what made it work.";
+const differentCall =
+  "You made a different call, and it's still defensible. Let's find out why.";
+
+it.each([
+  { choices: [0], answer: /Throw Meddle/, message: sameCall },
+  { choices: [0, 1], answer: /Keep the rifle ready/, message: differentCall },
+  { choices: [2], answer: /Advance with a teammate/, message: differentCall },
+])(
+  "shows Results for $answer only at the Continuation boundary",
+  async ({ choices, answer, message }) => {
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
+    const { player } = await lockIn(...choices);
+    act(() => player.change(1, 1717.9));
+    expect(screen.queryByText(/Defensible|Results|THE DEBRIEF/i)).toBeNull();
+    act(() => player.change(0, 1718));
+    expect(screen.getByText("7 of 13")).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "How did you do?" }),
+    ).toBeVisible();
+    const results = within(screen.getByRole("region", { name: "Results" }));
+    const rows = results.getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    for (const row of rows)
+      expect(within(row).getByText("Defensible")).toBeVisible();
+    expect(results.getByText("You").closest("li")).toHaveTextContent(answer);
+    expect(results.getByText("Pro").closest("li")).toHaveTextContent(
+      /Throw Meddle/,
+    );
+    expect(screen.getByText(message)).toBeVisible();
+    expect(
+      screen.queryByText(message === sameCall ? differentCall : sameCall),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Answer feedback" }),
+    ).toBeNull();
+    expect(
+      screen.queryByText(
+        /A short protected utility window|Keeping your rifle ready|Moving closer can improve/,
+      ),
+    ).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["pointer", "keyboard"])(
+  "dismisses the Results explanation once by %s and focuses Continue",
+  async (input) => {
+    const { user, player, page } = await lockIn(2);
+    act(() => player.change(1, 1718));
+    const dismiss = screen.getByRole("button", {
+      name: "Left-click anywhere to continue",
+    });
+    expect(dismiss).toHaveFocus();
+    expect(dismiss).toHaveAccessibleDescription(
+      /You marks your decision. Pro marks what TenZ actually did./,
+    );
+    const next = screen.getByRole("button", { name: "Continue" });
+    if (input === "pointer") await user.click(next);
+    else await user.keyboard("{Enter}");
+    expect(screen.getByText("8 of 13")).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Let's break it down" }),
+    ).toBeVisible();
+    expect(next).toHaveFocus();
+    expect(next).toHaveAccessibleDescription(
+      /Click Continue to discover the reasoning/,
+    );
+    expect(
+      screen.queryByRole("region", { name: "Answer feedback" }),
+    ).toBeNull();
+    await user.click(screen.getByRole("heading", { name: "Results" }));
+    expect(screen.getByText("8 of 13")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Replay continuation" }),
+    ).toBeDisabled();
+    page.unmount();
+    const fresh = await reachDecisionPoint();
+    await fresh.user.keyboard("{Enter}");
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Results" })).toBeNull();
+  },
+);
 
 it("tapping Replay setup at the explanation shows the original question without replay or spoilers", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({

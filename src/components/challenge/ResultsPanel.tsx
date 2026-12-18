@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ComponentPropsWithRef } from "react";
 import type {
   AnswerResponse,
   Assessment,
@@ -14,12 +14,17 @@ const labels: Record<Assessment, string> = {
 export function ResultsPanel({
   options,
   answer,
+  continueButton,
   onContinue,
 }: {
   options: ChallengeOption[];
   answer: Pick<AnswerResponse, "selectedOptionId" | "observedAction"> & {
     optionFeedback: { optionId: string; assessment: Assessment | null }[];
   };
+  continueButton?: Pick<
+    ComponentPropsWithRef<"button">,
+    "ref" | "aria-describedby" | "inert"
+  >;
   onContinue: () => void;
 }) {
   const headingId = useId();
@@ -52,6 +57,7 @@ export function ResultsPanel({
         })}
       </ul>
       <button
+        {...continueButton}
         className="button button-primary"
         onClick={async (event) => {
           if (document.fullscreenElement?.contains(event.currentTarget)) {

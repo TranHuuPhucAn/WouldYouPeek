@@ -6,6 +6,7 @@ import { ScenarioPlayback } from "@/components/challenge/ScenarioPlayback";
 import { ScenarioStage } from "@/components/challenge/ScenarioStage";
 import { ScenarioCardButton } from "@/components/library/ScenarioCard";
 import { DecisionPanel } from "@/components/challenge/DecisionPanel";
+import { ResultsPanel } from "@/components/challenge/ResultsPanel";
 import { isCurrentPlaybackEvent } from "@/lib/video/playback-events";
 import type { AuthoredChallenge } from "@/server/challenges/data";
 import fixtures from "../../supabase/fixtures/demo-scenarios.json";
@@ -32,11 +33,25 @@ export default function Tutorial({
   const [stop, setStop] = useState<number | null>(1);
   const [selection, setSelection] = useState<string | null>(null);
   const [clip, setClip] = useState({ run: 0, after: 4 });
-  const decision = stop !== null && stop >= 4;
-  const explanation = stop === 3 || stop === 4;
-  const mode = decision ? "decision" : "setup";
+  const decision = stop === 4 || stop === 5 || stop === 6;
+  const results = stop === 7 || stop === 8;
+  const explanation = stop === 3 || stop === 4 || stop === 7;
+  const answer =
+    clip.after === 7 && selection
+      ? {
+          selectedOptionId: selection,
+          observedAction: challenge.observedAction,
+          matchesPro: selection === challenge.observedAction.optionId,
+          optionFeedback: challenge.options.map(({ id, assessment }) => ({
+            optionId: id,
+            assessment,
+          })),
+          reveal: challenge.reveal,
+        }
+      : null;
+  const mode = decision ? "decision" : clip.after === 7 ? "reveal" : "setup";
   const playbackKey = `${mode}-${clip.run}`;
-  function playSetup(after: 4 | 5 | 6) {
+  function playClip(after: 4 | 5 | 6 | 7) {
     setClip(({ run }) => ({ run: run + 1, after }));
     setStop(null);
   }
@@ -64,13 +79,19 @@ export default function Tutorial({
         );
       const target = choice || action.current || stage.current;
       target?.focus({ preventScroll: true });
-      const besidePanel = deciding && stage.current?.dataset.overlay;
+      const panel = stage.current?.querySelector(".scenario-panel");
+      const besidePanel =
+        (deciding || results) &&
+        panel &&
+        getComputedStyle(panel).gridRowStart === "picture";
       const anchor =
-        stop === null || besidePanel
-          ? stage.current?.querySelector(".scenario-screen")
-          : (instruction.current ?? target);
+        stop === 8 && besidePanel
+          ? target
+          : stop === null || besidePanel
+            ? stage.current?.querySelector(".scenario-screen")
+            : (instruction.current ?? target);
       anchor?.scrollIntoView?.({
-        block: deciding && !besidePanel ? "start" : "center",
+        block: (deciding || stop === 7) && !besidePanel ? "start" : "center",
         behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")
           .matches
           ? "instant"
@@ -100,8 +121,9 @@ export default function Tutorial({
         if (explanation) {
           event.preventDefault();
           event.stopPropagation();
-          if (stop === 3) playSetup(4);
-          else setStop(5);
+          if (stop === 3) playClip(4);
+          else if (stop === 4) setStop(5);
+          else if (stop === 7) setStop(8);
           return;
         }
         if (stop === null || action.current?.contains(event.target)) return;
@@ -159,7 +181,13 @@ export default function Tutorial({
         </div>
       ) : (
         <div className="scenario-player">
-          <ScenarioHeader challenge={challenge} phase={mode} preview />
+          <ScenarioHeader
+            challenge={challenge}
+            phase={
+              results ? "results" : mode === "reveal" ? "continuation" : mode
+            }
+            preview
+          />
           {stop === 2 ? (
             <div className={styles.preview}>
               <div className={styles.guide} id="instruction" aria-live="polite">
@@ -184,12 +212,37 @@ export default function Tutorial({
               </button>
             </div>
           ) : (
-            <div className={styles.playback} data-stop={stop}>
+            <div
+              className={styles.playback}
+              data-stop={stop}
+              data-guided-panel={
+                stop === 5 || stop === 6 || results || undefined
+              }
+            >
               <ScenarioStage
                 stageRef={stage}
                 source={challenge.setup.kind}
-                controlsInert={explanation}
-                fullscreenDisabled={decision}
+                controlsInert={stop === 3 || stop === 4}
+                fullscreenDisabled={decision || results}
+                replayDisabled={results}
+                results={
+                  results &&
+                  answer && (
+                    <ResultsPanel
+                      options={challenge.options}
+                      answer={answer}
+                      continueButton={
+                        stop === 7
+                          ? { inert: true }
+                          : {
+                              ref: action,
+                              "aria-describedby": "instruction",
+                            }
+                      }
+                      onContinue={() => {}}
+                    />
+                  )
+                }
                 decision={
                   decision && (
                     <DecisionPanel
@@ -203,12 +256,14 @@ export default function Tutorial({
                         setSelection(id);
                         setStop(6);
                       }}
-                      onSubmit={stop === 5 || stop === 6 ? () => {} : undefined}
+                      onSubmit={
+                        stop === 5 || stop === 6 ? () => playClip(7) : undefined
+                      }
                     />
                   )
                 }
                 onReplay={() => {
-                  if (stop === 5 || stop === 6) playSetup(stop);
+                  if (stop === 5 || stop === 6) playClip(stop);
                 }}
                 overlayContent={
                   <>
@@ -250,13 +305,39 @@ export default function Tutorial({
                               </p>
                               <p>{click} on an answer to select it.</p>
                             </>
-                          ) : (
+                          ) : stop === 6 ? (
                             <>
                               <h1>Happy with your decision?</h1>
                               <p>You can still change your answer.</p>
                               <p>
                                 {click} <strong>Lock in your call</strong> to
                                 see what TenZ did.
+                              </p>
+                            </>
+                          ) : stop === 7 ? (
+                            <>
+                              <h1>How did you do?</h1>
+                              <p>
+                                <strong>You</strong> marks your decision.{" "}
+                                <strong>Pro</strong> marks what TenZ actually
+                                did.
+                              </p>
+                              <p>
+                                You don't have to match the pro to make a good
+                                decision!
+                              </p>
+                              <p>
+                                {answer?.matchesPro
+                                  ? "You made the same call as TenZ! Let's find out what made it work."
+                                  : "You made a different call, and it's still defensible. Let's find out why."}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <h1>Let's break it down</h1>
+                              <p>
+                                {click} <strong>Continue</strong> to discover
+                                the reasoning behind your decision.
                               </p>
                             </>
                           )}
@@ -278,6 +359,9 @@ export default function Tutorial({
                 <div className={styles.media} inert={stop !== null}>
                   <ScenarioPlayback
                     challenge={challenge}
+                    answer={answer}
+                    showingResults={results}
+                    hidePlayButton={results}
                     mode={mode}
                     analysisVisible={false}
                     playbackKey={playbackKey}
