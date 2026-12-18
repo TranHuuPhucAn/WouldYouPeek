@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 import { TENZ_PLAYER_ID } from "@/contracts/player";
-import {
-  toHomePlayerCard,
-  toHomeScenarioCard,
-} from "@/server/home/projections";
+import { toHomePlayerCard, toHomeScenarioCard } from "@/lib/home/catalogue";
 import { toLibraryPreview } from "@/server/library/projections";
 import { snapshot } from "./helpers/session";
 

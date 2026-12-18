@@ -1,7 +1,23 @@
-import "server-only";
 import type { HomePlayerCard, HomeScenarioCard } from "@/contracts/home";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 import { TENZ_PLAYER_ID, type PlayerGroup } from "@/contracts/player";
+
+export const PREFERRED_HOME_SCENARIO_ID = "bind-clove-smoke-contest";
+export const HOME_LIMITS = { players: 4, playlists: 3, moments: 3 } as const;
+
+export function homeMoments(
+  scenarios: LibraryScenarioPreview[],
+  featuredId?: string,
+) {
+  return scenarios
+    .filter(({ id }) => id !== featuredId)
+    .slice(0, HOME_LIMITS.moments)
+    .map(toHomeScenarioCard);
+}
+
+export function homePlayers(groups: PlayerGroup[]) {
+  return groups.slice(0, HOME_LIMITS.players).map(toHomePlayerCard);
+}
 
 // The editorial line is approved only for this specific publication.
 function isCuratedSmokeContest(preview: LibraryScenarioPreview) {

@@ -27,6 +27,7 @@
 
 .link {
   position: relative;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -83,7 +84,7 @@
 .card {
   position: relative;
   padding: 30px;
-  border: 1px solid #282c2d;
+  border: 1px solid var(--line);
   border-radius: 18px;
   background: linear-gradient(115deg, #191d1e, #131617);
   overflow-wrap: anywhere;
@@ -152,6 +153,7 @@
 .details,
 .details ul {
   display: flex;
+  max-width: 100%;
   align-items: flex-end;
   flex-direction: column;
   text-align: right;
@@ -184,7 +186,7 @@
 
 .momentFooter {
   padding-top: 18px;
-  border-top: 1px solid #282c2d;
+  border-top: 1px solid var(--line);
 }
 
 .momentFooter .link {

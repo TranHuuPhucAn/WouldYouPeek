@@ -8,6 +8,8 @@ import {
   HomeMomentSection,
 } from "@/components/home/HomeCollections";
 import { HomePageView } from "@/components/home/HomePageView";
+import SampleWorkspace from "@/components/preview/SampleWorkspace";
+import { initialState } from "@/lib/sample-preview/store";
 import { homeData, homeScenario, homeViewer } from "./home-fixtures";
 import { preview } from "./playlist-fixtures";
 import { sessionSummary } from "./session-fixtures";
@@ -158,6 +160,52 @@ describe("Home moments", () => {
 });
 
 describe("Home collections", () => {
+  it("keeps the preferred sample Scenario out of Explore and limits the ordered collections", () => {
+    const state = initialState();
+    const publication = state.publications["bind-classic-contact"];
+    const ids = ["a", "b", "bind-clove-smoke-contest", "c", "d"];
+    state.publications = Object.fromEntries(
+      ids.map((id) => [
+        id,
+        {
+          ...publication,
+          playerId: id,
+          content: {
+            ...publication.content,
+            title: `Scenario ${id}`,
+            source: { ...publication.content.source, player: `Player ${id}` },
+          },
+        },
+      ]),
+    );
+    const storage = vi
+      .spyOn(Storage.prototype, "getItem")
+      .mockReturnValue(JSON.stringify(state));
+    try {
+      render(<SampleWorkspace view="home" />);
+      expect(
+        screen.getByRole("region", { name: "Featured Moment" }),
+      ).toHaveTextContent("Scenario bind-clove-smoke-contest");
+      const titles = (name: string) =>
+        within(screen.getByRole("region", { name }))
+          .getAllByRole("heading", { level: 3 })
+          .map((heading) => heading.textContent);
+      expect(titles("Explore moments")).toEqual([
+        "Scenario a",
+        "Scenario b",
+        "Scenario c",
+      ]);
+      expect(titles("Study a player")).toEqual([
+        "Player a",
+        "Player b",
+        "Player bind-clove-smoke-contest",
+        "Player c",
+      ]);
+    } finally {
+      storage.mockRestore();
+    }
+  });
+
   it("offers the full collections in order after Featured Moment", () => {
     render(<HomePageView data={homeData()} viewer={null} />);
     const regions = screen.getAllByRole("region", {
