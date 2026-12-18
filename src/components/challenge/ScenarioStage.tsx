@@ -20,6 +20,7 @@ export function ScenarioStage({
   onReplay,
   replayDisabled = false,
   controlsInert = false,
+  panelInert = controlsInert,
   fullscreenDisabled = false,
   overlayContent,
   onSkipToResults,
@@ -35,6 +36,7 @@ export function ScenarioStage({
   onReplay: () => void;
   replayDisabled?: boolean;
   controlsInert?: boolean;
+  panelInert?: boolean;
   fullscreenDisabled?: boolean;
   overlayContent?: ReactNode;
   onSkipToResults?: () => void;
@@ -228,7 +230,7 @@ export function ScenarioStage({
           <div
             ref={panelElement}
             className="scenario-panel"
-            inert={!!closing || controlsInert}
+            inert={!!closing || panelInert}
           >
             {decision || results || closing?.panel}
           </div>

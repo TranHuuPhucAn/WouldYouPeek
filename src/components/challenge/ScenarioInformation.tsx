@@ -1,6 +1,13 @@
 "use client";
 
-import { useLayoutEffect, useEffect, useId, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { createPortal } from "react-dom";
 import type { ChallengeDetail } from "@/contracts/challenge";
 import { SourceAttribution } from "./SourceAttribution";
@@ -27,7 +34,13 @@ function facts(items?: string[]) {
 
 export function ScenarioInformation({
   challenge,
+  firstButtonRef,
+  describedBy,
+  onOpen,
 }: {
+  firstButtonRef?: Ref<HTMLButtonElement>;
+  describedBy?: string;
+  onOpen?: () => void;
   challenge: Pick<
     ChallengeDetail,
     "context" | "knownFacts" | "unknowns" | "source" | "linkedScenarioId"
@@ -67,6 +80,9 @@ export function ScenarioInformation({
   const id = useId();
   const inline = useRef<HTMLDivElement>(null);
   const [screen, setScreen] = useState<Element | null>(null);
+  useLayoutEffect(() => {
+    if (active && screen) onOpen?.();
+  }, [active, screen, onOpen]);
   useLayoutEffect(() => {
     const panel = grid.current?.closest(".scenario-panel");
     if (!panel || typeof ResizeObserver === "undefined") return;
@@ -172,10 +188,13 @@ export function ScenarioInformation({
         className="information-grid"
         role="group"
         aria-label="Scenario information"
+        aria-describedby={describedBy}
+        data-information=""
         ref={grid}
       >
-        {topics.map((topic) => (
+        {topics.map((topic, index) => (
           <button
+            ref={index === 0 ? firstButtonRef : undefined}
             key={topic}
             type="button"
             aria-expanded={active === topic}
@@ -217,6 +236,7 @@ export function ScenarioInformation({
             ref={card}
             id={id}
             className="information-card"
+            data-information=""
             role="region"
             aria-label={active}
             tabIndex={active === "Source" && linkedSource ? -1 : 0}

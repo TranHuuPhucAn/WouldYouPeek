@@ -5,11 +5,13 @@ import {
   instructions,
   order,
   stops,
+  type CardInput,
   type Stop,
 } from "@/components/tutorial/stops";
 import { ScenarioHeader } from "@/components/challenge/ScenarioHeader";
 import { ScenarioPlayback } from "@/components/challenge/ScenarioPlayback";
 import { ScenarioStage } from "@/components/challenge/ScenarioStage";
+import { ScenarioInformation } from "@/components/challenge/ScenarioInformation";
 import {
   analysisLabel,
   ScenarioCardButton,
@@ -30,7 +32,19 @@ export function getStaticProps() {
   );
   if (!example) throw new Error("Tutorial scenario missing");
   // These fields are public in the static page, including before a decision.
-  const { player, map, agent, round, side, score } = example.source;
+  const {
+    player,
+    map,
+    agent,
+    round,
+    side,
+    score,
+    videoId,
+    url,
+    title,
+    uploader,
+    matchType,
+  } = example.source;
   const { kind, alt, atSeconds } = example.decision;
   const { optionId, description } = example.observedAction;
   const { author, notice, rationale, limitations } = example.analysis;
@@ -56,7 +70,22 @@ export function getStaticProps() {
         context: example.context,
         question: example.question,
         mediaStatus: example.mediaStatus,
-        source: { player, map, agent, round, side, score },
+        knownFacts: example.knownFacts,
+        unknowns: example.unknowns,
+        source: {
+          kind: example.source.kind,
+          player,
+          map,
+          agent,
+          round,
+          side,
+          score,
+          videoId,
+          url,
+          title,
+          uploader,
+          matchType,
+        },
         setup: segment(example.setup),
         decision: { kind, alt, atSeconds },
         reveal: segment(example.reveal),
@@ -156,9 +185,12 @@ function TutorialVisit({
   });
   const step = stop === "playing" ? null : stops[stop];
   const decision = step?.view === "decision";
+  const lesson = stop === "information";
+  const [discovered, setDiscovered] = useState(false);
+  const [cardInput, setCardInput] = useState<CardInput | null>(null);
   const deciding = stop === "choose" || stop === "confirm";
-  const results = step?.view === "results";
   const reviewing = step?.view === "review";
+  const results = step?.view === "results" || reviewing;
   const dismissTo = step && "dismissTo" in step ? step.dismissTo : null;
   const answer =
     clip.mode === "reveal" && selection
@@ -210,6 +242,26 @@ function TutorialVisit({
   const scenario = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const replay = useRef<HTMLButtonElement>(null);
+  const input = cardInput ?? (touch ? "touch" : "mouse");
+  useEffect(() => {
+    if (lesson && discovered && input === "touch")
+      instruction.current?.scrollIntoView?.({
+        block: "start",
+        behavior: "instant",
+      });
+  }, [lesson, discovered, input]);
+  useEffect(() => {
+    if (!lesson) return;
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === "Tab" || event.key === " " || event.key === "Enter")
+        setCardInput("keyboard");
+      if (event.key !== "Enter" || event.target === exitLink.current) return;
+      if (event.repeat || discovered) event.preventDefault();
+      if (!event.repeat && discovered) setStop("choose");
+    }
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [lesson, discovered]);
   useEffect(() => {
     function position() {
       const choice =
@@ -289,7 +341,13 @@ function TutorialVisit({
         <span className={styles.count}>
           {order.indexOf(stop) + 1} of {order.length}
         </span>
-        {instructions(stop, click, answer?.matchesPro ?? false)}
+        {instructions(
+          stop,
+          click,
+          answer?.matchesPro ?? false,
+          input,
+          discovered,
+        )}
       </div>
       {dismissTo && (
         <button ref={action} type="button" aria-describedby="instruction">
@@ -298,10 +356,26 @@ function TutorialVisit({
       )}
     </div>
   );
+  const information = (
+    <ScenarioInformation
+      key={lesson ? "lesson" : "free"}
+      challenge={challenge}
+      firstButtonRef={lesson ? action : undefined}
+      describedBy={lesson ? "instruction" : undefined}
+      onOpen={lesson && !discovered ? () => setDiscovered(true) : undefined}
+    />
+  );
   return (
     <main
       className={styles.tutorial}
       lang="en"
+      onPointerDown={({ pointerType }) => {
+        if (stop === "replaySetup" || lesson)
+          setCardInput(pointerType === "mouse" && !touch ? "mouse" : "touch");
+      }}
+      onPointerMove={({ pointerType }) => {
+        if (lesson && pointerType === "mouse" && !touch) setCardInput("mouse");
+      }}
       onFocusCapture={({ target }) => {
         if (
           deciding &&
@@ -311,6 +385,7 @@ function TutorialVisit({
         }
       }}
       onKeyDown={(event) => {
+        if (stop === "replaySetup") setCardInput("keyboard");
         if (
           stop === "debrief" &&
           event.target === heading.current &&
@@ -326,6 +401,13 @@ function TutorialVisit({
           exitLink.current?.contains(event.target)
         )
           return;
+        if (lesson && discovered) {
+          event.preventDefault();
+          event.stopPropagation();
+          setStop("choose");
+          return;
+        }
+        if (event.target.closest("[data-information]")) return;
         if (dismissTo) {
           event.preventDefault();
           event.stopPropagation();
@@ -360,7 +442,8 @@ function TutorialVisit({
         );
       }}
     >
-      {(stop === "card" || stop === "preview" || reviewing) && exit}
+      {(stop === "card" || stop === "preview" || stop === "replayScenario") &&
+        exit}
       {stop === "card" ? (
         <div className={styles.opening}>
           {guide}
@@ -433,7 +516,9 @@ function TutorialVisit({
               className={styles.playback}
               data-stop={stop}
               data-deciding={deciding || undefined}
-              data-guided-panel={deciding || results || undefined}
+              data-guided-panel={
+                lesson || deciding || (results && !reviewing) || undefined
+              }
             >
               <ScenarioStage
                 stageRef={stage}
@@ -441,9 +526,13 @@ function TutorialVisit({
                 replayRef={replay}
                 source={challenge.setup.kind}
                 controlsInert={
-                  stop === "controls" || stop === "replaySetup" || reviewing
+                  stop === "controls" ||
+                  stop === "replaySetup" ||
+                  lesson ||
+                  reviewing
                 }
-                fullscreenDisabled={decision || results || reviewing}
+                panelInert={stop === "replaySetup"}
+                fullscreenDisabled={decision || results}
                 replayDisabled={results}
                 results={
                   results &&
@@ -451,13 +540,15 @@ function TutorialVisit({
                     <ResultsPanel
                       options={challenge.options}
                       answer={answer}
+                      information={information}
+                      analysisVisible={reviewing}
                       continueButton={
-                        stop === "results"
-                          ? { inert: true }
-                          : {
+                        stop === "continue"
+                          ? {
                               ref: action,
                               "aria-describedby": "instruction",
                             }
+                          : { inert: !reviewing }
                       }
                       afterContinue={stop === "continue" && guide}
                       onContinue={() => setStop("debrief")}
@@ -467,6 +558,14 @@ function TutorialVisit({
                 decision={
                   decision && (
                     <DecisionPanel
+                      information={
+                        (lesson || deciding) && (
+                          <>
+                            {lesson && guide}
+                            {information}
+                          </>
+                        )
+                      }
                       question={challenge.question}
                       options={challenge.options}
                       selectedOptionId={selection}
@@ -476,6 +575,7 @@ function TutorialVisit({
                           : undefined
                       }
                       pending={false}
+                      choicesInert={lesson}
                       error={null}
                       onSelect={(id) => {
                         if (!deciding) return;
@@ -496,7 +596,7 @@ function TutorialVisit({
                 overlayContent={
                   <>
                     {!reviewing && exit}
-                    {!reviewing && stop !== "continue" && guide}
+                    {!reviewing && !lesson && stop !== "continue" && guide}
                   </>
                 }
               >
@@ -556,12 +656,15 @@ function TutorialVisit({
               </ScenarioStage>
             </div>
           )}
-          <section className="scenario-context" aria-label="The situation">
-            <p className="scenario-situation">{challenge.context}</p>
-            {stop === "preview" && <p>{analysisLabel(credit)}</p>}
-          </section>
+          {stop === "preview" && (
+            <section className="scenario-context" aria-label="The situation">
+              <p className="scenario-situation">{challenge.context}</p>
+              <p>{analysisLabel(credit)}</p>
+            </section>
+          )}
           {reviewing && answer && (
             <>
+              {stop !== "replayScenario" && exit}
               {stop === "debrief" && guide}
               <FeedbackPanel
                 challenge={challenge}

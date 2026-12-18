@@ -168,14 +168,14 @@
 .playback[data-stop="continue"] :global(.scenario-panel) {
   box-shadow: 0 0 0 200vmax #0009;
 }
-.playback[data-stop="continue"] :global(.results-panel) :is(h2, ul) {
+.playback[data-stop="continue"] :global(.panel-options) {
   opacity: 0.6;
 }
-.playback[data-stop="continue"] :global(.results-panel button) {
+.playback[data-stop="continue"] :global(.panel-footer > button) {
   outline: 2px solid var(--coral);
   outline-offset: 4px;
 }
-.playback[data-stop="continue"] :global(.results-panel button:focus-visible) {
+.playback[data-stop="continue"] :global(.panel-footer > button:focus-visible) {
   outline: 3px solid var(--mint);
 }
 .playback[data-deciding] :global(.scenario-player-actions button:first-child) {
@@ -186,6 +186,39 @@
 .playback[data-stop="continue"] .guide {
   margin-bottom: 0;
   scroll-margin-top: 90px;
+}
+.playback[data-stop="information"] :global(.scenario-panel) {
+  box-shadow: 0 0 0 200vmax #0009;
+}
+.playback[data-stop="information"] :global(.panel-options) {
+  opacity: 0.5;
+}
+.playback[data-stop="information"] .guide {
+  margin-block: 12px;
+}
+.playback[data-stop="information"] :global(.decision-panel) {
+  padding-bottom: 18px;
+}
+@media (max-width: 899px) {
+  .playback[data-stop="information"]
+    :global(.panel-footer:has(.information-card)) {
+    min-height: calc(100svh - 96px);
+  }
+}
+.playback[data-stop="information"] :global(.information-grid) {
+  outline: 2px solid var(--coral);
+  outline-offset: 5px;
+  border-radius: 6px;
+}
+.playback :global(.information-grid button:focus-visible) {
+  outline: 3px solid var(--mint);
+  outline-offset: 1px;
+}
+.playback :global(.scenario-screen > .information-card) {
+  z-index: 3;
+}
+.tutorial [data-review] :global(.panel-footer > button:disabled) {
+  opacity: 0.5;
 }
 .playback :is(button, input) {
   scroll-margin-block: 76px 18px;
@@ -213,23 +246,45 @@
 @media (min-width: 900px) {
   @container (width > 44rem) {
     .playback[data-guided-panel] :global(.scenario-screen) {
-      --choices: clamp(20rem, 40%, 32rem);
+      --panel-width: clamp(20rem, 40%, 32rem);
     }
     .playback[data-guided-panel] :global(.scenario-panel) {
-      width: var(--choices);
+      width: var(--panel-width);
       margin-inline-end: 0;
     }
-    .playback[data-guided-panel]:not([data-stop="continue"]) .guide {
+    .playback[data-guided-panel] :global(.scenario-screen) > .guide {
       grid-area: picture;
       align-self: center;
-      margin: 0 calc(var(--choices) + 22px) 0 auto;
-      width: min(360px, calc(100% - var(--choices) - 44px));
+      margin: 0 calc(var(--panel-width) + 22px) 0 auto;
+      width: min(360px, calc(100% - var(--panel-width) - 44px));
     }
-    .playback[data-guided-panel]:not([data-stop="continue"]) .guide::after {
+    .playback[data-guided-panel] :global(.scenario-screen) > .guide::after {
       bottom: 50%;
       left: auto;
       right: -15px;
       transform: rotate(-90deg);
+    }
+    /* Share the space beside the panel without moving the card buttons. */
+    .playback[data-guided-panel]
+      :global(.scenario-screen):has(> .guide):has(
+        > :global(.information-card)
+      ) {
+      grid-template-areas:
+        "heading heading" "picture picture" "context context" "controls actions"
+        "guide guide" "panel panel" "caption caption";
+      grid-template-rows: auto auto 1fr auto auto auto auto;
+    }
+    .playback[data-guided-panel]
+      :global(.scenario-screen):has(> .guide):has(> :global(.information-card))
+      :global(:is(.youtube-viewport, .scenario-preview, .scenario-panel)) {
+      grid-row: picture / context-end;
+    }
+    .playback[data-guided-panel]
+      :global(.scenario-screen):has(> .guide)
+      > :global(.information-card) {
+      grid-area: context;
+      top: auto !important;
+      bottom: 8px;
     }
   }
   @container (width <= 44rem) {

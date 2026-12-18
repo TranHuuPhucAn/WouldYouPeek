@@ -10,6 +10,7 @@ type Props = {
   options: ChallengeOption[];
   selectedOptionId: string | null;
   pending: boolean;
+  choicesInert?: boolean;
   error: string | null;
   onSelect: (id: string) => void;
   onSubmit?: () => void;
@@ -27,6 +28,7 @@ export function DecisionPanel({
   options,
   selectedOptionId,
   pending,
+  choicesInert,
   error,
   onSelect,
   onSubmit,
@@ -91,6 +93,7 @@ export function DecisionPanel({
             )}
           </div>
           <fieldset
+            inert={choicesInert}
             disabled={pending}
             aria-describedby={error ? errorId : undefined}
           >

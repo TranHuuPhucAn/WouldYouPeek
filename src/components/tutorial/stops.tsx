@@ -2,7 +2,8 @@ export const stops = {
   card: { view: "opening" },
   preview: { view: "preview" },
   controls: { view: "playback", dismissTo: "playing" },
-  replaySetup: { view: "decision", dismissTo: "choose" },
+  replaySetup: { view: "decision", dismissTo: "information" },
+  information: { view: "decision" },
   choose: { view: "decision" },
   confirm: { view: "decision" },
   results: { view: "results", dismissTo: "continue" },
@@ -17,7 +18,24 @@ export const stops = {
 export type Stop = keyof typeof stops;
 export const order = Object.keys(stops);
 
-export function instructions(stop: Stop, click: string, matchesPro: boolean) {
+const cardHints = {
+  mouse: ["Hover over any card to preview it.", "Well done! Click to continue"],
+  touch: ["Tap any card to open it.", "Well done! Tap to continue"],
+  keyboard: [
+    "Focus any card and press Enter or Space to open it.",
+    "Well done! Press Enter to continue",
+  ],
+};
+
+export type CardInput = keyof typeof cardHints;
+
+export function instructions(
+  stop: Stop,
+  click: string,
+  matchesPro: boolean,
+  input: CardInput,
+  discovered: boolean,
+) {
   switch (stop) {
     case "card":
       return (
@@ -59,6 +77,16 @@ export function instructions(stop: Stop, click: string, matchesPro: boolean) {
           <p>
             You can replay the footage as many times as you need before making
             your decision.
+          </p>
+        </>
+      );
+    case "information":
+      return (
+        <>
+          <h1>Need more context?</h1>
+          <p>These cards give you more information about the scenario.</p>
+          <p>
+            <strong>{cardHints[input][discovered ? 1 : 0]}</strong>
           </p>
         </>
       );
