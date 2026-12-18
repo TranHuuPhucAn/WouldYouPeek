@@ -1,0 +1,72 @@
+.studio {
+  width: min(100%, 1200px);
+  min-height: 70vh;
+  margin: 0 auto;
+  padding-bottom: 80px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 28px;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: stretch;
+  gap: 4px clamp(16px, 3vw, 32px);
+}
+
+.tabs a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 550;
+  transition: color var(--control-time);
+}
+
+.tabs a:hover {
+  color: var(--text);
+}
+
+.tabs a[aria-current] {
+  color: var(--coral);
+  border-color: currentColor;
+}
+
+.tabs a:active {
+  color: var(--accent-pressed);
+}
+
+.toolbar button {
+  margin-block: 8px;
+}
+
+.placeholder {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  padding: clamp(40px, 7vw, 84px) var(--panel-padding);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.placeholder h2 {
+  font-size: clamp(1.75rem, 3vw, 2.125rem);
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.04em;
+}
+
+.placeholder p {
+  margin-top: 12px;
+  color: var(--muted);
+  line-height: 1.55;
+}

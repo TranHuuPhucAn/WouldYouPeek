@@ -116,6 +116,10 @@ describe("playlist discovery and owner dashboard", () => {
         publishedVersion: null,
       });
     render(<PlaylistDashboard initial={{ playlists: [], nextCursor: null }} />);
+    expect(screen.getByRole("link", { name: "Videos" })).toHaveAttribute(
+      "href",
+      "/creator/videos",
+    );
     fireEvent.click(screen.getByRole("button", { name: /New playlist/ }));
     fireEvent.click(
       await screen.findByRole("button", { name: "Retry creating draft" }),

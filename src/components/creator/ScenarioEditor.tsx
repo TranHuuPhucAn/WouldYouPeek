@@ -34,7 +34,7 @@ export function ScenarioEditor({
   const [showIssues, setShowIssues] = useState(false);
   const [sourceReset, setSourceReset] = useState(0);
   const [pendingSource, setPendingSource] = useState<{
-    source: typeof state.content.source;
+    url: string;
     field: string;
   } | null>(null);
   const cancelSourceButton = useRef<HTMLButtonElement>(null);
@@ -103,77 +103,33 @@ export function ScenarioEditor({
   const structural = [...validateDraftContent(normalized), ...inputIssues];
   const readiness = validatePublishContent(normalized);
   const issues = showIssues ? [...structural, ...readiness] : inputIssues;
-  function replaceSource(source: typeof state.content.source) {
-    const media = state.content.media;
-    const identity = (value: typeof source) =>
-      value.kind === "uploaded" ? `upload:${value.assetId}` : value.url;
-    if (identity(source) === identity(state.content.source)) {
-      editor.update({ ...state.content, source });
-      return true;
-    }
+  function replaceSource(url: string) {
+    const { media, source } = state.content;
     const hasMarks =
       [media.startSeconds, media.decisionSeconds, media.endSeconds].some(
         (value) => value !== null,
       ) || !!(media.setupAlt || media.decisionAlt || media.revealAlt);
-    if (hasMarks) {
-      const field =
-        source.kind !== state.content.source.kind
-          ? "source.kind"
-          : source.kind === "uploaded"
-            ? "source.assetId"
-            : "source.url";
-      setPendingSource({ source, field });
+    if (hasMarks || (source.kind === "uploaded" && source.assetId)) {
+      const field = source.kind === "uploaded" ? "source.kind" : "source.url";
+      setPendingSource({ url, field });
       return false;
     }
-    applySource(source);
+    applySource(url);
     return true;
   }
-  function applySource(
-    source: typeof state.content.source,
-    focusTiming = false,
-  ) {
-    // The creator can keep editing while deciding. Preserve the latest attribution text.
-    const {
-      title,
-      uploader,
-      player,
-      map,
-      agent,
-      score,
-      matchType,
-      round,
-      side,
-      publishedDate,
-      dateNote,
-    } = state.content.source;
-    const attribution = {
-      title,
-      uploader,
-      player,
-      map,
-      agent,
-      score,
-      matchType,
-      round,
-      side,
-      publishedDate,
-      dateNote,
-    };
-    const nextSource: typeof source =
-      source.kind === "uploaded"
-        ? {
-            ...attribution,
-            kind: "uploaded",
-            assetId: source.assetId,
-            creditUrl:
-              state.content.source.kind === "uploaded"
-                ? state.content.source.creditUrl
-                : source.creditUrl,
-          }
-        : { ...attribution, url: source.url };
+  function applySource(url: string, focusTiming = false) {
+    // Keep any attribution edits made while the confirmation was open.
+    const { source } = state.content;
+    let attribution;
+    if (source.kind === "uploaded") {
+      const { kind, assetId, creditUrl, ...fields } = source;
+      attribution = fields;
+    } else {
+      attribution = source;
+    }
     editor.update({
       ...state.content,
-      source: nextSource,
+      source: { ...attribution, url },
       media: {
         startSeconds: null,
         decisionSeconds: null,
@@ -235,6 +191,9 @@ export function ScenarioEditor({
         >
           <h2 id="source-change-title">Change the source recording?</h2>
           <p id="source-change-description">
+            {state.content.source.kind === "uploaded" &&
+              state.content.source.assetId &&
+              "Once you save, you can’t select this upload again while uploads are paused. "}
             This clears the three timestamps and media descriptions. Your
             question, choices, and analysis stay in the draft. Check them
             against the new recording before saving.
@@ -251,7 +210,7 @@ export function ScenarioEditor({
             <button
               type="button"
               className="button button-primary"
-              onClick={() => applySource(pendingSource.source, true)}
+              onClick={() => applySource(pendingSource.url, true)}
             >
               Change source
             </button>

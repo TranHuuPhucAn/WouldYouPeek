@@ -15,7 +15,7 @@ import * as api from "@/lib/client/creator-api";
 import { creatorSnapshot, validContent } from "./creator-fixtures";
 import { createUploadedSource } from "@/lib/creator/content";
 import { listCreatorVideos } from "@/lib/client/video-api";
-import { readyVideo, videoList, VIDEO_ID, OWNER_ID } from "./video-fixtures";
+import { VIDEO_ID } from "./video-fixtures";
 vi.mock("@/lib/client/video-api", () => ({ listCreatorVideos: vi.fn() }));
 vi.mock("@/hooks/use-authoring-video", () => ({
   useAuthoringVideo: () => ({
@@ -35,14 +35,7 @@ vi.mock("@/components/auth/AuthStateSync", () => ({
     window.dispatchEvent(new Event("wyp:identity-invalidated")),
 }));
 beforeEach(() => {
-  vi.mocked(listCreatorVideos)
-    .mockReset()
-    .mockResolvedValue(
-      videoList([
-        readyVideo(),
-        { ...readyVideo(), id: OWNER_ID, fileName: "second.mp4" },
-      ]),
-    );
+  vi.mocked(listCreatorVideos).mockReset();
   vi.mocked(api.saveCreatorScenario)
     .mockReset()
     .mockImplementation(async (_id, input) => {
@@ -350,33 +343,38 @@ it("confirms a source change, clears only timing and media descriptions, and kee
   expect(api.saveCreatorScenario).not.toHaveBeenCalled();
 });
 
-it("cancels and confirms an uploaded-to-YouTube switch with matching dropdown and field state", async () => {
+it("keeps the saved recording and timings when editing credit without a recording picker", async () => {
+  const initial = savedUploadedScenario();
   render(
     <ScenarioEditor
       capabilities={{ sourceMode: "youtube-and-upload" }}
-      initial={savedUploadedScenario()}
+      initial={initial}
       viewerId="owner"
     />,
   );
-  await screen.findByRole("option", { name: "recording.mp4" });
-  const originalMedia = mediaFieldValues();
-  const kind = screen.getByLabelText("Video source");
-  fireEvent.change(kind, { target: { value: "youtube" } });
-  expect(kind).toHaveValue("uploaded");
-  fireEvent.click(screen.getByRole("button", { name: "Cancel source change" }));
-  expect(kind).toHaveValue("uploaded");
-  expect(kind).toHaveFocus();
-  expect(screen.getByLabelText("Uploaded recording")).toHaveValue(VIDEO_ID);
-  expect(mediaFieldValues()).toEqual(originalMedia);
-  fireEvent.change(kind, { target: { value: "youtube" } });
-  fireEvent.click(screen.getByRole("button", { name: "Change source" }));
-  expect(kind).toHaveValue("youtube");
-  expect(screen.getByLabelText("YouTube URL")).toHaveValue("");
+  expect(screen.queryByLabelText("Video source")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Uploaded recording")).not.toBeInTheDocument();
-  expect(mediaFieldValues()).toEqual(timingLabels.map(() => ""));
+  expect(
+    screen.queryByRole("link", { name: /manage videos/i }),
+  ).not.toBeInTheDocument();
+  expect(listCreatorVideos).not.toHaveBeenCalled();
+  fireEvent.change(
+    screen.getByLabelText("Original source credit URL (optional)"),
+    {
+      target: { value: "https://example.com/credit" },
+    },
+  );
+  fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
+  await screen.findByRole("link", { name: /Review saved/ });
+  const saved = vi.mocked(api.saveCreatorScenario).mock.calls[0][1].content;
+  expect(saved.source).toEqual({
+    ...initial.draft.content.source,
+    creditUrl: "https://example.com/credit",
+  });
+  expect(saved.media).toEqual(initial.draft.content.media);
 });
 
-it("keeps an uploaded asset on cancellation and clears marks only after confirming its replacement", async () => {
+it("clears uploaded recording marks only after confirming a switch to YouTube", () => {
   render(
     <ScenarioEditor
       capabilities={{ sourceMode: "youtube-and-upload" }}
@@ -384,19 +382,37 @@ it("keeps an uploaded asset on cancellation and clears marks only after confirmi
       viewerId="owner"
     />,
   );
-  await screen.findByRole("option", { name: "second.mp4" });
   const originalMedia = mediaFieldValues();
-  const source = screen.getByLabelText("Uploaded recording");
-  fireEvent.change(source, { target: { value: OWNER_ID } });
+  const replace = screen.getByRole("button", {
+    name: "Replace with YouTube link",
+  });
+  fireEvent.click(replace);
   fireEvent.click(screen.getByRole("button", { name: "Cancel source change" }));
-  expect(source).toHaveValue(VIDEO_ID);
-  expect(source).toHaveFocus();
+  expect(replace).toHaveFocus();
   expect(mediaFieldValues()).toEqual(originalMedia);
-  fireEvent.change(source, { target: { value: OWNER_ID } });
+  fireEvent.click(replace);
   fireEvent.click(screen.getByRole("button", { name: "Change source" }));
-  expect(source).toHaveValue(OWNER_ID);
+  expect(screen.getByLabelText("YouTube URL")).toHaveValue("");
   expect(mediaFieldValues()).toEqual(timingLabels.map(() => ""));
   expect(screen.getByLabelText("Setup starts")).toHaveFocus();
+});
+
+it("warns before detaching an upload even when no frames have been marked", () => {
+  const initial = savedUploadedScenario();
+  initial.draft.content.media = creatorSnapshot(false).draft.content.media;
+  render(
+    <ScenarioEditor
+      initial={initial}
+      viewerId="owner"
+      capabilities={{ sourceMode: "youtube-and-upload" }}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Replace with YouTube link" }),
+  );
+  expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
+    expect.stringContaining("you can’t select this upload again"),
+  );
 });
 
 it("preserves an unsupported uploaded draft without loading media and restores focus after cancelling its explicit replacement", async () => {

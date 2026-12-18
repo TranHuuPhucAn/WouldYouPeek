@@ -145,26 +145,28 @@ describe("creator dashboard", () => {
   });
 });
 
-it("shows upload management only when its server capability is enabled", () => {
-  const initial = { scenarios: [], nextCursor: null };
-  const view = render(
+it("keeps Videos on the connected dashboard and out of new scenario creation", () => {
+  render(
     <CreatorDashboard
-      initial={initial}
-      capabilities={{ sourceMode: "youtube-only" }}
+      creatorId="owner"
+      initial={{ scenarios: [], nextCursor: null }}
     />,
   );
-  expect(
-    screen.queryByRole("link", { name: "Your videos" }),
-  ).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "New scenario →" })).toBeVisible();
-  view.rerender(
-    <CreatorDashboard
-      initial={initial}
-      capabilities={{ sourceMode: "youtube-and-upload" }}
-    />,
-  );
-  expect(screen.getByRole("link", { name: "Your videos" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Videos" })).toHaveAttribute(
     "href",
     "/creator/videos",
   );
+  fireEvent.click(screen.getByRole("button", { name: /New scenario/ }));
+  expect(screen.getByLabelText("YouTube URL")).toBeVisible();
+  expect(
+    screen.queryByRole("link", { name: /videos|upload/i }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+});
+
+it("keeps connected sections out of the sample dashboard", () => {
+  render(<CreatorDashboard initial={{ scenarios: [], nextCursor: null }} />);
+  expect(
+    screen.queryByRole("link", { name: /Videos|Playlists/ }),
+  ).not.toBeInTheDocument();
 });

@@ -2164,7 +2164,7 @@ fieldset:disabled input {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
-.creator-dashboard-intro h2 {
+.creator-dashboard-intro h1 {
   margin: 10px 0;
   font-size: 28px;
 }
@@ -2870,9 +2870,6 @@ select:focus-visible {
 .creator-navigation-shell {
   min-height: 0;
   padding-bottom: 0;
-}
-.creator-navigation-shell .section-nav {
-  margin-bottom: 0;
 }
 .creator-navigation-shell + .page-shell {
   padding-top: 30px;

@@ -12,6 +12,7 @@ import {
 } from "@/lib/client/creator-playlist-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
+import { StudioHeader } from "./StudioHeader";
 import { PlaylistStatus } from "./PlaylistStatus";
 export function PlaylistDashboard({
   initial,
@@ -125,32 +126,19 @@ export function PlaylistDashboard({
     );
   return (
     <>
-      <div className="creator-dashboard-intro">
-        <div>
-          <span className="eyebrow">YOUR EDITORIAL DESK</span>
-          <h2>Build a sequence of decisions.</h2>
-          <p>
-            Choose your published scenarios, arrange their order, then review
-            and publish a collection.
-          </p>
-        </div>
-        <div className="creator-save-actions">
-          <Link href="/creator/videos" className="button button-secondary">
-            Your videos
-          </Link>
-          <button
-            className="button button-primary"
-            disabled={creating}
-            onClick={() => void createDraft()}
-          >
-            {creating
-              ? "Creating…"
-              : createError
-                ? "Retry creating draft"
-                : "New playlist →"}
-          </button>
-        </div>
-      </div>
+      <StudioHeader active="Playlists">
+        <button
+          className="primary-action"
+          disabled={creating}
+          onClick={() => void createDraft()}
+        >
+          {creating
+            ? "Creating…"
+            : createError
+              ? "Retry creating draft"
+              : "New playlist →"}
+        </button>
+      </StudioHeader>
       {createError && (
         <p role="alert" className="field-error">
           We couldn’t confirm draft creation. Retry to recover the same draft.

@@ -86,6 +86,43 @@ describe("public launch HTTP surface", () => {
     }
   }, 60_000);
 
+  it("keeps Videos discoverable while pausing upload controls on an upload-capable site", async () => {
+    const origin = appOrigin();
+    const creator = await createVerifiedCreator();
+    const browser = await launchChrome();
+    try {
+      const { jar } = await loginBrowser(creator);
+      const page = await browser.newPage({ baseURL: origin });
+      await restrictToApp(page.context(), origin);
+      await page
+        .context()
+        .addCookies(
+          [...jar].map(([name, value]) => ({ name, value, url: origin })),
+        );
+      const main = page.getByRole("main");
+      const videos = main.getByRole("link", { name: "Videos", exact: true });
+      for (const path of ["/creator", "/creator/playlists"]) {
+        await page.goto(path);
+        await videos.click();
+        await page.waitForURL("**/creator/videos");
+        await main.getByRole("heading", { name: "Coming soon" }).waitFor();
+        expect(await videos.getAttribute("aria-current")).toBe("page");
+        expect(await main.innerText()).toContain("YouTube");
+        expect(await main.locator("button, input").count()).toBe(0);
+      }
+      await main.getByRole("link", { name: "Scenarios", exact: true }).click();
+      await main.getByRole("button", { name: /New scenario/ }).click();
+      await main.getByLabel("YouTube URL").waitFor();
+      expect(await main.locator('input[type="file"], select').count()).toBe(0);
+      expect(
+        await main.getByRole("link", { name: /upload|videos/i }).count(),
+      ).toBe(0);
+    } finally {
+      await browser.close();
+      await cleanupTestUsers([creator]);
+    }
+  }, 60_000);
+
   it("enforces YouTube-only UI and API admission before transport, then restores local uploads", async () => {
     const creator = await createVerifiedCreator();
     const browser = await loginBrowser(creator);
@@ -111,11 +148,14 @@ describe("public launch HTTP surface", () => {
       }
       expect(page.status).toBe(200);
       const document = parseHtml(await page.text());
-      expect(document.querySelector("h1")?.textContent).toBe(
-        "Create with a YouTube recording.",
+      expect(document.querySelector("main h2")?.textContent).toBe(
+        "Coming soon",
       );
       expect(document.querySelector('input[type="file"]')).toBeNull();
-      expect(document.querySelector('a[href="/creator/videos"]')).toBeNull();
+      expect(
+        document.querySelector('a[href="/creator/videos"][aria-current="page"]')
+          ?.textContent,
+      ).toBe("Videos");
     } finally {
       moderationSql(
         "update private.deployment_settings set source_mode='youtube-and-upload' where singleton;",

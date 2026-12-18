@@ -254,7 +254,7 @@ export function NewScenario({
 
   const header = (
     <div className="creator-dashboard-intro">
-      <h2>New scenario</h2>
+      <h1>New scenario</h1>
       <button
         type="button"
         className="text-button"

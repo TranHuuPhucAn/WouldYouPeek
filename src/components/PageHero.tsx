@@ -9,16 +9,18 @@ const enteredPages = new Set<string>();
 export function HeroHeader({
   className,
   children,
+  entranceKey,
 }: {
   className: string;
   children: ReactNode;
+  entranceKey?: string;
 }) {
   const header = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    const path = window.location.pathname;
+    const path = entranceKey ?? window.location.pathname;
     header.current?.toggleAttribute("data-returning", enteredPages.has(path));
     enteredPages.add(path);
-  }, []);
+  }, [entranceKey]);
 
   return (
     <header ref={header} className={`product-hero ${className}`}>
@@ -30,12 +32,14 @@ export function HeroHeader({
 export function PageHero({
   title,
   description,
+  entranceKey,
 }: {
   title: string;
   description: string;
+  entranceKey?: string;
 }) {
   return (
-    <HeroHeader className={styles.hero}>
+    <HeroHeader className={styles.hero} entranceKey={entranceKey}>
       <h1>
         {title}
         <span aria-hidden="true">.</span>

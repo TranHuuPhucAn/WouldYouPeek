@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { NewScenario } from "./NewScenario";
 import type { CreatorFilter, CreatorListResponse } from "@/contracts/creator";
-import type { DeploymentCapabilities } from "@/contracts/deployment";
+import { StudioHeader } from "./StudioHeader";
 import { listCreatorScenarios } from "@/lib/client/creator-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
@@ -11,11 +11,9 @@ import { CreatorStatus } from "./CreatorStatus";
 export function CreatorDashboard({
   initial,
   creatorId,
-  capabilities = { sourceMode: "youtube-only" },
 }: {
   initial: CreatorListResponse;
   creatorId?: string;
-  capabilities?: DeploymentCapabilities;
 }) {
   const [list, setList] = useState(initial),
     [filter, setFilter] = useState<CreatorFilter>("all");
@@ -105,29 +103,11 @@ export function CreatorDashboard({
     );
   return (
     <>
-      <div className="creator-dashboard-intro">
-        <div>
-          <span className="eyebrow">YOUR EDITORIAL DESK</span>
-          <h2>Turn a moment into perspective.</h2>
-          <p>
-            Build a draft, test every choice, then publish your reviewed
-            scenario.
-          </p>
-        </div>
-        <div className="creator-save-actions">
-          {capabilities.sourceMode === "youtube-and-upload" && (
-            <Link href="/creator/videos" className="button button-secondary">
-              Your videos
-            </Link>
-          )}
-          <button
-            className="button button-primary"
-            onClick={() => setCreating(true)}
-          >
-            New scenario →
-          </button>
-        </div>
-      </div>
+      <StudioHeader active={creatorId ? "Scenarios" : undefined}>
+        <button className="primary-action" onClick={() => setCreating(true)}>
+          New scenario →
+        </button>
+      </StudioHeader>
       <div
         className="creator-filter"
         role="group"

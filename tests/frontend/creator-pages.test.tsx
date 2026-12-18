@@ -38,9 +38,6 @@ vi.mock("@/server/auth/guards", () => ({
   getCurrentAccount: vi.fn(),
 }));
 vi.mock("@/server/video/service", () => ({ listVideos: vi.fn() }));
-vi.mock("@/components/creator/VideoLibrary", () => ({
-  VideoLibrary: () => <div>Private owner recordings</div>,
-}));
 vi.mock("@/server/creator/service", () => ({
   listOwnedScenarios: vi.fn(),
   findOwnedScenario: vi.fn(),
@@ -187,30 +184,27 @@ describe("server page authorization and safe load boundaries", () => {
 });
 
 describe("private creator recording page", () => {
-  it("loads the video library after creator authorization", async () => {
-    render(await CreatorVideosPage());
-    expect(screen.getByText("Private owner recordings")).toBeInTheDocument();
-    expect(listVideos).toHaveBeenCalledOnce();
-  });
+  it.each(["youtube-only", "youtube-and-upload"] as const)(
+    "shows the Videos placeholder without loading private recordings in %s mode",
+    async (sourceMode) => {
+      vi.mocked(getDeploymentCapabilities).mockResolvedValue({ sourceMode });
+      render(await CreatorVideosPage());
+      expect(
+        screen.getByRole("heading", { name: "Coming soon" }),
+      ).toBeVisible();
+      expect(screen.getByText(/YouTube/)).toBeVisible();
+      expect(
+        screen.getByRole("link", { name: "Videos", current: "page" }),
+      ).toHaveAttribute("href", "/creator/videos");
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      expect(listVideos).not.toHaveBeenCalled();
+    },
+  );
   it("does not fetch recordings for learners", async () => {
     vi.mocked(requireVerifiedUser).mockResolvedValue(viewer);
     await expect(CreatorVideosPage()).rejects.toThrow();
     expect(listVideos).not.toHaveBeenCalled();
   });
-});
-
-it("provides a hosted direct-link recovery without fetching uploaded videos", async () => {
-  vi.mocked(getDeploymentCapabilities).mockResolvedValue({
-    sourceMode: "youtube-only",
-  });
-  render(await CreatorVideosPage());
-  expect(
-    screen.getByRole("heading", { name: "Create with a YouTube recording." }),
-  ).toBeVisible();
-  expect(
-    screen.getByRole("link", { name: "Your scenarios →" }),
-  ).toHaveAttribute("href", "/creator");
-  expect(listVideos).not.toHaveBeenCalled();
 });
 
 it("does not request a review preview for an uploaded draft on a YouTube-only site", async () => {
