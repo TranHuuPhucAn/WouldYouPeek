@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { HomeScenarioCard, HomeSection } from "@/contracts/home";
 import feature from "./featured.module.css";
-import styles from "./home.module.css";
+import { CollectionArrow } from "./CollectionArrow";
+import styles from "./collections.module.css";
 
 export function HomeHero({
   featured,
@@ -60,17 +61,13 @@ export function HomeHero({
           aria-label={`Explore moment: ${moment.title}`}
         >
           Explore moment
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M4 12h16m-7-7 7 7-7 7" />
-          </svg>
+          <CollectionArrow />
         </Link>
       </div>
       <Link className={feature.card} href={href} prefetch={false}>
         <span className={feature.row}>
           <span className={feature.label}>{moment.topic}</span>
-          <svg aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M5 19 19 5M6 5h13v13" />
-          </svg>
+          <CollectionArrow diagonal />
         </span>
         <strong>{moment.editorialPrompt ?? moment.title}</strong>
         <small>{homeAnalysisLabel(moment)}</small>
@@ -81,25 +78,28 @@ export function HomeHero({
 
 export function HomeMomentCard({ moment }: { moment: HomeScenarioCard }) {
   return (
-    <article className={styles.momentCard}>
-      <div className={styles.momentBody}>
-        <p className={styles.topic}>{moment.topic}</p>
+    <article className={`${styles.card} ${styles.moment}`}>
+      <div className={styles.topic}>
+        <p className={feature.label}>{moment.topic}</p>
+        <CollectionArrow diagonal />
+      </div>
+      <div>
         <h3>
           <Link href={`/library/${moment.id}`} prefetch={false}>
             {moment.title}
           </Link>
         </h3>
-        <p className={styles.metadata}>{momentMetadata(moment)}</p>
+        <p className={feature.metadata}>{momentMetadata(moment)}</p>
       </div>
       <div className={styles.momentFooter}>
-        <p className={styles.attribution}>{homeAnalysisLabel(moment)}</p>
+        <small>{homeAnalysisLabel(moment)}</small>
         <Link
           href={`/library/${moment.id}`}
           prefetch={false}
-          className={styles.textLink}
+          className={styles.link}
           aria-label={`Explore moment: ${moment.title}`}
         >
-          Explore moment <span aria-hidden="true">↗</span>
+          Explore <CollectionArrow />
         </Link>
       </div>
     </article>
