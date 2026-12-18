@@ -247,13 +247,22 @@ function TutorialVisit({
             ? action.current
             : stage.current
           )?.scrollIntoView?.({ block: "center", behavior });
-        } else if (
-          stop === "confirm" &&
-          action.current &&
-          action.current.getBoundingClientRect().bottom - bounds.top >
-            window.innerHeight - 90
-        ) {
-          action.current.scrollIntoView?.({ block: "end", behavior });
+        } else if (deciding && replay.current) {
+          // Stack the decision below Replay. On very short screens keep Lock
+          // reachable even if the full decision no longer fits at once.
+          const lock = stop === "confirm" && action.current;
+          // Reserve the scroll margins above Replay and below Lock.
+          const available = window.innerHeight - 36 - 18;
+          if (
+            lock &&
+            lock.getBoundingClientRect().bottom -
+              replay.current.getBoundingClientRect().top >
+              available
+          ) {
+            lock.scrollIntoView?.({ block: "end", behavior });
+          } else {
+            replay.current.scrollIntoView?.({ block: "start", behavior });
+          }
         } else {
           guide.scrollIntoView?.({ block: "start", behavior });
         }
@@ -423,6 +432,7 @@ function TutorialVisit({
             <div
               className={styles.playback}
               data-stop={stop}
+              data-deciding={deciding || undefined}
               data-guided-panel={deciding || results || undefined}
             >
               <ScenarioStage

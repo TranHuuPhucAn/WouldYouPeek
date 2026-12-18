@@ -178,8 +178,7 @@
 .playback[data-stop="continue"] :global(.results-panel button:focus-visible) {
   outline: 3px solid var(--mint);
 }
-.playback:is([data-stop="choose"], [data-stop="confirm"])
-  :global(.scenario-player-actions button:first-child) {
+.playback[data-deciding] :global(.scenario-player-actions button:first-child) {
   z-index: 3;
   outline: 1px solid var(--mint);
   border-radius: 8px;
@@ -197,6 +196,19 @@
 .playback :global(.scenario-player-actions button:focus-visible) {
   outline: 3px solid var(--mint);
   outline-offset: 3px;
+}
+/* Keep the two touch targets on opposite sides of the narrow playback bar. */
+@container (width < 900px) {
+  .playback[data-deciding] .exit {
+    left: 16px;
+    right: auto;
+  }
+  .playback[data-deciding] :global(.scenario-player-actions) {
+    align-items: end;
+  }
+  .playback[data-deciding] :global(.scenario-player-actions button) {
+    scroll-margin-top: 36px;
+  }
 }
 @media (min-width: 900px) {
   @container (width > 44rem) {
