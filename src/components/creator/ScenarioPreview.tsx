@@ -81,18 +81,12 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
     dispatch({ type: "MEDIA", media });
     viewPlayback();
   }
-  function viewPlayback() {
+  function viewPlayback(behavior: ScrollBehavior = "auto") {
     playbackStage.current?.focus({ preventScroll: true });
-    playbackStage.current?.scrollIntoView?.({ block: "start" });
+    playbackStage.current?.scrollIntoView?.({ block: "start", behavior });
   }
   useEffect(() => {
-    if (state.attempt > 0) {
-      playbackStage.current?.focus({ preventScroll: true });
-      playbackStage.current?.scrollIntoView?.({
-        block: "start",
-        behavior: "instant",
-      });
-    }
+    if (state.attempt > 0) viewPlayback("instant");
   }, [state.attempt]);
   function replaySetup() {
     presentation.restartPlayback();

@@ -88,15 +88,19 @@ describe("saved owner preview", () => {
     fireEvent.click(
       within(player).getByRole("button", { name: "Replay continuation" }),
     );
-    expect(results).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Finish continuation" }),
     );
     const proceed = within(player).getByRole("button", { name: "Continue" });
     expect(proceed).toBeEnabled();
     fireEvent.click(proceed);
-    expect(proceed).toBeInTheDocument();
-    expect(proceed).toBeDisabled();
+    expect(
+      within(screen.getByRole("region", { name: "Results" })).getByRole(
+        "button",
+        { name: "Continue" },
+      ),
+    ).toBeDisabled();
     expect(screen.queryByRole("region", { name: "The situation" })).toBeNull();
     const debrief = screen.getByRole("region", { name: "Answer feedback" });
     expect(within(debrief).getByRole("heading", { level: 2 })).toHaveFocus();
@@ -168,7 +172,7 @@ describe("saved owner preview", () => {
     expect(
       screen.queryByText(/Same choice as the pro/),
     ).not.toBeInTheDocument();
-    expect(firstResults).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Reach Decision Point" }),
     );
