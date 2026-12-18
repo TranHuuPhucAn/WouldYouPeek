@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { chromium } from "playwright-core";
 import { appOrigin } from "./helpers/browser";
 import { api, loginBrowser } from "./helpers/browser";
 import { createVerifiedCreator } from "../integration/helpers/creator-scenarios";
@@ -7,6 +8,60 @@ import { moderationSql } from "../integration/helpers/moderation";
 import { parseHtml } from "./helpers/html.mjs";
 
 describe("public launch HTTP surface", () => {
+  it("serves Inter locally and keeps navigation reachable with enlarged text on Home and Help", async () => {
+    const origin = appOrigin();
+    const browser = await chromium.launch({
+      channel: "chrome",
+      executablePath: process.env.WYP_CHROME_PATH,
+    });
+    try {
+      const page = await browser.newPage({
+        baseURL: origin,
+        reducedMotion: "reduce",
+      });
+      await page.route("**/*", (route) =>
+        new URL(route.request().url()).origin === origin
+          ? route.continue()
+          : route.abort(),
+      );
+      for (const path of ["/", "/help"]) {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.goto(path);
+        const heading = page.getByRole("heading", { level: 1 });
+        const typography = await heading.evaluate(async (node) => {
+          await document.fonts.ready;
+          const style = getComputedStyle(node);
+          return {
+            family: style.fontFamily,
+            weight: style.fontWeight,
+            loaded: [...document.fonts].some(
+              (font) =>
+                font.family.includes("Inter Variable") &&
+                font.status === "loaded",
+            ),
+          };
+        });
+        expect(typography.family).toContain("Inter Variable");
+        expect(typography.weight).toBe("550");
+        expect(typography.loaded).toBe(true);
+        await page.setViewportSize({ width: 320, height: 700 });
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        await page.getByRole("button", { name: "Menu" }).click();
+        await page
+          .getByRole("link", { name: "Library", exact: true })
+          .waitFor();
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(320);
+        await page.keyboard.press("Escape");
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
   it("enforces YouTube-only UI and API admission before transport, then restores local uploads", async () => {
     const creator = await createVerifiedCreator();
     const browser = await loginBrowser(creator);

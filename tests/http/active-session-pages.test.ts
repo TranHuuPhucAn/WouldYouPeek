@@ -100,7 +100,22 @@ it("continues the most recently played Active Session at its saved position", as
     const olderRow = page.getByRole("article").filter({ hasText: older.title });
     await page.goto("/");
     expect(await resume.getAttribute("href")).toBe(`/play/${newer.id}`);
-    await page.getByRole("link", { name: "History", exact: true }).click();
+    await page
+      .getByRole("contentinfo")
+      .getByRole("link", { name: "Help" })
+      .click();
+    await page
+      .getByRole("button", { name: "Getting started", expanded: true })
+      .waitFor();
+    await page
+      .getByRole("link", { name: "Link to Sessions and History" })
+      .click();
+    await page.waitForURL("**/help#sessions-and-history");
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Sessions and History", expanded: true })
+      .waitFor();
+    await page.getByRole("link", { name: "Open History" }).click();
     await olderRow.getByRole("button", { name: /Replay scenario/ }).waitFor();
     // An answered Scenario is completed in History while Play still permits finishing final review.
     const [visitSaved] = await Promise.all([

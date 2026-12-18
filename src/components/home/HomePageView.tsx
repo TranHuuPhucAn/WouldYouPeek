@@ -26,7 +26,7 @@ export function HomePageView({
   viewer: HomeViewer;
 }) {
   return (
-    <main className={styles.home}>
+    <main className={`product ${styles.home}`}>
       <header className={styles.intro}>
         <h1>
           Pro level situation. <br />
@@ -38,7 +38,7 @@ export function HomePageView({
           behind each choice.
         </p>
         <div className={styles.actions}>
-          <Link href="/tutorial" prefetch={false} className={styles.start}>
+          <Link href="/tutorial" prefetch={false} className="primary-action">
             <svg width="16" height="18" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="M6 4 20 12 6 20z"

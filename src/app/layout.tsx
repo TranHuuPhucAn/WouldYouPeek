@@ -6,7 +6,9 @@ import { SiteHeader } from "@/components/navigation/SiteHeader";
 import { AuthStateSync } from "@/components/auth/AuthStateSync";
 import { SiteFooter } from "@/components/SiteFooter";
 import { getSiteMetadata } from "@/server/metadata";
+import "@fontsource-variable/inter";
 import "./globals.css";
+import "./product.css";
 export const generateMetadata = getSiteMetadata;
 export default async function RootLayout({
   children,

@@ -1,5 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import HelpPage from "@/app/help/page";
 import PrivacyPage from "@/app/privacy/page";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -7,6 +8,8 @@ import { HomePageView } from "@/components/home/HomePageView";
 import { homeData } from "./home-fixtures";
 import ConfirmEmailPage from "@/app/auth/confirm-email/page";
 import { verifyEmailToken } from "@/server/auth/service";
+import { getCurrentAccount } from "@/server/auth/guards";
+import { viewer } from "./session-fixtures";
 
 const config = vi.hoisted(() => ({
   appOrigin: "https://would-you-peek.example",
@@ -18,9 +21,15 @@ const navigation = vi.hoisted(() => ({ pathname: "/help" }));
 vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
 vi.mock("@/server/config", () => ({ getServerAppConfig: () => config }));
 vi.mock("@/server/auth/service", () => ({ verifyEmailToken: vi.fn() }));
+vi.mock("@/server/auth/guards", () => ({ getCurrentAccount: vi.fn() }));
 vi.mock("@/app/(auth)/actions", () => ({ confirmEmailAction: vi.fn() }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 beforeEach(() => {
+  vi.mocked(getCurrentAccount).mockResolvedValue(null);
   navigation.pathname = "/help";
+  window.history.replaceState(null, "", "/help");
   config.releaseEnvironment = "production";
   config.supportEmail = "support@example.test";
 });
@@ -50,32 +59,116 @@ it("closes Home with a single brand, closing line and set of information links",
   }
 });
 
-it("offers guest help, a real configured contact and footer destinations", () => {
+it("keeps linked Help topics open while another topic is opened by keyboard", async () => {
+  const user = userEvent.setup();
+  render(await HelpPage());
+  const first = screen.getByRole("button", {
+    name: "Getting started",
+    expanded: true,
+  });
+  for (const name of [
+    "Sessions and History",
+    "Creating Scenarios",
+    "Creating Playlists",
+    "Account and sign-in",
+    "Playback and reporting",
+  ]) {
+    expect(screen.getByRole("button", { name, expanded: false })).toBeVisible();
+    expect(screen.getByRole("link", { name: `Link to ${name}` })).toBeVisible();
+  }
+  await user.click(
+    screen.getByRole("link", { name: "Link to Sessions and History" }),
+  );
+  const sessions = await screen.findByRole("button", {
+    name: "Sessions and History",
+    expanded: true,
+  });
+  await waitFor(() => expect(sessions).toHaveFocus());
+  const scenarios = screen.getByRole("button", { name: "Creating Scenarios" });
+  scenarios.focus();
+  await user.keyboard("{Enter}");
+  expect(scenarios).toHaveAttribute("aria-expanded", "true");
+  expect(first).toHaveAttribute("aria-expanded", "true");
+  expect(sessions).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText(/50 unfinished sessions/)).toBeVisible();
+});
+
+it("offers guest help, a real configured contact and footer destinations", async () => {
   render(
     <>
-      <HelpPage />
+      {await HelpPage()}
       <SiteFooter />
     </>,
   );
-  expect(
-    screen.getByRole("heading", { name: "A little context helps." }),
-  ).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Help" })).toBeVisible();
   expect(
     screen.getByRole("link", { name: "support@example.test" }),
   ).toHaveAttribute("href", "mailto:support@example.test");
   expect(
     screen.getByRole("navigation", { name: "Help and information" }),
   ).toBeVisible();
-  expect(screen.getByRole("contentinfo")).toHaveTextContent(
-    "Would You Peek? · Make the call.",
-  );
+  expect(
+    within(screen.getByRole("contentinfo")).getByRole("link", {
+      name: "Would You Peek?",
+    }),
+  ).toHaveAttribute("href", "/");
   expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute(
     "href",
     "/privacy",
   );
   expect(
-    screen.queryByText(/local installation can also support/),
-  ).not.toBeInTheDocument();
+    screen.getByRole("link", { name: "Start the Tutorial" }),
+  ).toHaveAttribute("href", "/tutorial");
+  await userEvent.click(
+    screen.getByRole("button", { name: "Creating Scenarios" }),
+  );
+  expect(screen.getByText(/uploads are unavailable/i)).toHaveTextContent(
+    "YouTube",
+  );
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/sign-in?returnTo=%2Faccount",
+  );
+});
+
+it.each([
+  ["learner", "Account settings", "/account"],
+  ["creator", "Open Creator Studio", "/creator"],
+] as const)(
+  "offers reachable next steps to a verified %s",
+  async (role, action, href) => {
+    vi.mocked(getCurrentAccount).mockResolvedValue({ ...viewer, role });
+    render(await HelpPage());
+    await userEvent.click(
+      screen.getByRole("button", { name: "Sessions and History" }),
+    );
+    expect(screen.getByRole("link", { name: "Open History" })).toHaveAttribute(
+      "href",
+      "/history",
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Creating Scenarios" }),
+    );
+    expect(screen.getByRole("link", { name: action })).toHaveAttribute(
+      "href",
+      href,
+    );
+  },
+);
+
+it("sends an unverified account to verification before saved practice or creation", async () => {
+  vi.mocked(getCurrentAccount).mockResolvedValue({
+    ...viewer,
+    emailVerified: false,
+  });
+  render(await HelpPage());
+  await userEvent.click(
+    screen.getByRole("button", { name: "Sessions and History" }),
+  );
+  expect(
+    screen.getByRole("link", { name: "Verify your email" }),
+  ).toHaveAttribute("href", "/check-email?returnTo=%2Fhistory");
+  expect(screen.queryByRole("link", { name: "Open History" })).toBeNull();
 });
 
 it("describes actual public/private data and support without promising deletion automation", () => {
@@ -90,12 +183,42 @@ it("describes actual public/private data and support without promising deletion 
   ).toHaveAttribute("href", "/help");
 });
 
-it("does not invent a support address for a local installation", () => {
+it("describes local recordings without inventing a support address", async () => {
   config.releaseEnvironment = "local";
   config.supportEmail = null;
-  render(<HelpPage />);
+  render(await HelpPage());
+  await userEvent.click(
+    screen.getByRole("button", { name: "Creating Scenarios" }),
+  );
+  expect(screen.getByText(/uploaded recordings/i)).toHaveTextContent("YouTube");
   expect(screen.getByText(/no support email configured/)).toBeVisible();
   expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+});
+
+it("keeps Help usable in the sample workspace without a backend", async () => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "sample");
+  vi.mocked(getCurrentAccount).mockRejectedValue(new Error("Disconnected"));
+  render(await HelpPage());
+  for (const button of screen.getAllByRole("button", { expanded: false })) {
+    await userEvent.click(button);
+  }
+  expect(screen.getByText(/saved only in this browser/i)).toBeVisible();
+  expect(screen.getByText(/Playlists are unavailable/i)).toBeVisible();
+  expect(screen.getByText(/uploads are unavailable/i)).toHaveTextContent(
+    "YouTube",
+  );
+  expect(
+    screen.queryByText(/report a problem|local installation|support@example/i),
+  ).toBeNull();
+  expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+  for (const [name, href] of [
+    ["Open History", "/history"],
+    ["Open Creator Studio", "/creator"],
+    ["Account settings", "/account"],
+  ]) {
+    expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+  }
 });
 
 it("renders a valid confirmation link without consuming the token", async () => {

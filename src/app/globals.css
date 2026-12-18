@@ -107,10 +107,10 @@ h2:focus {
   top: 0;
   z-index: 10;
   margin-inline: calc(-1 * var(--page-gutter));
-  background: #0c0e0ff2;
+  background: color-mix(in srgb, var(--bg) 95%, transparent);
   backdrop-filter: blur(18px);
-  color: #f7f7f5;
-  border-bottom: 1px solid #ffffff12;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
   transition: transform 200ms ease, margin-bottom 200ms ease;
 }
 .site-header-inner {
@@ -120,7 +120,9 @@ h2:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  overflow-wrap: anywhere;
 }
 .site-header[data-hidden]:not(:focus-within) {
   transform: translateY(-100%);
@@ -136,9 +138,10 @@ h2:focus {
 .brand {
   display: flex;
   align-items: center;
+  min-height: 44px;
   gap: 10px;
   font-weight: 750;
-  font-size: 18px;
+  font-size: 1.125rem;
   letter-spacing: -0.75px;
 }
 .site-nav,
@@ -148,18 +151,27 @@ h2:focus {
   align-items: center;
 }
 .site-nav {
+  flex: 1;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 23px;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
+}
+.site-header a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  transition: color var(--control-time), background-color var(--control-time);
 }
 .nav-panel {
   display: contents;
 }
 .nav-primary {
-  position: absolute;
-  left: 50%;
-  translate: -50%;
-  color: #acb0b1;
+  order: -1;
+  margin-inline: auto;
+  flex-wrap: wrap;
+  color: var(--muted);
   gap: 32px;
 }
 .nav-accent {
@@ -167,21 +179,28 @@ h2:focus {
   font-weight: 550;
   padding: 8px 15px;
   border: 1px solid #fff3;
-  border-radius: 10px;
+  border-radius: var(--button-radius);
+  background: var(--panel-raised);
 }
 .site-nav a[aria-current="page"] {
-  color: #f7f7f5;
+  color: var(--text);
   text-decoration: underline;
   text-decoration-color: var(--coral);
   text-underline-offset: 6px;
 }
-.site-nav a:hover {
+.site-header a:hover, .nav-trigger:hover {
   color: var(--coral);
+}
+.nav-accent:hover {
+  background: var(--interactive);
+}
+.site-header a:active, .nav-trigger:active {
+  color: var(--accent-pressed);
 }
 .nav-trigger {
   display: none;
 }
-@media (max-width: 1000px) {
+@media (max-width: 64em) {
   .site-header-inner {
     width: 92%;
   }
@@ -190,13 +209,17 @@ h2:focus {
     gap: 18px;
   }
 }
-@media (max-width: 800px) {
+@media (max-width: 54em) {
   .site-header-inner {
     width: 90%;
     min-height: 63px;
+    column-gap: 8px;
   }
   .site-nav {
     gap: 14px;
+    flex: none;
+    margin-left: auto;
+    max-width: 100%;
   }
   .site-nav > a {
     padding-block: 12px;
@@ -204,7 +227,7 @@ h2:focus {
   .nav-trigger {
     display: grid;
     place-items: center;
-    width: 36px;
+    width: 44px;
     height: 44px;
   }
   .nav-panel {
@@ -215,14 +238,15 @@ h2:focus {
     position: absolute;
     top: 100%;
     inset-inline: 0;
-    background: #0c0e0f;
+    background: var(--panel-raised);
     padding: 12px 5% 24px;
     border-bottom: 1px solid var(--line);
     max-height: calc(100dvh - var(--header-height, 64px));
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding: 10px;
-    font-size: 17px;
+    font-size: 1.0625rem;
+    animation: menu-open 180ms ease-out;
   }
   .nav-primary {
     display: contents;
@@ -236,10 +260,13 @@ h2:focus {
     border: 0;
   }
 }
+@keyframes menu-open {
+  from { opacity: 0; transform: translateY(-4px); }
+}
 @media (max-width: 480px) {
   .brand {
     gap: 7px;
-    font-size: 16px;
+    font-size: 1rem;
   }
   .brand svg {
     width: 25px;
@@ -248,7 +275,7 @@ h2:focus {
 }
 @media (max-width: 360px) {
   .brand {
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   .site-nav {
     gap: 6px;
@@ -3920,22 +3947,6 @@ select:focus-visible {
 .operator-media { margin-top: 1rem; }
 .creator-status.is-hidden { color: var(--amber); }
 
-.site-information-footer {
-  width: 100%;
-  margin: auto auto 0;
-  padding: 2rem 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem 2rem;
-  justify-content: space-between;
-  font-size: 0.875rem;
-}
-.site-information-footer nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.5rem;
-}
-.site-information-footer a,
 .information-page a {
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -3963,8 +3974,6 @@ select:focus-visible {
 .auth-challenge > div {
   max-width: 100%;
 }
-
-.site-information-footer a { display: inline-flex; align-items: center; min-height: 44px; }
 
 .page-shell.history-shell {
   max-width: 1472px;

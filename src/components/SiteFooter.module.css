@@ -1,48 +1,59 @@
-.home {
+.footer {
   margin-inline: calc(-1 * var(--page-gutter));
   padding: 26px max(var(--page-gutter), 50% - 600px + var(--page-gutter)) 92px;
-  border-top: 1px solid #282c2d;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  color: #acb0b1;
-  font-size: 13px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }
 
-.home nav,
-.home a {
+.footer nav,
+.footer a {
   display: flex;
   align-items: center;
   min-height: 44px;
+  max-width: 100%;
 }
 
-.home nav {
+.footer nav {
   flex-wrap: wrap;
   gap: 24px;
 }
 
 .brand {
   gap: 10px;
-  color: #f7f7f5;
-  font-size: 16px;
+  color: var(--text);
+  font-size: 1rem;
   font-weight: 750;
   letter-spacing: -0.75px;
 }
 
-.home a:hover {
+.footer a {
+  transition: color var(--control-time);
+}
+
+.footer a:hover {
   color: var(--coral);
 }
 
+.footer a:active {
+  color: var(--accent-pressed);
+}
+
 @media (max-width: 800px) {
-  .home span {
+  .footer span {
     display: none;
   }
 }
 
 @media (max-width: 640px) {
-  .home {
+  .footer {
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;

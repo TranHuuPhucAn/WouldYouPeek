@@ -1,0 +1,114 @@
+/* Opt in at page and navigation boundaries so the player keeps its own theme. */
+.product {
+  --bg: #0c0e0f;
+  --panel: #151819;
+  --panel-raised: #1c2021;
+  --interactive: #222728;
+  --line: #282c2d;
+  --text: #f7f7f5;
+  --muted: #acb0b1;
+  --accent-hover: #ff9784;
+  --accent-pressed: #ffac9c;
+  --focus: var(--coral);
+  --heading-weight: 550;
+  --hero-size: clamp(4rem, 5.28vw, 4.75rem);
+  --card-radius: 18px;
+  --button-radius: 12px;
+  --control-gap: 12px;
+  --panel-padding: 28px;
+  --control-time: 150ms;
+  --hover-time: 200ms;
+  --hero-time: 500ms;
+  --font-sans: "Inter Variable", Arial, sans-serif;
+  font-family: var(--font-sans);
+}
+
+body:has(main.product) {
+  background: #0c0e0f;
+}
+
+main.product {
+  color: var(--text);
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.product :is(button, a):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.product :is(.primary-action, .secondary-action) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 44px;
+  border-radius: var(--button-radius);
+  padding: 14px 22px;
+  font-size: 0.9375rem;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  transition:
+    color var(--control-time),
+    background-color var(--control-time),
+    transform var(--control-time);
+}
+.product :is(.primary-action, .secondary-action) svg {
+  flex: none;
+}
+.product .primary-action {
+  background-color: var(--coral);
+  color: var(--coral-dark);
+  box-shadow: inset 0 1px 0 #ffffff45;
+}
+.product .primary-action:hover {
+  background-color: var(--accent-hover);
+}
+.product .primary-action:active {
+  background-color: var(--accent-pressed);
+}
+.product .secondary-action {
+  background-color: var(--panel-raised);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px #ffffff38;
+}
+.product .secondary-action:hover {
+  background-color: var(--interactive);
+}
+.product .secondary-action:active {
+  background-color: var(--panel);
+}
+.product :is(.primary-action, .secondary-action):disabled {
+  background-color: var(--interactive);
+  color: var(--muted);
+  box-shadow: none;
+  transform: none;
+}
+.product [aria-busy="true"]:disabled {
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .product .primary-action:hover:not(:disabled, :active) {
+    transform: translateY(-2px);
+  }
+}
+
+@media (max-width: 800px) {
+  .product {
+    --hero-size: clamp(2.375rem, 10vw, 2.75rem);
+    --panel-padding: 20px;
+    --card-radius: 15px;
+  }
+}
+
+@media (max-width: 640px) {
+  .product :is(.primary-action, .secondary-action) {
+    font-size: 0.875rem;
+    padding-inline: 18px;
+  }
+}
