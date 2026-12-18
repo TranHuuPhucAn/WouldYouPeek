@@ -133,27 +133,15 @@ body:has(.home) {
   color: var(--coral);
 }
 
-.resume :global(.continue-session) {
-  margin: 0;
-  padding: 22px 28px;
-  border-color: #3d5548;
-  border-left: 3px solid var(--mint);
-  background: #19221e;
-}
-
-.resume :global(.continue-session) p,
-.resume :global(.continue-session) :global(.button) {
-  margin: 0;
-}
-
-.resume :global(.continue-session) :global(.eyebrow) {
-  color: var(--mint);
+.resume {
+  margin-top: 44px;
 }
 
 .notice {
   padding: 26px;
   background: var(--panel);
   border: 1px solid var(--line);
+  border-radius: 18px;
   color: var(--muted);
   line-height: 1.7;
   font-size: 14px;
@@ -248,12 +236,6 @@ body:has(.home) {
   }
   .creatorInvitation h2 {
     font-size: 32px;
-  }
-}
-
-@media (max-width: 520px) {
-  .resume :global(.continue-session) {
-    padding: 22px;
   }
 }
 

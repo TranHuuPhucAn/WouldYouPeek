@@ -79,24 +79,26 @@ function HomeResume({ resume }: { resume: HomeResumeState }) {
   if (resume.status === "guest" || resume.status === "unverified") return null;
   if (resume.status === "unavailable") {
     return (
-      <section className={styles.notice} aria-labelledby="home-resume-error">
-        <h2 id="home-resume-error">Your saved session couldn’t load.</h2>
-        <p>You can try again or check your session history.</p>
-        <div className={styles.noticeActions}>
-          <a href="/" className={styles.textLink}>
-            Retry saved session →
-          </a>
-          <Link href="/history" prefetch={false} className={styles.textLink}>
-            View History →
-          </Link>
-        </div>
-      </section>
+      <div className={styles.resume}>
+        <section className={styles.notice} aria-labelledby="home-resume-error">
+          <h2 id="home-resume-error">Your saved session couldn’t load.</h2>
+          <p>You can try again or check your session history.</p>
+          <div className={styles.noticeActions}>
+            <a href="/" className={styles.textLink}>
+              Retry saved session <span aria-hidden="true">→</span>
+            </a>
+            <Link href="/history" prefetch={false} className={styles.textLink}>
+              View History <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+        </section>
+      </div>
     );
   }
-  if (!resume.data) return null;
+  if (resume.data?.status !== "in_progress") return null;
   return (
     <div className={styles.resume}>
-      <ContinueSessionCard session={resume.data} prefetch={false} />
+      <ContinueSessionCard session={resume.data} variant="home" />
     </div>
   );
 }

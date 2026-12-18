@@ -5,22 +5,22 @@ import { sessionSummary } from "./session-fixtures";
 import { creatorId } from "./creator-fixtures";
 import { playlistSession } from "./playlist-fixtures";
 
-describe("Library saved-session entry", () => {
-  it("preserves frozen playlist credit and saved progress when Home disables prefetch", () => {
+describe("Saved-session entry", () => {
+  it("keeps a Playlist on final review resumable from Home with its original credit", () => {
     const saved = playlistSession();
     const session = {
       ...sessionSummary(),
       target: saved.target,
       title: saved.title,
       playlist: saved.playlist,
-      answeredCount: 2,
+      answeredCount: 3,
     };
-    render(<ContinueSessionCard session={session} prefetch={false} />);
+    render(<ContinueSessionCard session={session} variant="home" />);
     expect(screen.getByText(session.title)).toBeVisible();
     expect(screen.getByText("Playlist by Coach Example")).toBeVisible();
-    expect(screen.getByText("2 of 3 decisions saved.")).toBeVisible();
+    expect(screen.getByText("3 of 3 decisions saved.")).toBeVisible();
     expect(
-      screen.getByRole("link", { name: /Resume session/ }),
+      screen.getByRole("link", { name: "Resume session" }),
     ).toHaveAttribute("href", `/play/${session.id}`);
   });
   it("shows the owned legacy session and links to the same player without starting a new run", () => {

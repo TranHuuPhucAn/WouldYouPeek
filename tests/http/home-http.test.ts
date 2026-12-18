@@ -99,6 +99,7 @@ describe("Home through the production Next server and real account cookies", () 
     awaitingVerification: Browser;
   let aSession: SessionSnapshot,
     bSession: SessionSnapshot,
+    unverifiedSession: SessionSnapshot,
     gatedSession: SessionSnapshot;
   let firstScenario: CreatorScenarioSnapshot,
     secondScenario: CreatorScenarioSnapshot;
@@ -138,6 +139,13 @@ describe("Home through the production Next server and real account cookies", () 
     [a, b, empty, dbUnverified, awaitingVerification] = await Promise.all(
       users.map(loginBrowser),
     );
+    const beforeRevocation = await api<CreateSessionResponse>(
+      awaitingVerification,
+      "/api/sessions",
+      { requestId: randomUUID(), target: { kind: "demo" } },
+    );
+    expect(beforeRevocation.response.status).toBe(200);
+    unverifiedSession = beforeRevocation.data.session;
     // Retain a real signed-in cookie while exercising the Auth email verification gate.
     fixtureSql(
       `update auth.users set email_confirmed_at=null where id=${sqlLiteral(users[4].id)};`,
@@ -313,11 +321,63 @@ describe("Home through the production Next server and real account cookies", () 
     expect(saved.data).toEqual(aSession);
   });
 
-  it("offers the Tutorial while a signed-in player awaits verification", async () => {
-    const home = await page(awaitingVerification);
-    expect(home).toContain("Verify your email");
-    expectTutorial(home);
+  it("selects the most recently played unfinished run, including a Playlist at final review", async () => {
+    const newer = await api<CreateSessionResponse>(a, "/api/sessions", {
+      requestId: randomUUID(),
+      target: { kind: "scenario", scenarioId: "bind-clove-utility-window" },
+    });
+    expect(newer.response.status).toBe(200);
+    const newerPath = `/play/${newer.data.session.id}`;
+    const first = await page(a);
+    expect(first).toContain(newerPath);
+    expect(first).not.toContain(aSession.id);
+
+    const advanced = await api<SessionMutationResponse>(
+      a,
+      `/api/sessions/${aSession.id}/advance`,
+      {
+        requestId: randomUUID(),
+        expectedRevision: aSession.revision,
+        fromItemId: aSession.items[0].id,
+      },
+    );
+    expect(advanced.response.status).toBe(200);
+    const last = advanced.data.session.items[1];
+    const answered = await api<SessionMutationResponse>(
+      a,
+      `/api/sessions/${aSession.id}/items/${last.id}/answer`,
+      {
+        requestId: randomUUID(),
+        expectedRevision: advanced.data.session.revision,
+        optionId: last.challenge.options[0].id,
+      },
+    );
+    expect(answered.data.session).toMatchObject({
+      phase: "review",
+      status: "in_progress",
+      currentIndex: 1,
+    });
+    const finalReview = await page(a);
+    expect(finalReview).toContain(`/play/${aSession.id}`);
+    expect(finalReview).not.toContain(newerPath);
   });
+
+  it.each([false, true])(
+    "offers the Tutorial without saved progress while awaiting verification (RSC=%s)",
+    async (rsc) => {
+      const home = await page(awaitingVerification, rsc);
+      expect(home).toContain("Verify your email");
+      expectTutorial(home);
+      expect(home).not.toContain("Resume session");
+      for (const session of [
+        unverifiedSession,
+        aSession,
+        bSession,
+        gatedSession,
+      ])
+        expect(home).not.toContain(session.id);
+    },
+  );
 
   it("keeps the Tutorial available through previews, starting and completing practice", async () => {
     expectTutorial(await page(empty));

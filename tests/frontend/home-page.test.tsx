@@ -208,6 +208,7 @@ describe("Home account states and saved practice", () => {
         />,
       );
       const saved = screen.getByRole("region", { name: "Saved session" });
+      expect(within(saved).getByText("Continue your session")).toBeVisible();
       expect(
         within(saved).getByRole("heading", { level: 2, name: session.title }),
       ).toBeVisible();
@@ -217,7 +218,7 @@ describe("Home account states and saved practice", () => {
         ),
       ).toBeVisible();
       expect(
-        within(saved).getByRole("link", { name: /Resume session/ }),
+        within(saved).getByRole("link", { name: "Resume session" }),
       ).toHaveAttribute("href", `/play/${session.id}`);
       const preview = screen.getByRole("link", {
         name: "Start the tutorial with TenZ on Bind",
@@ -250,18 +251,21 @@ describe("Home account states and saved practice", () => {
         viewer={homeViewer()}
       />,
     );
+    const recovery = screen.getByRole("region", {
+      name: "Your saved session couldn’t load.",
+    });
     expect(
-      screen.getByRole("heading", {
-        name: "Your saved session couldn’t load.",
-      }),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: /Retry saved session/ }),
+      within(recovery).getByRole("link", { name: "Retry saved session" }),
     ).toHaveAttribute("href", "/");
-    expect(screen.getByRole("link", { name: /View History/ })).toHaveAttribute(
-      "href",
-      "/history",
-    );
+    expect(
+      within(recovery).getByRole("link", { name: "View History" }),
+    ).toHaveAttribute("href", "/history");
+    for (const name of [
+      "Study a player",
+      "Playlists to study",
+      "Explore moments",
+    ])
+      expect(screen.getByRole("heading", { name })).toBeVisible();
     expect(
       screen.getByRole("link", {
         name: `Explore moment: ${homeScenario().title}`,
