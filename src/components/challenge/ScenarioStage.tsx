@@ -16,6 +16,8 @@ export function ScenarioStage({
   results,
   onReplay,
   replayDisabled = false,
+  onSkipToResults,
+  playbackBlocked,
   children,
 }: {
   stageRef: RefObject<HTMLDivElement | null>;
@@ -24,6 +26,8 @@ export function ScenarioStage({
   results?: ReactNode;
   onReplay: () => void;
   replayDisabled?: boolean;
+  onSkipToResults?: () => void;
+  playbackBlocked?: boolean;
   children: ReactNode;
 }) {
   const [fullscreen, setFullscreen] = useState(false);
@@ -154,11 +158,7 @@ export function ScenarioStage({
               <span role="tooltip">{replayLabel}</span>
             </button>
           )}
-          <button
-            type="button"
-            aria-label={label}
-            onClick={toggleFullscreen}
-          >
+          <button type="button" aria-label={label} onClick={toggleFullscreen}>
             <svg
               viewBox="0 0 24 24"
               width="22"
@@ -179,6 +179,22 @@ export function ScenarioStage({
             <span role="tooltip">{label}</span>
           </button>
         </div>
+        {onSkipToResults && !closing && (
+          <div className="scenario-skip">
+            {playbackBlocked && (
+              <span role="status">
+                Playback needs your permission to start.
+              </span>
+            )}
+            <button
+              className="button button-secondary"
+              type="button"
+              onClick={onSkipToResults}
+            >
+              Skip to results
+            </button>
+          </div>
+        )}
         {error && <p role="alert">{error}</p>}
         {(decision || results || closing) && (
           <div className="scenario-panel" inert={!!closing}>

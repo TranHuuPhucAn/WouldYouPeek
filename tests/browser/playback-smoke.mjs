@@ -835,6 +835,14 @@ export async function checkPlaybackSmoke(
         "findButton('" + play + "') && !findButton('" + play + "').disabled",
         "Setup ready",
       );
+      if (!preview) {
+        assert.equal(await evaluate(context), false);
+        assert(
+          await evaluate(
+            `findButton("Report a problem").closest("header") !== null`,
+          ),
+        );
+      }
       assert.equal(
         await evaluate("!!document.querySelector('input[type=radio]')"),
         false,
@@ -1168,7 +1176,7 @@ export async function checkPlaybackSmoke(
       await key("Enter", 13);
       await until("!findButton('Lock in your call')", "Replay started");
       await until(clearPicture, "Visible replay");
-      assert(await evaluate(context));
+      assert.equal(await evaluate(context), !!preview);
       assert(
         await evaluate("document.activeElement.matches('.recorded-stage')"),
         "Keyboard focus returns to the player during replay",
@@ -1266,7 +1274,20 @@ export async function checkPlaybackSmoke(
         await bounds(),
         lockInPage ? pageBounds : fullscreenBounds,
       );
-      if (exerciseCards) assert(await evaluate(context));
+      assert.equal(await evaluate(context), !!preview);
+      if (!preview) {
+        assert(
+          await evaluate(
+            `document.querySelector('[aria-label="Scenario playback"]').contains(findButton("Skip to results"))`,
+          ),
+        );
+        assert.equal(
+          await evaluate(
+            "document.body.innerText.includes('Watch what happened next.')",
+          ),
+          false,
+        );
+      }
       checkMotion(await evaluate("window.panelMotion"), [exitDuration]);
       await until(
         `!document.querySelector(".results-panel") && ${clearPicture}`,
@@ -1384,7 +1405,7 @@ export async function checkPlaybackSmoke(
         })()`,
         "Debrief scroll",
       );
-      assert(await evaluate(context));
+      assert.equal(await evaluate(context), !!preview);
       if (preview) continue;
       assert(
         await evaluate(

@@ -116,6 +116,13 @@ it("resumes a standalone attempt at this tab’s Decision Point or pauses at the
   );
 
   const attempt = render(openAttempt());
+  expect(screen.queryByText(challenge.context)).toBeNull();
+  expect(screen.queryByText("Your call is coming up.")).toBeNull();
+  const header = screen
+    .getByRole("heading", { name: challenge.title })
+    .closest("header")!;
+  expect(within(header).getByText("Report a problem")).toBeVisible();
+  expect(within(header).getByText("End session early")).toBeVisible();
   expect(
     screen.getByRole("region", { name: "Watch the setup" }),
   ).toHaveAccessibleDescription(setup.alt);
@@ -150,6 +157,13 @@ it("resumes a standalone attempt at this tab’s Decision Point or pauses at the
 });
 
 it("completes the actual three-VOD catalogue with persistent decisions, replay, comparison, recap and reset", async () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   provider.instances.length = 0;
   let canonical = snapshot();
   canonical.items = canonical.items.map((item, index) => ({
@@ -226,17 +240,17 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(instance.bounds.endSeconds).toBe(setup.endSeconds);
-    await user.click(screen.getByText("Source & attribution"));
-    expect(screen.getByRole("link", { name: /Source: TenZ/ })).toHaveAttribute(
-      "href",
-      challenge.source?.kind === "youtube" ? challenge.source.url : undefined,
-    );
     await user.click(screen.getByRole("button", { name: "Play setup" }));
     reachDecisionPoint(instance, setup.endSeconds);
     await screen.findByRole("heading", { name: challenge.question });
     expect(
       screen.getByRole("heading", { name: challenge.question }),
     ).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Source" }));
+    expect(screen.getByRole("link", { name: /Source: TenZ/ })).toHaveAttribute(
+      "href",
+      challenge.source?.kind === "youtube" ? challenge.source.url : undefined,
+    );
     expect(instance.player.destroy).not.toHaveBeenCalled();
     const option = challenge.options.find(
       (entry) => entry.id === choices[index],
@@ -479,7 +493,9 @@ it.each(["failed", "stalled"] as const)(
       }
     });
 
-    const skip = screen.getByRole("button", { name: "Skip to results" });
+    const stage = screen.getByRole("group", { name: "Scenario playback" });
+    const skip = within(stage).getByRole("button", { name: "Skip to results" });
+    expect(screen.queryByText("Watch what happened next.")).toBeNull();
     expect(skip).toBeVisible();
     await user.click(skip);
     expect(instance.state).toBe(2);
@@ -660,7 +676,10 @@ it.each(["play", "skip"] as const)(
       video.currentTime = 5;
       fireEvent.timeUpdate(video);
     } else {
-      await user.click(screen.getByRole("button", { name: "Skip to results" }));
+      const stage = screen.getByRole("group", { name: "Scenario playback" });
+      await user.click(
+        within(stage).getByRole("button", { name: "Skip to results" }),
+      );
     }
     expect(video.paused).toBe(true);
     await openDebriefFromRecoveredResults(user);

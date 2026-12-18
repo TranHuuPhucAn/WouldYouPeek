@@ -174,11 +174,62 @@ export function ChallengePlayer({
       ending={session.pendingKind === "end"}
     />
   );
-  const showNoticeBelowPlayback =
-    startedInPlace &&
+  const endAction = !identityChanged &&
+    state.phase !== "auth-required" &&
+    answeredCount < state.snapshot.items.length && (
+      <div className="session-end-action" tabIndex={-1}>
+        <button
+          className="text-button"
+          disabled={state.pending || state.unresolved || report.open}
+          onClick={() => setEndOpen(true)}
+        >
+          End session early
+        </button>
+        {!recorded && (state.pending || state.unresolved) && (
+          <p className="quiet-note">
+            Confirm the pending save before ending this session.
+          </p>
+        )}
+      </div>
+    );
+  const playerActions = challenge && item && (
+    <>
+      {reviewing && (
+        <ReplayScenario
+          compact={recorded}
+          key={item.answer?.id}
+          viewerId={viewer.id}
+          sessionId={state.snapshot.id}
+          scenarioId={challenge.id}
+          revision={state.snapshot.revision}
+          disabled={decisionPending || endOpen || report.open}
+        />
+      )}
+      <div className={recorded ? undefined : "report-entry"}>
+        <button
+          className="text-button"
+          disabled={
+            state.pending || state.unresolved || endOpen || report.invalid
+          }
+          onClick={() =>
+            report.begin({
+              kind: "session-item",
+              sessionId: state.snapshot.id,
+              itemId: item.id,
+            })
+          }
+        >
+          Report a problem
+        </button>
+      </div>
+    </>
+  );
+  const inPlayback =
     !terminal &&
     !identityChanged &&
-    state.phase !== "auth-required";
+    state.phase !== "auth-required" &&
+    state.snapshot.scenarioOwner === undefined;
+  const showNoticeBelowPlayback = inPlayback && !recorded && startedInPlace;
   return (
     <div>
       {session.oldest && (
@@ -188,7 +239,9 @@ export function ChallengePlayer({
           onDismiss={session.dismissReplacement}
         />
       )}
-      {!showNoticeBelowPlayback && persistenceNotice}
+      {!showNoticeBelowPlayback &&
+        (!recorded || !inPlayback) &&
+        persistenceNotice}
       {competingItem?.answer &&
         !identityChanged &&
         state.phase !== "auth-required" && (
@@ -250,6 +303,20 @@ export function ChallengePlayer({
                 }
                 playlist={state.snapshot.playlist}
                 headingRef={heading}
+                actions={
+                  recorded && (
+                    <>
+                      {playerActions}
+                      {endAction}
+                    </>
+                  )
+                }
+                notice={
+                  recorded &&
+                  (state.pending || state.error) &&
+                  !(isDecision && session.pendingKind === "answer") &&
+                  persistenceNotice
+                }
               />
               <ScenarioStage
                 key={scopeKey}
@@ -260,6 +327,12 @@ export function ChallengePlayer({
                 }
                 replayDisabled={decisionPending}
                 decision={recorded && decisionPanel}
+                onSkipToResults={
+                  phase === "continuation"
+                    ? presentation.skipToResults
+                    : undefined
+                }
+                playbackBlocked={presentation.status === "blocked"}
                 results={
                   showResults &&
                   state.feedback && (
@@ -306,10 +379,8 @@ export function ChallengePlayer({
                 />
               </ScenarioStage>
               {showNoticeBelowPlayback && persistenceNotice}
-              {(!recorded || (!isDecision && !showResults)) && (
-                <ScenarioContext challenge={challenge} />
-              )}
-              {state.phase === "setup" && (
+              {!recorded && <ScenarioContext challenge={challenge} />}
+              {!recorded && state.phase === "setup" && (
                 <div className="scenario-watch-note">
                   <span className="eyebrow">WATCH THE SETUP</span>
                   <h2>Your call is coming up.</h2>
@@ -330,16 +401,13 @@ export function ChallengePlayer({
                       expandOptions={recorded}
                     />
                   )}
-                  {!showResults && (
+                  {(!recorded || presentation.analysisVisible) && (
                     <ReviewControls
                       analysisVisible={presentation.analysisVisible}
                       status={presentation.status}
                       analysisId={analysisId}
                       reviewMedia={state.reviewMedia}
                       onShowAnalysis={showAnalysis}
-                      onSkipToResults={
-                        recorded ? presentation.skipToResults : undefined
-                      }
                       onViewAnalysis={viewAnalysis}
                       onShowSetup={() => showMedia("setup")}
                       onShowOutcome={() => showMedia("outcome")}
@@ -354,56 +422,11 @@ export function ChallengePlayer({
                   )}
                 </>
               )}
-              {reviewing && (
-                <ReplayScenario
-                  key={item.answer?.id}
-                  viewerId={viewer.id}
-                  sessionId={state.snapshot.id}
-                  scenarioId={challenge.id}
-                  revision={state.snapshot.revision}
-                  disabled={decisionPending || endOpen || report.open}
-                />
-              )}
-              <div className="report-entry">
-                <button
-                  className="text-button"
-                  disabled={
-                    state.pending ||
-                    state.unresolved ||
-                    endOpen ||
-                    report.invalid
-                  }
-                  onClick={() =>
-                    report.begin({
-                      kind: "session-item",
-                      sessionId: state.snapshot.id,
-                      itemId: item.id,
-                    })
-                  }
-                >
-                  Report a problem
-                </button>
-              </div>
+              {!recorded && playerActions}
             </>
           ) : null}
-          {!identityChanged &&
-            state.phase !== "auth-required" &&
-            answeredCount < state.snapshot.items.length && (
-              <div className="session-end-action" tabIndex={-1}>
-                <button
-                  className="text-button"
-                  disabled={state.pending || state.unresolved || report.open}
-                  onClick={() => setEndOpen(true)}
-                >
-                  End session early
-                </button>
-                {(state.pending || state.unresolved) && (
-                  <p className="quiet-note">
-                    Confirm the pending save before ending this session.
-                  </p>
-                )}
-              </div>
-            )}
+          {(!recorded || state.snapshot.scenarioOwner !== undefined) &&
+            endAction}
         </main>
       )}
       <EndSessionDialog
