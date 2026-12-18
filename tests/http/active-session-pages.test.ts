@@ -103,8 +103,15 @@ it("continues the most recently played Active Session at its saved position", as
     await page.getByRole("link", { name: "History", exact: true }).click();
     await olderRow.getByRole("button", { name: /Replay scenario/ }).waitFor();
     // An answered Scenario is completed in History while Play still permits finishing final review.
+    const visitSaved = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === `/play/${older.id}`,
+    );
     await olderRow.getByRole("link", { name: /Review saved decision/ }).click();
-    await page.getByRole("heading", { name: older.title }).waitFor();
+    await page.getByRole("region", { name: "Results" }).waitFor();
+    await page.getByRole("region", { name: "Answer feedback" }).waitFor();
+    expect((await visitSaved).ok()).toBe(true);
     await page.getByRole("link", { name: "Home", exact: true }).click();
     await resume.click();
     await page.waitForURL(`**/play/${older.id}`);
