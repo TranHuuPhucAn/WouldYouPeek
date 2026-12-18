@@ -370,6 +370,10 @@ export async function checkPlaybackSmoke(
     );
   }
   async function startPendingPreview() {
+    await until(
+      '!!scrollToHitTarget(findButton("Situation"))',
+      "Situation reachable for hover",
+    );
     const point = await evaluate('scrollToHitTarget(findButton("Situation"))');
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
     await delay(70);
@@ -837,8 +841,8 @@ export async function checkPlaybackSmoke(
         "findButton('" + play + "') && !findButton('" + play + "').disabled",
         "Setup ready",
       );
+      assert.equal(await evaluate(context), false);
       if (!preview) {
-        assert.equal(await evaluate(context), false);
         assert(
           await evaluate(
             `findButton("Report a problem").closest("header") !== null`,
@@ -997,10 +1001,7 @@ export async function checkPlaybackSmoke(
           );
         }
         await key("Enter", 13);
-        await until(
-          "document.body.innerText.includes('Second scenario context')",
-          "Scenario changed",
-        );
+        await until("!findButton('Lock in your call')", "Scenario changed");
         await delay(300);
         assert(
           await evaluate(
@@ -1015,6 +1016,13 @@ export async function checkPlaybackSmoke(
         await until("!!findButton('Situation')", "Second scenario decision");
         assert(await evaluate(closed));
         await checkPanel("decision");
+        await evaluate("findButton('Situation').focus()");
+        await key("Enter", 13);
+        await until(
+          "document.body.innerText.includes('Second scenario context')",
+          "Situation belongs to the second scenario",
+        );
+        await key("Escape", 27);
       }
       if (width === 1440 && !preview) {
         const time =
@@ -1184,7 +1192,7 @@ export async function checkPlaybackSmoke(
       await key("Enter", 13);
       await until("!findButton('Lock in your call')", "Replay started");
       await until(clearPicture, "Visible replay");
-      assert.equal(await evaluate(context), !!preview);
+      assert.equal(await evaluate(context), false);
       assert(
         await evaluate("document.activeElement.matches('.recorded-stage')"),
         "Keyboard focus returns to the player during replay",
@@ -1282,20 +1290,18 @@ export async function checkPlaybackSmoke(
         await bounds(),
         lockInPage ? pageBounds : fullscreenBounds,
       );
-      assert.equal(await evaluate(context), !!preview);
-      if (!preview) {
-        assert(
-          await evaluate(
-            `document.querySelector('[aria-label="Scenario playback"]').contains(findButton("Skip to results"))`,
-          ),
-        );
-        assert.equal(
-          await evaluate(
-            "document.body.innerText.includes('Watch what happened next.')",
-          ),
-          false,
-        );
-      }
+      assert.equal(await evaluate(context), false);
+      assert(
+        await evaluate(
+          `document.querySelector('[aria-label="Scenario playback"]').contains(findButton("Skip to results"))`,
+        ),
+      );
+      assert.equal(
+        await evaluate(
+          "document.body.innerText.includes('Watch what happened next.')",
+        ),
+        false,
+      );
       checkMotion(await evaluate("window.panelMotion"), [exitDuration]);
       await until(
         `!document.querySelector(".results-panel") && ${clearPicture}`,
@@ -1386,17 +1392,18 @@ export async function checkPlaybackSmoke(
       const situationPinned = "findButton('Situation').ariaPressed === 'true'";
       if (exerciseCards && !preview) {
         await click("Exit fullscreen");
-        await until("!document.fullscreenElement", "Continue in page view");
+        await until(
+          "!document.fullscreenElement && !!findButton('Fullscreen')",
+          "Continue in page view",
+        );
       }
-      if (!preview) {
-        await evaluate(`(() => {
+      await evaluate(`(() => {
           const button = findButton("Continue");
           window.beforeContinue = {
             button, grid: ${grid}, color: getComputedStyle(button).backgroundColor,
             media: document.querySelector("video") ?? window.fixturePlayer,
           };
         })()`);
-      }
       if (exerciseCards) {
         assert(await evaluate(closed));
         await evaluate("findButton('Situation').focus()");
@@ -1420,8 +1427,7 @@ export async function checkPlaybackSmoke(
         })()`,
         "Debrief scroll",
       );
-      assert.equal(await evaluate(context), !!preview);
-      if (preview) continue;
+      assert.equal(await evaluate(context), false);
       assert(
         await evaluate(`beforeContinue.button === findButton("Continue") &&
           beforeContinue.button.disabled && beforeContinue.grid === ${grid} &&
@@ -1446,7 +1452,7 @@ export async function checkPlaybackSmoke(
       }
       assert(
         await evaluate(
-          "!!findButton('Next scenario') && document.querySelector('.scenario-debrief details[open] .option-feedback') !== null",
+          `!!findButton('${preview ? "Try another choice" : "Next scenario"}') && document.querySelector('.scenario-debrief details[open] .option-feedback') !== null`,
         ),
       );
       await click("Watch setup");
@@ -1457,9 +1463,54 @@ export async function checkPlaybackSmoke(
         "Rewatch restores paused Results with Continue disabled",
         12000,
       );
-      assert(
-        await evaluate(`${visibleDebrief} && window.answerRequests === 1`),
-      );
+      assert(await evaluate(visibleDebrief));
+      assert.equal(await evaluate("window.answerRequests"), preview ? 0 : 1);
+      if (preview) {
+        if (exerciseCards) {
+          await evaluate(
+            "findButton('Try another choice').focus({preventScroll:true})",
+          );
+          await startPendingPreview();
+          await key("Enter", 13);
+        } else {
+          await click("Situation");
+          await click("Try another choice");
+        }
+        await until(
+          `document.activeElement.matches('[aria-label="Scenario playback"]') && findButton("${play}") && !findButton("${play}").disabled`,
+          "Fresh preview focused",
+        );
+        await delay(300);
+        assert(
+          await evaluate(
+            `!${grid} && !findButton('Continue') && !${visibleDebrief}`,
+          ),
+        );
+        await click(play);
+        await until("!!findButton('Lock in your call')", "Fresh decision");
+        assert(
+          await evaluate(
+            `${closed} && !document.querySelector('input:checked')`,
+          ),
+        );
+        await evaluate(
+          "document.querySelectorAll('input[type=radio]')[1].focus()",
+        );
+        await key(" ", 32);
+        await clickLockIn();
+        await until(
+          "!!findButton('Skip to results')",
+          "Preview skip available",
+        );
+        await click("Skip to results");
+        await until(
+          `findButton("Continue") && !findButton("Continue").disabled && !${visibleDebrief} && document.querySelectorAll('.results-panel li')[1].innerText.includes('You')`,
+          "New preview choice has fresh Results",
+        );
+        assert.equal(await evaluate("window.answerRequests"), 0);
+        console.log(source + " Creator Preview at " + width + "px passed");
+        continue;
+      }
       await navigate(url + "&saved=1");
       await until(
         `${visibleDebrief} && !!findButton('Watch setup') && findButton('Continue')?.disabled && !!findButton('Situation')`,
