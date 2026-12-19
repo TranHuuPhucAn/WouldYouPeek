@@ -71,6 +71,12 @@
   opacity: 0.44;
   cursor: not-allowed;
 }
+.collection button.retry[aria-busy="true"] {
+  background-color: var(--interactive);
+  color: var(--muted);
+  box-shadow: none;
+  cursor: progress;
+}
 .controls svg {
   width: 20px;
   height: 20px;

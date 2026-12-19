@@ -52,24 +52,25 @@ export function PlaylistLibrary({
       }
     }
   }
-  if (!playerId && list.playlists.length) {
+  const cards = list.playlists.map((playlist) => (
+    <PlaylistCard
+      key={playlist.id}
+      playlist={playlist}
+      headingLevel={playerId ? 2 : 3}
+      prefetch={playerId ? undefined : false}
+    />
+  ));
+  if (!playerId && cards.length) {
     return (
       <CollectionRow
         title="Playlists"
         kind="playlist"
-        status={`${list.playlists.length} ${list.playlists.length === 1 ? "playlist" : "playlists"} loaded`}
+        status={`${cards.length} ${cards.length === 1 ? "playlist" : "playlists"} loaded`}
         loadMore={list.nextCursor ? loadMore : undefined}
         pending={pending}
         error={error}
       >
-        {list.playlists.map((playlist) => (
-          <PlaylistCard
-            key={playlist.id}
-            playlist={playlist}
-            headingLevel={3}
-            prefetch={false}
-          />
-        ))}
+        {cards}
       </CollectionRow>
     );
   }
@@ -93,11 +94,7 @@ export function PlaylistLibrary({
           </p>
         </section>
       )}
-      <div className="product playlist-grid">
-        {list.playlists.map((playlist) => (
-          <PlaylistCard key={playlist.id} playlist={playlist} />
-        ))}
-      </div>
+      <div className="product playlist-grid">{cards}</div>
       {error && (
         <p role="alert" className="field-error">
           More playlists couldn’t load. Your current results are still here.

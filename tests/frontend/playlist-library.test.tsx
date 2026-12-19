@@ -5,12 +5,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { PlaylistLibrary } from "@/components/library/PlaylistLibrary";
 import { PlaylistDashboard } from "@/components/creator/PlaylistDashboard";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
 import { PlaylistCard } from "@/components/library/PlaylistCard";
-import * as publicApi from "@/lib/client/playlist-api";
 import * as ownerApi from "@/lib/client/creator-playlist-api";
 import {
   preview,
@@ -21,7 +20,6 @@ import {
 } from "./playlist-fixtures";
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("@/lib/client/playlist-api", () => ({ listLibraryPlaylists: vi.fn() }));
 vi.mock("@/lib/client/creator-playlist-api", () => ({
   listCreatorPlaylists: vi.fn(),
   createCreatorPlaylist: vi.fn(),
@@ -30,9 +28,15 @@ vi.mock("@/components/auth/AuthStateSync", () => ({
   invalidateAccountView: () =>
     window.dispatchEvent(new Event("wyp:identity-invalidated")),
 }));
-beforeEach(() => vi.clearAllMocks());
+const fetcher = vi.fn<typeof fetch>();
+beforeEach(() => {
+  vi.clearAllMocks();
+  fetcher.mockReset();
+  vi.stubGlobal("fetch", fetcher);
+});
+afterEach(() => vi.unstubAllGlobals());
 describe("playlist discovery and owner dashboard", () => {
-  it("keeps Library card headings at H2 while allowing Home's H3 and prefetch opt-out", () => {
+  it("supports standalone and grouped Playlist headings", () => {
     const playlist = preview();
     const view = render(<PlaylistCard playlist={playlist} />);
     expect(
@@ -58,10 +62,12 @@ describe("playlist discovery and owner dashboard", () => {
       id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
       title: "Next collection",
     };
-    vi.mocked(publicApi.listLibraryPlaylists).mockResolvedValue({
-      playlists: [item, next],
-      nextCursor: null,
-    });
+    fetcher.mockResolvedValueOnce(
+      Response.json({
+        playlists: [item, next],
+        nextCursor: null,
+      }),
+    );
     render(
       <PlaylistLibrary
         initial={{ playlists: [item], nextCursor: "second" }}
@@ -78,10 +84,9 @@ describe("playlist discovery and owner dashboard", () => {
     );
     await screen.findByRole("link", { name: "Next collection" });
     expect(screen.getAllByRole("link", { name: item.title })).toHaveLength(1);
-    expect(publicApi.listLibraryPlaylists).toHaveBeenCalledWith(
-      { query: "", playerId: candidate().player.id, cursor: "second" },
-      expect.any(AbortSignal),
-    );
+    const url = new URL(String(fetcher.mock.calls[0][0]), location.href);
+    expect(url.searchParams.get("playerId")).toBe(candidate().player.id);
+    expect(url.searchParams.get("cursor")).toBe("second");
   });
   it("shows three player links and a remaining count without shortening the title or decision count", () => {
     const playlist = {
@@ -116,10 +121,16 @@ describe("playlist discovery and owner dashboard", () => {
   });
   it("adds distinct playlists to one row and focuses the first new title after retry", async () => {
     const first = preview();
-    const next = { ...first, id: "next", title: "Holding mid" };
-    vi.mocked(publicApi.listLibraryPlaylists)
+    const next = {
+      ...first,
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      title: "Holding mid",
+    };
+    fetcher
       .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce({ playlists: [first, next], nextCursor: null });
+      .mockResolvedValueOnce(
+        Response.json({ playlists: [first, next], nextCursor: null }),
+      );
     render(
       <PlaylistLibrary
         initial={{ playlists: [first], nextCursor: "second" }}
@@ -139,7 +150,7 @@ describe("playlist discovery and owner dashboard", () => {
     expect(row).toHaveTextContent(next.title);
   });
   it("retains results after a failed page and aborts the retry on unmount", async () => {
-    vi.mocked(publicApi.listLibraryPlaylists)
+    fetcher
       .mockRejectedValueOnce(new Error("offline"))
       .mockImplementationOnce(() => new Promise(() => {}));
     const view = render(
@@ -149,16 +160,20 @@ describe("playlist discovery and owner dashboard", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Next playlist" }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Retry loading playlists" }),
-    );
+    const retry = await screen.findByRole("button", {
+      name: "Retry loading playlists",
+    });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAccessibleName("Retry loading playlists");
+    expect(retry).toHaveAttribute("aria-busy", "true");
+    expect(retry).toHaveAttribute("aria-disabled", "true");
     expect(
       screen.getByRole("link", { name: preview().title }),
     ).toBeInTheDocument();
     view.unmount();
-    expect(
-      vi.mocked(publicApi.listLibraryPlaylists).mock.calls[1][1]?.aborted,
-    ).toBe(true);
+    expect(fetcher.mock.calls[1][1]?.signal?.aborted).toBe(true);
   });
   it("recovers create result without duplicating drafts, then clears private dashboard on identity loss", async () => {
     vi.mocked(ownerApi.createCreatorPlaylist)
@@ -219,6 +234,6 @@ describe("playlist discovery and owner dashboard", () => {
     expect(
       screen.getByRole("link", { name: /Resume playlist/ }),
     ).toHaveAttribute("href", `/play/${saved.id}`);
-    expect(publicApi.listLibraryPlaylists).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

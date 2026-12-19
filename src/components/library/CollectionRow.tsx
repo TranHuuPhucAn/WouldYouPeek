@@ -8,6 +8,10 @@ import {
 } from "react";
 import styles from "./CollectionRow.module.css";
 
+function focusCard(card: Element | null, options?: FocusOptions) {
+  card?.querySelector<HTMLElement>("a,button:not(:disabled)")?.focus(options);
+}
+
 function bounds(track: HTMLDivElement) {
   const first = track.firstElementChild;
   const width = first?.getBoundingClientRect().width ?? 0;
@@ -53,9 +57,7 @@ export function CollectionRow({
     // Preserve focus if the reader moved away while waiting for the retry.
     if (!error && document.activeElement === retry.current) {
       const cards = track.current!.children;
-      cards[Math.min(retryIndex, cards.length - 1)]
-        ?.querySelector<HTMLElement>("a,button:not(:disabled)")
-        ?.focus();
+      focusCard(cards.item(Math.min(retryIndex, cards.length - 1)));
     }
     setRetryIndex(null);
   }, [retryIndex, pending, error]);
@@ -180,9 +182,7 @@ export function CollectionRow({
             event.key === "ArrowRight"
               ? card.nextElementSibling
               : card.previousElementSibling;
-          next
-            ?.querySelector<HTMLElement>("a,button:not(:disabled)")
-            ?.focus({ preventScroll: true });
+          focusCard(next, { preventScroll: true });
         }}
       >
         {children}
@@ -199,16 +199,17 @@ export function CollectionRow({
           )}
           <button
             type="button"
-            className="secondary-action"
+            className={`secondary-action ${styles.retry}`}
             ref={retry}
             aria-disabled={pending}
+            aria-busy={pending}
             onClick={() => {
               if (pending || !requestPage) return;
               setRetryIndex(track.current!.childElementCount);
               requestPage();
             }}
           >
-            {pending ? "Retrying…" : `Retry loading ${kind}s`}
+            Retry loading {kind}s
           </button>
         </div>
       )}
