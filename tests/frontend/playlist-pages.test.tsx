@@ -160,16 +160,28 @@ describe("playlist server pages", () => {
       await LibraryPage({ searchParams: Promise.resolve({ query: "TenZ" }) }),
     );
     expect(screen.getByRole("link", { name: detail().title })).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "saved session couldn’t load",
-    );
+    expect(
+      screen.getByRole("status", { name: "Saved session" }),
+    ).toHaveTextContent("saved session couldn’t load");
     view.unmount();
     vi.mocked(publicService.listPublishedPlaylists).mockRejectedValue(
       new Error("offline"),
     );
-    render(await LibraryPage({ searchParams: Promise.resolve({}) }));
+    render(
+      await LibraryPage({
+        searchParams: Promise.resolve({ query: "side lane" }),
+      }),
+    );
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Playlists couldn’t load",
+    );
+    expect(screen.getByRole("searchbox")).toHaveValue("side lane");
+    expect(
+      screen.getByRole("link", { name: "Retry playlists" }),
+    ).toHaveAttribute("href", "/library/playlists?query=side%20lane");
+    expect(screen.getByRole("link", { name: "Scenarios" })).toHaveAttribute(
+      "href",
+      "/library?query=side%20lane",
     );
   });
   it("guards every owner route before querying private data and loads saved revision for creators", async () => {

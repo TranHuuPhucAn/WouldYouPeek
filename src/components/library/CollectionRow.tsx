@@ -21,26 +21,44 @@ function bounds(track: HTMLDivElement) {
 export function CollectionRow({
   title,
   count,
-  itemName,
+  kind,
   action,
   children,
-  loadMore,
-  hasMore,
-  feedback,
+  loadMore: requestPage,
+  pending,
+  error,
+  status,
 }: {
   title: string;
-  count: string;
-  itemName: string;
-  action: ReactNode;
-  feedback: ReactNode;
+  count?: string;
+  kind: "scenario" | "playlist";
+  action?: ReactNode;
+  status: string;
   children: ReactNode;
-  hasMore:boolean;
+  pending: boolean;
+  error: boolean;
   loadMore?: () => void;
 }) {
   const heading = useId(),
     id = useId();
   const track = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ before: false, after: false });
+  const [retryIndex, setRetryIndex] = useState<number | null>(null);
+  const retry = useRef<HTMLButtonElement>(null);
+  const itemName = kind === "scenario" ? `${title} scenario` : "playlist";
+  const loadMore = pending || error ? undefined : requestPage;
+
+  useLayoutEffect(() => {
+    if (retryIndex === null || pending) return;
+    // Preserve focus if the reader moved away while waiting for the retry.
+    if (!error && document.activeElement === retry.current) {
+      const cards = track.current!.children;
+      cards[Math.min(retryIndex, cards.length - 1)]
+        ?.querySelector<HTMLElement>("a,button:not(:disabled)")
+        ?.focus();
+    }
+    setRetryIndex(null);
+  }, [retryIndex, pending, error]);
 
   function measure() {
     const node = track.current!;
@@ -91,10 +109,10 @@ export function CollectionRow({
       <div className={styles.header}>
         <div className={styles.label}>
           <h2 id={heading}>{title}</h2>
-          <span>{count}</span>
+          {count && <span>{count}</span>}
         </div>
         {action}
-        {(edges.before || edges.after || loadMore) && (
+        {(edges.before || edges.after || requestPage) && (
           <div className={styles.controls}>
             <button
               type="button"
@@ -126,7 +144,8 @@ export function CollectionRow({
         className={styles.track}
         ref={track}
         data-before={edges.before || undefined}
-        data-more={hasMore || undefined}
+        data-kind={kind}
+        data-more={!!requestPage || undefined}
         data-after={edges.after || undefined}
         onScroll={(event) => {
           measure();
@@ -168,7 +187,31 @@ export function CollectionRow({
       >
         {children}
       </div>
-      {feedback}
+      <p role="status" className={pending ? "quiet-note" : "sr-only"}>
+        {pending ? `Loading more ${kind}s…` : status}
+      </p>
+      {(error || retryIndex !== null) && (
+        <div>
+          {error && (
+            <p role="alert" className="field-error">
+              More {kind}s couldn’t load.
+            </p>
+          )}
+          <button
+            type="button"
+            className="secondary-action"
+            ref={retry}
+            aria-disabled={pending}
+            onClick={() => {
+              if (pending || !requestPage) return;
+              setRetryIndex(track.current!.childElementCount);
+              requestPage();
+            }}
+          >
+            {pending ? "Retrying…" : `Retry loading ${kind}s`}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

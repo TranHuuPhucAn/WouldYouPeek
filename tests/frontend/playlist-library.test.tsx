@@ -83,6 +83,61 @@ describe("playlist discovery and owner dashboard", () => {
       expect.any(AbortSignal),
     );
   });
+  it("shows three player links and a remaining count without shortening the title or decision count", () => {
+    const playlist = {
+      ...preview(),
+      title:
+        "Taking space together while defending the last seconds of a retake",
+      itemCount: 6,
+      players: ["Aster", "Beryl", "Cedar", "Dawn", "Ember"].map(
+        (displayName) => ({
+          id: displayName,
+          displayName,
+        }),
+      ),
+    };
+    render(
+      <PlaylistLibrary initial={{ playlists: [playlist], nextCursor: null }} />,
+    );
+    expect(
+      screen.getByRole("heading", { name: playlist.title, level: 3 }),
+    ).toBeVisible();
+    expect(screen.getByText("6 decisions")).toBeVisible();
+    for (const name of ["Aster", "Beryl", "Cedar"])
+      expect(screen.getByRole("link", { name })).toHaveAttribute(
+        "href",
+        `/library/players/${name}?view=playlists`,
+      );
+    expect(screen.queryByRole("link", { name: "Dawn" })).toBeNull();
+    expect(screen.getByText("+2 more")).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Open playlist →" }),
+    ).toHaveAttribute("href", `/library/playlists/${playlist.id}`);
+  });
+  it("adds distinct playlists to one row and focuses the first new title after retry", async () => {
+    const first = preview();
+    const next = { ...first, id: "next", title: "Holding mid" };
+    vi.mocked(publicApi.listLibraryPlaylists)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ playlists: [first, next], nextCursor: null });
+    render(
+      <PlaylistLibrary
+        initial={{ playlists: [first], nextCursor: "second" }}
+        query="TenZ"
+      />,
+    );
+    const row = screen.getByRole("region", { name: "Playlists" });
+    fireEvent.click(screen.getByRole("button", { name: "Next playlist" }));
+    const retry = await screen.findByRole("button", {
+      name: "Retry loading playlists",
+    });
+    expect(row).toHaveTextContent(first.title);
+    retry.focus();
+    fireEvent.click(retry);
+    expect(await screen.findByRole("link", { name: next.title })).toHaveFocus();
+    expect(screen.getAllByRole("link", { name: first.title })).toHaveLength(1);
+    expect(row).toHaveTextContent(next.title);
+  });
   it("retains results after a failed page and aborts the retry on unmount", async () => {
     vi.mocked(publicApi.listLibraryPlaylists)
       .mockRejectedValueOnce(new Error("offline"))
@@ -93,9 +148,7 @@ describe("playlist discovery and owner dashboard", () => {
         query="TenZ"
       />,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Load more playlists" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Next playlist" }));
     fireEvent.click(
       await screen.findByRole("button", { name: "Retry loading playlists" }),
     );

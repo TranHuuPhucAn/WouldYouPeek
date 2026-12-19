@@ -134,6 +134,19 @@
     scroll-behavior: smooth;
   }
 }
+.track[data-kind="playlist"] {
+  --columns: 3;
+}
+@container (max-width:1000px) {
+  .track[data-kind="playlist"] {
+    --columns: 2;
+  }
+}
+@container (max-width:660px) {
+  .track[data-kind="playlist"] {
+    --columns: 1;
+  }
+}
 @container (max-width:1100px) {
   .track {
     --columns: 4;
@@ -153,7 +166,7 @@
   .track {
     --columns: 1;
   }
-  .label {
+  .label:has(span) {
     width: 100%;
   }
   .label h2 {

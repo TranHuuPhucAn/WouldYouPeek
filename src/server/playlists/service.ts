@@ -8,11 +8,13 @@ export async function listPublishedPlaylists({
   playerId,
   cursor,
   untouched,
+  limit,
 }: {
   query?: string | null;
   playerId?: string | null;
   cursor?: string | null;
   untouched?: boolean;
+  limit?: number;
 } = {}) {
   const filters = parsePlaylistFilters(query, playerId, cursor, untouched);
   return toLibraryPlaylists(
@@ -21,6 +23,7 @@ export async function listPublishedPlaylists({
       filters.playerId,
       filters.cursor,
       untouched,
+      limit,
     ),
   );
 }

@@ -19,7 +19,8 @@ export default async function LibraryPlaylistsPage({
     query = typeof params.query === "string" ? params.query.trim() : "";
   const viewer = await getCurrentAccount();
   const [catalogue, saved] = await Promise.allSettled([
-    listPublishedPlaylists({ query }),
+    // Three complete landscape cards and a glimpse of the next.
+    listPublishedPlaylists({ query, limit: 4 }),
     viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
   ]);
   return (

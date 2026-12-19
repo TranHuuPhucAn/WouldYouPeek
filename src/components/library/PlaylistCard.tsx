@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { PlaylistPreview } from "@/contracts/playlist";
 import { LibraryCardCrosshair } from "./LibraryCardCrosshair";
+import landscape from "./LandscapePlaylistCard.module.css";
 import styles from "./LibraryCard.module.css";
 
 export type PlaylistReplayAction = {
@@ -11,58 +12,25 @@ export type PlaylistReplayAction = {
   feedback?: ReactNode;
 };
 
-type LibraryAction = { kind: "open" } | PlaylistReplayAction;
-
 export function PlaylistCard({
   playlist,
   headingLevel = 2,
   prefetch,
-  libraryAction,
+  libraryAction: replay,
 }: {
   playlist: PlaylistPreview;
   headingLevel?: 2 | 3;
   prefetch?: boolean;
-  libraryAction?: LibraryAction;
+  libraryAction?: PlaylistReplayAction;
 }) {
   const Heading = headingLevel === 3 ? "h3" : "h2";
   const href = `/library/playlists/${playlist.id}`;
-  const titleLink = (
-    <Link href={href} prefetch={prefetch}>
-      {playlist.title}
-    </Link>
-  );
-  const replay = libraryAction?.kind === "replay" ? libraryAction : undefined;
   const count = `${playlist.itemCount} ${playlist.itemCount === 1 ? "decision" : "decisions"}`;
   const type =
     playlist.credit.kind === "editorial"
       ? "Curated playlist"
       : "Creator playlist";
-  const players = (
-    <ul
-      className={
-        libraryAction
-          ? `playlist-players ${styles.players}`
-          : "playlist-players"
-      }
-      aria-label="Included players"
-    >
-      {playlist.players.map((player) => (
-        <li key={player.id}>
-          {replay ? (
-            <span>{player.displayName}</span>
-          ) : (
-            <Link
-              href={`/library/players/${player.id}?view=playlists`}
-              prefetch={prefetch}
-            >
-              {player.displayName}
-            </Link>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-  if (libraryAction) {
+  if (replay) {
     return (
       <article className={styles.container}>
         <div className={styles.card}>
@@ -70,50 +38,73 @@ export function PlaylistCard({
           <p className={styles.kicker}>
             <span>{type}</span> · <span>{count}</span>
           </p>
-          <Heading className={replay ? undefined : styles.openTitle}>
-            {replay ? playlist.title : titleLink}
-          </Heading>
+          <Heading>{playlist.title}</Heading>
           <p className={styles.description}>{playlist.description}</p>
-          {players}
+          <ul
+            className={`playlist-players ${styles.players}`}
+            aria-label="Included players"
+          >
+            {playlist.players.map((player) => (
+              <li key={player.id}>
+                <span>{player.displayName}</span>
+              </li>
+            ))}
+          </ul>
           <div className={styles.footer}>
             <span className={styles.credit}>
               By {playlist.credit.displayName}
             </span>
-            {replay ? (
-              <button
-                className={styles.action}
-                type="button"
-                aria-label={`Replay playlist → ${playlist.title}`}
-                disabled={replay.pending}
-                onClick={replay.onReplay}
-              >
-                Replay playlist →
-              </button>
-            ) : (
-              <Link className={styles.action} href={href} prefetch={prefetch}>
-                Explore playlist →
-              </Link>
-            )}
+            <button
+              className={styles.action}
+              type="button"
+              aria-label={`Replay playlist → ${playlist.title}`}
+              disabled={replay.pending}
+              onClick={replay.onReplay}
+            >
+              Replay playlist →
+            </button>
           </div>
-          {replay?.feedback && (
+          {replay.feedback && (
             <div className={styles.replayFeedback}>{replay.feedback}</div>
           )}
         </div>
       </article>
     );
   }
+  const remaining = playlist.players.length - 3;
   return (
-    <article className="surface-card playlist-card">
-      <span className="eyebrow">
-        {count.toUpperCase()} · {type.toUpperCase()}
-      </span>
-      <Heading>{titleLink}</Heading>
-      <p className="playlist-description">{playlist.description}</p>
-      <p className="quiet-note">By {playlist.credit.displayName}</p>
-      {players}
-      <Link className="text-button" href={href} prefetch={prefetch}>
-        Explore playlist →
-      </Link>
+    <article className={landscape.card}>
+      <div className={landscape.metadata}>
+        <span>{type}</span>
+        <span>{count}</span>
+      </div>
+      <Heading className={landscape.title}>
+        <Link href={href} prefetch={prefetch}>
+          {playlist.title}
+        </Link>
+      </Heading>
+      {playlist.description && (
+        <p className={landscape.description}>{playlist.description}</p>
+      )}
+      <ul className={landscape.players} aria-label="Included players">
+        {playlist.players.slice(0, 3).map((player) => (
+          <li key={player.id}>
+            <Link
+              href={`/library/players/${player.id}?view=playlists`}
+              prefetch={prefetch}
+            >
+              {player.displayName}
+            </Link>
+          </li>
+        ))}
+        {remaining > 0 && <li>+{remaining} more</li>}
+      </ul>
+      <div className={landscape.footer}>
+        <span>By {playlist.credit.displayName}</span>
+        <Link href={href} prefetch={prefetch}>
+          Open playlist →
+        </Link>
+      </div>
     </article>
   );
 }

@@ -20,6 +20,15 @@ import {
 } from "../integration/helpers/creator-scenarios";
 import { fixtureSql, sqlLiteral } from "../integration/helpers/database";
 import {
+  createPlaylist,
+  publishPlaylist,
+  publishReviewed,
+  reviewPlaylist,
+  savePlaylist,
+  saveProfile,
+  selected,
+} from "../integration/helpers/playlists";
+import {
   cleanupTestUsers,
   createVerifiedTestUser,
   type TestUser,
@@ -124,6 +133,14 @@ describe("public player Library through real Next HTTP routes", () => {
   let unverifiedUser: TestUser;
   let playerId: string, draftId: string;
   const publishedIds: string[] = [];
+  const playlistTitles = [
+    "Holding the short angle while your teammate rotates with the last flash",
+    "Trading through smoke",
+    "Playing for time",
+    "Choosing when to rotate",
+    "Retaking the site",
+    "First contact",
+  ];
   const scenarioBrowsers: Browser[] = [];
   const scenarioLearners: TestUser[] = [];
 
@@ -186,18 +203,35 @@ describe("public player Library through real Next HTTP routes", () => {
       "Lark",
       "Merlin",
     ];
+    const selections = [];
     for (const name of names.slice(1)) {
       const count = name === "Beryl" || name === "Merlin" ? 6 : 1;
       for (let n = 1; n <= count; n++) {
         const content = validContent();
         content.source.player = name;
         content.title = `${name} decision ${n}`;
-        await publishScenarioFixture(creator, content);
+        const published = await publishScenarioFixture(creator, content);
+        if (n === 1 && selections.length < 4)
+          selections.push(selected(published));
       }
     }
     fixtureSql(`insert into private.player_aliases(normalized_key,player_id)
       select 'side lane ' || normalized_key, id from public.players
       where display_name in (${names.map((name) => sqlLiteral(name)).join(",")});`);
+    await saveProfile(creator, "Side Lane Coaching");
+    for (const title of playlistTitles.slice(1).reverse())
+      await publishPlaylist(creator, selections.slice(0, 2), title);
+    const draftPlaylist = await createPlaylist(
+      creator,
+      selections,
+      playlistTitles[0],
+    );
+    const long = await savePlaylist(creator, draftPlaylist, {
+      ...draftPlaylist.draft.content,
+      description:
+        "The spike is down and your teammate is still rotating. Compare four perspectives on holding a narrow angle, timing your last flash and choosing when to swing together.",
+    });
+    await publishReviewed(creator, await reviewPlaylist(creator, long));
   }, 60000);
 
   afterAll(async () => {
@@ -305,6 +339,52 @@ describe("public player Library through real Next HTTP routes", () => {
       await last.getByRole("heading", { name: "Merlin" }).first().waitFor();
       expect(await last.getByRole("article").count()).toBe(6);
       expect(await cards.count()).toBe(8);
+    } finally {
+      await browser.close();
+    }
+  }, 60000);
+
+  it("keeps the alias across tabs and retries the mixed Playlist row in place", async () => {
+    const origin = appOrigin();
+    const browser = await launchChrome();
+    try {
+      const context = await browser.newContext({
+        baseURL: origin,
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "reduce",
+      });
+      await restrictToApp(context, origin);
+      const tab = await context.newPage();
+      await tab.goto("/library");
+      const search = tab.getByRole("searchbox");
+      await search.fill("side lane");
+      await tab.getByRole("link", { name: "Playlists", exact: true }).click();
+      const row = tab.getByRole("region", { name: "Playlists", exact: true });
+      const titles = row.getByRole("heading", { level: 3 });
+      await titles.first().waitFor();
+      expect(await search.inputValue()).toBe("side lane");
+      expect(await titles.allTextContents()).toEqual(
+        playlistTitles.slice(0, 4),
+      );
+      await tab.route("**/api/library/playlists?*", (route) => route.abort(), {
+        times: 1,
+      });
+      await row.getByRole("button", { name: "Next playlist" }).click();
+      await row.getByRole("alert").waitFor();
+      expect(await titles.allTextContents()).toEqual(
+        playlistTitles.slice(0, 4),
+      );
+      await row
+        .getByRole("button", { name: "Retry loading playlists" })
+        .press("Enter");
+      await row
+        .getByRole("link", { name: playlistTitles[5] })
+        .waitFor({ state: "attached" });
+      expect(await titles.allTextContents()).toEqual(playlistTitles);
+      expect(await search.inputValue()).toBe("side lane");
+      await tab.getByRole("link", { name: "Scenarios", exact: true }).click();
+      await tab.getByRole("heading", { name: "Aster", exact: true }).waitFor();
+      expect(await search.inputValue()).toBe("side lane");
     } finally {
       await browser.close();
     }
@@ -424,7 +504,9 @@ describe("public player Library through real Next HTTP routes", () => {
     expect(returned.querySelector(`a[href="${href}"]`)).not.toBeNull();
     await expectLibraryResume(emptyLearner, null);
     const playlists = await visit("/library/playlists");
-    const playlistLink = playlists.querySelector(".playlist-card h2 a")!;
+    const playlistLink = playlists.querySelector(
+      'a[href^="/library/playlists/"]',
+    )!;
     const playlist = await visit(playlistLink.getAttribute("href")!);
     expect(playlist.querySelector("h1")?.textContent).toBe(
       playlistLink.textContent,

@@ -278,6 +278,16 @@ describe("public Library and compatibility pages", () => {
     ).toHaveAttribute("href", "/library/another-scenario");
     expect(screen.getAllByRole("link", { name: first.title })).toHaveLength(1);
   });
+  it("carries an edited alias to the other Library tab before submitting the form", async () => {
+    render(await page());
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "side lane" },
+    });
+    expect(screen.getByRole("link", { name: "Playlists" })).toHaveAttribute(
+      "href",
+      "/library/playlists?query=side%20lane",
+    );
+  });
   it("lets a player browse a Playlist on its tab and its featured players by keyboard", async () => {
     const user = userEvent.setup();
     const playlist = playlistPreview();
@@ -285,8 +295,8 @@ describe("public Library and compatibility pages", () => {
     render(await LibraryPlaylistsPage({ searchParams: Promise.resolve({}) }));
     const heading = screen.getByRole("heading", { name: playlist.title });
     const card = within(heading.closest("article")!);
-    expect(card.getByText(/CREATOR PLAYLIST/)).toBeVisible();
-    expect(card.getByText(/2 DECISIONS/)).toBeVisible();
+    expect(card.getByText("Creator playlist")).toBeVisible();
+    expect(card.getByText("2 decisions")).toBeVisible();
     expect(card.getByText(playlist.description)).toBeVisible();
     expect(card.getByText("By Coach Example")).toBeVisible();
     const titleLink = card.getByRole("link", { name: playlist.title });
@@ -301,7 +311,7 @@ describe("public Library and compatibility pages", () => {
       );
     }
     await user.tab();
-    const action = card.getByRole("link", { name: "Explore playlist →" });
+    const action = card.getByRole("link", { name: "Open playlist →" });
     expect(action).toHaveFocus();
     expect(action).toHaveAttribute("href", `/library/playlists/${playlist.id}`);
   });

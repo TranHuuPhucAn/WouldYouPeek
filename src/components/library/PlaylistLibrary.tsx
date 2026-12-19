@@ -3,18 +3,17 @@ import { useEffect, useRef, useState } from "react";
 import type { LibraryPlaylistResponse } from "@/contracts/playlist";
 import { listLibraryPlaylists } from "@/lib/client/playlist-api";
 import { PlaylistCard } from "./PlaylistCard";
+import { CollectionRow } from "./CollectionRow";
 export function PlaylistLibrary({
   initial,
   query = "",
   untouched,
   playerId,
-  explore = false,
 }: {
   initial: LibraryPlaylistResponse;
   query?: string;
   untouched?: boolean;
   playerId?: string;
-  explore?: boolean;
 }) {
   const [list, setList] = useState(initial),
     [pending, setPending] = useState(false),
@@ -53,9 +52,30 @@ export function PlaylistLibrary({
       }
     }
   }
+  if (!playerId && list.playlists.length) {
+    return (
+      <CollectionRow
+        title="Playlists"
+        kind="playlist"
+        status={`${list.playlists.length} ${list.playlists.length === 1 ? "playlist" : "playlists"} loaded`}
+        loadMore={list.nextCursor ? loadMore : undefined}
+        pending={pending}
+        error={error}
+      >
+        {list.playlists.map((playlist) => (
+          <PlaylistCard
+            key={playlist.id}
+            playlist={playlist}
+            headingLevel={3}
+            prefetch={false}
+          />
+        ))}
+      </CollectionRow>
+    );
+  }
   return (
     <div className="playlist-library">
-      {!explore && (
+      {playerId && (
         <p className="quiet-note">
           Every playlist plays its full sequence, including all featured
           players.
@@ -73,14 +93,9 @@ export function PlaylistLibrary({
           </p>
         </section>
       )}
-      <div className="playlist-grid">
+      <div className="product playlist-grid">
         {list.playlists.map((playlist) => (
-          <PlaylistCard
-            key={playlist.id}
-            playlist={playlist}
-            headingLevel={explore ? 3 : 2}
-            libraryAction={explore ? { kind: "open" } : undefined}
-          />
+          <PlaylistCard key={playlist.id} playlist={playlist} />
         ))}
       </div>
       {error && (

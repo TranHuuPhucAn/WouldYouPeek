@@ -2883,33 +2883,6 @@ select:focus-visible {
 .playlist-grid {
   margin: 24px 0;
 }
-.playlist-card {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-}
-.player-library .playlist-card {
-  position: relative;
-}
-.player-library .playlist-card h3 a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-.player-library .playlist-card .playlist-players a,
-.player-library .playlist-card > .text-button {
-  position: relative;
-}
-.playlist-card h2,
-.player-library .playlist-card h3 {
-  font-size: 27px;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-.playlist-card > .text-button:last-child {
-  margin-top: auto;
-}
 .playlist-description {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -3096,7 +3069,6 @@ select:focus-visible {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.playlist-card .quiet-note,
 .playlist-item p,
 .playlist-candidates p {
   overflow-wrap: anywhere;

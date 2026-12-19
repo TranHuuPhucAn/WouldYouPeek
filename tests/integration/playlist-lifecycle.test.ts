@@ -33,6 +33,7 @@ import {
   savePlaylist,
   saveProfile,
   selected,
+  startPlaylist,
   withdrawScenario,
 } from "./helpers/playlists";
 
@@ -154,6 +155,60 @@ describe("creator playlists through real Auth and Data clients", () => {
         })
       ).error,
     ).not.toBeNull();
+  });
+
+  it("lists mixed matches once in first-publication order for visitors and players who started them", async () => {
+    const owner = await createVerifiedCreator();
+    const learner = await createVerifiedTestUser();
+    await saveProfile(owner, "Rotation Coach");
+    const prefix = `Rotate ${randomUUID().slice(0, 8)}`;
+    const items = [];
+    for (const suffix of ["West", "East"]) {
+      const content = validContent();
+      content.source.player = `${prefix} ${suffix}`;
+      items.push(selected(await publishScenarioFixture(owner, content)));
+    }
+    const older = await publishPlaylist(owner, items, "Original order");
+    const newer = await publishPlaylist(owner, items, "Newest collection");
+    const edited = await savePlaylist(owner, older, {
+      ...older.draft.content,
+      title: "Updated collection",
+      items: [...items].reverse(),
+    });
+    const updated = await publishReviewed(
+      owner,
+      await reviewPlaylist(owner, edited),
+    );
+    await startPlaylist(learner, updated);
+    for (const client of [createLocalTestClient(), learner.client]) {
+      const filter = { p_query: prefix, p_limit: 1 };
+      const first = await rpc<LibraryPlaylistResponse>(
+        client,
+        "list_library_playlists",
+        filter,
+      );
+      expect(first.playlists.map((item) => item.id)).toEqual([newer.id]);
+      expect(first.nextCursor).toBeTruthy();
+      const last = await rpc<LibraryPlaylistResponse>(
+        client,
+        "list_library_playlists",
+        {
+          ...filter,
+          p_cursor: first.nextCursor,
+        },
+      );
+      expect(last.playlists).toMatchObject([
+        { id: older.id, title: "Updated collection", itemCount: 2 },
+      ]);
+      expect(last.nextCursor).toBeNull();
+      const detail = await rpc<PlaylistDetail>(client, "get_library_playlist", {
+        p_playlist_id: last.playlists[0].id,
+      });
+      expect(detail.items.map((item) => item.scenarioId)).toEqual([
+        items[1].scenarioId,
+        items[0].scenarioId,
+      ]);
+    }
   });
 
   it("keeps published order and credit frozen while drafts, profiles, and source players change", async () => {

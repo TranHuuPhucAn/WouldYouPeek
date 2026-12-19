@@ -26,16 +26,13 @@ export function analysisLabel(
 }
 
 export function PortraitScenarioCard({
-  ref,
   scenario: item,
 }: {
   scenario: LibraryScenarioPreview;
-  ref?:Ref<HTMLAnchorElement>;
 }) {
   return (
     <article className={portrait.card}>
       <Link
-        ref={ref}
         href={`/library/${item.id}`}
         aria-label={item.title}
         prefetch={false}

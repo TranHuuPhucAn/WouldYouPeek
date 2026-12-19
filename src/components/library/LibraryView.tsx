@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { PageHero } from "@/components/PageHero";
 import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
 import type { SessionSummary } from "@/contracts/session";
-import { LibrarySectionNav } from "./LibrarySectionNav";
+import { LibraryToolbar } from "./LibrarySectionNav";
 import styles from "./LibraryView.module.css";
 
 export function LibraryView({
@@ -25,34 +25,16 @@ export function LibraryView({
         description="Find scenarios and playlists by player."
         entranceKey="/library"
       />
-      <div className={styles.toolbar}>
-        <LibrarySectionNav view={view} query={query} />
-        <form
-          key={query}
-          action={action}
-          className={styles.search}
-          role="search"
-        >
-          <input
-            aria-label="Search players"
-            type="search"
-            name="query"
-            defaultValue={query}
-            maxLength={200}
-            placeholder="Search players"
-          />
-          <button className="secondary-action" type="submit">
-            Search
-          </button>
-          {query && <Link href={action}>Clear search</Link>}
-        </form>
-      </div>
+      <LibraryToolbar
+        key={`toolbar-${query}`}
+        view={view}
+        query={query}
+        action={action}
+      />
       {saved.status === "fulfilled" ? (
-        saved.value && (
-          <ContinueSessionCard session={saved.value} />
-        )
+        saved.value && <ContinueSessionCard session={saved.value} />
       ) : (
-        <p role="status">
+        <p role="status" aria-label="Saved session">
           Your saved session couldn’t load.{" "}
           <Link href="/history">View history</Link> or{" "}
           <a

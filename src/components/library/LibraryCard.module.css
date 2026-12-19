@@ -39,15 +39,6 @@
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
-.openTitle a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-.players a,
-.footer a {
-  position: relative;
-}
 .mark {
   --side: clamp(100px, 25cqi, 136px);
   position: absolute;
