@@ -21,13 +21,13 @@ export function networkProgram([action, ...args], origin, holdMayBeActive) {
   if (
     action === "hold"
       ? args.length !== 1 ||
-        !["start-scenario", "scenario-row"].includes(args[0])
+        !["start-scenario", "scenario-row", "playlist-row"].includes(args[0])
       : ["release", "fail"].includes(action)
         ? args.length !== 1
         : args.length
   )
     throw Error(
-      "Use requests, hold start-scenario, hold scenario-row, release ID, fail ID or network-reset.",
+      "Use requests, hold start-scenario, hold scenario-row, hold playlist-row, release ID, fail ID or network-reset.",
     );
   const options = {
     origin,
@@ -42,11 +42,21 @@ export function networkProgram([action, ...args], origin, holdMayBeActive) {
 async function network(context, { origin, action, hold, id }) {
   const endpoint = origin + "/api/sessions";
   const rowEndpoint = origin + "/api/library/scenarios?";
+  const playlistEndpoint = origin + "/api/library/playlists?";
   const holdDurationMs = 120_000;
   if (!context.reviewNetwork) {
     const state = (context.reviewNetwork = { history: [], dropped: 0 });
     const entries = new WeakMap();
     function operation(request) {
+      if (
+        request.method() === "GET" &&
+        request.resourceType() === "fetch" &&
+        request.url().startsWith(playlistEndpoint) &&
+        /^query=(?:[A-Za-z0-9*._+-]|%[0-9a-fA-F]{2})+(?:&cursor=[A-Za-z0-9_-]{1,2048})?$/.test(
+          request.url().slice(playlistEndpoint.length),
+        )
+      )
+        return "playlist-row";
       if (
         request.method() === "GET" &&
         request.resourceType() === "fetch" &&
@@ -149,7 +159,11 @@ async function network(context, { origin, action, hold, id }) {
     if (state.pending || state.armed)
       return { error: "Resolve the existing hold first." };
     state.armed = hold;
-    state.matcher = hold === "scenario-row" ? rowEndpoint + "*" : endpoint;
+    state.matcher = {
+      "scenario-row": rowEndpoint + "*",
+      "playlist-row": playlistEndpoint + "*",
+      "start-scenario": endpoint,
+    }[hold];
     state.nextId = id;
     state.matched = new Promise((resolve) => (state.notify = resolve));
     state.cancellation = null;

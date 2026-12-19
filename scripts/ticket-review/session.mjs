@@ -356,7 +356,7 @@ async function interact({
         "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Closes all tabs. Release inputs and reset holds first. Use goto with the reported start path. On failure reset or reapply.",
       );
       console.log(
-        "requests starts/lists 256 local requests | hold start-scenario | hold scenario-row | click ref then requests for pending ID | release ID | fail ID | network-reset. One hold per context, 120 s from arming. Resolve before switching tabs. Reset, expiry and shutdown cancel. Stale IDs rejected.",
+        "requests starts/lists 256 local requests | hold start-scenario | hold scenario-row | hold playlist-row (with search query) | click ref then requests for pending ID | release ID | fail ID | network-reset. One hold per context, 120 s from arming. Resolve before switching tabs. Reset, expiry and shutdown cancel. Stale IDs rejected.",
       );
       console.log(
         "measure | observe-start with 1–6 refs (e2 e3:media or e3:media2). observe-summary | observe-stop. Up to 30 s, 3600 frames, 256 events. Check gaps and lost targets. focus | wait-for ref visible|hidden|stable [1–5000 ms].",

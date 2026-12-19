@@ -564,13 +564,14 @@ async function networkReview(t) {
   const aborted = [];
   const sessions = policy.appOrigin + "/api/sessions";
   const scenarios = policy.appOrigin + "/api/library/scenarios?";
+  const playlists = policy.appOrigin + "/api/library/playlists?";
   let intercept, match;
   context.route = (url, handler) => {
-    assert.ok(url === sessions || url === scenarios + "*");
+    assert.ok([sessions, scenarios + "*", playlists + "*"].includes(url));
     match =
       url === sessions
         ? (value) => value === sessions
-        : (value) => value.startsWith(scenarios);
+        : (value) => value.startsWith(url.slice(0, -1));
     intercept = handler;
   };
   // Firefox resumes outstanding routes when interception is disabled.
@@ -664,6 +665,59 @@ test("a row hold fails only one local player continuation and permits retry", as
     "retry",
   ]);
   await assert.rejects(action("release", result.pending), /pending/);
+});
+
+test("a Playlist hold fails one local search, then lets the retry and pagination through", async (t) => {
+  const { read, action, send, sent, aborted } = await networkReview(t);
+  const path = policy.appOrigin + "/api/library/playlists";
+  const search = path + "?query=side+lane";
+  await read("hold", "playlist-row");
+  await assert.rejects(action("hold", path), /playlist-row/);
+  await send("detail", path + "/secret", "GET");
+  await send("wrong method", search);
+  await send(
+    "other host",
+    search.replace(policy.appOrigin, policy.apiOrigin),
+    "GET",
+  );
+  await send("extra field", search + "&token=secret", "GET");
+  await send("attempt", search, "GET");
+  const { pending } = await read("requests");
+  assert.ok(pending);
+  await read("fail", pending);
+  await send("retry", search, "GET");
+  await send("next", search + "&cursor=secret", "GET");
+  assert.deepEqual(aborted, ["attempt"]);
+  assert.deepEqual(sent, [
+    "detail",
+    "wrong method",
+    "other host",
+    "extra field",
+    "retry",
+    "next",
+  ]);
+  const result = await read("requests");
+  assert.deepEqual(
+    result.history
+      .filter((x) => x.operation === "playlist-row")
+      .map((x) => x.outcome),
+    ["failed", "completed", "completed"],
+  );
+  assert.doesNotMatch(JSON.stringify(result), /secret|side|lane|cursor|query/);
+});
+
+test("a Playlist hold skips unfiltered loads and can pause a search continuation", async (t) => {
+  const { read, send, sent } = await networkReview(t);
+  const path = policy.appOrigin + "/api/library/playlists?";
+  await read("hold", "playlist-row");
+  await send("all", path, "GET");
+  await send("misspelled", path + "QUERY=secret", "GET");
+  await send("next", path + "query=side%20lane&cursor=secret", "GET");
+  assert.deepEqual(sent, ["all", "misspelled"]);
+  const { pending } = await read("requests");
+  assert.ok(pending);
+  await read("release", pending);
+  assert.deepEqual(sent, ["all", "misspelled", "next"]);
 });
 
 test("one held start permits input and other operations, then releases exactly once", async (t) => {
