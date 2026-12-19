@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { assertDisposableTarget } from "../../../scripts/local-target.mjs";
+import { assertDisposableTarget, testApiOrigin } from "../../../scripts/local-target.mjs";
 
 type LocalConfig = {
   url: string;
@@ -11,7 +11,7 @@ type LocalConfig = {
 
 export function assertLocalTestTarget(rawUrl: string): URL {
   const target = assertDisposableTarget(process.env);
-  if (rawUrl !== "http://127.0.0.1:" + target.ports.api)
+  if (rawUrl !== testApiOrigin(target.ports))
     throw new Error("Integration tests require the assigned Supabase API.");
   return new URL(rawUrl);
 }

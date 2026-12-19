@@ -158,14 +158,20 @@ async function reservePorts(target) {
       sockets.delete(name);
     }
   }
+  async function bind(name, port, host) {
+    const server = createServer(socket => socket.destroy());
+    await new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(port, host, resolve);
+    });
+    sockets.set(name, server);
+  }
   try {
-    for (const [name, port] of Object.entries(target.ports)) {
-      const server = createServer(socket => socket.destroy());
-      await new Promise((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(port, "127.0.0.1", resolve);
-      });
-      sockets.set(name, server);
+    for (const [name, port] of Object.entries(target.ports)) await bind(name, port, "127.0.0.1");
+    // localhost can resolve to either address. Exclude an existing IPv6 listener too.
+    try { await bind("appV6", target.ports.app, "::1"); }
+    catch (error) {
+      if (!["EAFNOSUPPORT", "EADDRNOTAVAIL"].includes(error.code)) throw error;
     }
     return {
       releaseDocker: () => release("api", "db", "mail", "smtp", "pop3"),

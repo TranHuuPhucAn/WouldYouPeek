@@ -18,6 +18,7 @@ import {
   cleanChildEnvironment,
   localUrl,
   readLocalProject,
+  testApiOrigin,
 } from "./local-target.mjs";
 
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -283,7 +284,7 @@ export function readLocalValidatorConfig({ root = defaultRoot } = {}) {
   )
     throw new Error("Media credential project identity is invalid.");
   localUrl(config.apiUrl, target.ports.api);
-  if (target.disposable && config.apiUrl !== "http://127.0.0.1:" + target.ports.api)
+  if (target.disposable && config.apiUrl !== testApiOrigin(target.ports))
     throw new Error("Media credential API does not match the disposable project.");
   assertPublicKey(config.publishableKey);
   try {

@@ -114,6 +114,11 @@ export function runLocalCommand(command, {
         SUPABASE_TEST_MAIL_URL: mailUrl,
         SUPABASE_TEST_APP_URL: testAppOrigin(target.ports),
       };
+      // Preserve localhost for cookies while connecting to the same IPv4 listener as readiness.
+      if (command === "http") {
+        testEnv.NODE_OPTIONS = [cleanEnv.NODE_OPTIONS, "--dns-result-order=ipv4first", "--no-network-family-autoselection"]
+          .filter(Boolean).join(" ");
+      }
       execute(resolve(root, "node_modules/.bin/vitest"), ["run", "--project", command], { cwd: root, env: testEnv, stdio: "inherit" });
       return;
     }

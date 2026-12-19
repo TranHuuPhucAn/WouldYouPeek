@@ -22,6 +22,7 @@ export const servicePorts = [
 
 export const OWNER_FILE = ".wyp-test-owner.json";
 // Cookies ignore ports. A separate hostname keeps browser QA from replacing the user's 127.0.0.1 cookies.
+export const testApiOrigin = (ports) => `http://127.0.0.1:${ports.api}`;
 export const testAppOrigin = (ports) => `http://localhost:${ports.app}`;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -60,12 +61,12 @@ export function assertPublicKey(key) {
 }
 
 export function assertDisposableStatus(target, status) {
-  const { api, db, mail } = target.ports;
+  const { db, mail } = target.ports;
   assertPublicKey(status.PUBLISHABLE_KEY || status.ANON_KEY);
   let database;
   try { database = new URL(status.DB_URL); }
   catch { throw new Error("Invalid disposable database address."); }
-  if (status.API_URL !== "http://127.0.0.1:" + api
+  if (status.API_URL !== testApiOrigin(target.ports)
     || (status.MAILPIT_URL ?? status.INBUCKET_URL) !== "http://127.0.0.1:" + mail
     || database.protocol !== "postgresql:" || database.hostname !== "127.0.0.1"
     || database.port !== String(db) || database.pathname !== "/postgres" || database.search || database.hash) {
@@ -138,7 +139,7 @@ export function assertDisposableTarget(env = process.env, cwd = process.cwd()) {
     || target.projectId !== env.WYP_TEST_PROJECT_ID) {
     throw new Error("Test process identity does not match its disposable workspace.");
   }
-  const api = "http://127.0.0.1:" + target.ports.api;
+  const api = testApiOrigin(target.ports);
   const app = testAppOrigin(target.ports);
   if (env.SUPABASE_TEST_URL !== api || env.SUPABASE_TEST_MAIL_URL !== "http://127.0.0.1:" + target.ports.mail
     || env.SUPABASE_TEST_APP_URL !== app || (env.NEXT_PUBLIC_SUPABASE_URL !== undefined && env.NEXT_PUBLIC_SUPABASE_URL !== api)
