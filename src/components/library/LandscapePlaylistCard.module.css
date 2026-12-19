@@ -35,6 +35,10 @@
   line-height: 1.15;
   text-wrap: balance;
 }
+.title a {
+  display: block;
+  border-radius: 4px;
+}
 .title a::after {
   content: "";
   position: absolute;
