@@ -2,10 +2,99 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync, symlinkSync, unlinkSync, mkdirSync, renameSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { runFullVerification, startTestApp } from "../../scripts/local-test-stack.mjs";
 import { join } from "node:path";
 import { prepareTestWorkspace, refreshTestSources, cleanupTestWorkspace, assertDockerOwnership, applicationEnvironment, runVerificationPipeline, applyPendingMigrations, LAST_M4_MIGRATION, LAST_M5_MIGRATION, LAST_M6_MIGRATION } from "../../scripts/local-test-stack.mjs";
 import { assertDisposableTarget, readDisposableWorkspace, readLocalProject, OWNER_FILE } from "../../scripts/local-target.mjs";
 import { fixtureProject, fixtureEnvironment } from "./helpers.mjs";
+
+async function listen(t, port) {
+  const server = createServer(socket => {
+    server.visits++;
+    socket.destroy();
+  });
+  server.visits = 0;
+  server.listen(port, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  return server;
+}
+
+test("full CI skips an occupied block and retries a lost Docker bind without touching either listener", async (t) => {
+  const root = fixtureProject(t);
+  let before, competitor, initial, raced;
+  const stopped = [];
+  const target = await runFullVerification(root, {
+    install: async (command, args, { cwd }) => {
+      initial = readDisposableWorkspace(cwd);
+      before = await listen(t, initial.ports.app);
+    },
+    startStack: async (target) => {
+      if (!competitor) {
+        raced = target;
+        competitor = await listen(t, target.ports.api);
+        await listen(t, target.ports.api); // real EADDRINUSE at the Docker handoff
+      }
+    },
+    stopStack: async target => stopped.push(target.ports.api),
+    verify: async target => {
+      const fake = pipelineFakes(target);
+      await runVerificationPipeline(target, fake.options);
+      assert.ok(fake.calls.includes("test:http"));
+    },
+  });
+  assert.equal(initial.runId, target.runId);
+  assert.equal(new Set([initial, raced, target].flatMap(run => Object.values(run.ports))).size, 24);
+  assert.deepEqual(stopped, [raced.ports.api, target.ports.api]);
+  assert.equal(existsSync(target.workspace), false);
+  for (const server of [before, competitor]) {
+    assert.equal(server.listening, true);
+    assert.equal(server.visits, 0);
+  }
+});
+
+test("a listener winning the app handoff receives no readiness probes and CI retries", async (t) => {
+  let competitor;
+  const target = await runFullVerification(fixtureProject(t), {
+    install: async (command, args, { cwd }) => {
+      const bin = join(cwd, "node_modules/next/dist/bin");
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(join(bin, "next"), `
+        const http = require("node:http");
+        const server = http.createServer((req, res) => res.end(JSON.stringify({ challenges: [1,2,3] })));
+        server.listen(Number(process.argv.at(-1)), "127.0.0.1", () => console.log("Ready in 1s"));
+      `);
+    },
+    startStack: async () => {},
+    stopStack: async () => {},
+    verify: async (target, options) => {
+      const fake = pipelineFakes(target);
+      delete fake.options.stopApp;
+      fake.options.startApp = async (...args) => {
+        if (!competitor) competitor = await listen(t, target.ports.app);
+        return startTestApp(...args);
+      };
+      await runVerificationPipeline(target, { ...fake.options, ...options });
+    },
+  });
+  assert.notEqual(competitor.address().port, target.ports.app);
+  assert.equal(competitor.visits, 0);
+  assert.ok(competitor.listening);
+});
+
+test("the disposable assignment replaces all former ports and isolates Auth redirects", (t) => {
+  const root = fixtureProject(t);
+  const { workspace, ports } = prepareTestWorkspace(root);
+  const assigned = Object.values(ports);
+  assert.equal(new Set(assigned).size, 8);
+  assert.ok(assigned.every(port => port !== 3100 && (port < 55320 || port > 55326)));
+  const config = readFileSync(join(workspace, "supabase/config.toml"), "utf8");
+  assert.ok(config.includes(`site_url = "http://localhost:${ports.app}"`));
+  assert.ok(config.includes(`additional_redirect_urls = ["http://localhost:${ports.app}/auth/confirm"]`));
+  assert.ok(readFileSync(join(root, "supabase/config.toml"), "utf8").includes("port = 54321"));
+});
 
 test("source snapshots omit credentials and build output and stage only new migrations", (t) => {
   const root = fixtureProject(t), target = prepareTestWorkspace(root);
@@ -94,11 +183,36 @@ test("a symlink cannot redirect a test workspace or marker", (t) => {
   assert.throws(() => readDisposableWorkspace(target.workspace), /symlink/);
 });
 
+function dockerFixture(target, ports = target.ports) {
+  const labels = { "com.supabase.cli.project": target.projectId, "com.supabase.cli.workdir": target.workspace };
+  const published = port => [{ HostIp: "127.0.0.1", HostPort: String(port) }];
+  const bindings = {
+    db: { "5432/tcp": published(ports.db) },
+    kong: { "8000/tcp": published(ports.api) },
+    inbucket: { "8025/tcp": published(ports.mail), "1025/tcp": published(ports.smtp), "1110/tcp": published(ports.pop3) },
+  };
+  return (command, args) => args[0] === "ps" ? "db kong inbucket" :
+    Object.entries(bindings).map(([service, ports]) =>
+      JSON.stringify({ name: "/supabase_" + service + "_" + target.projectId, labels, ports })).join("\n");
+}
+
 test("Docker ownership fails closed for absent or mismatched services", (t) => {
   const root = fixtureProject(t), target = prepareTestWorkspace(root);
   assert.throws(() => assertDockerOwnership(target, () => ""), /missing/);
   assert.throws(() => assertDockerOwnership(target, (command, args) => args[0] === "ps" ? "container-id" : JSON.stringify({ "com.supabase.cli.project": "would-you-peek", "com.supabase.cli.workdir": root })), /ownership/);
-  assert.equal(assertDockerOwnership(target, (command, args) => args[0] === "ps" ? "container-id" : JSON.stringify({ "com.supabase.cli.project": target.projectId, "com.supabase.cli.workdir": target.workspace })).projectId, target.projectId);
+  assert.throws(() => assertDockerOwnership(target, dockerFixture({ ...target, workspace: root })), /ownership/);
+  for (const name of ["api", "db", "mail", "smtp", "pop3"]) {
+    assert.throws(() => assertDockerOwnership(target, dockerFixture(target, { ...target.ports, [name]: 54321 })), /port/);
+  }
+  assert.equal(assertDockerOwnership(target, dockerFixture(target)).projectId, target.projectId);
+});
+
+test("a substituted public API stops verification before the first migration", async (t) => {
+  const target = prepareTestWorkspace(fixtureProject(t));
+  const fake = pipelineFakes(target);
+  fake.options.environment = async () => ({ ...fixtureEnvironment(target), NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" });
+  await assert.rejects(runVerificationPipeline(target, fake.options), /assignment/);
+  assert.deepEqual(fake.calls, []);
 });
 
 test("cleanup removes only the validated owned workspace", (t) => {
@@ -113,10 +227,13 @@ test("cleanup removes only the validated owned workspace", (t) => {
 test("the app receives public configuration without test administrator credentials", (t) => {
   const target = prepareTestWorkspace(fixtureProject(t));
   const env = applicationEnvironment({ ...fixtureEnvironment(target), WYP_MEDIA_VALIDATOR_TOKEN: "worker-only" });
-  assert.equal(env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, "test-public");
-  assert.equal(env.NEXT_PUBLIC_APP_URL, "http://localhost:3100");
+  assert.equal(env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, "sb_publishable_test");
+  assert.equal(env.NEXT_PUBLIC_APP_URL, "http://localhost:" + target.ports.app);
   assert.equal(Object.keys(env).some((key) => key.startsWith("SUPABASE_TEST_") || key.startsWith("WYP_TEST_")), false);
   assert.equal(env.WYP_MEDIA_VALIDATOR_TOKEN, undefined);
+  const misconfigured = fixtureEnvironment(target);
+  misconfigured.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = misconfigured.SUPABASE_TEST_SERVICE_ROLE_KEY;
+  assert.throws(() => applicationEnvironment(misconfigured), /public/);
 });
 
 test("migration phases preserve the true M4, M5 and M6 boundaries before applying playlists", async (t) => {

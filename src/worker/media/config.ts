@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import { readDisposableWorkspace } from "../../../scripts/local-target.mjs";
 
 export const VALIDATOR_ROLE = "wyp_media_validator";
 export type MediaWorkerConfig = {
@@ -76,12 +77,17 @@ export function validateMediaWorkerConfig(value: unknown): MediaWorkerConfig {
     throw new Error("Invalid local media worker configuration.");
   const config = input as MediaWorkerConfig;
   const url = new URL(config.apiUrl);
-  const expectedPort =
-    config.projectId === "would-you-peek" ? "54321" : "55321";
+  const disposable =
+    config.projectId === "would-you-peek"
+      ? undefined
+      : readDisposableWorkspace(process.cwd());
   if (
     url.protocol !== "http:" ||
     !["localhost", "127.0.0.1"].includes(url.hostname) ||
-    url.port !== expectedPort ||
+    (disposable
+      ? config.projectId !== disposable.projectId ||
+        config.apiUrl !== "http://127.0.0.1:" + disposable.ports.api
+      : url.port !== "54321") ||
     url.pathname !== "/" ||
     url.search ||
     url.hash ||

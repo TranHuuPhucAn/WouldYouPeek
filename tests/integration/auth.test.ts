@@ -22,7 +22,8 @@ describe("real local authentication and captured email", () => {
       expect(() => assertLocalTestTarget(value)).toThrow();
     }
     expect(() => assertLocalTestTarget("http://127.0.0.1:54321")).toThrow();
-    expect(assertLocalTestTarget("http://127.0.0.1:55321").port).toBe("55321");
+    const api = process.env.SUPABASE_TEST_URL!;
+    expect(assertLocalTestTarget(api).origin).toBe(api);
   });
 
   it.each([

@@ -2,7 +2,6 @@ import { networkProgram } from "./network.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveBrowserActions } from "./control.mjs";
-import { TEST_APP_ORIGIN } from "../local-target.mjs";
 import { matchesPage, parseTicketPages } from "./scope.mjs";
 import { fixtureCommand, fixtures } from "./fixtures.mjs";
 import { parseInputs, inputProgram } from "./inputs.mjs";
@@ -36,7 +35,7 @@ const commands = new Set([
   "clear-reduced-motion",
 ]);
 
-function cliArguments(args) {
+function cliArguments(args, origin) {
   if (
     !Array.isArray(args) ||
     !commands.has(args[0]) ||
@@ -60,10 +59,10 @@ function cliArguments(args) {
     if (!urls.length) return args;
     if (urls.length > 1) throw new Error("Expected a single local page.");
     const index = args.findIndex((arg, i) => i > 0 && !arg.startsWith("-"));
-    const url = new URL(urls[0], TEST_APP_ORIGIN);
+    const url = new URL(urls[0], origin);
     if (
       url.protocol !== "http:" ||
-      url.origin !== TEST_APP_ORIGIN ||
+      url.origin !== origin ||
       url.username ||
       url.password
     )
@@ -323,7 +322,7 @@ async function interact({
       await cli("state-load", file);
       return `Signed in as ${account}. Open or reload a ticket page.`;
     }
-    const browserArgs = cliArguments(args);
+    const browserArgs = cliArguments(args, origin);
     if (browserArgs[0] === "screenshot") {
       await cli(...browserArgs, "--filename=/tmp/review.png");
       const folder = join(

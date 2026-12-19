@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { cleanChildEnvironment, configureLocalCapabilities, localUrl, readLocalProject, TEST_APP_ORIGIN } from "./local-target.mjs";
+import { assertDisposableStatus, cleanChildEnvironment, configureLocalCapabilities, localUrl, readLocalProject, testAppOrigin } from "./local-target.mjs";
 
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
 const commands = new Set(["start", "stop", "reset", "migrate", "env", "types", "types-check", "test-db", "integration", "http"]);
@@ -26,7 +26,8 @@ export function runLocalCommand(command, {
   });
   const status = () => {
     const data = JSON.parse(run(["status", "-o", "json"]));
-    localUrl(data.API_URL, target.ports.api);
+    if (target.disposable) assertDisposableStatus(target, data);
+    else localUrl(data.API_URL, target.ports.api);
     return data;
   };
   const requireDisposable = () => {
@@ -68,7 +69,7 @@ export function runLocalCommand(command, {
         "WYP_DEPLOYMENT_MODE=local",
         `NEXT_PUBLIC_SUPABASE_URL=${data.API_URL}`,
         `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${key}`,
-        `NEXT_PUBLIC_APP_URL=${target.disposable ? TEST_APP_ORIGIN : "http://127.0.0.1:3000"}`, "",
+        `NEXT_PUBLIC_APP_URL=${target.disposable ? testAppOrigin(target.ports) : "http://127.0.0.1:3000"}`, "",
       ].join("\n"), { mode: 0o600 });
       log("Wrote ignored .env.local with public local configuration only.");
       return;
@@ -111,7 +112,7 @@ export function runLocalCommand(command, {
         SUPABASE_TEST_PUBLISHABLE_KEY: data.PUBLISHABLE_KEY || data.ANON_KEY,
         SUPABASE_TEST_SERVICE_ROLE_KEY: data.SERVICE_ROLE_KEY,
         SUPABASE_TEST_MAIL_URL: mailUrl,
-        SUPABASE_TEST_APP_URL: TEST_APP_ORIGIN,
+        SUPABASE_TEST_APP_URL: testAppOrigin(target.ports),
       };
       execute(resolve(root, "node_modules/.bin/vitest"), ["run", "--project", command], { cwd: root, env: testEnv, stdio: "inherit" });
       return;

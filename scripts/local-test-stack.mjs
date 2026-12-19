@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cleanChildEnvironment, configureLocalCapabilities, assertLocalHostedReady, localUrl, OWNER_FILE, readDisposableWorkspace, TEST_PORTS, TEST_APP_ORIGIN, testProjectId } from "./local-target.mjs";
+import { cleanChildEnvironment, configureLocalCapabilities, assertLocalHostedReady, assertDisposableStatus, assertDisposableTarget, assertPublicKey, OWNER_FILE, readDisposableWorkspace, servicePorts, testPorts, testAppOrigin, testProjectId } from "./local-target.mjs";
 
 const sourceDefault = fileURLToPath(new URL("../", import.meta.url));
 export const LAST_M3_MIGRATION = "20261117000500";
@@ -18,11 +18,19 @@ export const LAST_M6_MIGRATION = "20261120000400";
 const sourceEntries = ["src", "tests", "scripts", "public", "supabase", "docs", "README.md",
   "package.json", "package-lock.json", "next.config.ts", "postcss.config.mjs", "tsconfig.json", "vitest.config.ts", ".env.example"];
 
-function testConfig(original, projectId) {
-  return original.replace(/^project_id\s*=.*$/m, `project_id = ${JSON.stringify(projectId)}`)
-    .replace(/\b5432([0-6])\b/g, "5532$1").replace(/:3000\b/g, ":3100")
-    .replace(/^site_url\s*=.*$/m, `site_url = ${JSON.stringify(TEST_APP_ORIGIN)}`)
-    .replace(/(\[studio\]\s*\nenabled\s*=\s*)true/, "$1false");
+function testConfig(original, projectId, ports) {
+  const origin = testAppOrigin(ports);
+  const settings = new Map(servicePorts.map(([section, key, name]) => [section + "." + key, ports[name]]));
+  settings.set(".project_id", projectId);
+  settings.set("auth.site_url", origin);
+  settings.set("auth.additional_redirect_urls", [origin + "/auth/confirm"]);
+  settings.set("studio.enabled", false);
+  let section = "";
+  return original.replace(/^\[([^\]]+)\]$|^([a-z0-9_]+)\s*=.*$/gm, (line, heading, key) => {
+    if (heading) { section = heading; return line; }
+    const value = settings.get(section + "." + key);
+    return value === undefined ? line : key + " = " + JSON.stringify(value);
+  });
 }
 
 export function copyProjectSources(sourceRoot, workspace) {
@@ -55,15 +63,15 @@ export function prepareTestWorkspace(source = sourceDefault, { baseline = true }
   const workspace = join(parent, runId), projectId = testProjectId(runId);
   mkdirSync(workspace, { mode: 0o700 });
   copyProjectSources(sourceRoot, workspace);
-  writeFileSync(join(workspace, "supabase/config.toml"), testConfig(readFileSync(join(sourceRoot, "supabase/config.toml"), "utf8"), projectId));
-  writeFileSync(join(workspace, OWNER_FILE), JSON.stringify({ schemaVersion: 1, sourceRoot, workspace, projectId, runId }), { mode: 0o600, flag: "wx" });
+  writeFileSync(join(workspace, "supabase/config.toml"), testConfig(readFileSync(join(sourceRoot, "supabase/config.toml"), "utf8"), projectId, testPorts(runId, 0)));
+  writeFileSync(join(workspace, OWNER_FILE), JSON.stringify({ schemaVersion: 2, attempt: 0, sourceRoot, workspace, projectId, runId }), { mode: 0o600, flag: "wx" });
   const target = readDisposableWorkspace(workspace);
   if (baseline) stagePendingMigrations(target);
   return target;
 }
 
 export function refreshTestSources(target, { baseline = false } = {}) {
-  const owned = readDisposableWorkspace(target.workspace);
+  const owned = readDisposableWorkspace(target.workspace, target);
   // Reconcile source-owned entries without removing CLI state or installed dependencies.
   for (const name of sourceEntries) {
     if (name === "supabase") {
@@ -75,13 +83,13 @@ export function refreshTestSources(target, { baseline = false } = {}) {
   rmSync(join(owned.workspace, "artifacts/vod-review"), { recursive: true, force: true });
   rmSync(join(owned.workspace, ".wyp-pending-migrations"), { recursive: true, force: true });
   copyProjectSources(owned.sourceRoot, owned.workspace);
-  writeFileSync(join(owned.workspace, "supabase/config.toml"), testConfig(readFileSync(join(owned.sourceRoot, "supabase/config.toml"), "utf8"), owned.projectId));
+  writeFileSync(join(owned.workspace, "supabase/config.toml"), testConfig(readFileSync(join(owned.sourceRoot, "supabase/config.toml"), "utf8"), owned.projectId, owned.ports));
   if (baseline) stagePendingMigrations(owned);
   return readDisposableWorkspace(owned.workspace);
 }
 
 export function stagePendingMigrations(target) {
-  const owned = readDisposableWorkspace(target.workspace);
+  const owned = readDisposableWorkspace(target.workspace, target);
   const directory = join(owned.workspace, "supabase/migrations"), pending = join(owned.workspace, ".wyp-pending-migrations");
   mkdirSync(pending, { recursive: true });
   for (const name of readdirSync(directory)) {
@@ -89,11 +97,13 @@ export function stagePendingMigrations(target) {
   }
 }
 
-export async function runTestCommand(command, args, { cwd, env = cleanChildEnvironment(), capture = false, input, signal } = {}) {
+const bindFailure = /EADDRINUSE|address already in use|port is already allocated|ports? (?:\d+ )?(?:is |are )?(?:already in use|not available)/i;
+
+export async function runTestCommand(command, args, { cwd, env = cleanChildEnvironment(), capture = false, input, signal, detectBindFailure = false } = {}) {
   signal?.throwIfAborted();
   return new Promise((resolvePromise, reject) => {
     const grouped = Boolean(signal) && process.platform !== "win32";
-    const child = spawn(command, args, { cwd, env, detached: grouped, stdio: [input === undefined ? "ignore" : "pipe", capture ? "pipe" : "inherit", "inherit"] });
+    const child = spawn(command, args, { cwd, env, detached: grouped, stdio: [input === undefined ? "ignore" : "pipe", capture ? "pipe" : "inherit", detectBindFailure ? "pipe" : "inherit"] });
     let killTimer;
     const kill = (kind) => {
       try { if (grouped && child.pid) process.kill(-child.pid, kind); else child.kill(kind); }
@@ -105,6 +115,11 @@ export async function runTestCommand(command, args, { cwd, env = cleanChildEnvir
       killTimer.unref();
     };
     signal?.addEventListener("abort", abort, { once: true });
+    let diagnostic = "";
+    child.stderr?.on("data", chunk => {
+      diagnostic = (diagnostic + chunk).slice(-16384);
+      process.stderr.write(chunk);
+    });
     let output = "";
     child.stdout?.on("data", (chunk) => {
       output += chunk;
@@ -117,54 +132,111 @@ export async function runTestCommand(command, args, { cwd, env = cleanChildEnvir
       signal?.removeEventListener("abort", abort);
       if (signal?.aborted) reject(signal.reason);
       else if (code === 0) resolvePromise(output);
+      else if (detectBindFailure && bindFailure.test(diagnostic))
+        reject(Object.assign(new Error("Supabase could not bind an assigned port."), { code: "EADDRINUSE" }));
       else reject(new Error(`${basename(command)} ${args[0] ?? ""} failed (${exitSignal ?? code}).`));
     });
   });
 }
 
 export async function runCli(target, args, { capture = true, signal } = {}) {
-  const owned = readDisposableWorkspace(target.workspace);
+  const owned = readDisposableWorkspace(target.workspace, target);
   const localBinary = join(owned.workspace, "node_modules/.bin/supabase");
   const binary = existsSync(localBinary) ? localBinary : join(owned.sourceRoot, "node_modules/.bin/supabase");
   if (args.some((arg) => /^(--remote|--all|--workdir|--project-id)(=|$)/.test(arg))) throw new Error("Test commands cannot override their target.");
-  return runTestCommand(binary, args, { cwd: owned.workspace, capture, signal });
+  if (["migration", "db"].includes(args[0])) assertDockerOwnership(owned);
+  return runTestCommand(binary, args, { cwd: owned.workspace, capture, signal, detectBindFailure: args[0] === "start" });
 }
 
-export async function assertPortsFree() {
-  for (const port of Object.values(TEST_PORTS)) await new Promise((resolvePromise, reject) => {
-    const server = createServer();
-    server.once("error", () => reject(new Error(`Test port ${port} is occupied. No existing service was stopped.`)));
-    server.listen(port, "127.0.0.1", () => server.close((error) => error ? reject(error) : resolvePromise()));
-  });
+// Binding is the cross-process claim. Keep inactive services bound so the block stays
+// reserved even while Docker or Next takes over its individual ports.
+async function reservePorts(target) {
+  const sockets = new Map();
+  function release(...names) {
+    for (const name of names) {
+      sockets.get(name)?.close();
+      sockets.delete(name);
+    }
+  }
+  try {
+    for (const [name, port] of Object.entries(target.ports)) {
+      const server = createServer(socket => socket.destroy());
+      await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(port, "127.0.0.1", resolve);
+      });
+      sockets.set(name, server);
+    }
+    return {
+      releaseDocker: () => release("api", "db", "mail", "smtp", "pop3"),
+      releaseApp: () => release("app"),
+      close: () => release(...sockets.keys()),
+    };
+  } catch (error) {
+    release(...sockets.keys());
+    throw error;
+  }
+}
+
+function nextAssignment(target) {
+  const { workspace, sourceRoot, runId, projectId, schemaVersion, attempt } = readDisposableWorkspace(target.workspace, target);
+  const ports = testPorts(runId, attempt + 1);
+  const config = join(workspace, "supabase/config.toml");
+  writeFileSync(config, testConfig(readFileSync(config, "utf8"), projectId, ports));
+  writeFileSync(join(workspace, OWNER_FILE), JSON.stringify({ schemaVersion, attempt: attempt + 1, sourceRoot, workspace, projectId, runId }));
+  return readDisposableWorkspace(workspace);
 }
 
 export function assertDockerOwnership(target, execute = execFileSync, { allowMissing = false } = {}) {
-  const owned = readDisposableWorkspace(target.workspace);
-  const ids = execute("docker", ["ps", "-aq", "--filter", `label=com.supabase.cli.project=${owned.projectId}`], { encoding: "utf8", env: cleanChildEnvironment() }).trim().split(/\s+/).filter(Boolean);
-  if (!ids.length && !allowMissing) throw new Error("Disposable Docker services are missing; refusing to assume a target.");
-  for (const id of ids) {
-    const labels = JSON.parse(execute("docker", ["inspect", id, "--format", "{{json .Config.Labels}}"], { encoding: "utf8", env: cleanChildEnvironment() }));
-    if (labels["com.supabase.cli.project"] !== owned.projectId || labels["com.supabase.cli.workdir"] !== owned.workspace) throw new Error("Docker resource ownership does not match this test run.");
+  const owned = readDisposableWorkspace(target.workspace, target);
+  const options = { encoding: "utf8", env: cleanChildEnvironment() };
+  const ids = execute("docker", ["ps", "-aq", "--filter", "label=com.supabase.cli.project=" + owned.projectId], options)
+    .trim().split(/\s+/).filter(Boolean);
+  if (!ids.length) {
+    if (allowMissing) return owned;
+    throw new Error("Disposable Docker services are missing; refusing to assume a target.");
+  }
+  // Inspect only public metadata. Full container configuration includes credentials.
+  const format = '{"name":{{json .Name}},"labels":{{json .Config.Labels}},"ports":{{json .NetworkSettings.Ports}}}';
+  const rows = execute("docker", ["inspect", "--format", format, ...ids], options).trim().split("\n");
+  const bindings = new Map();
+  for (const row of rows) {
+    const { name, labels, ports } = JSON.parse(row);
+    if (labels?.["com.supabase.cli.project"] !== owned.projectId || labels?.["com.supabase.cli.workdir"] !== owned.workspace
+      || !name?.endsWith("_" + owned.projectId)) throw new Error("Docker resource ownership does not match this test run.");
+    bindings.set(name, ports);
+  }
+  if (bindings.size !== ids.length) throw new Error("Incomplete Docker ownership inspection.");
+  for (const [service, internal, key] of [
+    ["db", 5432, "db"], ["kong", 8000, "api"], ["inbucket", 8025, "mail"],
+    ["inbucket", 1025, "smtp"], ["inbucket", 1110, "pop3"],
+  ]) {
+    const published = bindings.get("/supabase_" + service + "_" + owned.projectId)?.[internal + "/tcp"];
+    if (!published?.length && allowMissing) continue; // A partial start may have stopped containers.
+    if (!published?.some(binding => ["127.0.0.1", "0.0.0.0"].includes(binding.HostIp))
+      || published.some(binding => binding.HostPort !== String(owned.ports[key]))) {
+      throw new Error("Docker port binding does not match the disposable assignment.");
+    }
   }
   return owned;
 }
 
 export async function startTestStack(target, { signal } = {}) {
-  readDisposableWorkspace(target.workspace);
-  await assertPortsFree();
+  readDisposableWorkspace(target.workspace, target);
   await runCli(target, ["start"], { signal });
   assertDockerOwnership(target);
-  console.log(`[verify] Disposable database ready: ${target.projectId}`);
+  const { api, db, mail } = target.ports;
+  console.log(`[verify] ${target.projectId} ready. API ${api}, database ${db}, inbox ${mail}, app ${testAppOrigin(target.ports)}`);
 }
 
 export async function readTestEnvironment(target) {
   const owned = assertDockerOwnership(target);
   const status = JSON.parse(await runCli(owned, ["status", "-o", "json"]));
-  const api = localUrl(status.API_URL, TEST_PORTS.api);
-  const mail = localUrl(status.MAILPIT_URL || status.INBUCKET_URL, TEST_PORTS.mail);
+  assertDisposableStatus(owned, status);
+  const api = status.API_URL, mail = status.MAILPIT_URL ?? status.INBUCKET_URL;
   const key = status.PUBLISHABLE_KEY || status.ANON_KEY;
   if (!key || !status.SERVICE_ROLE_KEY) throw new Error("Disposable credentials are unavailable.");
-  const app = TEST_APP_ORIGIN;
+  const app = testAppOrigin(owned.ports);
   return {
     ...cleanChildEnvironment(), WYP_DEPLOYMENT_MODE: "local", WYP_TEST_WORKSPACE: owned.workspace, WYP_TEST_RUN_ID: owned.runId,
     WYP_TEST_PROJECT_ID: owned.projectId, SUPABASE_TEST_URL: api, SUPABASE_TEST_MAIL_URL: mail,
@@ -174,13 +246,14 @@ export async function readTestEnvironment(target) {
 }
 
 export function applicationEnvironment(testEnv) {
+  assertPublicKey(testEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
   return { ...cleanChildEnvironment(testEnv), WYP_DEPLOYMENT_MODE: "local", NEXT_PUBLIC_SUPABASE_URL: testEnv.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: testEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     NEXT_PUBLIC_APP_URL: testEnv.NEXT_PUBLIC_APP_URL };
 }
 
 export async function applyPendingMigrations(target, { through, cli = runCli } = {}) {
-  const owned = readDisposableWorkspace(target.workspace);
+  const owned = readDisposableWorkspace(target.workspace, target);
   if (through !== undefined && !/^\d{14}$/.test(through)) throw new Error("Invalid migration boundary.");
   const pending = join(owned.workspace, ".wyp-pending-migrations");
   if (existsSync(pending)) for (const name of readdirSync(pending)) {
@@ -202,14 +275,18 @@ export async function stopTestStack(target) {
 }
 
 export function cleanupTestWorkspace(target) {
-  const owned = readDisposableWorkspace(target.workspace);
+  const owned = readDisposableWorkspace(target.workspace, target);
   rmSync(owned.workspace, { recursive: true, force: false });
 }
 
+class AppPortConflict extends Error {}
+
 export async function startTestApp(target, env, { signal } = {}) {
   signal?.throwIfAborted();
-  const logPath = join(target.workspace, ".wyp-server.log"), fd = openSync(logPath, "a", 0o600);
-  const app = spawn(process.execPath, [join(target.workspace, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(TEST_PORTS.app)],
+  readDisposableWorkspace(target.workspace, target);
+  assertDisposableTarget(env, target.workspace);
+  const logPath = join(target.workspace, ".wyp-server.log"), fd = openSync(logPath, "w", 0o600);
+  const app = spawn(process.execPath, [join(target.workspace, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(target.ports.app)],
     { cwd: target.workspace, env: applicationEnvironment(env), stdio: ["ignore", fd, fd] });
   closeSync(fd);
   let failed = false;
@@ -218,11 +295,19 @@ export async function startTestApp(target, env, { signal } = {}) {
     const deadline = Date.now() + 60_000;
     while (Date.now() < deadline) {
       signal?.throwIfAborted();
-      if (failed || app.exitCode !== null) throw new Error("The disposable production app exited before readiness.");
-      try {
-        const response = await fetch(`${env.SUPABASE_TEST_APP_URL}/api/challenges`, { signal: AbortSignal.timeout(1500) });
-        if (response.ok && (await response.json()).challenges?.length === 3) return app;
-      } catch { /* App is still starting. */ }
+      // Next emits Ready from its listening callback. Never probe a port until our child owns it.
+      const startup = readFileSync(logPath, "utf8");
+      if (failed || app.exitCode !== null || app.signalCode !== null) {
+        if (startup.includes("EADDRINUSE")) throw new AppPortConflict("Next could not bind its assigned port.");
+        throw new Error("The disposable production app exited before readiness.");
+      }
+      if (startup.includes("Ready in ")) {
+        try {
+          const response = await fetch(`http://127.0.0.1:${target.ports.app}/api/challenges`,
+            { signal: AbortSignal.timeout(1500), redirect: "error" });
+          if (response.ok && (await response.json()).challenges?.length === 3) return app;
+        } catch { /* App is still starting. */ }
+      }
       await new Promise((done) => setTimeout(done, 250));
     }
     throw new Error("The disposable production app did not become ready.");
@@ -239,7 +324,7 @@ export async function stopTestApp(app) {
 }
 
 export async function startTestMediaWorker(target, env, { signal } = {}) {
-  const owned = readDisposableWorkspace(target.workspace);
+  const owned = readDisposableWorkspace(target.workspace, target);
   const options = { cwd: owned.workspace, env, signal };
   await runTestCommand("npm", ["run", "media:setup"], options);
   await runTestCommand("npm", ["run", "media:check"], options);
@@ -276,14 +361,16 @@ function assertMediaWorkerRunning(worker) {
 /** The upgrade check is a required phase before resetting the disposable database. */
 export async function runVerificationPipeline(target, {
   run = runTestCommand, environment = readTestEnvironment, cli = runCli,
-  startApp = startTestApp, stopApp = stopTestApp,
+  startApp = startTestApp, stopApp = stopTestApp, releaseApp,
   startWorker = startTestMediaWorker, stopWorker = stopTestApp, signal, review,
   configureCapabilities = configureLocalCapabilities,
   verifyHostedReadiness = assertLocalHostedReady,
 } = {}) {
-  const owned = readDisposableWorkspace(target.workspace);
+  const owned = readDisposableWorkspace(target.workspace, target);
   const env = await environment(owned);
+  assertDisposableTarget(env, owned.workspace);
   const options = { cwd: owned.workspace, env, signal };
+  const appEnv = applicationEnvironment(env);
   await run(process.execPath, ["--test", "tests/scripts/*.test.mjs"], options);
   console.log("[verify] Checking preservation of milestone-three accounts and sessions.");
   await run(process.execPath, ["tests/migrations/milestone-4-preservation.test.mjs"], options);
@@ -312,9 +399,10 @@ export async function runVerificationPipeline(target, {
     for (const script of ["db:seed:check", "db:types:check", "test", "test:db", "test:integration", "typecheck", "build"]) {
       assertMediaWorkerRunning(worker);
       console.log(`[verify] ${script}`);
-      await run("npm", ["run", script], { cwd: owned.workspace, signal, env: script === "build" ? applicationEnvironment(env) : env });
+      await run("npm", ["run", script], { cwd: owned.workspace, signal, env: script === "build" ? appEnv : env });
     }
     assertMediaWorkerRunning(worker);
+    releaseApp?.();
     app = await startApp(owned, env, { signal });
     await run("npm", ["run", "test:http"], options);
     if (review) await review(owned, env, { signal, run });
@@ -325,24 +413,46 @@ export async function runVerificationPipeline(target, {
   }
 }
 
-export async function runFullVerification(source = sourceDefault, { keep = false, signal, review } = {}) {
+export async function runFullVerification(source = sourceDefault, {
+  keep = false, signal, review, install = runTestCommand,
+  startStack = startTestStack, stopStack = stopTestStack, verify = runVerificationPipeline,
+} = {}) {
   signal?.throwIfAborted();
-  const target = prepareTestWorkspace(source);
+  let target = prepareTestWorkspace(source);
   let started = false, succeeded = false;
   try {
     console.log(`[verify] Isolated workspace: ${target.workspace}`);
-    await runTestCommand("npm", ["ci", "--prefer-offline"], { cwd: target.workspace, signal });
-    await assertPortsFree();
-    started = true; // A failed start may still have created owned resources.
-    await startTestStack(target, { signal });
-    await runVerificationPipeline(target, { signal, review });
-    succeeded = true;
-    console.log("[verify] All isolated verification phases passed.");
-    return target;
+    await install("npm", ["ci", "--prefer-offline"], { cwd: target.workspace, signal });
+    for (;;) {
+      signal?.throwIfAborted();
+      let reservation, stackReady = false;
+      try {
+        reservation = await reservePorts(target);
+        reservation.releaseDocker();
+        started = true; // A failed start may still have created owned resources.
+        await startStack(target, { signal });
+        stackReady = true;
+        await verify(target, { signal, review, releaseApp: reservation.releaseApp });
+        succeeded = true;
+        console.log("[verify] All isolated verification phases passed.");
+        return target;
+      } catch (error) {
+        if (signal?.aborted || (stackReady ? !(error instanceof AppPortConflict) : error.code !== "EADDRINUSE")) throw error;
+        if (started) {
+          await stopStack(target);
+          started = false;
+        }
+        if (error instanceof AppPortConflict) stagePendingMigrations(target);
+        console.log("[verify] Port occupied. Retrying with a new assignment.");
+        target = nextAssignment(target);
+      } finally {
+        reservation?.close();
+      }
+    }
   } finally {
     if (!keep || signal?.aborted) {
       let stopped = !started;
-      if (started) { await stopTestStack(target); stopped = true; }
+      if (started) { await stopStack(target); stopped = true; }
       if (stopped) {
         if (!succeeded) {
           for (const name of [".wyp-server.log", ".wyp-media-worker.log"]) {

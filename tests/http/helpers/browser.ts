@@ -1,15 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { expect } from "vitest";
-import {
-  assertLocalTestTarget,
-  getLocalTestConfig,
-} from "../../integration/helpers/local-supabase";
+import { getLocalTestConfig } from "../../integration/helpers/local-supabase";
 import type { TestUser } from "../../integration/helpers/test-users";
 
 export function appOrigin() {
-  getLocalTestConfig();
-  return assertLocalTestTarget(process.env.SUPABASE_TEST_APP_URL ?? "", "3100")
-    .origin;
+  return getLocalTestConfig().appOrigin;
 }
 
 /** Use the supported SSR cookie adapter instead of forging provider cookies. */

@@ -6,26 +6,14 @@ type LocalConfig = {
   publishableKey: string;
   serviceRoleKey: string;
   mailUrl: string;
+  appOrigin: string;
 };
 
-/** URL validation supplements the owned disposable-workspace check below. */
-export function assertLocalTestTarget(rawUrl: string, port = "55321"): URL {
-  const url = new URL(rawUrl);
-  if (
-    url.protocol !== "http:" ||
-    !["127.0.0.1", "localhost"].includes(url.hostname) ||
-    url.port !== port ||
-    url.username ||
-    url.password ||
-    url.pathname !== "/" ||
-    url.search ||
-    url.hash
-  ) {
-    throw new Error(
-      `Integration tests require the local Supabase service on port ${port}; hosted targets are refused.`,
-    );
-  }
-  return url;
+export function assertLocalTestTarget(rawUrl: string): URL {
+  const target = assertDisposableTarget(process.env);
+  if (rawUrl !== "http://127.0.0.1:" + target.ports.api)
+    throw new Error("Integration tests require the assigned Supabase API.");
+  return new URL(rawUrl);
 }
 
 export function getLocalTestConfig(): LocalConfig {
@@ -38,9 +26,8 @@ export function getLocalTestConfig(): LocalConfig {
     throw new Error(
       "Disposable test credentials are missing. Use npm run test:ci.",
     );
-  assertLocalTestTarget(url);
-  assertLocalTestTarget(mailUrl, "55324");
-  return { url, publishableKey, serviceRoleKey, mailUrl };
+  const appOrigin = process.env.SUPABASE_TEST_APP_URL!;
+  return { url, publishableKey, serviceRoleKey, mailUrl, appOrigin };
 }
 
 export function createLocalTestClient(
@@ -66,7 +53,7 @@ export async function readEmailLink(
   kind: "signup" | "recovery",
   expectedNext?: string,
 ): Promise<URL> {
-  const { mailUrl } = getLocalTestConfig();
+  const { mailUrl, appOrigin } = getLocalTestConfig();
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
     const listing = await fetch(`${mailUrl}/api/v1/messages`);
@@ -106,6 +93,7 @@ export async function readEmailLink(
       for (const link of links) {
         const url = new URL(link);
         if (
+          url.origin === appOrigin &&
           url.pathname === "/auth/confirm" &&
           url.searchParams.get("type") === kind &&
           url.searchParams.has("token_hash") &&
