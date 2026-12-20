@@ -317,6 +317,7 @@ Run `fixture list` for roles and starting pages without creating accounts. Run `
 
 | Name | What to check |
 | --- | --- |
+| `operator-reports` | Start as player on the fresh Scenario and submit Report a problem (Video unavailable). Save the reference. Use `fixture sign-in` with `accounts.operator`, then follow the queue link from `/account`. Compare the receipt with `moderation.fresh.currentVersion`. Find `moderation.open.id` on the earlier publication and `moderation.resolved.id` on the separately hidden Scenario. Check denied access with `accounts.creator` and `accounts.player`. Reset removes fixture reports and operator access. Reapply for fresh references and titles. Earlier publications remain for other players until teardown. |
 | `creator-preview` | Open `drafts.upload.path` (also `start`) and `drafts.youtube.path` under one sign-in. Compare cards, choices, assessments, observed action and Debrief with each draft’s `expected` content. YouTube is simulated. Only `/creator/scenarios/[id]/review` is needed. |
 | `unverified` | Start **Contest the smoke at 35 HP** and check the email verification destination. |
 | `resume` | In History resume **TenZ — Three decisions on Bind** at the second Scenario with one saved choice. |

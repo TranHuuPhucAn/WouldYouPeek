@@ -29,6 +29,11 @@ export const fixtures = {
     start: "/creator/scenarios/[id]/review",
     steps: "Expect two private drafts and zero publications. Use goto with either draft path to review the upload or simulated YouTube.",
   },
+  "operator-reports": {
+    roles: ["player", "creator", "operator"],
+    start: "/library/[scenarioId]",
+    steps: "As player, choose Report a problem and save the reference. Switch to operator and open the queue via /account. Compare the open report with the updated publication and find the resolved report on the held Scenario. Reset expires access and removes fixture reports. Reapply for fresh references.",
+  },
 };
 
 export function fixtureCommand(args) {

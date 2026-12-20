@@ -19,8 +19,8 @@ import { fixtureSql as moderationSql, sqlLiteral } from "./database";
 
 export { moderationSql, sqlLiteral };
 
-export async function createOperator(): Promise<TestUser> {
-  const user = await createVerifiedTestUser();
+export async function createOperator(appMetadata?: Record<string, unknown>): Promise<TestUser> {
+  const user = await createVerifiedTestUser({}, appMetadata);
   moderationSql(
     `insert into private.operator_memberships(user_id) values (${sqlLiteral(user.id)});`,
   );
