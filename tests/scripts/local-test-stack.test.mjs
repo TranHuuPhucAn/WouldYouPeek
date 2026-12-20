@@ -429,6 +429,25 @@ test("failed launch preservation stops before reset or local upload enabling", a
   assert.equal(fake.calls.includes("configure-local-capabilities"), false);
 });
 
+test("sample rebuild omits backend configuration and interruption stops both apps", async t => {
+  const target = prepareTestWorkspace(fixtureProject(t));
+  const fake = pipelineFakes(target);
+  const builds = [];
+  await assert.rejects(runVerificationPipeline(target, {
+    ...fake.options,
+    profile: "sample",
+    async run(command, args, options) {
+      if (args[1] === "build") builds.push(options.env);
+      return fake.options.run(command, args, options);
+    },
+    async review() { throw Error("interrupted"); },
+  }), /interrupted/);
+  assert.equal(builds.length, 2);
+  assert.equal(builds[1].VERCEL_ENV, "preview");
+  assert.ok(!Object.keys(builds[1]).some(key => key.includes("SUPABASE")));
+  assert.deepEqual(fake.calls.slice(-6), ["test:http", "stop-app", "build", "start-app", "stop-app", "stop-worker"]);
+});
+
 test("a ticket review uses the running HTTP app and cancellation still tears it down", async (t) => {
   const target = prepareTestWorkspace(fixtureProject(t));
   const fake = pipelineFakes(target);

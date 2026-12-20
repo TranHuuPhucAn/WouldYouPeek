@@ -238,6 +238,12 @@ For a comparable load measurement, run separate batches of one, two and four ord
 
 ### Review a ticket in the running CI app
 
+Choose one profile per attempt with `npm run test:ci -- --review <ticket.md> --profile connected|hosted|sample`. The scoped `profile` command repeats the settings. All profiles simulate YouTube. End with `done` or interrupt CI to discard the browser, app and disposable local stack.
+
+- `connected` is the default. The normal local production build uses local Supabase, captured mail and no challenge.
+- `hosted` rebuilds locally after HTTP tests with a long reserved support address and a simulated security check. Choose **Fail**, **Retry security check**, then **Pass** before submitting. Submission uses local Auth and captured mail. This cannot verify live Turnstile or email delivery.
+- `sample` rebuilds without backend configuration after connected CI checks. Data lives in that review browser. Sign-in, mail and fixture commands are unavailable. Include both the requested connected-only path and `/sample-unavailable` in the ticket to exercise a rewrite. Include `/library` for the recovery action.
+
 Ticket authors mark each criterion requiring browser observation with **Browser proof.** Describe the visible outcome and include one line listing the allowed app routes, for example:
 
 ```md

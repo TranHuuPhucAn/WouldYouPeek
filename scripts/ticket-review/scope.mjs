@@ -62,7 +62,12 @@ export function allowsRequest(
   const fromPage =
     referrer?.origin === appOrigin &&
     matchesPage(pages, routes, referrer.pathname);
-  if (headers.host === new URL(apiOrigin).host) {
+  if (!apiOrigin) {
+    if (!read || pathname.startsWith("/api/")) return false;
+    // The sample proxy serves this destination within the original response.
+    if (/^\/(?:creator\/(?:playlists|videos)|library\/playlists|operator|auth|sign-in|sign-up|check-email|forgot-password|reset-password)(?:\/|$)/.test(pathname)
+        && !pages.includes("/sample-unavailable")) return false;
+  } else if (headers.host === new URL(apiOrigin).host) {
     return (
       (headers.origin === appOrigin || referrer?.origin === appOrigin) &&
       ["empty", "video", "audio", "image"].includes(destination) &&
