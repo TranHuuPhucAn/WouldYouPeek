@@ -57,7 +57,7 @@ describe("published library", () => {
     );
     await screen.findByRole("link", { name: "Second scenario" });
     expect(
-      screen.getByText("Creator-reviewed · AI-assisted"),
+      screen.getByText("Creator-reviewed · AI-assisted analysis"),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("link", { name: libraryEntry().title }),

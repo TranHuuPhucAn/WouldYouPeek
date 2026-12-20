@@ -35,3 +35,13 @@ export async function findPlayer(id: string) {
   if (error) databaseError(error);
   return data;
 }
+
+export async function playerCounts(id: string, progress?: Progress) {
+  const client = await createServerSupabaseClient();
+  const { data, error } = await client.rpc("get_library_player_counts", {
+    p_player_id: id,
+    ...(progress && { p_progress: progress }),
+  });
+  if (error) databaseError(error);
+  return data;
+}

@@ -6,6 +6,7 @@ import {
   type Progress,
 } from "@/contracts/progress";
 import Link from "next/link";
+import { PlayerLink } from "./PlayerNavigation";
 import styles from "./LibraryView.module.css";
 
 type View = "scenarios" | "playlists";
@@ -53,19 +54,10 @@ export function LibraryToolbar({
         </form>
       </div>
       {progress && (
-        <nav className={styles.progress} aria-label="Progress">
-          {(Object.keys(progressLabels) as Progress[]).map((value) => (
-            <Link
-              key={value}
-              href={libraryHref(action, search.trim(), value)}
-              prefetch={false}
-              scroll={false}
-              aria-current={value === progress ? "page" : undefined}
-            >
-              {progressLabels[value]}
-            </Link>
-          ))}
-        </nav>
+        <ProgressFilter
+          progress={progress}
+          href={(value) => libraryHref(action, search.trim(), value)}
+        />
       )}
     </>
   );
@@ -105,6 +97,33 @@ export function LibrarySectionNav({
       >
         Playlists
       </Link>
+    </nav>
+  );
+}
+
+export function ProgressFilter({
+  progress,
+  href,
+  player,
+}: {
+  player?: boolean;
+  progress: Progress;
+  href: (value: Progress) => string;
+}) {
+  const FilterLink = player ? PlayerLink : Link;
+  return (
+    <nav className={styles.progress} aria-label="Progress">
+      {(Object.keys(progressLabels) as Progress[]).map((value) => (
+        <FilterLink
+          key={value}
+          href={href(value)}
+          prefetch={false}
+          scroll={false}
+          aria-current={value === progress ? "page" : undefined}
+        >
+          {progressLabels[value]}
+        </FilterLink>
+      ))}
     </nav>
   );
 }
