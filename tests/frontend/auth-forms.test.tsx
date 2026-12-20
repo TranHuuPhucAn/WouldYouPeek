@@ -136,7 +136,7 @@ it("keeps the selected scenario in verification links and Library as the default
     <SignInForm returnTo="/library/tenz-bind-clove-utility-before-contact" />,
   );
   const href = screen
-    .getByRole("link", { name: "Resend verification" })
+    .getByRole("link", { name: "Resend verification email" })
     .getAttribute("href")!;
   expect(new URL(href, "http://localhost").searchParams.get("returnTo")).toBe(
     "/library/tenz-bind-clove-utility-before-contact",
@@ -145,4 +145,123 @@ it("keeps the selected scenario in verification links and Library as the default
   expect(document.querySelector('input[name="returnTo"]')).toHaveValue(
     "/library",
   );
+});
+
+it("offers password recovery and a keyboard toggle without changing the password", async () => {
+  const user = userEvent.setup();
+  render(<SignInForm />);
+  const password = screen.getByLabelText("Password");
+  expect(password).toHaveAttribute("autocomplete", "current-password");
+  expect(screen.getByLabelText("Email")).toHaveAttribute(
+    "autocomplete",
+    "email",
+  );
+  expect(
+    screen.getByRole("link", { name: "Forgot password?" }),
+  ).toHaveAttribute("href", "/forgot-password");
+  await user.type(password, "My password");
+  await user.tab();
+  const toggle = screen.getByRole("button", {
+    name: "Show password",
+    pressed: false,
+  });
+  expect(toggle).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(password).toHaveAttribute("type", "text");
+  expect(password).toHaveValue("My password");
+  await user.keyboard(" ");
+  expect(password).toHaveAttribute("type", "password");
+  expect(password).toHaveValue("My password");
+});
+
+it("updates all five requirements as the new password changes", async () => {
+  const user = userEvent.setup();
+  render(<SignUpForm />);
+  const input = screen.getByLabelText("New password");
+  const confirmation = screen.getByLabelText("Confirm password");
+  for (const field of [input, confirmation])
+    expect(field).toHaveAttribute("autocomplete", "new-password");
+  const rules = screen.getByRole("list", { name: "Password requirements" });
+  await user.type(input, "Abcde12 ");
+  for (const rule of ["8–128 characters", "Uppercase", "Lowercase", "Number"])
+    expect(rules).toHaveTextContent("Met " + rule);
+  expect(rules).toHaveTextContent("Needed Symbol");
+  await user.keyboard("!");
+  expect(rules).toHaveTextContent("Met Symbol");
+  await user.clear(input);
+  expect(rules).toHaveTextContent("Needed 8–128 characters");
+  expect(rules).not.toHaveTextContent("Met");
+});
+
+it("gives a focused summary and linked field errors while keeping corrections local", async () => {
+  const user = userEvent.setup();
+  render(<SignUpForm />);
+  const email = screen.getByLabelText("Email");
+  const password = screen.getByLabelText("New password");
+  const confirmation = screen.getByLabelText("Confirm password");
+  await user.type(email, "missing-domain");
+  await user.type(password, "abcdefgh");
+  await user.type(confirmation, "Password!");
+  await user.click(screen.getByRole("button", { name: "Create account" }));
+  const summary = screen.getByRole("alert");
+  expect(summary).toHaveFocus();
+  expect(summary).toHaveTextContent("Email");
+  expect(summary).toHaveTextContent("New password");
+  expect(summary).toHaveTextContent("Confirm password");
+  expect(email).toHaveAccessibleDescription("Enter a valid email address.");
+  expect(password).toBeInvalid();
+  expect(confirmation).toHaveAccessibleDescription("Passwords must match.");
+  expect(email).toHaveValue("missing-domain");
+  expect(password).toHaveValue("abcdefgh");
+  expect(confirmation).toHaveValue("Password!");
+  expect(actions.signUpAction).not.toHaveBeenCalled();
+  await user.clear(email);
+  await user.type(email, "player@example.test");
+  await user.clear(confirmation);
+  await user.type(confirmation, "abcdefgh");
+  await user.click(screen.getByRole("button", { name: "Create account" }));
+  expect(actions.signUpAction).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert")).not.toHaveTextContent("Confirm password");
+});
+
+it("keeps registration pending once, then allows a retry after the server cooldown", async () => {
+  let finish!: (result: {
+    status: "error";
+    message: string;
+    retryAfter: number;
+  }) => void;
+  vi.mocked(actions.signUpAction).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const user = userEvent.setup();
+  render(<SignUpForm />);
+  await user.type(screen.getByLabelText("Email"), "player@example.test");
+  await user.type(screen.getByLabelText("New password"), "Password1!");
+  await user.type(screen.getByLabelText("Confirm password"), "Password1!");
+  await user.dblClick(screen.getByRole("button", { name: "Create account" }));
+  expect(actions.signUpAction).toHaveBeenCalledOnce();
+  expect(
+    screen.getByRole("button", { name: "Please wait…", busy: true }),
+  ).toBeDisabled();
+  expect(screen.getByRole("status")).toHaveTextContent("Please wait…");
+  finish({
+    status: "error",
+    message: "Please try again later.",
+    retryAfter: 1,
+  });
+  expect(
+    await screen.findByRole("button", { name: "Try again in 1s" }),
+  ).toBeDisabled();
+  await waitFor(
+    () =>
+      expect(
+        screen.getByRole("button", { name: "Create account" }),
+      ).toBeEnabled(),
+    { timeout: 2500 },
+  );
+  expect(screen.getByLabelText("New password")).toHaveValue("Password1!");
 });

@@ -165,6 +165,79 @@ describe("email confirmation through the actual explicit form", () => {
     35_000,
   );
 
+  it("registers through the public Playlist links and verifies back to that Playlist", async () => {
+    const origin = appOrigin();
+    const destination =
+      "/library/playlists/7ecf3523-18cb-5cbe-a307-5b5cd43d1836";
+    const query = "?returnTo=" + encodeURIComponent(destination);
+    for (const path of ["/sign-in", "/sign-up"]) {
+      const document = parseHtml((await page(null, path + query)).html);
+      expect(document.querySelector("main")?.textContent).toContain(
+        "TenZ — Three decisions on Bind",
+      );
+      const target = (path === "/sign-in" ? "/sign-up" : "/sign-in") + query;
+      for (const section of ["nav", "main"]) {
+        expect(
+          document.querySelector(section + ' a[href="' + target + '"]'),
+        ).toBeTruthy();
+      }
+    }
+    const credentials = newTestCredentials();
+    const form = await renderedForm(
+      new URL("/sign-up" + query, origin),
+      "email",
+    );
+    form.data.set("email", credentials.email);
+    form.data.set("password", credentials.password);
+    form.data.set("confirmPassword", credentials.password);
+    const submitted = await submit(form);
+    expect(submitted.status).toBe(303);
+    const inbox = new URL(submitted.headers.get("location")!, origin);
+    expect(inbox.pathname).toBe("/check-email");
+    expect(inbox.searchParams.get("returnTo")).toBe(destination);
+    const confirmation = await readEmailLink(
+      credentials.email,
+      "signup",
+      destination,
+    );
+    const verified = await submit(
+      await renderedForm(await scanLink(confirmation), "token_hash"),
+    );
+    expect(verified.status).toBe(303);
+    const account = await fetch(origin + "/api/account", {
+      headers: { Cookie: cookieHeader(verified) },
+    });
+    expect(account.status).toBe(200);
+    users.push({ id: (await account.json()).id });
+    expect(new URL(verified.headers.get("location")!, origin).pathname).toBe(
+      destination,
+    );
+  }, 35_000);
+
+  it.each([
+    "//example.org",
+    "/library/../account",
+    "/library/playlists/invalid",
+  ])(
+    "uses Library across sign-in when the requested path is unsafe or malformed (%s)",
+    async (destination) => {
+      const url = new URL("/sign-in", appOrigin());
+      url.searchParams.set("returnTo", destination);
+      const form = await renderedForm(url, "email");
+      expect(form.data.get("returnTo")).toBe("/library");
+      const document = parseHtml(
+        (await page(null, url.pathname + url.search)).html,
+      );
+      for (const section of ["nav", "main"]) {
+        expect(
+          document.querySelector(
+            section + ' a[href="/sign-up?returnTo=%2Flibrary"]',
+          ),
+        ).toBeTruthy();
+      }
+    },
+  );
+
   it("returns to a passive preview with Resume after Scenario sign-in", async () => {
     const user = await createVerifiedTestUser();
     users.push(user);

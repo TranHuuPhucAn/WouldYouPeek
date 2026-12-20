@@ -1,35 +1,35 @@
-import { getAuthChallengeConfig } from "@/server/auth/challenge";
 import Link from "next/link";
+import { AuthCard } from "@/components/auth/AuthCard";
 import { SignUpForm } from "@/components/auth/SignUpForm";
-import { getCurrentAccount } from "@/server/auth/guards";
-import { safeReturnTo } from "@/server/auth/redirects";
-import { redirect } from "next/navigation";
+import { accountEntry } from "@/server/auth/account-entry";
+import { getAuthChallengeConfig } from "@/server/auth/challenge";
+
 export default async function SignUpPage({
   searchParams,
 }: {
-  searchParams: Promise<{ returnTo?: string }>;
+  searchParams: Promise<{ returnTo?: string | string[] }>;
 }) {
-  const query = await searchParams;
-  const returnTo = safeReturnTo(query.returnTo);
-  const viewer = await getCurrentAccount();
-  if (viewer?.emailVerified) redirect(returnTo);
+  const { returnTo, title } = await accountEntry((await searchParams).returnTo);
   return (
-    <main className="auth-shell">
-      <section className="auth-card">
-        <span className="eyebrow">THE DECISION LAB</span>
-        <h1>Make your next call.</h1>
-        <p className="auth-intro">
-          Create an account to play, save your progress and revisit every
-          debrief.
-        </p>
-        <SignUpForm challenge={getAuthChallengeConfig()} returnTo={returnTo} />
-        <p className="auth-switch">
-          Already have an account?{" "}
-          <Link href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}>
-            Sign in
-          </Link>
-        </p>
-      </section>
-    </main>
+    <AuthCard
+      heading="Create account"
+      intro={
+        title ? (
+          <>
+            After verification, you’ll return to <strong>{title}</strong>.
+          </>
+        ) : (
+          "Save your progress and revisit your decisions."
+        )
+      }
+    >
+      <SignUpForm challenge={getAuthChallengeConfig()} returnTo={returnTo} />
+      <p className="auth-switch">
+        Already have an account?{" "}
+        <Link href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}>
+          Sign in
+        </Link>
+      </p>
+    </AuthCard>
   );
 }
