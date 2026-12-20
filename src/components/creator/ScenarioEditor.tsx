@@ -1,23 +1,42 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type {
   CreatorScenarioSnapshot,
   ValidationIssue,
 } from "@/contracts/creator";
-import {
-  validateDraftContent,
-  validatePublishContent,
-  normalizeDraftContent,
-} from "@/lib/creator/content";
-import { useScenarioEditor } from "@/hooks/use-scenario-editor";
-import { AnalysisFields } from "./AnalysisFields";
-import { DecisionFields } from "./DecisionFields";
-import { SourceFields } from "./SourceFields";
-import { VideoTimingEditor } from "./VideoTimingEditor";
-import { fieldId } from "./EditorFields";
-import { CreatorStatus } from "./CreatorStatus";
 import type { DeploymentCapabilities } from "@/contracts/deployment";
+import {
+  normalizeDraftContent,
+  validateDraftContent,
+  reviewRequirements,
+  parseYouTubeSource,
+  createEmptyDraft,
+} from "@/lib/creator/content";
+import type { PreviewRecording } from "./WritingWorkspace";
+import { getTimingSummary } from "@/lib/creator/timestamps";
+import type { TimingState } from "@/lib/creator/timing-state";
+import { useScenarioEditor } from "@/hooks/use-scenario-editor";
+import { ConfirmationDialog } from "../ConfirmationDialog";
+import { SaveToolbar } from "./SaveToolbar";
+import { roundNumber } from "./SourceAndRound";
+import { SourceFields } from "./SourceFields";
+import { SourceRecording, VideoTimingEditor } from "./VideoTimingEditor";
+import { BasicInformation } from "./BasicInformation";
+import { SetupAndDecision } from "./SetupAndDecision";
+import { ContinuationAndResult } from "./ContinuationAndResult";
+import { CreatorStatus } from "./CreatorStatus";
+import { fieldId } from "./EditorFields";
+import {
+  draftDifferences,
+  fieldLabel,
+  pathFromHash,
+  sectionFor,
+  sections,
+  type Section,
+} from "./scenario-sections";
+import creation from "./creation.module.css";
+import styles from "./ScenarioEditor.module.css";
 
 export function ScenarioEditor({
   initial,
@@ -28,68 +47,8 @@ export function ScenarioEditor({
   viewerId: string;
   capabilities?: DeploymentCapabilities;
 }) {
-  const editor = useScenarioEditor(initial, viewerId),
-    { state } = editor;
-  const [inputIssues, setInputIssues] = useState<ValidationIssue[]>([]);
-  const [showIssues, setShowIssues] = useState(false);
-  const [sourceReset, setSourceReset] = useState(0);
-  const [pendingSource, setPendingSource] = useState<{
-    url: string;
-    field: string;
-  } | null>(null);
-  const cancelSourceButton = useRef<HTMLButtonElement>(null);
-  const focusTimingAfterChange = useRef(false);
-  useEffect(() => {
-    if (pendingSource) cancelSourceButton.current?.focus();
-  }, [pendingSource]);
-  useEffect(() => {
-    if (focusTimingAfterChange.current) {
-      focusTimingAfterChange.current = false;
-      document.getElementById(fieldId("media.startSeconds"))?.focus();
-    }
-  }, [sourceReset]);
-  const dirty = editor.dirty || inputIssues.length > 0;
-  useEffect(() => {
-    if (!dirty || state.invalid) return;
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    const beforeLink = (event: MouseEvent) => {
-      const link = (event.target as Element | null)?.closest("a");
-      if (
-        !link ||
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        link.target === "_blank" ||
-        link.getAttribute("href")?.startsWith("#")
-      )
-        return;
-      if (
-        !window.confirm(
-          "Leave with unsaved changes? Your last saved draft will remain available.",
-        )
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    };
-    window.addEventListener("beforeunload", beforeUnload);
-    document.addEventListener("click", beforeLink, true);
-    return () => {
-      window.removeEventListener("beforeunload", beforeUnload);
-      document.removeEventListener("click", beforeLink, true);
-    };
-  }, [dirty, state.invalid]);
-  useEffect(() => {
-    setInputIssues([]);
-    setShowIssues(false);
-    setPendingSource(null);
-  }, [state.resetKey]);
-  if (state.invalid)
+  const editor = useScenarioEditor(initial, viewerId);
+  if (editor.state.invalid)
     return (
       <section className="status-panel">
         <h2>Your creator session has changed.</h2>
@@ -99,281 +58,431 @@ export function ScenarioEditor({
         </Link>
       </section>
     );
-  const normalized = normalizeDraftContent(state.content);
-  const structural = [...validateDraftContent(normalized), ...inputIssues];
-  const readiness = validatePublishContent(normalized);
-  const issues = showIssues ? [...structural, ...readiness] : inputIssues;
-  const hasSavedUpload =
-    state.content.source.kind === "uploaded" && !!state.content.source.assetId;
+  return (
+    <Draft
+      key={editor.state.resetKey}
+      editor={editor}
+      capabilities={capabilities}
+    />
+  );
+}
+
+function Draft({
+  editor,
+  capabilities,
+}: {
+  editor: ReturnType<typeof useScenarioEditor>;
+  capabilities: DeploymentCapabilities;
+}) {
+  const { state, update } = editor;
+  const { snapshot, content } = state;
+  const { media, source, analysis } = content;
+  const [section, setSection] = useState<Section>("Source");
+  const [target, setTarget] = useState<{ path: string; request: number }>();
+  const [selected, onSelect] = useState<string | null>(null);
+  const [roundText, setRoundText] = useState(String(source.round ?? ""));
+  const [times, setTimes] = useState<TimingState>();
+  const [timeIssues, setTimeIssues] = useState<ValidationIssue[]>([]);
+  const [pendingSource, setPendingSource] = useState<string | null>(null);
+  const [showReview, setShowReview] = useState(false);
+  const error = useRef<HTMLDivElement>(null);
+  const normalized = normalizeDraftContent(content);
+  const structural = [...validateDraftContent(normalized), ...timeIssues];
+  if (roundText && !/^\d+$/.test(roundText))
+    structural.push({
+      path: "source.round",
+      code: "INVALID_FIELD",
+      message: "Enter a round number from 1 to 100.",
+    });
+  const readiness = reviewRequirements(normalized);
+  const issues = [...structural, ...readiness].filter(
+    (issue, i, list) =>
+      list.findIndex((item) => fieldId(item.path) === fieldId(issue.path)) ===
+      i,
+  );
+  const dirty = editor.dirty || !!structural.length;
+  const uploaded = source.kind === "uploaded";
+  const unavailable = uploaded && capabilities.sourceMode === "youtube-only";
+  const videoId = uploaded
+    ? ""
+    : (parseYouTubeSource(source.url)?.videoId ?? "");
+  function focusField(path: string) {
+    setSection(sectionFor(path));
+    setTarget((previous) => ({ path, request: (previous?.request ?? 0) + 1 }));
+    setShowReview(true);
+  }
+  useLayoutEffect(() => {
+    if (!target) return;
+    const field = document.getElementById(fieldId(target.path));
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView?.({ block: "center" });
+  }, [target]);
+  useEffect(() => {
+    if (state.resetKey) return;
+    const path = pathFromHash(snapshot.draft.content);
+    if (path) focusField(path);
+  }, []);
+  useEffect(() => {
+    if (state.error && !document.activeElement?.matches("input,textarea"))
+      error.current?.focus();
+  }, [state.error]);
+
+  function applySource(url: string) {
+    const { kind, ...fields } = source;
+    let credit;
+    if ("assetId" in fields) {
+      const { assetId, creditUrl, ...attribution } = fields;
+      credit = attribution;
+    } else credit = fields;
+    update({
+      ...content,
+      source: { ...credit, url },
+      media: createEmptyDraft().media,
+    });
+    setPendingSource(null);
+    setTimes(undefined);
+    setTimeIssues([]);
+  }
   function replaceSource(url: string) {
-    const { media, source } = state.content;
-    const hasMarks =
-      [media.startSeconds, media.decisionSeconds, media.endSeconds].some(
-        (value) => value !== null,
-      ) || !!(media.setupAlt || media.decisionAlt || media.revealAlt);
-    if (hasMarks || hasSavedUpload) {
-      const field = source.kind === "uploaded" ? "source.kind" : "source.url";
-      setPendingSource({ url, field });
+    if (
+      (uploaded && source.assetId) ||
+      Object.values(media).some((value) => value !== null && value !== "") ||
+      timeIssues.length
+    ) {
+      setPendingSource(url);
       return false;
     }
     applySource(url);
     return true;
   }
-  function applySource(url: string, focusTiming = false) {
-    // Keep any attribution edits made while the confirmation was open.
-    const { source } = state.content;
-    let attribution;
-    if (source.kind === "uploaded") {
-      const { kind, assetId, creditUrl, ...fields } = source;
-      attribution = fields;
-    } else {
-      attribution = source;
-    }
-    editor.update({
-      ...state.content,
-      source: { ...attribution, url },
-      media: {
-        startSeconds: null,
-        decisionSeconds: null,
-        endSeconds: null,
-        setupAlt: "",
-        decisionAlt: "",
-        revealAlt: "",
-      },
-    });
-    setPendingSource(null);
-    focusTimingAfterChange.current = focusTiming;
-    setSourceReset((value) => value + 1);
-    setInputIssues([]);
+  function links(list: ValidationIssue[]) {
+    return (
+      <ul>
+        {list.map(({ path, message }) => (
+          <li key={path}>
+            <a
+              href={"#" + fieldId(path)}
+              onClick={(event) => {
+                event.preventDefault();
+                focusField(path);
+              }}
+            >
+              {fieldLabel(path)} · {message}
+            </a>
+          </li>
+        ))}
+      </ul>
+    );
   }
-  function cancelSourceChange() {
-    const field = pendingSource?.field;
-    setPendingSource(null);
-    if (field) document.getElementById(fieldId(field))?.focus();
-  }
-  function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    setShowIssues(true);
-    if (structural.length) {
-      document.getElementById(fieldId(structural[0].path))?.focus();
-      return;
-    }
-    void editor.saveDraft();
-  }
+  const missing = issues.filter((issue) => readiness.includes(issue));
+  const recording: PreviewRecording | null = uploaded
+    ? !unavailable && source.assetId
+      ? { kind: "uploaded-video", assetId: source.assetId }
+      : null
+    : videoId
+      ? { kind: "youtube", videoId }
+      : null;
+  const { setup, continuation } = getTimingSummary(media);
+  const previewIssue = !recording
+    ? "Add a supported recording in Source to preview this section."
+    : setup === null ||
+        setup < 2 ||
+        setup > 120 ||
+        timeIssues.some((issue) => issue.path !== "media.endSeconds")
+      ? "Set Setup start and Decision Point in Timing, 2–120 seconds apart."
+      : section === "Result" &&
+          (continuation === null ||
+            continuation < 1 ||
+            continuation > 120 ||
+            timeIssues.length)
+        ? "Set Continuation end in Timing, 1–120 seconds after the Decision Point."
+        : section === "Result" && !content.options.length
+          ? "Add a choice in Decision to preview Results."
+          : undefined;
+  const writing = {
+    content,
+    onChange: update,
+    recording,
+    previewIssue,
+    selected,
+    onSelect,
+    savedIssues: showReview ? issues : structural,
+  };
+  const differences = state.latest
+    ? draftDifferences(content, state.latest.draft.content)
+    : [];
   return (
-    <div className="creator-editor">
-      <div className="creator-intro">
-        <Link href="/creator" className="text-button">
-          ← Creator workspace
+    <div className={styles.editor}>
+      <header className={creation.header}>
+        <Link className={creation.back} prefetch={false} href="/creator">
+          ← Creator Studio
         </Link>
-        <h1>{state.content.title || "New scenario"}</h1>
-        <p>
-          A private draft until you review and publish it. Save incomplete work
-          whenever you need.
-        </p>
-        <CreatorStatus
-          publication={state.snapshot.publication}
-          canReview={state.snapshot.readiness.canReview}
-          reviewed={!!state.snapshot.review}
-        />
-      </div>
-      {pendingSource && (
-        <section
-          className="creator-alert"
-          role="alertdialog"
-          aria-modal="false"
-          aria-labelledby="source-change-title"
-          aria-describedby="source-change-description"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              cancelSourceChange();
-            }
-          }}
-        >
-          <h2 id="source-change-title">Change the source recording?</h2>
-          <p id="source-change-description">
-            {hasSavedUpload &&
-              "Once you save, you can’t select this upload again while uploads are paused. "}
-            This clears the three timestamps and media descriptions. Your
-            question, choices, and analysis stay in the draft. Check them
-            against the new recording before saving.
-          </p>
-          <div className="creator-save-actions">
-            <button
-              ref={cancelSourceButton}
-              type="button"
-              className="button button-secondary"
-              onClick={cancelSourceChange}
-            >
-              Cancel source change
-            </button>
-            <button
-              type="button"
-              className="button button-primary"
-              onClick={() => applySource(pendingSource.url, true)}
-            >
-              Change source
-            </button>
-          </div>
-        </section>
-      )}
-      <form onSubmit={handleSubmit} noValidate>
-        <div className="creator-savebar">
-          <div role="status" aria-live="polite">
-            <strong>
-              {state.pending
-                ? "Saving…"
-                : state.command
-                  ? "Save not confirmed"
-                  : dirty
-                    ? "Unsaved changes"
-                    : "All changes saved"}
-            </strong>
-            <small>
-              Last saved{" "}
-              {new Date(state.snapshot.draft.savedAt).toLocaleString()} · Draft{" "}
-              {state.snapshot.draft.revision}
-            </small>
-          </div>
-          <div className="creator-save-actions">
-            <button
-              type="submit"
-              className="button button-primary"
-              disabled={state.pending || state.conflict || !!state.command}
-            >
-              Save draft
-            </button>
-            {!dirty && !state.pending && !state.command && !state.conflict ? (
-              <Link
-                href={`/creator/scenarios/${initial.id}/review`}
-                className="button button-secondary"
-              >
-                Review saved draft →
-              </Link>
-            ) : (
-              <span className="quiet-note">
-                Save your changes before review.
-              </span>
-            )}
-          </div>
+        <div className={creation.heading}>
+          <h1>{snapshot.draft.content.title || "Untitled scenario"}</h1>
+          <CreatorStatus
+            publication={snapshot.publication}
+            canReview={snapshot.readiness.canReview}
+            reviewed={!!snapshot.review}
+          />
         </div>
-        {state.error && (
-          <div className="creator-alert" role="alert">
-            <p>{state.error}</p>
-            {state.command && (
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => void editor.retrySave()}
-              >
-                Retry the same save
-              </button>
-            )}
+        {snapshot.review && dirty && (
+          <p>
+            Saving changes requires a fresh review. Any published version stays
+            available.
+          </p>
+        )}
+      </header>
+      <SaveToolbar
+        kind="scenario"
+        revision={snapshot.draft.revision}
+        savedAt={snapshot.draft.savedAt}
+        dirty={dirty}
+        pending={state.pending}
+        conflict={state.conflict}
+        unconfirmed={!!state.command}
+        canSave
+        reviewHref={`/creator/scenarios/${snapshot.id}/review`}
+        onSave={() => {
+          if (state.command) void editor.retrySave();
+          else if (structural.length) focusField(structural[0].path);
+          else void editor.saveDraft();
+        }}
+      />
+      {state.error && (
+        <div ref={error} tabIndex={-1} role="alert" className="creator-alert">
+          <p>{state.error}</p>
+          {state.conflict && !state.latest && (
             <button
               type="button"
-              className="text-button"
+              className="secondary-action"
               onClick={() => void editor.fetchLatest()}
             >
               Compare with latest
             </button>
+          )}
+        </div>
+      )}
+      {state.latest && (
+        <section className={styles.compare} aria-label="Draft differences">
+          <h2>Latest saved draft · revision {state.latest.draft.revision}</h2>
+          {differences.length === 0 && (
+            <p>There are no visible field differences.</p>
+          )}
+          {differences.map(({ label, mine, saved }) => (
+            <div key={label}>
+              <h3>{label}</h3>
+              <p>
+                <strong>My edits</strong>
+                {mine || "Empty"}
+              </p>
+              <p>
+                <strong>Latest saved draft</strong>
+                {saved || "Empty"}
+              </p>
+            </div>
+          ))}
+          <p>
+            Keep your edits to continue editing. Your next save will replace the
+            entire saved draft. Loading the saved draft discards your edits.
+          </p>
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={editor.keepEdits}
+          >
+            Keep my edits
+          </button>
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={editor.acceptLatest}
+          >
+            Replace my edits with this saved draft
+          </button>
+        </section>
+      )}
+      {structural.length > 0 && (
+        <section className={styles.blockers}>
+          <h2>Fix these fields before saving</h2>
+          {links(structural)}
+        </section>
+      )}
+      {missing.length > 0 && (
+        <details className={styles.missing}>
+          <summary>
+            Missing for review · {missing.length}{" "}
+            {missing.length === 1 ? "issue" : "issues"}
+          </summary>
+          <p>
+            Save incomplete drafts now. Complete these fields before marking the
+            scenario reviewed.
+          </p>
+          {links(missing)}
+        </details>
+      )}
+      <div
+        className={styles.tabs}
+        role="tablist"
+        aria-label="Scenario sections"
+      >
+        {sections.map((name, index) => {
+          const count = issues.filter(
+            (issue) => sectionFor(issue.path) === name,
+          ).length;
+          return (
+            <button
+              type="button"
+              key={name}
+              id={"tab-" + name}
+              role="tab"
+              aria-controls="scenario-section"
+              aria-selected={section === name}
+              tabIndex={section === name ? 0 : -1}
+              onClick={() => setSection(name)}
+              onKeyDown={(event) => {
+                const next = {
+                  ArrowLeft: index - 1,
+                  ArrowRight: index + 1,
+                  Home: 0,
+                  End: sections.length - 1,
+                }[event.key];
+                if (next === undefined) return;
+                event.preventDefault();
+                const destination =
+                  sections[(next + sections.length) % sections.length];
+                setSection(destination);
+                document.getElementById("tab-" + destination)?.focus();
+              }}
+            >
+              {name}{" "}
+              <small data-complete={!count}>
+                {count
+                  ? count + (count === 1 ? " issue" : " issues")
+                  : "Complete"}
+              </small>
+            </button>
+          );
+        })}
+      </div>
+      <div
+        role="tabpanel"
+        id="scenario-section"
+        aria-labelledby={"tab-" + section}
+        className={styles.panel}
+        key={section + (target?.request ?? 0)}
+      >
+        {section === "Source" && (
+          <div className={styles.source}>
+            <SourceFields
+              capabilities={capabilities}
+              source={source}
+              roundText={roundText}
+              onRound={(text) => {
+                setRoundText(text);
+                update({
+                  ...content,
+                  source: {
+                    ...source,
+                    round: /^\d+$/.test(text) ? Number(text) : null,
+                  },
+                });
+              }}
+              onChange={(next) => {
+                const score =
+                  next.score !== source.score &&
+                  /^(\d{1,2})[-:](\d{1,2})$/.exec(next.score.trim());
+                if (score) {
+                  const round = roundNumber({
+                    team: score[1],
+                    opponents: score[2],
+                  });
+                  setRoundText(String(round));
+                  update({ ...content, source: { ...next, round } });
+                } else update({ ...content, source: next });
+              }}
+              issues={writing.savedIssues}
+              onReplace={replaceSource}
+            />
+            {unavailable ? (
+              <p>
+                Your timestamps and text are preserved. Replace the recording
+                with a YouTube link to preview it here.
+              </p>
+            ) : (
+              <SourceRecording source={source} />
+            )}
           </div>
         )}
-        {state.latest && (
-          <section className="creator-comparison">
-            <h2>Latest saved draft · revision {state.latest.draft.revision}</h2>
-            <p>
-              Your local edits remain in the form. Copy any text you want to
-              keep before loading the saved draft.
-            </p>
-            <details>
-              <summary>Inspect latest saved content</summary>
-              <pre>{JSON.stringify(state.latest.draft.content, null, 2)}</pre>
-            </details>
-            <button
-              className="button button-secondary"
-              type="button"
-              onClick={editor.acceptLatest}
-              disabled={!!state.command}
-            >
-              Load latest saved draft
-            </button>
-          </section>
-        )}
-        {showIssues && issues.length > 0 && (
-          <section className="creator-issues" aria-label="Draft validation">
-            <h2>
-              {structural.length
-                ? "Fix these fields before saving"
-                : "Saved drafts can be incomplete"}
-            </h2>
-            <p>
-              {structural.length
-                ? "Your text is still in the form."
-                : "Complete these fields before review and publication."}
-            </p>
-            <ul>
-              {issues.slice(0, 30).map((issue, index) => (
-                <li key={`${issue.path}-${index}`}>
-                  <a
-                    href={`#${fieldId(issue.path)}`}
-                    onClick={() =>
-                      document.getElementById(fieldId(issue.path))?.focus()
-                    }
-                  >
-                    {issue.message}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <SourceFields
-          capabilities={capabilities}
-          source={state.content.source}
-          onChange={(source) => editor.update({ ...state.content, source })}
-          issues={issues}
-          onReplace={replaceSource}
-        />
-        {state.content.source.kind === "uploaded" &&
-        capabilities.sourceMode === "youtube-only" ? (
-          <p className="form-message" role="status">
-            Your timestamps and text are preserved. Replace the recording with a
-            YouTube link to preview and mark decision points here.
-          </p>
-        ) : (
+        {section === "Timing" && (
           <VideoTimingEditor
-            key={`${state.resetKey}-${sourceReset}`}
-            source={state.content.source}
-            media={state.content.media}
-            onChange={(media) => editor.update({ ...state.content, media })}
-            issues={issues}
-            onInputIssues={setInputIssues}
+            source={unavailable ? createEmptyDraft().source : source}
+            media={media}
+            onChange={(media) => update({ ...content, media })}
+            issues={writing.savedIssues}
+            onInputIssues={setTimeIssues}
+            initialRaw={times}
+            onRawChange={setTimes}
           />
         )}
-        <DecisionFields
-          content={state.content}
-          onChange={editor.update}
-          issues={issues}
-        />
-        <AnalysisFields
-          content={state.content}
-          onChange={editor.update}
-          issues={issues}
-        />
-        <div className="creator-bottom-save">
+        {section === "Details" && (
+          <BasicInformation
+            details={source}
+            value={{
+              title: content.title,
+              topic: content.topic,
+              context: content.context,
+              author: analysis.author,
+            }}
+            issues={writing.savedIssues}
+            onChange={({ author, ...details }) =>
+              update({
+                ...content,
+                ...details,
+                analysis: { ...analysis, author },
+              })
+            }
+          />
+        )}
+        {section === "Decision" && <SetupAndDecision {...writing} />}
+        {section === "Result" && (
+          <ContinuationAndResult {...writing} player={source.player} />
+        )}
+      </div>
+      {pendingSource !== null && (
+        <ConfirmationDialog
+          title="Change the source recording?"
+          returnFocus={document.getElementById(
+            fieldId(uploaded ? "source.kind" : "source.url"),
+          )}
+          description={
+            <>
+              {uploaded &&
+                "Once you save, you can’t select this upload again while uploads are paused. "}
+              This clears the three timestamps and media descriptions. Your
+              question, choices and analysis stay in the draft.
+            </>
+          }
+          onDismiss={() => setPendingSource(null)}
+        >
           <button
-            className="button button-primary"
-            disabled={state.pending || state.conflict || !!state.command}
-            type="submit"
+            type="button"
+            className="secondary-action"
+            onClick={() => setPendingSource(null)}
           >
-            {state.pending ? "Saving…" : "Save draft"}
+            Cancel source change
           </button>
-          <p className="quiet-note">
-            Saving keeps this private. Review and publish are separate actions.
-          </p>
-        </div>
-      </form>
+          <button
+            type="button"
+            className="primary-action"
+            onClick={() => {
+              applySource(pendingSource);
+              focusField(pendingSource ? "media.startSeconds" : "source.url");
+            }}
+          >
+            Change source
+          </button>
+        </ConfirmationDialog>
+      )}
     </div>
   );
 }
