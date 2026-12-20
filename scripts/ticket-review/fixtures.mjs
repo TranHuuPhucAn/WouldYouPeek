@@ -39,6 +39,11 @@ export const fixtures = {
     start: preview,
     steps: "Signed out. From Contest the smoke at 35 HP or TenZ — Three decisions on Bind follow Sign in to registration. Use auth-fill HANDLE for the matching role, submit, then mail-open HANDLE. Reload before Verify email. Expect the preview, idle playback and empty History. Playlist order: Utility before the next fight, Contest the smoke at 35 HP, Reassess after gaining the advantage. For resend, visit the resend start and use auth-fill with its handle before submitting. Expect neutral feedback and a countdown. Reapply for fresh addresses.",
   },
+  "operator-reports": {
+    roles: ["player", "creator", "operator"],
+    start: "/library/[scenarioId]",
+    steps: "As player, choose Report a problem and save the reference. Switch to operator and open the queue via /account. Compare the open report with the updated publication and find the resolved report on the held Scenario. Reset expires access and removes fixture reports. Reapply for fresh references.",
+  },
 };
 
 export function fixtureCommand(args) {

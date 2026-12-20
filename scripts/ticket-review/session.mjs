@@ -379,7 +379,7 @@ async function interact({
           { cwd: target.workspace, env, signal, capture: true },
         );
         if (action === "reset") return `Reset ${name}. Browser signed out.`;
-        const { state, player, session, oldest, drafts, actors } = JSON.parse(output);
+        const { state, player, session, oldest, drafts, actors, moderation } = JSON.parse(output);
         const result = { name, player, roles, start, starts: [start], steps, session, oldest };
         if (name === "creator-preview") {
           for (const { path } of [drafts.upload, drafts.youtube]) {
@@ -392,6 +392,14 @@ async function interact({
           result.start = drafts.upload.path;
           result.starts = [drafts.upload.path, drafts.youtube.path];
           result.drafts = { upload: drafts.upload, youtube: drafts.youtube };
+        }
+        if (name === "operator-reports") {
+          const path = `/library/${moderation.fresh.scenarioId}`;
+          if (!/^\/library\/[\w-]+$/.test(path) || !matchesPage(pages, routes, path))
+            throw Error("Invalid preview path.");
+          result.start = path;
+          result.starts = [path];
+          result.moderation = moderation;
         }
         if (name === "auth-verification") {
           result.destinations = Object.fromEntries(

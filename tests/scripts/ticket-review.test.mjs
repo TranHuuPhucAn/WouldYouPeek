@@ -447,7 +447,9 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     "capacity",
     "creator-preview",
     "auth-verification",
+    "operator-reports",
   ]);
+  assert.match(list["operator-reports"], /player, creator, operator.*\/library.*Report a problem/);
   assert.match(list.capacity, /player.*50 Active Sessions/);
   assert.match(list["creator-preview"], /creator.*two private drafts/);
   assert.match(list.resume, /player.*\/history/);
@@ -468,6 +470,25 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     action("fixture", "apply", "resume"),
     /history.*not permitted/,
   );
+});
+
+test("operator guide starts at the fresh preview and keeps credentials private", async (t) => {
+  const moderation = {
+    fresh: { scenarioId: "fresh", currentVersion: "v1" },
+    open: { id: "older", reportedVersion: "v1", currentVersion: "v2" },
+    resolved: { id: "held", status: "resolved" },
+  };
+  const actors = { player: {}, creator: {}, operator: { password: "secret" } };
+  const { action } = await startReview(t, () =>
+    JSON.stringify({ moderation, actors, state: {} }), "/library/[scenarioId]");
+  const apply = () => action("fixture", "apply", "operator-reports");
+  const guide = JSON.parse(await apply());
+  assert.equal(guide.start, "/library/fresh");
+  assert.deepEqual(guide.moderation, moderation);
+  assert.deepEqual(Object.keys(guide.accounts), ["player", "creator", "operator"]);
+  assert.doesNotMatch(JSON.stringify(guide), /secret/);
+  moderation.fresh.scenarioId = "players";
+  await assert.rejects(apply(), /Fixture preparation failed/);
 });
 
 test("both Creator Preview paths must be permitted before loading the sign-in", async (t) => {

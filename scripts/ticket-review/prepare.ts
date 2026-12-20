@@ -22,6 +22,8 @@ import {
   validContent,
 } from "../../tests/integration/helpers/creator-scenarios";
 import { startPlaylist } from "../../tests/integration/helpers/playlists";
+import { createOperator } from "../../tests/integration/helpers/moderation";
+import { operatorReports } from "./operator-reports";
 
 async function capacity(user: TestUser) {
   // The final review still occupies one slot. Leave the smoke preview untouched.
@@ -128,6 +130,14 @@ async function prepare() {
       where email in (select jsonb_array_elements_text(raw_app_meta_data->'registrations')
         from auth.users where id in (${owners}))`);
   }
+  if (name === "operator-reports") {
+    // Even an actor who enabled Creator access and must be retained should
+    // leave neither a queue entry nor an active operator grant behind.
+    fixtureSql(`begin;
+      delete from private.operator_memberships where user_id in (${owners});
+      delete from private.scenario_reports where reporter_id in (${owners});
+      commit;`);
+  }
   // Reviews are immutable, even before publication or after withdrawal.
   // Retire the entire account before touching Storage so historical versions,
   // recording bytes and creator credit stay together until attempt teardown.
@@ -143,7 +153,23 @@ async function prepare() {
     )`);
   let user: TestUser;
   let state, details;
-  if (name === "creator-preview") {
+  if (name === "operator-reports") {
+    // Retired creators keep the publications referenced by unrelated players.
+    fixtureSql(`delete from auth.users where id in (${owners})`);
+    if (action === "reset") return;
+    user = await createVerifiedTestUser({}, tag);
+    const creator = await createVerifiedCreator(tag);
+    const operator = await createOperator(tag);
+    state = await browserState(user);
+    details = {
+      moderation: await operatorReports(user, creator, operator),
+      actors: {
+        player: credentials(user),
+        creator: credentials(creator),
+        operator: credentials(operator),
+      },
+    };
+  } else if (name === "creator-preview") {
     await resetPreviews(owners);
     if (action === "reset") return;
     user = await createVerifiedCreator(tag);
