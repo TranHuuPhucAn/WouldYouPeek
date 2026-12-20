@@ -55,6 +55,21 @@ export const fixtures = {
     start: "/history",
     steps: "Use this tab with simulated Melbourne time. Compare Today and Yesterday and the older dates in each collection, newest first. Review Morning opener, resume Morning practice at Morning follow-up. Resume Evening practice and Finish to move it to Completed. Reapply for original progress and dates. Reset closes the simulated tab.",
   },
+  "playlist-editor": {
+    roles: ["creator"],
+    start: "/creator/playlists/[id]",
+    steps: "Compare the 19 saved items with editor.selected. Load page two or search Scout20 to add Crossfire 20. Search Scout21 and expect the 20-item limit. Remove one, add Scout21 and save. Reset signs out. Reapply to restore the original order with fresh IDs.",
+  },
+  "creator-catalogue": {
+    roles: ["creator", "empty", "other"],
+    start: "/creator",
+    steps: "Search Scenarios for Lantern before loading more. Compare Harbor counts across filters. Under Private drafts with Harbor, load more and open Lantern. Compare the live title of the incomplete revision as a guest. Switch to empty for a first visit or other for one matching draft. Reset signs out and reapply creates fresh owners.",
+  },
+};
+
+export const historyClock = {
+  reference: "2024-01-02T14:00:00.000Z",
+  timeZone: "Australia/Melbourne",
 };
 
 export function fixtureCommand(args) {

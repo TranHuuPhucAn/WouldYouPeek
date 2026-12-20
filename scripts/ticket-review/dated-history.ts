@@ -8,6 +8,7 @@ import {
 } from "../../tests/integration/helpers/playlists";
 import type { TestUser } from "../../tests/integration/helpers/test-users";
 import { advance, answer } from "./player";
+import { historyClock } from "./fixtures.mjs";
 
 // Worked examples in Melbourne daylight time (UTC+11). Jan 1 is already
 // this year locally while the UTC calendar still reads Dec 31.
@@ -71,8 +72,7 @@ export async function datedHistory(player: TestUser, creator: TestUser) {
   const row = (name: string, date: typeof today, session: SessionSnapshot) =>
     ({ title: title(name), ...date, session: session.id });
   return {
-    reference: "2024-01-02T14:00:00.000Z",
-    timeZone: "Australia/Melbourne",
+    ...historyClock,
     morningOpenerChoice: morning.items[0].challenge.options[0].label,
     inProgress: {
       scenarios: [row("Morning follow-up", today, morning), row("Solo practice", december, solo)],

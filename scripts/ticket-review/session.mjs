@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveBrowserActions } from "./control.mjs";
 import { matchesPage, parseTicketPages } from "./scope.mjs";
-import { fixtureCommand, fixtures, verificationStarts } from "./fixtures.mjs";
+import { fixtureCommand, fixtures, historyClock, verificationStarts } from "./fixtures.mjs";
 import { parseInputs, inputProgram } from "./inputs.mjs";
 import { observationProgram } from "./observation.mjs";
 
@@ -221,8 +221,16 @@ async function interact({
   run,
 }) {
   const cli = (...args) => docker(["exec", browser, "playwright-cli", ...args]);
-  const open = () =>
-    cli("open", "--browser=firefox", "--config=/review/cli.config.json");
+  const open = async (dated = false) => {
+    let config = "/review/cli.config.json";
+    if (dated) {
+      const settings = JSON.parse(readFileSync(new URL("./cli.config.json", import.meta.url), "utf8"));
+      settings.browser.contextOptions.timezoneId = historyClock.timeZone;
+      config = "/tmp/history.config.json";
+      await saveState(config, JSON.stringify(settings));
+    }
+    return cli("open", "--browser=firefox", "--config=" + config);
+  };
   await open();
   const accounts = new Set();
   const prepared = new Map();
@@ -391,7 +399,7 @@ async function interact({
         if (account.name === name) prepared.delete(handle);
       // Drop all tabs, cached documents and isolated contexts before changing identity.
       await cli("close");
-      await open();
+      await open(action === "apply" && name === "dated-history");
       try {
         const output = await run(
           process.execPath,
@@ -399,8 +407,9 @@ async function interact({
           { cwd: target.workspace, env, signal, capture: true },
         );
         if (action === "reset") return `Reset ${name}. Browser signed out.`;
-        const { state, player, session, oldest, drafts, actors, moderation, history } = JSON.parse(output);
+        const { state, player, session, oldest, drafts, actors, moderation, history, scenarios, editor } = JSON.parse(output);
         const result = { name, player, roles, start, starts: [start], steps, session, oldest };
+        if (name === "creator-catalogue") result.scenarios = scenarios;
         if (name === "creator-preview") {
           for (const { path } of [drafts.upload, drafts.youtube]) {
             if (
@@ -412,6 +421,14 @@ async function interact({
           result.start = drafts.upload.path;
           result.starts = [drafts.upload.path, drafts.youtube.path];
           result.drafts = { upload: drafts.upload, youtube: drafts.youtube };
+        }
+        if (name === "playlist-editor") {
+          const path = `/creator/playlists/${editor.id}`;
+          if (!/^\/creator\/playlists\/[\w-]+$/.test(path) || !matchesPage(pages, routes, path))
+            throw Error("Invalid Playlist path.");
+          result.start = path;
+          result.starts = [path];
+          result.editor = editor;
         }
         if (name === "operator-reports") {
           const path = `/library/${moderation.fresh.scenarioId}`;
@@ -434,8 +451,6 @@ async function interact({
         }
         if (name === "dated-history") {
           const zone = await cli("--raw", "run-code", `async page => {
-            const cdp = await page.context().newCDPSession(page);
-            await cdp.send("Emulation.setTimezoneOverride", { timezoneId: ${JSON.stringify(history.timeZone)} });
             await page.clock.setFixedTime(${Date.parse(history.reference)});
             return page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
           }`);
