@@ -202,7 +202,7 @@ npm run test:ci
 
 Keep Docker running. The full command creates an ignored `.wyp-test-work/<run-id>/` source copy, installs dependencies there, and starts a uniquely named disposable Supabase project. It automatically reserves eight local ports and prints the assigned API, database, inbox and app addresses. If another process takes a port during startup, CI retries with a fresh set and leaves that process running. The test app uses `localhost` to isolate browser auth cookies from your development app at `127.0.0.1:3000`.
 
-All checkouts for your OS user share four CI slots by default. To change the limit, create `~/.would-you-peek/ci/` and write one positive integer to `~/.would-you-peek/ci/limit`. Remove the limit file to restore four. A lower limit leaves active runs alone. Each invocation copies its sources immediately and waits for capacity before installing dependencies. Builds share the same limit. A kept project still occupies a slot until you stop it and clean up its workspace. If teardown fails, the slot stays reserved. The local registry is `~/.would-you-peek/ci/runs.sqlite`.
+All clones and worktrees for your OS user share four CI slots by default. To change the limit, create `~/.would-you-peek/ci/` and write one positive integer to `~/.would-you-peek/ci/limit`. Remove the limit file to restore four. A lower limit leaves active runs alone. Each invocation copies its sources immediately and waits for capacity before installing dependencies or starting services. Builds, idle reviews and retained projects count toward the limit. A slot stays reserved through teardown, including failed cleanup. The local registry is `~/.would-you-peek/ci/runs.sqlite`.
 
 Run `npm run test:ci -- --status` from any checkout to see active, retained and waiting runs, their IDs, elapsed seconds, queue positions and checkout paths. Inspection uses no slot. A run marked `preparing` is still copying files and already has its place in line. Waiting runs keep their original source and review page list. The terminal updates your position until your turn arrives. Runs start automatically in arrival order with no wait timeout. Press Ctrl+C while waiting to remove your request and its snapshot.
 
@@ -216,7 +216,19 @@ For local investigation, `npm run test:ci -- --keep` stops the app and validator
 
 Run `npm run test:ci -- --release <run-id>` from any checkout using the same Docker environment, even at full capacity. Use the ID printed by CI or shown as retained by `--status`. Release verifies ownership before stopping the project and checks that services, volumes and networks are gone before removing the workspace and returning the slot. If verification fails, check the workspace and Docker environment before retrying.
 
-Runs kept by older checkouts appear as `legacy-kept`. They lack the ownership record needed by `--release`. Use the original checkout’s validated `stopTestStack()` and `cleanupTestWorkspace()` helpers for those runs.
+Older `legacy-kept` runs lack the ownership record required for automatic release. Inspect them with the original checkout before taking further action.
+
+### Reproduce the concurrent CI trial
+
+Run this separately from CI with Docker running, the default four slots and an empty `--status` report. Use two clean worktrees at the same commit. Record their paths, revision, start and finish times, run IDs and exit codes. These runs apply existing migrations and write fixtures to disposable databases.
+
+1. In two interactive terminals in the first checkout, follow [the review procedure](#review-a-ticket-in-the-running-ci-app) with separate tickets allowing only `/` and only `/library`. Use absolute ticket paths if needed. In each attempt, open the allowed page with `goto` and take a snapshot. Check Featured Moment and Search players respectively. Use `tab-new` with the other route to verify denial, then `tab-select 0`.
+2. Once both browsers respond, start `npm run test:ci` in each worktree. Check for four active IDs with `npm run test:ci -- --status`, then start a fifth ordinary run. Check position one and use `docker ps` to confirm it has no services. While both suites run, fill Search players, check the unchanged homepage, reload it and verify the Library snapshot retains the text.
+3. Watch status through the first exit. Check that the waiter advances automatically after cleanup. Reload Home and edit the Library search again. Finish each review with its own `done` and wait for both teardowns. Check all three ordinary exit codes independently.
+4. Repeat with fresh reviews. Once the fifth run waits, press Ctrl+C in one active ordinary suite with services running. Record cancellation separately. Check that only its resources disappear, the waiter advances and the other suite progresses. Repeat the browser checks and finish both attempts independently.
+5. After each round check status, both `.wyp-test-work/` directories, `docker ps -a`, `docker volume ls` and `docker network ls` for leftover run IDs. Preserve unrelated resources.
+
+For a comparable load measurement, run separate batches of one, two and four ordinary suites at the same revision. Start each batch together and wait for cleanup before the next. At consistent offsets sample `docker stats --no-stream` and sum CPU percentages and memory for the batch's containers only. Docker CPU counts one fully busy core as 100%. Report sampling times, batch elapsed time and passes out of attempts. Container samples exclude host builds and tests.
 
 ### Review a ticket in the running CI app
 
