@@ -29,6 +29,7 @@ vi.mock("@/app/(auth)/actions", () => ({
   resendVerificationAction: vi.fn(async () => ({
     status: "success",
     message: "If this account needs verification, a fresh link is on its way.",
+    retryAfter: 60,
   })),
 }));
 it("sends credential fields and safe destination while focusing server errors", async () => {
@@ -97,16 +98,26 @@ it("shows generic reset response without revealing account existence", async () 
     "If this email has an account",
   );
 });
-it("supports verification resend", async () => {
+it("reveals verification resend by keyboard and keeps the selected preview", async () => {
   const user = userEvent.setup();
   render(
     <ResendVerificationForm returnTo="/library/tenz-bind-clove-utility-before-contact" />,
   );
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await user.tab();
+  expect(
+    screen.getByRole("button", { name: "Resend verification email" }),
+  ).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByLabelText("Email")).toHaveFocus();
   await user.type(screen.getByLabelText("Email"), "learner@example.test");
   await user.click(
     screen.getByRole("button", { name: "Resend verification email" }),
   );
   expect(await screen.findByRole("status")).toHaveTextContent("fresh link");
+  expect(
+    await screen.findByRole("button", { name: "Try again in 60s" }),
+  ).toBeDisabled();
   expect(
     vi
       .mocked(actions.resendVerificationAction)
@@ -138,6 +149,9 @@ it("keeps the selected scenario in verification links and Library as the default
   const href = screen
     .getByRole("link", { name: "Resend verification email" })
     .getAttribute("href")!;
+  expect(new URL(href, "http://localhost").searchParams.get("resend")).toBe(
+    "1",
+  );
   expect(new URL(href, "http://localhost").searchParams.get("returnTo")).toBe(
     "/library/tenz-bind-clove-utility-before-contact",
   );

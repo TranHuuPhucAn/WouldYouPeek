@@ -275,6 +275,10 @@ it("duplicate token inputs show recovery without rendering a submission token", 
     screen.queryByRole("button", { name: "Verify email" }),
   ).not.toBeInTheDocument();
   expect(document.querySelector('input[name="token_hash"]')).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "Resend verification email" }),
+  ).toHaveAttribute("href", "/check-email?returnTo=%2Flibrary&resend=1");
+  expect(screen.queryByRole("link", { name: /password reset/i })).toBeNull();
   expect(verifyEmailToken).not.toHaveBeenCalled();
   expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute(
     "href",

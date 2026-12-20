@@ -22,6 +22,12 @@ export async function GET(request: Request) {
     destination.searchParams.set("next", parsed.returnTo);
   } catch {
     /* Never put malformed tokens or provider details into recovery links. */
+    const types = query.getAll("type");
+    if (
+      types.length === 1 &&
+      (types[0] === "signup" || types[0] === "recovery")
+    )
+      destination.searchParams.set("type", types[0]);
   }
   const response = NextResponse.redirect(destination, 303);
   response.headers.set("Cache-Control", "private, no-store");

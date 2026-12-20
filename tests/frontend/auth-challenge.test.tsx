@@ -8,9 +8,17 @@ import {
 import { beforeEach, expect, it, vi } from "vitest";
 import { AuthChallenge } from "@/components/auth/AuthChallenge";
 import { AuthForm } from "@/components/auth/AuthForm";
+import { ResendVerificationForm } from "@/components/auth/ResendVerificationForm";
 import { loadTurnstile, type TurnstileOptions } from "@/lib/auth/turnstile";
 
 vi.mock("@/lib/auth/turnstile", () => ({ loadTurnstile: vi.fn() }));
+vi.mock("@/app/(auth)/actions", () => ({
+  resendVerificationAction: async () => ({
+    status: "error",
+    message: "Too many requests. Please try again later.",
+    retryAfter: 30,
+  }),
+}));
 let options: TurnstileOptions;
 const provider = {
   render: vi.fn((_node: HTMLElement, value: TurnstileOptions) => {
@@ -108,6 +116,35 @@ it("captures a solved token in the request, prevents duplicate submission, then 
   expect(screen.queryByText(/Try again in/)).not.toBeInTheDocument();
   act(() => options.callback("second-token"));
   expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+});
+
+it("waits to load the resend challenge until requested and keeps the address after throttling", async () => {
+  render(
+    <ResendVerificationForm
+      challenge={{ kind: "turnstile", siteKey: "public-key" }}
+    />,
+  );
+  expect(loadTurnstile).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Resend verification email" }),
+  );
+  await waitFor(() => expect(provider.render).toHaveBeenCalledOnce());
+  fireEvent.change(screen.getByLabelText("Email"), {
+    target: { value: "learner@example.test" },
+  });
+  const submit = screen.getByRole("button", {
+    name: "Resend verification email",
+  });
+  expect(submit).toBeDisabled();
+  act(() => options.callback("fresh-token"));
+  fireEvent.click(submit);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Too many requests",
+  );
+  expect(
+    await screen.findByRole("button", { name: "Try again in 30s" }),
+  ).toBeDisabled();
+  expect(screen.getByLabelText("Email")).toHaveValue("learner@example.test");
 });
 
 it("keeps local forms independent of the external challenge service", () => {

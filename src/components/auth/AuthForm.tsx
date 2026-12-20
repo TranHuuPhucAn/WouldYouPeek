@@ -34,6 +34,7 @@ export function AuthForm({
   label,
   returnTo,
   newPassword = false,
+  focusEmail = false,
   challenge = { kind: "none" },
 }: {
   action: (state: AuthFormState, data: FormData) => Promise<AuthFormState>;
@@ -41,6 +42,7 @@ export function AuthForm({
   label: string;
   returnTo?: string;
   newPassword?: boolean;
+  focusEmail?: boolean;
   challenge?: AuthChallengeConfig;
 }) {
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
@@ -110,6 +112,7 @@ export function AuthForm({
               id={id + "-email"}
               name="email"
               type="email"
+              autoFocus={focusEmail}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               required

@@ -703,10 +703,15 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(hidden[0]).toContain(`value="${returnTo}"`);
       const destinations =
         route === "/sign-in" ? ["/sign-up", "/check-email"] : ["/sign-in"];
-      for (const destination of destinations)
-        expect(view.html).toContain(
-          `href="${destination}?returnTo=${encodeURIComponent(returnTo)}"`,
+      const links = [...parseHtml(view.html).links].map((link) =>
+        link.getAttribute("href"),
+      );
+      for (const destination of destinations) {
+        const resend = destination === "/check-email" ? "&resend=1" : "";
+        expect(links).toContain(
+          `${destination}?returnTo=${encodeURIComponent(returnTo)}${resend}`,
         );
+      }
     }
   });
 
