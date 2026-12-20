@@ -157,9 +157,13 @@ export function useChallengeSession(
     snapshot: SessionSnapshot,
     kind: PendingCommand["kind"],
   ) {
-    const openRecap = recapOnSessionPage && snapshot.status !== "in_progress";
-    if (openRecap) router.replace(`/play/${snapshot.id}`);
-    if (openRecap || kind === "advance" || snapshot.status === "ended") {
+    // In-place playback still has the public preview URL. Refreshing it would
+    // replace the next Setup with that preview instead of the saved snapshot.
+    if (recapOnSessionPage) {
+      if (snapshot.status === "in_progress") return;
+      router.replace(`/play/${snapshot.id}`);
+      router.refresh();
+    } else if (kind === "advance" || snapshot.status === "ended") {
       router.refresh();
     }
   }

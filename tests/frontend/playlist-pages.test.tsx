@@ -1,5 +1,11 @@
 import { account as identity, rpc } from "../supabase-boundary";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import DetailPage from "@/app/library/playlists/[playlistId]/page";
 import LibraryPage from "@/app/library/playlists/page";
@@ -149,11 +155,11 @@ describe("playlist server pages", () => {
     );
     render(await DetailPage({ params: Promise.resolve({ playlistId }) }));
     fireEvent.click(screen.getByRole("button", { name: "Replay playlist" }));
-    expect(
-      await screen.findByRole("heading", {
-        name: session.items[0].challenge.title,
-      }),
-    ).toHaveFocus();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: session.items[0].challenge.title }),
+      ).toHaveFocus(),
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
   });
   it("handles unavailable detail generically while preserving history navigation", async () => {

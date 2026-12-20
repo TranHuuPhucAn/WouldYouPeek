@@ -1,3 +1,10 @@
+/* Keep the tracks laid out while exploring a player. Removing their layout
+   boxes with display:none can reset horizontal scroll positions in Firefox. */
+.parkedRows {
+  height: 0;
+  overflow: clip;
+  visibility: hidden;
+}
 .library {
   max-width: 1200px;
   margin-inline: auto;

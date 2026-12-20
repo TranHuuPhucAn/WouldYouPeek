@@ -146,10 +146,11 @@ it("resumes a standalone attempt at this tab’s Decision Point or pauses at the
 
   // A fresh tab has no Decision Point checkpoint for the saved attempt.
   sessionStorage.clear();
-  render(openAttempt());
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Play setup" })).toBeEnabled(),
-  );
+  // The simulated provider signals readiness in a microtask.
+  await act(async () => {
+    render(openAttempt());
+  });
+  expect(screen.getByRole("button", { name: "Play setup" })).toBeEnabled();
   const recording = provider.instances.at(-1)!;
   expect(recording.state).toBe(5);
   expect(recording.time).toBe(setup.startSeconds);

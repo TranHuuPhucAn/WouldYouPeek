@@ -49,6 +49,80 @@ async function activeHistory(page: Page) {
     );
 }
 
+it("advances in place from a Library playlist and resumes the same saved run after Back", async () => {
+  const origin = appOrigin();
+  const creator = await createVerifiedCreator();
+  const learner = await createVerifiedTestUser();
+  const browser = await launchChrome();
+  try {
+    await saveProfile(creator);
+    const items = [];
+    for (const n of [49, 50]) {
+      items.push(
+        await publishScenarioFixture(creator, {
+          ...validContent(),
+          title: `Slot decision ${n}`,
+        }),
+      );
+    }
+    const playlist = await publishPlaylist(
+      creator,
+      items.map(selected),
+      "Last-slot playlist",
+    );
+    const context = await signedInContext(browser, learner, origin);
+    await restrictToApp(context, origin);
+    const page = await context.newPage();
+    await page.addInitScript({ path: "scripts/ticket-review/youtube.js" });
+    await page.goto("/library/playlists");
+    const opener = page.getByRole("link", {
+      name: "Last-slot playlist",
+      exact: true,
+    });
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await opener.click();
+    await button("Start playlist").click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await page.getByRole("heading", { name: "Slot decision 49" }).waitFor();
+    const choice = page.getByRole("radio").first();
+    await choice.click();
+    await button("Lock in your call").click();
+    await button("Skip to results").click();
+    await button("Continue").click();
+    await button("Next scenario").click();
+    // A refresh used to replace Setup with the preview after a brief flash.
+    await choice.waitFor({ timeout: 15000 });
+    await page.getByRole("heading", { name: "Slot decision 50" }).waitFor();
+    expect(await page.getByRole("dialog").count()).toBe(0);
+    const history = await context.newPage();
+    const runs = await activeHistory(history);
+    expect(runs).toHaveLength(1);
+
+    await page.goBack();
+    await page.waitForURL("**/library/playlists");
+    await opener.waitFor();
+    expect(
+      await opener.evaluate((link) => link === document.activeElement),
+    ).toBe(true);
+    await opener.click();
+    const preview = page.getByRole("dialog", { name: "Playlist preview" });
+    await preview.getByText("1 of 2 scenarios completed").waitFor();
+    const resume = preview.getByRole("link", { name: "Resume playlist" });
+    expect(await resume.getAttribute("href")).toBe(runs[0]);
+    expect(new URL(page.url()).pathname).toBe(
+      `/library/playlists/${playlist.id}`,
+    );
+    await resume.click();
+    await page.waitForURL(`**${runs[0]}`);
+    await page.getByRole("heading", { name: "Slot decision 50" }).waitFor();
+    expect(await activeHistory(history)).toEqual(runs);
+  } finally {
+    await browser.close();
+    await cleanupTestUsers([learner]);
+  }
+}, 60_000);
+
 it("continues the most recently played Active Session at its saved position", async () => {
   const origin = appOrigin();
   const learner = await createVerifiedTestUser();

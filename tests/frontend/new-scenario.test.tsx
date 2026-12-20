@@ -966,16 +966,12 @@ it("restores the Decision Point muted and replays only Setup with the same local
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("keeps descriptions for the same recording and confirms clearing them for another video", async () => {
+async function revisitRecording() {
   const { players } = await openDecision();
   fill("Setup description", "First recording");
   fill("Decision Point description", "First pause");
-  function returnToSource() {
-    click(/Back.*Basic information/);
-    click(/Back.*Mark and review/);
-    click(/Back.*Source and round/);
-  }
-  async function replace(url: string, marked = false) {
+  click(/^Source/);
+  return async function replace(url: string, marked = false) {
     fill("YouTube URL", url);
     await act(async () => useVideo());
     if (marked) await act(async () => click("Replace recording"));
@@ -995,17 +991,23 @@ it("keeps descriptions for the same recording and confirms clearing them for ano
         player.events.onStateChange({ target: player.target, data: 2 }),
       );
     };
-  }
-  returnToSource();
-  const original = "https://www.youtube.com/watch?v=abcdefghijk";
-  await replace(original);
+  };
+}
+
+const originalRecording = "https://www.youtube.com/watch?v=abcdefghijk";
+it("keeps descriptions when checking the same recording again", async () => {
+  const replace = await revisitRecording();
+  await replace(originalRecording);
   expect(screen.queryByRole("dialog")).toBeNull();
   click(/Next.*Basic information/);
   await act(async () => click(/Next.*Setup and Decision Point/));
   expect(screen.getByLabelText("Decision Point description")).toHaveValue(
     "First pause",
   );
-  returnToSource();
+});
+
+it("preserves the draft on cancellation and clears timing and descriptions on replacement", async () => {
+  const replace = await revisitRecording();
   fill("Video title", "Original");
   fill("Agent", "Sage");
   const replacement = "https://youtu.be/Z-y_9qK17Ws";
@@ -1014,7 +1016,9 @@ it("keeps descriptions for the same recording and confirms clearing them for ano
   expect(screen.getByRole("dialog")).toHaveTextContent(/timing.*descriptions/i);
   expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
   await userEvent.keyboard("{Escape}");
-  expect(screen.getByLabelText("YouTube URL")).toHaveValue(original);
+  expect(screen.getByLabelText("YouTube URL")).toHaveValue(
+    "https://youtu.be/abcdefghijk",
+  );
   expect(screen.getByLabelText("Video title")).toHaveValue("Original");
   click(/^Timing/);
   expect(screen.getByText("Setup · 0:10.125 – 0:15")).toBeVisible();
