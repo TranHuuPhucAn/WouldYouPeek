@@ -599,7 +599,42 @@ describe("public Library and compatibility pages", () => {
 describe("selected scenario authentication return", () => {
   const returnTo = "/library/tenz-bind-clove-utility-before-contact";
   it.each([
-    [SignInPage, "Create an account", "/sign-up"],
+    [SignInPage, "Sign in"],
+    [SignUpPage, "Create account"],
+  ] as const)(
+    "names the public scenario on account entry %#",
+    async (Page, heading) => {
+      const item = libraryEntry();
+      vi.mocked(getLibraryScenario).mockResolvedValueOnce(item);
+      render(
+        await Page({
+          searchParams: Promise.resolve({ returnTo: "/library/" + item.id }),
+        }),
+      );
+      expect(screen.getByRole("heading", { name: heading })).toBeVisible();
+      expect(screen.getByRole("main")).toHaveTextContent(item.title);
+      expect(screen.getByRole("main")).not.toHaveTextContent(
+        /the lab|decision lab/i,
+      );
+    },
+  );
+  it("keeps account access available without disclosing a failed publication lookup", async () => {
+    vi.mocked(getLibraryScenario).mockRejectedValueOnce(
+      new Error("Private draft title"),
+    );
+    render(await SignInPage({ searchParams: Promise.resolve({ returnTo }) }));
+    expect(screen.getByRole("main")).not.toHaveTextContent(
+      "Private draft title",
+    );
+    expect(
+      screen.getByRole("link", { name: "Create account" }),
+    ).toHaveAttribute(
+      "href",
+      "/sign-up?returnTo=" + encodeURIComponent(returnTo),
+    );
+  });
+  it.each([
+    [SignInPage, "Create account", "/sign-up"],
     [SignUpPage, "Sign in", "/sign-in"],
     [CheckEmailPage, "Sign in", "/sign-in"],
   ] as const)(
