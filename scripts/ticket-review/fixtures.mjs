@@ -1,4 +1,9 @@
 const preview = "/library/bind-clove-smoke-contest";
+export const verificationStarts = {
+  scenario: preview,
+  playlist: "/library/playlists/7ecf3523-18cb-5cbe-a307-5b5cd43d1836",
+  resend: "/check-email?resend=1&returnTo=" + encodeURIComponent(preview),
+};
 export const fixtures = {
   unverified: {
     roles: ["unverified player"],
@@ -28,6 +33,11 @@ export const fixtures = {
     roles: ["creator"],
     start: "/creator/scenarios/[id]/review",
     steps: "Expect two private drafts and zero publications. Use goto with either draft path to review the upload or simulated YouTube.",
+  },
+  "auth-verification": {
+    roles: Object.keys(verificationStarts),
+    start: preview,
+    steps: "Signed out. From Contest the smoke at 35 HP or TenZ — Three decisions on Bind follow Sign in to registration. Use auth-fill HANDLE for the matching role, submit, then mail-open HANDLE. Reload before Verify email. Expect the preview, idle playback and empty History. Playlist order: Utility before the next fight, Contest the smoke at 35 HP, Reassess after gaining the advantage. For resend, visit the resend start and use auth-fill with its handle before submitting. Expect neutral feedback and a countdown. Reapply for fresh addresses.",
   },
 };
 

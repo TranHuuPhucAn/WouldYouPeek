@@ -8,6 +8,19 @@ import {
 
 const pages = ["/library", "/library/[scenarioId]"];
 const creatorReview = "/creator/scenarios/[id]/review";
+test("registration starts signed out and reset expires the mailbox handle", async t => {
+  const { action, events } = await startReview(t, () => JSON.stringify({
+    actors: { scenario: { email: "private@example.test", password: "secret" } },
+  }), "/library/[scenarioId], /auth/confirm, /auth/confirm-email");
+  const result = await action("fixture", "apply", "auth-verification");
+  assert.doesNotMatch(result, /private|secret/);
+  const guide = JSON.parse(result);
+  assert.equal(guide.start, "/library/bind-clove-smoke-contest");
+  assert.ok(guide.accounts.scenario);
+  assert.ok(!events.some(([name]) => name === "state-load"));
+  await action("fixture", "reset", "auth-verification");
+  await assert.rejects(action("mail-open", guide.accounts.scenario), /current/);
+});
 const routes = [
   { page: creatorReview, regex: "^/creator/scenarios/([^/]+)/review/?$" },
   { page: "/library/players", regex: "^/library/players/?$" },
@@ -403,6 +416,7 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     "conflict",
     "capacity",
     "creator-preview",
+    "auth-verification",
   ]);
   assert.match(list.capacity, /player.*50 Active Sessions/);
   assert.match(list["creator-preview"], /creator.*two private drafts/);

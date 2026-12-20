@@ -2,6 +2,7 @@
 import { assertDisposableTarget } from "../local-target.mjs";
 import starter from "../../supabase/fixtures/curated-playlist.json";
 import { fixtureCommand } from "./fixtures.mjs";
+import { verificationActors } from "./verification";
 import { creatorPreviews, resetPreviews } from "./creator-preview";
 import { answer, advance, browserState } from "./player";
 import {
@@ -89,6 +90,14 @@ async function prepare() {
   const owner = target.runId + "/" + name;
   const tag = { review_fixture: owner };
   const owners = `select id from auth.users where raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}`;
+  if (name === "auth-verification") {
+    // Browser signup cannot set admin metadata. Claim only the two addresses
+    // reserved by this fixture, before the usual retire/delete pass.
+    fixtureSql(`update auth.users set raw_app_meta_data =
+      raw_app_meta_data || jsonb_build_object('review_fixture', ${sqlLiteral(owner)}::text)
+      where email in (select jsonb_array_elements_text(raw_app_meta_data->'registrations')
+        from auth.users where id in (${owners}))`);
+  }
   // Reviews are immutable, even before publication or after withdrawal.
   // Retire the entire account before touching Storage so historical versions,
   // recording bytes and creator credit stay together until attempt teardown.
@@ -113,6 +122,10 @@ async function prepare() {
   } else {
     fixtureSql(`delete from auth.users where id in (${owners})`);
     if (action === "reset") return;
+    if (name === "auth-verification") {
+      process.stdout.write(JSON.stringify({ actors: await verificationActors(tag) }));
+      return;
+    }
     user = await createVerifiedTestUser({}, tag);
     // Sign in before the unverified fixture revokes confirmation.
     state = await browserState(user);
