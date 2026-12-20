@@ -287,7 +287,9 @@ describe("Home through the production Next server and real account cookies", () 
     async (rsc) => {
       const output = await page(dbUnverified, rsc);
       expect(output).toContain("/library/bind-clove-smoke-contest");
-      expect(output).toContain("/history");
+      // Client-rendered navigation contributes its links only to HTML.
+      if (!rsc) expect(output).toContain("/history");
+      expect(output).not.toContain("/play/");
       expect(output).not.toContain(gatedSession.id);
       expectTutorial(output);
       expect(output).toContain("/tutorial");

@@ -45,51 +45,10 @@ import {
   type ScenarioCreationState,
 } from "./creation-storage";
 
-const fieldNames: Record<string, string> = {
-  title: "Scenario title",
-  topic: "Training topic",
-  context: "Player-visible context",
-  question: "Decision question",
-  takeaway: "Learning takeaway",
-  outcomeText: "Recorded outcome",
-  "source.title": "Video title",
-  "source.uploader": "Channel",
-  "source.player": "Player in the recording",
-  "source.side": "Player’s side",
-  "source.score": "Current Score",
-  "source.round": "Current Score",
-  "media.setupAlt": "Setup description",
-  "media.decisionAlt": "Decision Point description",
-  "media.revealAlt": "Continuation description",
-  "observedAction.optionId": "Observed pro choice",
-  "observedAction.description": "What the pro actually did",
-  "analysis.rationale": "Reasoning and assumptions",
-};
+import { fieldLabel, sectionFor } from "./scenario-sections";
 
 function creationError({ path, message, code }: ValidationIssue) {
-  let section: CreationSection = "result";
-  if (path.startsWith("source.")) section = "source";
-  else if (path.startsWith("media.") && path.endsWith("Seconds"))
-    section = "marks";
-  else if (["title", "topic", "context", "analysis.author"].includes(path))
-    section = "basic";
-  else if (
-    /^(question|knownFacts|unknowns|media\.(setupAlt|decisionAlt)|options\.\d+\.label)/.test(
-      path,
-    )
-  )
-    section = "decision";
-  const field =
-    fieldNames[path] ??
-    path
-      .replace(/^source\./, "")
-      .replace(
-        /^options\.(\d+)\./,
-        (_, index) => `Choice ${Number(index) + 1} `,
-      )
-      .replaceAll(".", " ")
-      .replace(/([a-z])([A-Z])/g, "$1 $2");
-  return `${labels[section]} · ${field.charAt(0).toUpperCase() + field.slice(1)} — ${code === "REQUIRED" ? "Complete this field to create your scenario." : message}`;
+  return `${sectionFor(path)} · ${fieldLabel(path)} — ${code === "REQUIRED" ? "Complete this field to create your scenario." : message}`;
 }
 
 function emptyCreation(): ScenarioCreationState {

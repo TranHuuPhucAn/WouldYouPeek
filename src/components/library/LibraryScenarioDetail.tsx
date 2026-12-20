@@ -1,4 +1,5 @@
 "use client";
+import { PreviewPlayerLink } from "./PlayerNavigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { HistoryScenario } from "@/contracts/history";
@@ -139,12 +140,13 @@ export function LibraryScenarioDetail({
       <span className={styles.topic}>{displayed.topic}</span>
       <h1>{displayed.title}</h1>
       <p className={styles.metadata}>
-        <Link
+        <PreviewPlayerLink
           className={styles.link}
-          href={`/library/players/${displayed.player.id}`}
+          view="scenarios"
+          id={displayed.player.id}
         >
           {displayed.player.displayName}
-        </Link>
+        </PreviewPlayerLink>
         {source &&
           [source.map, source.agent]
             .filter(Boolean)

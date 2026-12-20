@@ -68,7 +68,6 @@ function expectRedirect(result: PageResult, destination: string) {
 function expectUnavailable(result: PageResult) {
   expect([200, 404]).toContain(result.response.status);
   expect(result.html).toContain("Player unavailable");
-  expect(result.html).toContain("Back to Library");
   // Streamed notFound responses use 200 plus noindex rather than an HTTP 404.
   if (result.response.status === 200)
     expect(result.html).toMatch(
@@ -311,14 +310,20 @@ describe("public player Library through real Next HTTP routes", () => {
       await tab.goto("/missing-page");
       await main.getByRole("link", { name: "Back to home" }).press("Enter");
       await tab.waitForURL(origin + "/");
-      await tab.goto("/library/players/" + randomUUID());
-      await main.getByRole("heading", { name: "Player unavailable" }).waitFor();
-      expect(
-        await tab.evaluate(() => document.documentElement.scrollWidth),
-      ).toBe(320);
-      await main.getByRole("link", { name: "Back to Library" }).press("Enter");
-      await tab.getByRole("searchbox").waitFor();
-      expect(new URL(tab.url()).pathname).toBe("/library");
+      for (const player of [randomUUID(), "not-a-player"]) {
+        await tab.goto("/library/players/" + player);
+        await main
+          .getByRole("heading", { name: "Player unavailable" })
+          .waitFor();
+        expect(
+          await tab.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(320);
+        await main
+          .getByRole("link", { name: "Back to Library" })
+          .press("Enter");
+        await tab.getByRole("searchbox").waitFor();
+        expect(new URL(tab.url()).pathname).toBe("/library");
+      }
       await tab.goto("/history");
       await tab.getByRole("button", { name: "Sign in", exact: true }).waitFor();
       expect(new URL(tab.url()).searchParams.get("returnTo")).toBe("/history");

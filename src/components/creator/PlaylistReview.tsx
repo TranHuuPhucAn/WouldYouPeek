@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import type {
   PlaylistCommand,
@@ -18,8 +18,7 @@ import {
   unpublishCreatorPlaylist,
 } from "@/lib/client/creator-playlist-api";
 import { validatePlaylistContinuity } from "@/lib/client/playlist-validation";
-import { ApiClientError } from "@/lib/client/api-response";
-import { invalidateAccountView } from "@/components/auth/AuthStateSync";
+import { useReviewCommand } from "./use-review-command";
 import { PlaylistItemList } from "./PlaylistItemList";
 import { LandscapePlaylistCard } from "@/components/library/PlaylistCard";
 import styles from "./Review.module.css";
@@ -65,90 +64,37 @@ export function PlaylistReview({
     [preview, setPreview] = useState(initialPreview),
     [checklist, setChecklist] = useState<PlaylistReviewChecklist>(
       saved.review?.checklist ?? emptyChecklist,
-    ),
-    [action, setAction] = useState<Command["kind"] | "reload" | null>(null),
-    [error, setError] = useState<string | null>(initialError ?? null),
-    [unresolved, setUnresolved] = useState(false),
-    [conflict, setConflict] = useState(!!initialError),
-    [invalid, setInvalid] = useState(false),
-    [notice, setNotice] = useState<string | null>(null);
-  const pending = action !== null;
-  const feedback = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    feedback.current?.focus();
-  }, [notice, error]);
-  const request = useRef<AbortController | null>(null),
-    command = useRef<Command | null>(null),
-    valid = useRef(true),
-    current = useRef(playlist),
-    owner = useRef(viewerId);
-  current.current = playlist;
-  useEffect(() => {
-    valid.current = true;
-    const invalidate = () => {
-      valid.current = false;
-      request.current?.abort();
-      command.current = null;
-      setPreview(null);
-      setInvalid(true);
-    };
-    window.addEventListener("wyp:identity-invalidated", invalidate);
-    return () => {
-      valid.current = false;
-      request.current?.abort();
-      window.removeEventListener("wyp:identity-invalidated", invalidate);
-    };
-  }, []);
-  useEffect(() => {
-    if (owner.current !== viewerId) {
-      valid.current = false;
-      request.current?.abort();
-      setInvalid(true);
-      setPreview(null);
-    }
-  }, [viewerId]);
-  function authFailure(error: unknown) {
-    if (error instanceof ApiClientError && [401, 403].includes(error.status)) {
-      invalidateAccountView();
-      return true;
-    }
-    return false;
-  }
-  async function execute(next: Command) {
-    if (request.current || !valid.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    command.current = next;
-    setAction(next.kind);
-    setError(null);
-    setNotice(null);
-    try {
+    );
+  const {
+    action,
+    pending,
+    invalid,
+    feedback,
+    error,
+    notice,
+    setNotice,
+    conflict,
+    setConflict,
+    retry,
+    run,
+  } = useReviewCommand<Command>(viewerId, "playlist", initialError);
+  const unresolved = !!retry;
+  function execute(next: Command) {
+    return run(next, async (signal) => {
       const result =
         next.kind === "review"
-          ? await reviewCreatorPlaylist(
-              initial.id,
-              next.input,
-              controller.signal,
-            )
+          ? await reviewCreatorPlaylist(initial.id, next.input, signal)
           : next.kind === "publish"
-            ? await publishCreatorPlaylist(
-                initial.id,
-                next.input,
-                controller.signal,
-              )
-            : await unpublishCreatorPlaylist(
-                initial.id,
-                next.input,
-                controller.signal,
-              );
-      if (controller.signal.aborted || !valid.current) return;
-      validatePlaylistContinuity(result.playlist, current.current);
+            ? await publishCreatorPlaylist(initial.id, next.input, signal)
+            : await unpublishCreatorPlaylist(initial.id, next.input, signal);
+      if (signal.aborted) return;
+      validatePlaylistContinuity(result.playlist, playlist);
       // A retry returns the original receipt together with the *current* owner snapshot.
       // Newer edits and changed source or credit can invalidate a successful command.
       const latest = result.playlist;
       const superseded =
         latest.revision !== next.input.expectedRevision + 1 ||
-        latest.draft.revision !== current.current.draft.revision ||
+        latest.draft.revision !== playlist.draft.revision ||
         (next.kind !== "unpublish" &&
           (!latest.review ||
             latest.review.profileRevision !== preview?.profileRevision)) ||
@@ -178,53 +124,16 @@ export function PlaylistReview({
               : "Playlist withdrawn. Players can still resume and review saved runs.",
         );
       }
-      command.current = null;
-      setUnresolved(false);
-    } catch (error) {
-      if (controller.signal.aborted || !valid.current || authFailure(error))
-        return;
-      const rejected =
-        error instanceof ApiClientError &&
-        error.status >= 400 &&
-        error.status < 500;
-      const stale =
-        error instanceof ApiClientError &&
-        (error.status === 409 || error.code === "DRAFT_NOT_READY");
-      if (rejected) command.current = null;
-      setUnresolved(!rejected);
-      setConflict(stale);
-      setError(
-        stale
-          ? "The draft, credit or scenario availability changed. Reload and review the latest draft."
-          : rejected
-            ? error.message
-            : "We couldn’t confirm this action. Retry the same action to safely recover its result.",
-      );
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setAction(null);
-      }
-    }
+    });
   }
-  async function reloadReview() {
-    if (request.current || !valid.current || command.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setAction("reload");
-    setError(null);
-    setNotice(null);
-    try {
-      const latest = await getCreatorPlaylist(initial.id, controller.signal);
-      validatePlaylistContinuity(latest, current.current);
+  function reloadReview() {
+    return run(null, async (signal) => {
+      const latest = await getCreatorPlaylist(initial.id, signal);
+      validatePlaylistContinuity(latest, playlist);
       const nextPreview = latest.readiness.canReview
-        ? await getCreatorPlaylistReview(
-            initial.id,
-            latest.revision,
-            controller.signal,
-          )
+        ? await getCreatorPlaylistReview(initial.id, latest.revision, signal)
         : null;
-      if (controller.signal.aborted || !valid.current) return;
+      if (signal.aborted) return;
       setPlaylist(nextPreview?.playlist ?? latest);
       setPreview(nextPreview);
       setChecklist(
@@ -232,15 +141,7 @@ export function PlaylistReview({
       );
       setConflict(false);
       setNotice(null);
-    } catch (error) {
-      if (!controller.signal.aborted && valid.current && !authFailure(error))
-        setError("The latest review couldn’t load. Try again.");
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setAction(null);
-      }
-    }
+    });
   }
   const base = () => ({
     requestId: crypto.randomUUID(),
@@ -390,7 +291,7 @@ export function PlaylistReview({
               <button
                 className="secondary-action"
                 disabled={pending}
-                onClick={() => command.current && void execute(command.current)}
+                onClick={() => retry && void execute(retry)}
               >
                 Retry the same action
               </button>

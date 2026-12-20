@@ -280,6 +280,7 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
       await page.getByRole("button", { name: label, exact: true }).click();
       let path: string;
       if (url.startsWith("/library/")) {
+        await page.getByRole("dialog").waitFor({ state: "detached" });
         await page.getByRole("heading", { name: "Slot decision 49" }).waitFor();
         expect(await page.getByRole("dialog").count()).toBe(0);
         expect(await page.getByRole("main").count()).toBe(1);

@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { useId, type ReactNode } from "react";
 import styles from "./ConfirmationDialog.module.css";
 
 const actions = ":is(input:not([type=hidden]), button):enabled, a[href]";
@@ -21,21 +22,9 @@ export function ConfirmationDialog({
   onDismiss: () => void;
   returnFocus?: Element | null;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useModalDialog(actions, true, returnFocus);
   const heading = useId();
   const details = useId();
-  useLayoutEffect(() => {
-    const element = dialog.current!;
-    const opener = returnFocus ?? document.activeElement;
-    if (element.showModal) element.showModal();
-    else element.setAttribute("open", "");
-    element.querySelector<HTMLElement>(actions)?.focus();
-    return () => {
-      element.close?.();
-      if (opener instanceof HTMLElement && opener.isConnected)
-        opener.focus({ preventScroll: true });
-    };
-  }, [returnFocus]);
   return (
     <dialog
       className={`product ${styles.dialog}`}

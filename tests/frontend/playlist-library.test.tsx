@@ -10,7 +10,7 @@ import { PlaylistLibrary } from "@/components/library/PlaylistLibrary";
 import { PlaylistDashboard } from "@/components/creator/PlaylistDashboard";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
 import { PlaylistCard } from "@/components/library/PlaylistCard";
-import * as ownerApi from "@/lib/client/creator-playlist-api";
+
 import {
   preview,
   playlistSnapshot,
@@ -20,14 +20,6 @@ import {
 } from "./playlist-fixtures";
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("@/lib/client/creator-playlist-api", () => ({
-  listCreatorPlaylists: vi.fn(),
-  createCreatorPlaylist: vi.fn(),
-}));
-vi.mock("@/components/auth/AuthStateSync", () => ({
-  invalidateAccountView: () =>
-    window.dispatchEvent(new Event("wyp:identity-invalidated")),
-}));
 const fetcher = vi.fn<typeof fetch>();
 beforeEach(() => {
   vi.clearAllMocks();
@@ -65,10 +57,10 @@ describe("playlist discovery and owner dashboard", () => {
       },
     };
     const initial = { playlists: [item], nextCursor: "more" };
-    vi.mocked(ownerApi.listCreatorPlaylists)
+    fetcher
       .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce({ playlists: [], nextCursor: null })
-      .mockResolvedValueOnce(initial);
+      .mockResolvedValueOnce(Response.json({ playlists: [], nextCursor: null }))
+      .mockResolvedValueOnce(Response.json(initial));
     render(<PlaylistDashboard creatorId="owner" initial={initial} />);
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "Unknown" },
@@ -247,13 +239,13 @@ describe("playlist discovery and owner dashboard", () => {
     expect(fetcher.mock.calls[1][1]?.signal?.aborted).toBe(true);
   });
   it("recovers create result without duplicating drafts, then clears private dashboard on identity loss", async () => {
-    vi.mocked(ownerApi.createCreatorPlaylist)
-      .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValueOnce({
+    fetcher.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(
+      Response.json({
         playlist: playlistSnapshot(0),
         replayed: true,
         publishedVersion: null,
-      });
+      }),
+    );
     render(
       <PlaylistDashboard
         creatorId="owner"
@@ -273,8 +265,8 @@ describe("playlist discovery and owner dashboard", () => {
         `/creator/playlists/${playlistId}`,
       ),
     );
-    expect(vi.mocked(ownerApi.createCreatorPlaylist).mock.calls[1][0]).toEqual(
-      vi.mocked(ownerApi.createCreatorPlaylist).mock.calls[0][0],
+    expect(fetcher.mock.calls[1][1]?.body).toEqual(
+      fetcher.mock.calls[0][1]?.body,
     );
     act(() => window.dispatchEvent(new Event("wyp:identity-invalidated")));
     expect(

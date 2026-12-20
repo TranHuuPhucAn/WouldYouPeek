@@ -1,3 +1,5 @@
+import type { SavePlaylistRequest } from "@/contracts/playlist";
+import { endpoint } from "./http-boundary";
 import {
   act,
   fireEvent,
@@ -9,21 +11,16 @@ import {
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { PlaylistEditor } from "@/components/creator/PlaylistEditor";
 import { PlaylistScenarioPicker } from "@/components/creator/PlaylistScenarioPicker";
-import * as api from "@/lib/client/creator-playlist-api";
+import type * as api from "@/lib/client/creator-playlist-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { candidate, playlistSnapshot, playlistId } from "./playlist-fixtures";
-vi.mock("@/lib/client/creator-playlist-api", () => ({
-  saveCreatorPlaylist: vi.fn(),
-  getCreatorPlaylist: vi.fn(),
-  listPlaylistScenarioCandidates: vi.fn(),
-}));
-vi.mock("@/components/auth/AuthStateSync", () => ({
-  invalidateAccountView: () =>
-    window.dispatchEvent(new Event("wyp:identity-invalidated")),
-}));
+const path = `/api/creator/playlists/${playlistId}`;
+const save = endpoint<SavePlaylistRequest>("PUT", path);
+const readDraft = endpoint("GET", path);
+const candidates = endpoint("GET", "/api/creator/playlist-scenarios");
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(api.saveCreatorPlaylist).mockImplementation(async (_id, input) => {
+  save.mockImplementation(async (input) => {
     const next = playlistSnapshot();
     next.revision = input.expectedRevision + 1;
     next.draft = {
@@ -31,6 +28,11 @@ beforeEach(() => {
       revision: next.revision,
       content: input.content,
     };
+    if (!input.content.title)
+      next.readiness = {
+        canReview: false,
+        issues: [{ path: "title", code: "REQUIRED", message: "Add a title." }],
+      };
     next.items = input.content.items.map((selection, position) => ({
       position,
       selection,
@@ -83,8 +85,8 @@ describe("playlist editor interaction", () => {
     latest.revision = 5;
     latest.draft.revision = 3;
     latest.draft.content.description = "Remote notes";
-    vi.mocked(api.getCreatorPlaylist).mockResolvedValueOnce(latest);
-    vi.mocked(api.saveCreatorPlaylist).mockRejectedValueOnce(
+    readDraft.mockResolvedValueOnce(latest);
+    save.mockRejectedValueOnce(
       new ApiClientError("PLAYLIST_CONFLICT", "Changed", 409),
     );
     editor();
@@ -114,11 +116,11 @@ describe("playlist editor interaction", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Keep my edits" }));
     expect(screen.getByLabelText("Playlist title")).toHaveFocus();
-    expect(api.saveCreatorPlaylist).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Unsaved changes")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await screen.findByText("All changes saved.");
-    expect(vi.mocked(api.saveCreatorPlaylist).mock.calls[1][1]).toMatchObject({
+    expect(save.mock.calls[1][0]).toMatchObject({
       expectedRevision: 5,
       content: {
         description: "My notes",
@@ -132,7 +134,7 @@ describe("playlist editor interaction", () => {
 
   it("preserves order edits made during a save and a lost response until a separate save", async () => {
     let reject!: (error: Error) => void;
-    vi.mocked(api.saveCreatorPlaylist).mockImplementationOnce(
+    save.mockImplementationOnce(
       () => new Promise((_, fail) => (reject = fail)),
     );
     editor();
@@ -155,9 +157,7 @@ describe("playlist editor interaction", () => {
     expect(screen.getByRole("button", { name: /Review saved/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await screen.findByText("All changes saved.");
-    const requests = vi
-      .mocked(api.saveCreatorPlaylist)
-      .mock.calls.map((call) => call[1]);
+    const requests = save.mock.calls.map((call) => call[0]);
     expect(requests[0]).toEqual(requests[1]);
     expect(requests[2].requestId).not.toBe(requests[0].requestId);
     expect(requests[2].expectedRevision).toBe(2);
@@ -292,7 +292,7 @@ describe("playlist editor interaction", () => {
   it("explains a selection which became unavailable between search and save", async () => {
     const message =
       "Selection 3 is no longer available. Remove it and search again for a published version.";
-    vi.mocked(api.saveCreatorPlaylist).mockRejectedValueOnce(
+    save.mockRejectedValueOnce(
       new ApiClientError("INVALID_REQUEST", "The request is invalid.", 400, {
         issues: [{ path: "items.2", code: "INVALID_SELECTION", message }],
       }),
@@ -314,7 +314,7 @@ describe("playlist editor interaction", () => {
       screen.getByRole("dialog", { name: "Add scenarios" }),
     );
     fireEvent.click(picker.getByRole("button", { name: "Add Decision 3" }));
-    vi.mocked(api.listPlaylistScenarioCandidates).mockResolvedValueOnce({
+    candidates.mockResolvedValueOnce({
       scenarios: [candidate(2), candidate(3)],
       nextCursor: null,
     });
@@ -379,7 +379,9 @@ describe("playlist editor interaction", () => {
       profile: { displayName: "New Coach", revision: 2 },
       replayed: false,
     });
-    const save = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(response);
+    const profileRequest = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(response);
     try {
       fireEvent.click(screen.getByRole("button", { name: "Edit public name" }));
       fireEvent.change(screen.getByLabelText("Public display name"), {
@@ -393,7 +395,7 @@ describe("playlist editor interaction", () => {
       );
       expect(screen.queryByRole("link", { name: /Review saved/ })).toBeNull();
     } finally {
-      save.mockRestore();
+      profileRequest.mockRestore();
     }
   });
   it("adds, reorders with keyboard focus, removes and saves explicit version updates", async () => {
@@ -415,8 +417,7 @@ describe("playlist editor interaction", () => {
     await waitFor(() =>
       expect(screen.getByText("All changes saved.")).toBeInTheDocument(),
     );
-    expect(api.saveCreatorPlaylist).toHaveBeenCalledWith(
-      playlistId,
+    expect(save.mock.lastCall?.[0]).toEqual(
       expect.objectContaining({
         expectedRevision: 1,
         content: expect.objectContaining({
@@ -432,16 +433,13 @@ describe("playlist editor interaction", () => {
           ],
         }),
       }),
-      expect.any(AbortSignal),
     );
     expect(
       screen.getByRole("link", { name: /Review saved/ }),
     ).toBeInTheDocument();
   });
   it("retries an uncertain save identically while preserving later typing", async () => {
-    vi.mocked(api.saveCreatorPlaylist).mockRejectedValueOnce(
-      new Error("Offline"),
-    );
+    save.mockRejectedValueOnce(new Error("Offline"));
     editor();
     fireEvent.change(screen.getByLabelText("Playlist title"), {
       target: { value: "First title" },
@@ -454,12 +452,8 @@ describe("playlist editor interaction", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Retry the same save" }),
     );
-    await waitFor(() =>
-      expect(api.saveCreatorPlaylist).toHaveBeenCalledTimes(2),
-    );
-    expect(vi.mocked(api.saveCreatorPlaylist).mock.calls[1][1]).toEqual(
-      vi.mocked(api.saveCreatorPlaylist).mock.calls[0][1],
-    );
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1][0]).toEqual(save.mock.calls[0][0]);
     expect(screen.getByLabelText("Playlist title")).toHaveValue("Later title");
     expect(
       screen.queryByRole("link", { name: /Review saved/ }),
@@ -469,8 +463,8 @@ describe("playlist editor interaction", () => {
     const latest = playlistSnapshot();
     latest.revision = 3;
     latest.draft.content.title = "Saved elsewhere";
-    vi.mocked(api.getCreatorPlaylist).mockResolvedValue(latest);
-    vi.mocked(api.saveCreatorPlaylist).mockRejectedValueOnce(
+    readDraft.mockResolvedValue(latest);
+    save.mockRejectedValueOnce(
       new ApiClientError("PLAYLIST_CONFLICT", "Changed", 409),
     );
     editor();
@@ -498,7 +492,7 @@ describe("playlist editor interaction", () => {
     let resolve!: (
       value: Awaited<ReturnType<typeof api.listPlaylistScenarioCandidates>>,
     ) => void;
-    vi.mocked(api.listPlaylistScenarioCandidates)
+    candidates
       .mockImplementationOnce(() => new Promise((r) => (resolve = r)))
       .mockResolvedValueOnce({ scenarios: [candidate(3)], nextCursor: null });
     render(

@@ -1,7 +1,10 @@
 "use client";
 import { createContext, useContext, type ComponentProps } from "react";
 
-export const OpenPreview = createContext<((href: string) => void) | null>(null);
+import { PlayerFilters, type Filters } from "./PlayerNavigation";
+export const OpenPreview = createContext<
+  ((href: string, filters: Filters) => void) | null
+>(null);
 
 // Keep a real URL for copying, opening a new tab and pre-hydration clicks.
 export function PreviewLink({
@@ -9,6 +12,7 @@ export function PreviewLink({
   ...props
 }: ComponentProps<"a"> & { href: string }) {
   const open = useContext(OpenPreview);
+  const filters = useContext(PlayerFilters);
   return (
     <a
       {...props}
@@ -30,7 +34,7 @@ export function PreviewLink({
         if (!open) return;
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
-        open(href);
+        open(href, filters);
       }}
     />
   );

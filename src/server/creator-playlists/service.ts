@@ -42,12 +42,15 @@ export async function listSelectableScenarios(
   query?: string | null,
   cursor?: string | null,
 ) {
-  await requireCreator();
+  const creator = await requireCreator();
   const q = parsePlayerQuery(query);
   return projections.toPlaylistCandidates(
     await repository.listSelectableScenarios(
       q,
-      parsePlaylistCursor(cursor, "playlist-candidates", { query: q }),
+      parsePlaylistCursor(cursor, "playlist-candidates", {
+        query: q,
+        owner: creator.id,
+      }),
     ),
   );
 }

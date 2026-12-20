@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import Link from "next/link";
 import type {
   CreatorPlaylistScenarioList,
@@ -48,23 +49,16 @@ export function PlaylistScenarioPicker({
     };
   }, []);
   const opener = useRef<HTMLButtonElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useModalDialog("input", open && !invalid, opener);
   const results = useRef<HTMLDivElement>(null);
   const retry = useRef<() => void>(() => {});
   useLayoutEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    const button = opener.current;
-    if (element.showModal) element.showModal();
-    else element.setAttribute("open", "");
-    element.querySelector("input")?.focus({ preventScroll: true });
+    if (!open || invalid) return;
     const desktop = window.matchMedia?.("(min-width: 851px)");
     const close = () => setOpen(false);
     desktop?.addEventListener("change", close);
     return () => {
       desktop?.removeEventListener("change", close);
-      element.close?.();
-      button?.focus({ preventScroll: true });
     };
   }, [open, invalid]);
   async function load(search: string, cursor: string | null) {

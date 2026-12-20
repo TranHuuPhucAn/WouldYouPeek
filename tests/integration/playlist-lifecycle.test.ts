@@ -223,6 +223,25 @@ describe("creator playlists through real Auth and Data clients", () => {
       new Set(candidates.scenarios.map((item) => item.scenarioId)),
     ).toEqual(new Set([one.id, two.id]));
     expectMetadataOnly(candidates, owner);
+    const picker = "list_creator_playlist_scenarios";
+    const firstPage = await rpc<CreatorPlaylistScenarioList>(
+      owner.client,
+      picker,
+      { p_limit: 1 },
+    );
+    expect(firstPage.nextCursor).toBeTruthy();
+    const continuation = { p_cursor: firstPage.nextCursor! };
+    expect((await other.client.rpc(picker, continuation)).error?.message).toBe(
+      "INVALID_REQUEST",
+    );
+    const lastPage = await rpc<CreatorPlaylistScenarioList>(
+      owner.client,
+      picker,
+      continuation,
+    );
+    expect([...firstPage.scenarios, ...lastPage.scenarios]).toEqual(
+      candidates.scenarios,
+    );
     const missing = await other.client.rpc("get_creator_playlist", {
       p_playlist_id: randomUUID(),
     });

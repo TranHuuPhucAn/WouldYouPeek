@@ -36,7 +36,7 @@ export function useScenarioPage(
           cursor: list.nextCursor,
           playerId,
           progress,
-          query: progress ? query : undefined,
+          query,
         },
         controller.signal,
       );
