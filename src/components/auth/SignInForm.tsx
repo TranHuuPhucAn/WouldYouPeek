@@ -20,7 +20,9 @@ export function SignInForm({
         returnTo={returnTo}
       />
       <p className="auth-links">
-        <Link href={`/check-email?returnTo=${encodeURIComponent(returnTo)}`}>
+        <Link
+          href={`/check-email?returnTo=${encodeURIComponent(returnTo)}&resend=1`}
+        >
           Resend verification email
         </Link>
       </p>

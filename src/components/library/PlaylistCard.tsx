@@ -27,14 +27,9 @@ export function PlaylistCard({
   prefetch?: boolean;
   libraryAction?: PlaylistReplayAction;
 }) {
-  const progressId = useId();
   const Heading = headingLevel === 3 ? "h3" : "h2";
-  const href = `/library/playlists/${playlist.id}`;
-  const count = `${playlist.itemCount} ${playlist.itemCount === 1 ? "decision" : "decisions"}`;
-  const type =
-    playlist.credit.kind === "editorial"
-      ? "Curated playlist"
-      : "Creator playlist";
+
+  const { count, type } = cardLabels(playlist);
   if (replay) {
     return (
       <article className={styles.container}>
@@ -77,27 +72,70 @@ export function PlaylistCard({
     );
   }
   return (
+    <LandscapePlaylistCard
+      playlist={playlist}
+      headingLevel={headingLevel}
+      prefetch={prefetch}
+    />
+  );
+}
+
+type CardDetails = Pick<
+  PlaylistPreview,
+  "title" | "description" | "itemCount" | "credit" | "players"
+>;
+function cardLabels(playlist: CardDetails) {
+  const count = `${playlist.itemCount} ${playlist.itemCount === 1 ? "decision" : "decisions"}`;
+  const type =
+    playlist.credit.kind === "editorial"
+      ? "Curated playlist"
+      : "Creator playlist";
+  return { count, type };
+}
+
+export function LandscapePlaylistCard({
+  playlist,
+  headingLevel = 2,
+  prefetch,
+  sequenceHref,
+}: {
+  headingLevel?: 2 | 3;
+  prefetch?: boolean;
+} & (
+  | { playlist: CardDetails; sequenceHref: string }
+  | { playlist: PlaylistPreview & CardProgress; sequenceHref?: never }
+)) {
+  const progressId = useId();
+  const Heading = headingLevel === 3 ? "h3" : "h2";
+  const { count, type } = cardLabels(playlist);
+  const progress = sequenceHref !== undefined ? undefined : playlist.progress;
+  // Opening a draft card should show this review's sequence, even if an older version is public.
+  const open = (label: string) =>
+    sequenceHref !== undefined ? (
+      <a href={sequenceHref}>{label}</a>
+    ) : (
+      <PreviewLink
+        aria-describedby={progress ? progressId : undefined}
+        href={`/library/playlists/${playlist.id}`}
+      >
+        {label}
+      </PreviewLink>
+    );
+  return (
     <article className={landscape.card}>
       <div className={landscape.metadata}>
         <span>{type}</span>
         <span>{count}</span>
       </div>
-      <Heading className={landscape.title}>
-        <PreviewLink
-          aria-describedby={playlist.progress ? progressId : undefined}
-          href={href}
-        >
-          {playlist.title}
-        </PreviewLink>
-      </Heading>
+      <Heading className={landscape.title}>{open(playlist.title)}</Heading>
       {playlist.description && (
         <p className={landscape.description}>{playlist.description}</p>
       )}
-      <ProgressBadge id={progressId} progress={playlist.progress} />
+      <ProgressBadge id={progressId} progress={progress} />
       <PlaylistPlayers players={playlist.players} prefetch={prefetch} />
       <div className={landscape.footer}>
         <span>By {playlist.credit.displayName}</span>
-        <PreviewLink href={href}>Open playlist →</PreviewLink>
+        {open("Open playlist →")}
       </div>
     </article>
   );

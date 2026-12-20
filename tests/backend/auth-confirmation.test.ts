@@ -71,6 +71,26 @@ describe("confirmation input and explicit verification", () => {
       confirmEmail(parseConfirmationRequest(query("&next=/account"))),
     ).resolves.toBe("/account");
   });
+  it("can return to an unverified player's newer Playlist but ignores non-preview overrides", async () => {
+    const viewerId = "11111111-1111-4111-8111-111111111111";
+    verify.mockResolvedValue(viewerId);
+    const playlist = "playlists/7ecf3523-18cb-5cbe-a307-5b5cd43d1836";
+    const request = parseConfirmationRequest(
+      query("&next=/library/original-scenario"),
+    );
+    jar.get.mockReturnValueOnce({ value: playlist });
+    await expect(confirmEmail(request)).resolves.toBe("/library/" + playlist);
+    for (const value of [
+      "playlists/../account",
+      "//attacker.example",
+      "players/" + playlist.split("/")[1],
+    ]) {
+      jar.get.mockReturnValueOnce({ value });
+      await expect(confirmEmail(request)).resolves.toBe(
+        "/library/original-scenario",
+      );
+    }
+  });
   it("verifies exactly when explicitly called and returns safe destination", async () => {
     await expect(
       confirmEmail(parseConfirmationRequest(query("&next=/account"))),

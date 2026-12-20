@@ -18,6 +18,7 @@ import PlayPage from "@/app/play/page";
 import SignInPage from "@/app/(auth)/sign-in/page";
 import SignUpPage from "@/app/(auth)/sign-up/page";
 import CheckEmailPage from "@/app/(auth)/check-email/page";
+import ConfirmEmailPage from "@/app/auth/confirm-email/page";
 import { getCurrentAccount } from "@/server/auth/guards";
 import {
   getPlayers,
@@ -598,9 +599,25 @@ describe("public Library and compatibility pages", () => {
 });
 describe("selected scenario authentication return", () => {
   const returnTo = "/library/tenz-bind-clove-utility-before-contact";
+  it("identifies the preview before the player chooses Verify email", async () => {
+    const item = libraryEntry();
+    vi.mocked(getLibraryScenario).mockResolvedValueOnce(item);
+    render(
+      await ConfirmEmailPage({
+        searchParams: Promise.resolve({
+          next: "/library/" + item.id,
+          type: "signup",
+          token_hash: "a".repeat(64),
+        }),
+      }),
+    );
+    expect(screen.getByRole("main")).toHaveTextContent(item.title);
+    expect(screen.getByRole("button", { name: "Verify email" })).toBeEnabled();
+  });
   it.each([
     [SignInPage, "Sign in"],
     [SignUpPage, "Create account"],
+    [CheckEmailPage, "Check your email"],
   ] as const)(
     "names the public scenario on account entry %#",
     async (Page, heading) => {
@@ -613,6 +630,8 @@ describe("selected scenario authentication return", () => {
       );
       expect(screen.getByRole("heading", { name: heading })).toBeVisible();
       expect(screen.getByRole("main")).toHaveTextContent(item.title);
+      if (Page === CheckEmailPage)
+        expect(screen.getByRole("main")).toHaveTextContent(/inbox.*spam/i);
       expect(screen.getByRole("main")).not.toHaveTextContent(
         /the lab|decision lab/i,
       );

@@ -1,16 +1,20 @@
+import { analysisCredit } from "@/lib/analysis-credit";
 import Link from "next/link";
-import type { PlaylistItemPreview } from "@/contracts/playlist";
+import type { PlaylistReviewPreview } from "@/contracts/playlist";
 export function PlaylistItemList({
-  items,
-  ownerReview = false,
+  preview: { playlist, items },
 }: {
-  items: PlaylistItemPreview[];
-  ownerReview?: boolean;
+  preview: PlaylistReviewPreview;
 }) {
   return (
-    <ol className="playlist-order-list">
+    <ol
+      className="playlist-order-list"
+      id="playlist-sequence"
+      tabIndex={-1}
+      aria-label="Playlist order"
+    >
       {items.map((item, index) => (
-        <li key={item.scenarioId} className="surface-card playlist-item">
+        <li key={item.scenarioId} className="playlist-item">
           <span className="playlist-position">
             {String(index + 1).padStart(2, "0")}
           </span>
@@ -19,23 +23,31 @@ export function PlaylistItemList({
             <p>
               {item.player.displayName} · {item.map} · {item.agent}
             </p>
-            {ownerReview && (
-              <p className="quiet-note">
-                Selected version {item.scenarioVersion} ·{" "}
-                <Link href={`/creator/scenarios/${item.scenarioId}`}>
-                  Open current scenario draft
+
+            <p className="quiet-note">
+              Selected version {item.scenarioVersion} ·{" "}
+              <Link href={`/creator/scenarios/${item.scenarioId}`}>
+                Open current scenario draft
+              </Link>
+            </p>
+            {playlist.items[index].currentVersion &&
+              playlist.items[index].currentVersion !== item.scenarioVersion && (
+                <Link
+                  href={`/creator/playlists/${playlist.id}#playlist-item-${index}`}
+                  prefetch={false}
+                >
+                  Newer version {playlist.items[index].currentVersion} available
+                  in the editor
                 </Link>
-              </p>
-            )}
+              )}
             <p className="quiet-note">
               {item.topic} ·{" "}
               {item.sourceKind === "youtube" ? "YouTube" : "Uploaded recording"}{" "}
               ·{" "}
-              {item.provenance === "ai"
-                ? "AI-authored analysis"
-                : item.provenance === "ai-assisted"
-                  ? "AI-assisted analysis"
-                  : "Creator-authored analysis"}
+              {analysisCredit({
+                editorialOrigin: "creator",
+                provenance: item.provenance,
+              })}
             </p>
           </div>
         </li>

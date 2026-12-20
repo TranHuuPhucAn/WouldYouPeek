@@ -1,4 +1,6 @@
+import { AuthCard } from "@/components/auth/AuthCard";
 import { ConfirmEmailForm } from "@/components/auth/ConfirmEmailForm";
+import { publicReturnTitle } from "@/server/auth/account-entry";
 import { parseConfirmationRequest } from "@/server/auth/confirmation";
 import { ApiError } from "@/server/http";
 import AuthErrorPage from "../error/page";
@@ -27,22 +29,25 @@ export default async function ConfirmEmailPage({
       searchParams: Promise.resolve({ returnTo: query.next, type: query.type }),
     });
   }
+  const recovery = confirmation.type === "recovery";
+  const title = !recovery && (await publicReturnTitle(confirmation.returnTo));
   return (
-    <main className="auth-shell">
-      <section className="auth-card">
-        <span className="eyebrow">ONE MORE STEP</span>
-        <h1>
-          {confirmation.type === "recovery"
-            ? "Reset your password."
-            : "Confirm your email."}
-        </h1>
-        <p className="auth-intro">
-          {confirmation.type === "recovery"
-            ? "Continue below to choose a new password for your account."
-            : "Select Verify email to activate your account and continue to your decisions."}
-        </p>
-        <ConfirmEmailForm {...confirmation} />
-      </section>
-    </main>
+    <AuthCard
+      heading={recovery ? "Reset your password" : "Confirm your email"}
+      intro={
+        recovery ? (
+          "Continue below to choose a new password for your account."
+        ) : title ? (
+          <>
+            Verify your email to return to <strong>{title}</strong>. You can
+            decide when to start.
+          </>
+        ) : (
+          "Select Verify email to activate your account."
+        )
+      }
+    >
+      <ConfirmEmailForm {...confirmation} />
+    </AuthCard>
   );
 }
