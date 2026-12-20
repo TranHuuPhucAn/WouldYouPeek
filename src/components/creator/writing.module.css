@@ -1,0 +1,93 @@
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px 28px;
+  overflow-wrap: anywhere;
+}
+.workspace > * {
+  min-width: 0;
+}
+.workspace[data-narrow="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.workspace[data-narrow="false"] > :last-child {
+  position: sticky;
+  top: calc(var(--visible-header) + 16px);
+  max-height: calc(100dvh - var(--visible-header) - 32px);
+  overflow-y: auto;
+  padding: 8px;
+}
+.switcher {
+  display: flex;
+  position: sticky;
+  top: var(--visible-header);
+  z-index: 3;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.switcher button {
+  flex: 1;
+  color: var(--muted);
+  min-height: 44px;
+  border-bottom: 2px solid transparent;
+  transition:
+    color var(--control-time),
+    border-color var(--control-time);
+}
+.switcher button[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--coral);
+}
+.switcher button:hover {
+  color: var(--text);
+}
+.workspace[data-narrow="true"]
+  :is(button, input, textarea, select, [tabindex]) {
+  scroll-margin-top: 56px;
+}
+.workspace :global(.creator-section) {
+  border: 0;
+  padding: 0;
+  margin: 28px 0;
+}
+.workspace :global(.creator-section) > legend,
+.workspace :global(.creator-section) > h3 {
+  padding: 0;
+  font-size: 1.25rem;
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.025em;
+  margin-bottom: 12px;
+  color: var(--text);
+}
+.workspace :global(.creator-option) {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+}
+.workspace :global(.creator-option-heading) {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.workspace :global(.creator-option-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.workspace :global(.creator-option-actions) button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.workspace :global(.creator-option) :global(.creator-field):last-child {
+  margin-bottom: 0;
+}
+.cardPreview {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.cardPreview article {
+  text-align: left;
+  color: var(--text);
+}

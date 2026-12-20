@@ -1,3 +1,4 @@
+import { WritingWorkspace } from "./WritingWorkspace";
 import { YouTubeScenarioPlayer } from "../challenge/YouTubeScenarioPlayer";
 import { useRef, useState } from "react";
 import { choiceLabel, ChoiceFields, SituationFields } from "./DecisionFields";
@@ -15,13 +16,16 @@ export function SetupAndDecision({
   videoId,
   content,
   onChange,
+  selected,
+  onSelect,
 }: {
+  selected: string | null;
+  onSelect: (id: string) => void;
   videoId: string;
   content: CreatorDraftContent;
   onChange: (value: CreatorDraftContent) => void;
 }) {
   const playerPreview = useRef<HTMLElement>(null);
-  const [selected, setSelected] = useState<string | null>(null);
   const [replaying, setReplaying] = useState(false);
   const preview = normalizeDraftContent(content);
   const issues = validatePublishContent(preview).filter(
@@ -29,7 +33,7 @@ export function SetupAndDecision({
   );
   const { media } = content;
   return (
-    <div className="creator-field-grid">
+    <WritingWorkspace stopReplay={() => setReplaying(false)}>
       <div>
         <TextField
           autoFocus
@@ -113,12 +117,12 @@ export function SetupAndDecision({
               label: choiceLabel(label, index),
             }))}
             selectedOptionId={selected}
-            onSelect={setSelected}
+            onSelect={onSelect}
             error={null}
             pending={false}
           />
         )}
       </section>
-    </div>
+    </WritingWorkspace>
   );
 }
