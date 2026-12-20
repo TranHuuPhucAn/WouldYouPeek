@@ -11,7 +11,7 @@ import * as creatorService from "@/server/creator-playlists/service";
 import { getCreatorProfile } from "@/server/account/creator-profile/service";
 import { getCurrentAccount, requireVerifiedUser } from "@/server/auth/guards";
 import { getActiveSessionSummary } from "@/server/training/service";
-import { getPlayer } from "@/server/players/service";
+import { getPlayer, getPlayerCounts } from "@/server/players/service";
 import { getLibrary } from "@/server/library/service";
 import { ApiError } from "@/server/http";
 import {
@@ -57,7 +57,10 @@ vi.mock("@/server/auth/guards", () => ({
 vi.mock("@/server/training/service", () => ({
   getActiveSessionSummary: vi.fn(),
 }));
-vi.mock("@/server/players/service", () => ({ getPlayer: vi.fn() }));
+vi.mock("@/server/players/service", () => ({
+  getPlayerCounts: vi.fn(),
+  getPlayer: vi.fn(),
+}));
 vi.mock("@/server/library/service", () => ({ getLibrary: vi.fn() }));
 vi.mock("@/components/creator/PlaylistDashboard", () => ({
   PlaylistDashboard: () => <p>Owner dashboard</p>,
@@ -109,6 +112,10 @@ beforeEach(() => {
   vi.mocked(getCreatorProfile).mockResolvedValue({
     displayName: "Coach",
     revision: 1,
+  });
+  vi.mocked(getPlayerCounts).mockResolvedValue({
+    scenarioCount: 1,
+    playlistCount: 1,
   });
   vi.mocked(getPlayer).mockResolvedValue(candidate().player);
   vi.mocked(getActiveSessionSummary).mockResolvedValue(null);

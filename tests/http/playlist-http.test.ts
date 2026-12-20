@@ -26,9 +26,14 @@ import {
   type TestUser,
 } from "../integration/helpers/test-users";
 import {
+  createPlaylist,
   expectMetadataOnly,
   playlistChecklist,
+  publishPlaylist,
+  savePlaylist,
+  saveProfile,
   selected,
+  withdrawScenario,
 } from "../integration/helpers/playlists";
 import {
   api,
@@ -37,9 +42,105 @@ import {
   page,
   type Browser,
 } from "./helpers/browser";
+import { launchChrome, restrictToApp } from "./helpers/chrome";
 import { parseHtml } from "./helpers/html.mjs";
 
 import { expectLibraryResume } from "./helpers/library";
+
+it("searches past page one in Studio and restores the filtered playlist table after review", async () => {
+  const owner = await createVerifiedCreator();
+  await saveProfile(owner);
+  const target = await createPlaylist(owner, [], "Setup beyond mid");
+  for (let i = 1; i <= 20; i++) await createPlaylist(owner, [], "Setup " + i);
+  const source = await publishScenarioFixture(owner);
+  const live = await publishPlaylist(
+    owner,
+    [selected(source)],
+    "Published sequence",
+  );
+  await savePlaylist(owner, live, {
+    ...live.draft.content,
+    title: "Setup beyond spawn",
+  });
+  await withdrawScenario(owner, source);
+  const { jar } = await loginBrowser(owner);
+  const browser = await launchChrome();
+  try {
+    const origin = appOrigin();
+    const tab = await browser.newPage({
+      baseURL: origin,
+      viewport: { width: 320, height: 720 },
+      reducedMotion: "reduce",
+    });
+    await restrictToApp(tab.context(), origin);
+    await tab
+      .context()
+      .addCookies(
+        [...jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+    await tab.goto("/creator");
+    const main = tab.getByRole("main");
+    await main.getByRole("link", { name: "Playlists" }).click();
+    const more = main.getByRole("button", { name: "Load more playlists" });
+    const title = main.getByRole("link", { name: target.draft.content.title });
+    const search = main.getByRole("searchbox", { name: "Search titles" });
+    await more.waitFor();
+    expect(await title.count()).toBe(0);
+    await search.fill("beyond");
+    await title.waitFor();
+    const liveRow = main
+      .getByRole("row")
+      .filter({ hasText: "Setup beyond spawn" });
+    for (const text of [
+      "Published",
+      "Incomplete",
+      "Unpublished changes",
+      "Needs attention",
+      "1 item",
+    ])
+      expect(await liveRow.innerText()).toContain(text);
+    await main.getByRole("button", { name: "Private drafts" }).click();
+    await liveRow.waitFor({ state: "detached" });
+    await search.fill("Setup");
+    await more.click();
+    const review = main
+      .getByRole("row")
+      .filter({ hasText: target.draft.content.title })
+      .getByRole("link", { name: /Review/ });
+    await review.scrollIntoViewIfNeeded();
+    const y = await tab.evaluate(() => window.scrollY);
+    expect(y).toBeGreaterThan(0);
+    await review.click();
+    await tab.waitForURL("**/creator/playlists/" + target.id + "/review");
+    await tab.goBack();
+    await review.waitFor();
+    await expect
+      .poll(() => review.evaluate((el) => el === document.activeElement))
+      .toBe(true);
+    expect(await search.inputValue()).toBe("Setup");
+    expect(
+      await main
+        .getByRole("button", { name: "Private drafts", pressed: true })
+        .count(),
+    ).toBe(1);
+    expect(
+      await main.getByRole("link", { name: "Setup 20", exact: true }).count(),
+    ).toBe(1);
+    expect(await tab.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      320,
+    );
+    expect(await tab.evaluate(() => window.scrollY)).toBeCloseTo(y, 0);
+    await title.click();
+    await tab.waitForURL("**/creator/playlists/" + target.id);
+    await tab.goBack();
+    await title.waitFor();
+    await expect
+      .poll(() => title.evaluate((el) => el === document.activeElement))
+      .toBe(true);
+  } finally {
+    await browser.close();
+  }
+}, 60_000);
 
 describe("playlist lifecycle through production Next HTTP routes and SSR cookies", () => {
   let creator: Browser, learner: Browser, other: Browser;

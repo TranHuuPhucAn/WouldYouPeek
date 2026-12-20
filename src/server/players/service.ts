@@ -45,3 +45,26 @@ export async function getPlayer(rawId: unknown) {
     );
   return result;
 }
+
+export async function getPlayerCounts(id: string, progress?: Progress) {
+  const data = await repository.playerCounts(parsePlayerId(id), progress);
+  if (data === null) return null;
+  if (
+    typeof data !== "object" ||
+    Array.isArray(data) ||
+    typeof data.scenarioCount !== "number" ||
+    !Number.isSafeInteger(data.scenarioCount) ||
+    data.scenarioCount < 0 ||
+    typeof data.playlistCount !== "number" ||
+    !Number.isSafeInteger(data.playlistCount) ||
+    data.playlistCount < 0
+  )
+    throw new ApiError(
+      "STORAGE_UNAVAILABLE",
+      "The player counts could not be loaded safely.",
+    );
+  return {
+    scenarioCount: data.scenarioCount,
+    playlistCount: data.playlistCount,
+  };
+}

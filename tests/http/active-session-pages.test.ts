@@ -232,6 +232,7 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
       if (url.startsWith("/library/")) {
         await page.getByRole("heading", { name: "Slot decision 49" }).waitFor();
         expect(await page.getByRole("dialog").count()).toBe(0);
+        expect(await page.getByRole("main").count()).toBe(1);
         path = (await activeHistory(history)).find(
           (href) => !original.includes(href),
         )!;

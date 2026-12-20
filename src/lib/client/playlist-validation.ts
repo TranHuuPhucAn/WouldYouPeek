@@ -379,6 +379,7 @@ export function parseCreatorPlaylistList(
         "reviewed",
         "publication",
         "createdAt",
+        "savedAt",
         "updatedAt",
       ]) ||
       !isUuid(item.id) ||
@@ -394,7 +395,9 @@ export function parseCreatorPlaylistList(
       (item.canReview &&
         (Number(item.itemCount) < 1 || !text(item.title, 120))) ||
       !isSessionDate(item.createdAt) ||
-      !isSessionDate(item.updatedAt)
+      !isSessionDate(item.savedAt) ||
+      !isSessionDate(item.updatedAt) ||
+      Date.parse(item.updatedAt) < Date.parse(item.savedAt)
     )
       invalidResponse();
     publication(item.publication);
