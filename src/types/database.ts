@@ -280,7 +280,7 @@ isOneToOne: false
 { Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string }; Returns: Json
                            },
 "list_creator_playlists":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_status"?: string }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string,"p_status"?: string }; Returns: Json
                            },
 "list_creator_scenarios":
 { Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string,"p_status"?: string }; Returns: Json

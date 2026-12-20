@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type {
+  CreatorPlaylistListResponse,
   CreatorPlaylistScenarioList,
   CreatorPlaylistSnapshot,
   LibraryPlaylistResponse,
@@ -38,6 +39,85 @@ import {
 } from "./helpers/playlists";
 
 describe("creator playlists through real Auth and Data clients", () => {
+  it("paginates distinct owned draft titles within each publication filter and rejects cross-view cursors", async () => {
+    const owner = await createVerifiedCreator();
+    const other = await createVerifiedCreator();
+    await saveProfile(owner);
+    const items = [selected(await publishScenarioFixture(owner))];
+    const title = "Retake 100%_";
+    const expected: Record<string, CreatorPlaylistSnapshot[]> = {
+      all: [],
+      unpublished: [],
+      published: [],
+      withdrawn: [],
+    };
+    for (const status of ["unpublished", "published", "withdrawn"]) {
+      for (let i = 0; i < 2; i++) {
+        let draft = await createPlaylist(owner, items, title);
+        if (status !== "unpublished") {
+          draft = await publishReviewed(
+            owner,
+            await reviewPlaylist(owner, draft),
+          );
+          if (status === "withdrawn") {
+            draft = (
+              await rpc<PlaylistMutationResponse>(
+                owner.client,
+                "unpublish_creator_playlist",
+                {
+                  p_playlist_id: draft.id,
+                  p_request_id: randomUUID(),
+                  p_expected_revision: draft.revision,
+                },
+              )
+            ).playlist;
+          }
+        }
+        expected[status].unshift(draft);
+        expected.all.unshift(draft);
+      }
+    }
+    await createPlaylist(other, [], title);
+    await createPlaylist(owner, [], "Retake 100abc");
+    const query = "  TAKE 100%_ ";
+    for (const [status, drafts] of Object.entries(expected)) {
+      const args = { p_status: status, p_query: query, p_limit: 1 };
+      const first = await rpc<CreatorPlaylistListResponse>(
+        owner.client,
+        "list_creator_playlists",
+        args,
+      );
+      expect(first.nextCursor).toBeTruthy();
+      expect(first.playlists).toHaveLength(1);
+      expect(first.playlists[0].savedAt).toBe(drafts[0].draft.savedAt);
+      const continuation = {
+        ...args,
+        p_cursor: first.nextCursor!,
+        p_limit: 50,
+      };
+      const next = await rpc<CreatorPlaylistListResponse>(
+        owner.client,
+        "list_creator_playlists",
+        continuation,
+      );
+      expect(next.nextCursor).toBeNull();
+      expect(
+        [...first.playlists, ...next.playlists].map((row) => row.id),
+      ).toEqual(drafts.map((draft) => draft.id));
+      for (const [actor, change] of [
+        [owner, { p_query: "different" }],
+        [owner, { p_status: status === "all" ? "published" : "all" }],
+        [other, {}],
+      ] as const) {
+        const { error } = await actor.client.rpc("list_creator_playlists", {
+          ...continuation,
+          ...change,
+        });
+        expect(error?.message).toBe("INVALID_REQUEST");
+      }
+    }
+  });
+
   // Immutable publications deliberately remain until disposal of the owned stack.
   it("requires an explicit public name, isolates owners, and publishes full mixed-player metadata", async () => {
     const owner = await createVerifiedCreator(),

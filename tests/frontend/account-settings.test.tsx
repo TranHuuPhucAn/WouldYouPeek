@@ -84,6 +84,46 @@ it("keeps the sample workspace accessible without offering hosted account contro
   expect(screen.queryByText("Practice preferences")).toBeNull();
 });
 
+it("keeps unchanged public credit separate from sign-in and returns focus after cancelling an edit", async () => {
+  storage.role = "creator";
+  storage.profile.mockResolvedValue({
+    data: { displayName: "Coach Example", revision: 2 },
+  });
+  storage.readPreference.mockResolvedValue({
+    data: { automatic_replacement: false },
+  });
+  const user = userEvent.setup();
+  render(await AccountPage({ searchParams: Promise.resolve({}) }));
+  const creator = within(
+    screen.getByRole("region", { name: "Creator profile" }),
+  );
+  expect(creator.getByText("Coach Example")).toBeVisible();
+  expect(creator.queryByText(viewer.email)).toBeNull();
+  const edit = creator.getByRole("button", { name: "Edit public name" });
+  await user.click(edit);
+  const dialog = screen.getByRole("dialog", { name: "Public creator name" });
+  expect(dialog).toHaveAccessibleDescription(
+    /fresh playlist review.*original credit/i,
+  );
+  const input = within(dialog).getByRole("textbox");
+  expect(input).toHaveFocus();
+  await user.clear(input);
+  await user.type(input, "  Coach   Example  ");
+  expect(
+    within(dialog).getByRole("button", { name: "Save public name" }),
+  ).toBeDisabled();
+  await user.tab({ shift: true });
+  expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await user.tab();
+  expect(input).toHaveFocus();
+  await user.type(input, "Smith");
+  await user.keyboard("{Escape}");
+  expect(edit).toHaveFocus();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(edit);
+  expect(screen.getByRole("textbox")).toHaveValue("Coach Example");
+});
+
 it("keeps Studio and practice available when public credit and operator checks fail", async () => {
   storage.role = "creator";
   storage.profile.mockRejectedValue(new Error("unavailable"));

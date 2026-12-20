@@ -8,6 +8,7 @@ import type {
   PlaylistItemPreview,
 } from "@/contracts/playlist";
 import type { CreatorProfile } from "@/contracts/creator-profile";
+import { CreatorProfileForm } from "@/components/account/CreatorProfileForm";
 import { usePlaylistEditor } from "@/hooks/use-playlist-editor";
 import { validatePlaylistDraft } from "@/lib/playlists/content";
 import {
@@ -31,6 +32,7 @@ export function PlaylistEditor({
 }) {
   const editor = usePlaylistEditor(initial, viewerId),
     { state } = editor;
+  const [credit, setCredit] = useState(profile);
   const [previews, setPreviews] = useState(
     () =>
       new Map(
@@ -88,9 +90,19 @@ export function PlaylistEditor({
         <span className="eyebrow">BUILD A TRAINING SEQUENCE</span>
         <h1>{state.snapshot.draft.content.title || "Untitled playlist"}</h1>
         <PlaylistStatus
-          publication={state.snapshot.publication}
-          canReview={state.snapshot.readiness.canReview}
-          reviewed={!!state.snapshot.review}
+          publication={{
+            ...state.snapshot.publication,
+            hasUnpublishedChanges:
+              state.snapshot.publication.hasUnpublishedChanges ||
+              profile.displayName !== credit.displayName,
+          }}
+          canReview={
+            !!credit.displayName &&
+            state.snapshot.readiness.issues.every(
+              (issue) => issue.path === "displayName",
+            )
+          }
+          reviewed={state.snapshot.review?.profileRevision === credit.revision}
         />
       </div>
       <section className="surface-card playlist-details">
@@ -117,15 +129,11 @@ export function PlaylistEditor({
             }
           />
         </label>
-        <p className="quiet-note">
-          Public credit: {profile.displayName ?? "Not set"}.{" "}
-          <Link href="/account">
-            {profile.displayName
-              ? "Manage public name"
-              : "Set your public name before review"}
-          </Link>
-          .
-        </p>
+        <CreatorProfileForm
+          initial={profile}
+          viewerId={viewerId}
+          onProfileChange={setCredit}
+        />
       </section>
       {issues.length > 0 && (
         <ul className="field-error" role="alert">

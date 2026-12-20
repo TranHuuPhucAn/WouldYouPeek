@@ -72,9 +72,15 @@ describe("playlist route boundaries", () => {
       untouched: false,
     });
     await owner.GET(
-      new Request(`${origin}/api/creator/playlists?status=withdrawn`),
+      new Request(
+        `${origin}/api/creator/playlists?status=withdrawn&query=Team+play`,
+      ),
     );
-    expect(mocks.listOwnedPlaylists).toHaveBeenCalledWith(null, "withdrawn");
+    expect(mocks.listOwnedPlaylists).toHaveBeenCalledWith(
+      null,
+      "withdrawn",
+      "Team play",
+    );
   });
   it("requires same-origin JSON on all playlist/profile edits", async () => {
     for (const operation of [
