@@ -14,6 +14,7 @@ import {
 } from "@/lib/playlists/content";
 import { ApiClientError } from "@/lib/client/api-response";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
+import styles from "./Account.module.css";
 export function CreatorProfileForm({
   initial,
   viewerId,
@@ -144,8 +145,8 @@ export function CreatorProfileForm({
   }
   if (invalid) return <p role="status">Your sign-in changed. Refreshing…</p>;
   return (
-    <section className="surface-card creator-profile">
-      <h2>Your public creator name</h2>
+    <section className={styles.credit}>
+      <h3>Public creator name</h3>
       <p>
         This name appears on playlists you publish. It can differ from the
         players in your videos; your account email stays private.
@@ -170,10 +171,7 @@ export function CreatorProfileForm({
           2–50 characters. Changing this name requires a fresh playlist review
           before publishing.
         </p>
-        <button
-          className="button button-secondary"
-          disabled={pending || conflict}
-        >
+        <button className="secondary-action" disabled={pending || conflict}>
           {pending
             ? "Saving…"
             : unresolved
@@ -182,13 +180,13 @@ export function CreatorProfileForm({
         </button>
       </form>
       {error && (
-        <p role="alert" className="field-error">
+        <p role="alert" className={styles.error}>
           {error}
         </p>
       )}
       {conflict && (
         <button
-          className="text-button"
+          className="secondary-action"
           disabled={pending}
           onClick={() => void reloadProfile()}
         >
