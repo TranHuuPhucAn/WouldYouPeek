@@ -80,8 +80,87 @@ describe("creator dashboard", () => {
         null,
         "unpublished",
         expect.any(AbortSignal),
+        "",
       ),
     );
+  });
+  it("keeps loaded rows on a failed title search and retries the first page in the same view", async () => {
+    const old = creatorSummary();
+    const found = { ...old, id: commandId, title: "Retake from B" };
+    vi.mocked(api.listCreatorScenarios)
+      .mockResolvedValueOnce({ scenarios: [old], nextCursor: "more" })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ scenarios: [found], nextCursor: null });
+    render(
+      <CreatorDashboard initial={{ scenarios: [old], nextCursor: null }} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Private drafts" }));
+    await screen.findByRole("button", { name: "Load more scenarios" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search titles" }), {
+      target: { value: "Retake" },
+    });
+    await screen.findByRole("alert");
+    expect(screen.getByRole("link", { name: old.title })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading" }));
+    expect(
+      await screen.findByRole("link", { name: found.title }),
+    ).toBeVisible();
+    expect(screen.queryByRole("link", { name: old.title })).toBeNull();
+    expect(screen.getByRole("searchbox")).toHaveValue("Retake");
+    expect(
+      screen.getByRole("button", { name: "Private drafts", pressed: true }),
+    ).toBeVisible();
+  });
+  it("returns to the same title on page two with its search and publication filter", async () => {
+    const initial = { scenarios: [creatorSummary()], nextCursor: null };
+    const first = {
+      scenarios: [{ ...creatorSummary(), title: "Opening A" }],
+      nextCursor: "next",
+    };
+    const second = {
+      scenarios: [{ ...creatorSummary(), title: "Opening B", id: commandId }],
+      nextCursor: null,
+    };
+    vi.mocked(api.listCreatorScenarios).mockImplementation(async (cursor) =>
+      cursor ? second : first,
+    );
+    const dashboard = <CreatorDashboard creatorId="author" initial={initial} />;
+    const { unmount } = render(dashboard);
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "Opening" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Private drafts" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Load more scenarios" }),
+    );
+    const selected = await screen.findByRole("link", { name: "Opening B" });
+    document.addEventListener("click", (event) => event.preventDefault(), {
+      once: true,
+    });
+    fireEvent.click(selected);
+    unmount();
+    render(dashboard);
+    const returned = await screen.findByRole("link", { name: "Opening B" });
+    expect(screen.getByRole("searchbox")).toHaveValue("Opening");
+    expect(
+      screen.getByRole("button", { name: "Private drafts", pressed: true }),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Opening A" })).toBeVisible();
+    await waitFor(() => expect(returned).toHaveFocus());
+  });
+  it("clears a search that matched nothing and offers creation for the empty catalogue", async () => {
+    render(<CreatorDashboard initial={{ scenarios: [], nextCursor: null }} />);
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "Not found" },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Clear filters" }),
+    );
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Create your first scenario" }),
+    );
+    expect(screen.getByLabelText("YouTube URL")).toBeVisible();
   });
   it("appends unique rows on pagination", async () => {
     const next = {
@@ -109,6 +188,7 @@ describe("creator dashboard", () => {
       "next",
       "all",
       expect.any(AbortSignal),
+      "",
     );
   });
   it("removes owner rows when role access expires", async () => {
@@ -125,6 +205,49 @@ describe("creator dashboard", () => {
     );
     await screen.findByText(/Refreshing creator access/);
     expect(screen.queryByText(creatorSummary().title)).not.toBeInTheDocument();
+  });
+  it("separates a restricted publication from an incomplete replacement and shows when it was saved", () => {
+    const replacement = {
+      ...creatorSummary(),
+      canReview: false,
+      draftRevision: 3,
+      updatedAt: "2026-12-01T11:00:00.000Z",
+      publication: {
+        state: "published" as const,
+        currentVersion: "creator-1",
+        publishedAt: when,
+        operatorVisibility: {
+          hidden: true,
+          reason: "Wrong source",
+          changedAt: when,
+        },
+        hasUnpublishedChanges: true,
+      },
+    };
+    render(
+      <CreatorDashboard
+        initial={{ scenarios: [replacement], nextCursor: null }}
+      />,
+    );
+    const table = screen.getByRole("table", { name: "Your scenarios" });
+    for (const status of [
+      "Published",
+      "Incomplete",
+      "Unpublished changes",
+      "Hidden by operator",
+      "Needs attention",
+      "Draft 3",
+    ])
+      expect(table).toHaveTextContent(status);
+    expect(screen.getByRole("time")).toHaveAttribute("datetime", when);
+    expect(screen.getByRole("link", { name: "Edit draft" })).toHaveAttribute(
+      "href",
+      "/creator/scenarios/" + replacement.id,
+    );
+    expect(screen.getByRole("link", { name: /Review/ })).toHaveAttribute(
+      "href",
+      "/creator/scenarios/" + replacement.id + "/review",
+    );
   });
   it("shows live publication separately from unsaved publication updates", () => {
     render(

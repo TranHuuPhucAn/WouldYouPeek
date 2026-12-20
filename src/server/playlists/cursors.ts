@@ -3,7 +3,10 @@ import { catalogueCursorBody } from "@/server/library/cursors";
 import { ApiError } from "@/server/http";
 import { UUID_PATTERN } from "@/server/training/validation";
 export type PlaylistCursorKind =
-  "library-playlists" | "creator-playlists" | "playlist-candidates";
+  | "library-playlists"
+  | "creator-scenarios"
+  | "creator-playlists"
+  | "playlist-candidates";
 export function parsePlaylistCursor(
   value: unknown,
   kind: PlaylistCursorKind,

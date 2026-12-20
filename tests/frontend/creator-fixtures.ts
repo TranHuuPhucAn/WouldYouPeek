@@ -62,6 +62,7 @@ export function creatorSummary(s = creatorSnapshot()): CreatorScenarioSummary {
     reviewed: !!s.review,
     publication: s.publication,
     createdAt: when,
+    savedAt: s.draft.savedAt,
     updatedAt: when,
   };
 }

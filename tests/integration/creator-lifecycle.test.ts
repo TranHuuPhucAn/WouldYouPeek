@@ -7,13 +7,14 @@ import type {
   CreatorListResponse,
 } from "@/contracts/creator";
 import type { SessionHistoryResponse } from "@/contracts/session";
-import type { TestUser } from "./helpers/test-users";
+import { createVerifiedTestUser, type TestUser } from "./helpers/test-users";
 import { fixtureSql, sqlLiteral } from "./helpers/database";
 import {
   checklist,
   createDraftFixture,
   createVerifiedCreator,
   independentClient,
+  publishScenarioFixture,
   race,
   reviewDraftFixture,
   rpc,
@@ -352,6 +353,62 @@ describe("creator draft, review and atomic publication", () => {
         ).toBe(test.publishValid);
       }
     }
+  });
+  it("searches current draft titles within a creator and publication state before paging", async () => {
+    const creator = await createVerifiedCreator();
+    const learner = await createVerifiedTestUser();
+    const make = (title: string) =>
+      createDraftFixture(creator, { ...validContent(), title });
+    const oldest = await make("100%_Retake A");
+    const next = await make("100%_Retake B");
+    const live = await publishScenarioFixture(creator);
+    const replacement = await saveDraftFixture(creator, live, {
+      ...live.draft.content,
+      title: "100%_Retake C",
+      question: "",
+    });
+    await make("100AAARetake");
+    const name = "list_creator_scenarios";
+    const filter = { p_status: "unpublished", p_query: "%_retake", p_limit: 1 };
+    const first = await rpc<CreatorListResponse>(creator.client, name, filter);
+    expect(first.scenarios.map((s) => s.id)).toEqual([next.id]);
+    expect(first.nextCursor).toBeTruthy();
+    const more = { ...filter, p_cursor: first.nextCursor! };
+    const last = await rpc<CreatorListResponse>(creator.client, name, more);
+    expect(last.scenarios.map((s) => s.id)).toEqual([oldest.id]);
+    expect(last.nextCursor).toBeNull();
+    expect(await rpc(creator.client, name, more)).toEqual(last);
+    for (const override of [
+      { p_query: "A" },
+      { p_status: "all" },
+      { p_cursor: "AA" },
+    ])
+      expect(
+        (await creator.client.rpc(name, { ...more, ...override })).error
+          ?.message,
+      ).toBe("INVALID_REQUEST");
+    expect((await owner.client.rpc(name, more)).error?.message).toBe(
+      "INVALID_REQUEST",
+    );
+    expect(await rpc(owner.client, name, filter)).toEqual({
+      scenarios: [],
+      nextCursor: null,
+    });
+    expect((await learner.client.rpc(name, filter)).error?.message).toBe(
+      "CREATOR_REQUIRED",
+    );
+    const published = await rpc<CreatorListResponse>(creator.client, name, {
+      ...filter,
+      p_status: "published",
+    });
+    expect(published.scenarios).toMatchObject([
+      {
+        id: live.id,
+        canReview: false,
+        savedAt: replacement.draft.savedAt,
+        publication: { state: "published", hasUnpublishedChanges: true },
+      },
+    ]);
   });
   it("filters and paginates stable owner tuples without leaking other owners", async () => {
     const first = await rpc<CreatorListResponse>(

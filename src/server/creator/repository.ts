@@ -13,10 +13,12 @@ import type { Json } from "@/types/database";
 export async function listOwnedScenarios(
   status: CreatorFilter,
   cursor: string | null,
+  query = "",
 ) {
   const client = await createServerSupabaseClient();
   const { data, error } = await client.rpc("list_creator_scenarios", {
     p_status: status,
+    ...(query ? { p_query: query } : {}),
     ...(cursor ? { p_cursor: cursor } : {}),
     p_limit: 20,
   });
