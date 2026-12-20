@@ -34,6 +34,23 @@ for (const [fixture, type, next, start] of [
   await action("fixture", "reset", fixture);
   await assert.rejects(action("mail-open", consumed, "example"), /current/);
 });
+test("profile is attempt-local and sample denies backend access and unlisted rewrite targets", async t => {
+  const policies = [];
+  const sample = await startReview(t, null, "/creator/videos, /library", { profile: "sample", policies });
+  const hosted = await startReview(t, null, "/help", { profile: "hosted" });
+  assert.match(await hosted.action("profile"), /simulated challenge/i);
+  assert.match(await sample.action("profile"), /browser-local/i);
+  await assert.rejects(sample.action("sign-in"), /sample/i);
+  const [scope] = policies;
+  assert.equal(scope.apiOrigin, undefined);
+  const get = (url, dest = "document", p = scope) => allowsRequest(p, { url, method: "GET",
+    headers: { host: new URL(p.appOrigin).host, "sec-fetch-dest": dest, referer: p.appOrigin + "/library" } });
+  assert.equal(get("/creator/videos"), false);
+  assert.equal(get("/creator/videos", "empty", { ...scope, pages: [...scope.pages, "/sample-unavailable"] }), true);
+  assert.equal(get("/api/challenges", "empty"), false);
+  assert.equal(get("/library"), true);
+});
+
 test("recovery fills real password fields without loading a session or exposing credentials", async t => {
   const { action, events, page } = await startReview(t, () => JSON.stringify({
     actors: { player: { email: "private@example.test", password: "original", replacement: "changed" } },
@@ -272,7 +289,7 @@ async function startReview(t, prepare, allowedPages, options = {}) {
       },
     },
   };
-  const review = ticketReview(ticket)(
+  const review = ticketReview(ticket, options.profile)(
     target,
     {
       SUPABASE_TEST_APP_URL: options.appOrigin ?? policy.appOrigin,

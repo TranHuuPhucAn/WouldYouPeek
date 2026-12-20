@@ -250,11 +250,15 @@ export async function readTestEnvironment(target) {
   };
 }
 
-export function applicationEnvironment(testEnv) {
+export function applicationEnvironment(testEnv, profile = "connected") {
+  if (profile === "sample") return {
+    ...cleanChildEnvironment(testEnv), VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "review/sample",
+  };
   assertPublicKey(testEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
   return { ...cleanChildEnvironment(testEnv), WYP_DEPLOYMENT_MODE: "local", NEXT_PUBLIC_SUPABASE_URL: testEnv.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: testEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-    NEXT_PUBLIC_APP_URL: testEnv.NEXT_PUBLIC_APP_URL };
+    NEXT_PUBLIC_APP_URL: testEnv.NEXT_PUBLIC_APP_URL,
+    ...(profile === "hosted" ? { WYP_REVIEW_HOSTED: "1" } : {}) };
 }
 
 export async function applyPendingMigrations(target, { through, cli = runCli } = {}) {
@@ -354,13 +358,13 @@ export function cleanupTestWorkspace(target, registryDirectory) {
 
 class AppPortConflict extends Error {}
 
-export async function startTestApp(target, env, { signal, reviewReads } = {}) {
+export async function startTestApp(target, env, { signal, reviewReads, profile } = {}) {
   signal?.throwIfAborted();
   readDisposableWorkspace(target.workspace, target);
   assertDisposableTarget(env, target.workspace);
   const logPath = join(target.workspace, ".wyp-server.log"), fd = openSync(logPath, "w", 0o600);
   const app = spawnSupervised(process.execPath, [join(target.workspace, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(target.ports.app)],
-    { cwd: target.workspace, env: { ...applicationEnvironment(env), ...(reviewReads ? { WYP_REVIEW_READS: "1" } : {}) }, stdio: ["ignore", fd, fd] });
+    { cwd: target.workspace, env: { ...applicationEnvironment(env, profile), ...(reviewReads ? { WYP_REVIEW_READS: "1" } : {}) }, stdio: ["ignore", fd, fd] });
   closeSync(fd);
   let failed = false;
   app.once("error", () => { failed = true; });
@@ -376,9 +380,12 @@ export async function startTestApp(target, env, { signal, reviewReads } = {}) {
       }
       if (startup.includes("Ready in ")) {
         try {
-          const response = await fetch(`http://127.0.0.1:${target.ports.app}/api/challenges`,
+          const sample = profile === "sample";
+          const path = sample ? "/sample-unavailable" : "/api/challenges";
+          const response = await fetch(`http://127.0.0.1:${target.ports.app}${path}`,
             { signal: AbortSignal.timeout(1500), redirect: "error" });
-          if (response.ok && (await response.json()).challenges?.length === 3) return app;
+          if (response.ok && (sample ? (await response.text()).includes("This feature needs a connected workspace")
+            : (await response.json()).challenges?.length === 3)) return app;
         } catch { /* App is still starting. */ }
       }
       await new Promise((done) => setTimeout(done, 250));
@@ -433,7 +440,7 @@ function assertMediaWorkerRunning(worker) {
 export async function runVerificationPipeline(target, {
   run = runTestCommand, environment = readTestEnvironment, cli = runCli,
   startApp = startTestApp, stopApp = stopTestApp, releaseApp,
-  startWorker = startTestMediaWorker, stopWorker = stopTestApp, signal, review,
+  startWorker = startTestMediaWorker, stopWorker = stopTestApp, signal, review, profile = "connected",
   configureCapabilities = configureLocalCapabilities,
   verifyHostedReadiness = assertLocalHostedReady,
 } = {}) {
@@ -476,6 +483,13 @@ export async function runVerificationPipeline(target, {
     releaseApp?.();
     app = await startApp(owned, env, { signal, reviewReads: Boolean(review) });
     await run("npm", ["run", "test:http"], options);
+    if (review && profile !== "connected") {
+      await stopApp(app);
+      app = undefined;
+      console.log("[review] Building local profile", profile);
+      await run("npm", ["run", "build"], { ...options, env: applicationEnvironment(env, profile) });
+      app = await startApp(owned, env, { signal, profile, reviewReads: profile !== "sample" });
+    }
     if (review) await review(owned, env, { signal, run });
     assertMediaWorkerRunning(worker);
   } finally {
@@ -485,7 +499,7 @@ export async function runVerificationPipeline(target, {
 }
 
 export async function runFullVerification(source = sourceDefault, {
-  keep = false, signal, ticket, review = ticket === undefined ? undefined : ticketReview(ticket),
+  keep = false, signal, ticket, profile = "connected", review = ticket === undefined ? undefined : ticketReview(ticket, profile),
   registryDirectory, install = runTestCommand, identifyDaemon = dockerDaemon,
   startStack = startTestStack, stopStack = stopTestStack, verify = runVerificationPipeline,
 } = {}) {
@@ -515,7 +529,7 @@ export async function runFullVerification(source = sourceDefault, {
         started = true; // A failed start may still have created owned resources.
         await startStack(target, { signal });
         stackReady = true;
-        await verify(target, { signal, review, releaseApp: reservation.releaseApp });
+        await verify(target, { signal, review, profile, releaseApp: reservation.releaseApp });
         succeeded = true;
         console.log("[verify] All isolated verification phases passed.");
         return target;
@@ -595,12 +609,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       await withRetainedRun(args[1], run => releaseRetainedRun(args[1], run));
     } else {
       let ticket;
-      if (args.length === 2 && args[0] === "--review") {
+      if ((args.length === 2 || (args.length === 4 && args[2] === "--profile")) && args[0] === "--review") {
         ticket = args[1];
       } else if (args.length && !(args.length === 1 && args[0] === "--keep")) {
-        throw new Error("Use npm run test:ci, optionally with -- --keep, -- --status, -- --release <run-id> or -- --review <ticket.md>.");
+        throw new Error("Use npm run test:ci, optionally with -- --keep, -- --status, -- --release <run-id> or -- --review <ticket.md> [--profile connected|hosted|sample].");
       }
-      await withVerificationSignals((signal) => runFullVerification(sourceDefault, { signal, ticket, keep: args[0] === "--keep" }));
+      await withVerificationSignals((signal) => runFullVerification(sourceDefault, { signal, ticket, profile: args[3], keep: args[0] === "--keep" }));
     }
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

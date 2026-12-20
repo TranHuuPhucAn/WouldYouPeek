@@ -104,7 +104,9 @@ export async function recoverReview({ workspace, runId }, run) {
     throw Error("Review containers remain after cleanup.");
 }
 
-export function ticketReview(ticket) {
+export function ticketReview(ticket, profile = "connected") {
+  if (!["connected", "hosted", "sample"].includes(profile))
+    throw Error("Use --profile connected, hosted or sample.");
   const pages = parseTicketPages(readFileSync(ticket, "utf8"));
   return async (target, env, { signal, run }) => {
     const { workspace } = target;
@@ -113,7 +115,8 @@ export function ticketReview(ticket) {
       readFileSync(join(workspace, ".next/routes-manifest.json"), "utf8"),
     );
     const routes = [...manifest.staticRoutes, ...manifest.dynamicRoutes];
-    const origins = [env.SUPABASE_TEST_APP_URL, env.SUPABASE_TEST_URL];
+    const origins = [env.SUPABASE_TEST_APP_URL];
+    if (profile !== "sample") origins.push(env.SUPABASE_TEST_URL);
     const policy = JSON.stringify({
       pages,
       routes,
@@ -180,6 +183,7 @@ export function ticketReview(ticket) {
         ...origins.map((origin) => new URL(origin).port),
       ]);
       await interact({
+        profile,
         browser,
         docker,
         target,
@@ -211,6 +215,7 @@ export function ticketReview(ticket) {
 }
 
 async function interact({
+  profile,
   browser,
   docker,
   target,
@@ -223,10 +228,11 @@ async function interact({
   const cli = (...args) => docker(["exec", browser, "playwright-cli", ...args]);
   const open = async (dated = false) => {
     let config = "/review/cli.config.json";
-    if (dated) {
+    if (dated || profile === "hosted") {
       const settings = JSON.parse(readFileSync(new URL("./cli.config.json", import.meta.url), "utf8"));
-      settings.browser.contextOptions.timezoneId = historyClock.timeZone;
-      config = "/tmp/history.config.json";
+      if (dated) settings.browser.contextOptions.timezoneId = historyClock.timeZone;
+      if (profile === "hosted") settings.browser.initScript.push("/review/challenge.js");
+      config = "/tmp/profile.config.json";
       await saveState(config, JSON.stringify(settings));
     }
     return cli("open", "--browser=firefox", "--config=" + config);
@@ -283,7 +289,15 @@ async function interact({
     program => cli("--raw", "run-code", program),
     args => cliArguments(args, env.SUPABASE_TEST_APP_URL),
   );
+  const settings = {
+    connected: "Connected local Supabase and local mail. Local support guidance. No challenge.",
+    hosted: "Hosted-style local Supabase and local mail. Long test support address. Simulated challenge: choose Fail, Retry security check, then Pass.",
+    sample: "Sample browser-local workspace. No backend, sign-in, fixture preparation, mail or challenge.",
+  }[profile] + " Simulated YouTube. Start a new review to change profiles.";
   async function execute(args) {
+    if (args.length === 1 && args[0] === "profile") return settings;
+    if (profile === "sample" && ["sign-in", "fixture", "auth-fill", "mail-open"].includes(args[0]))
+      throw Error("Connected commands are unavailable in the sample workspace.");
     if (["auth-fill", "mail-open"].includes(args[0])) {
       const account = prepared.get(args[1]);
       const recovery = account?.name === "auth-recovery";
@@ -557,6 +571,7 @@ async function interact({
       }
     }
     await serveBrowserActions(target, signal, dispatchReview, () => {
+      console.log("Review profile:", settings);
       console.log("Review ready. Allowed pages:", pages.join(", "));
       console.log(
         "Use the playwright-cli skill. Run each action from this checkout:",
@@ -566,7 +581,7 @@ async function interact({
       );
       console.log(
         "Commands:",
-        [...commands, "sign-in", "fixture", "auth-fill", "mail-open", "done"].join(", "),
+        [...commands, "profile", "sign-in", "fixture", "auth-fill", "mail-open", "done"].join(", "),
       );
       console.log(
         "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Cancels holds and closes all tabs. Release inputs first. Use goto with the reported start path. On failure reset or reapply.",
