@@ -588,6 +588,8 @@ async function interact({
       );
       console.log(
         "measure | observe-start with 1–6 refs (e2 e3:media or e3:media2). observe-summary | observe-stop. Up to 30 s, 3600 frames, 256 events. Check gaps and lost targets. focus | wait-for ref visible|hidden|stable [1–5000 ms].",
+        "observe-start preview e2 before opening a card. Compare appearance, settled and backdropFilter. Missing samples or unsupported filters are inconclusive. observe-stop before repeating. measure e3:date on a History entry or its Review/Resume link.",
+        "text-zoom [200|100] reports or scales computed HTML font sizes in this document. Verify selected fonts with measure. Restore with 100, reload or end review. Reapply after navigation. Excludes frames, shadow DOM and pseudo-elements.",
       );
       console.log(
         "console-start | console-stop | trace-start | trace-stop. Metadata only, 30 s or 512 events. Raw traces risk authentication leaks. Stop on the same tab before closing.",

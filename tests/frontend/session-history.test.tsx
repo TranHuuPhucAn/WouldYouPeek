@@ -402,6 +402,9 @@ it("shows local calendar dates for saved Demo runs and retains the precise time"
       "3 Feb 2025 · 07:45",
     ]);
     expect(times[0]).toHaveAttribute("title", runs[0].accessedAt);
+    times.forEach((time, index) =>
+      expect(time).toHaveAccessibleName(runs[index].accessedAt),
+    );
     expect(
       demos.getAllByRole("link", { name: /Review session/ })[0],
     ).toHaveAttribute("href", "/play/demo-0");
