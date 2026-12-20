@@ -33,7 +33,11 @@ vi.mock("@supabase/ssr", () => ({
             columns === "automatic_replacement"
               ? storage.readPreference
               : async () => ({
-                  data: { role: storage.role, created_at: viewer.createdAt },
+                  data: {
+                    role: storage.role,
+                    created_at: viewer.createdAt,
+                    email_verified_at: viewer.createdAt,
+                  },
                 }),
         }),
       }),
