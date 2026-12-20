@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { replayItem } from "@/app/library/replay-action";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
@@ -52,7 +53,8 @@ it("opens In progress with a counted Scenario row and hides empty rows", () => {
   expect(screen.getByText(/no completed practice/i)).toBeVisible();
 });
 
-it("links to the saved Scenario separately from replacing its attempt", () => {
+it("keeps the saved decision available until the player confirms Replay", async () => {
+  const user = userEvent.setup();
   render(
     <SessionHistory
       runs={[]}
@@ -82,6 +84,123 @@ it("links to the saved Scenario separately from replacing its attempt", () => {
     "href",
     `/play/${sessionId}?review=bind-clove-smoke-contest`,
   );
+  const replay = screen.getByRole("button", { name: /Replay scenario/ });
+  await user.click(replay);
+  const warning = screen.getByRole("dialog", {
+    name: /clear your saved choice/i,
+  });
+  expect(warning).toHaveTextContent("Smoke contest");
+  expect(within(warning).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(
+    within(warning).getByRole("button", { name: "Clear choice and replay" }),
+  ).toHaveFocus();
+  await user.tab();
+  expect(within(warning).getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(replay).toHaveFocus();
+  await user.click(replay);
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(
+    screen.getByRole("link", { name: /Review saved decision/ }),
+  ).toBeVisible();
+  expect(replayItem).not.toHaveBeenCalled();
+
+  vi.mocked(replayItem).mockResolvedValueOnce({
+    error: "Your session changed.",
+  });
+  await user.click(replay);
+  await user.click(
+    screen.getByRole("button", { name: "Clear choice and replay" }),
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Your session changed.",
+  );
+  expect(replayItem).toHaveBeenCalledWith(
+    viewer.id,
+    "scenario",
+    "bind-clove-smoke-contest",
+    expect.any(String),
+    { id: sessionId, revision: 1 },
+  );
+});
+
+it("starts ordinary Replay immediately and returns to the opener when capacity is dismissed", async () => {
+  const user = userEvent.setup();
+  const oldest = sessionSummary("review");
+  vi.mocked(replayItem).mockResolvedValueOnce({ oldest });
+  render(
+    <SessionHistory
+      runs={[]}
+      viewerId={viewer.id}
+      hasSessions
+      scenarios={[
+        {
+          scenarioId: "bind-clove-smoke-contest",
+          sessionId,
+          title: "Smoke contest",
+          topic: "Timing",
+          context: "A smoke fades.",
+          players: "TenZ · Bind",
+          editorialOrigin: "curated",
+          provenance: "ai",
+          accessedAt: viewer.createdAt,
+          completed: true,
+          active: null,
+          replayAvailable: true,
+        },
+      ]}
+    />,
+  );
+  const replay = screen.getByRole("button", { name: /Replay scenario/ });
+  await user.click(replay);
+  const warning = await screen.findByRole("dialog", { name: /oldest/i });
+  expect(warning).toHaveAccessibleDescription(/50 unfinished.*1 saved choice/);
+  expect(warning).toHaveTextContent(oldest.title);
+  expect(warning).toHaveTextContent(
+    new Date(oldest.createdAt).toLocaleString(),
+  );
+  expect(
+    within(warning).getByRole("link", { name: "To History" }),
+  ).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(replay).toHaveFocus();
+});
+
+it("drops an open Replay warning when a newer decision replaces the displayed one", async () => {
+  const user = userEvent.setup();
+  function history(revision: number) {
+    return (
+      <SessionHistory
+        runs={[]}
+        viewerId={viewer.id}
+        hasSessions
+        scenarios={[
+          {
+            scenarioId: "bind-clove-smoke-contest",
+            sessionId,
+            title: "Smoke contest",
+            topic: "Timing",
+            context: "A smoke fades.",
+            players: "TenZ · Bind",
+            editorialOrigin: "curated",
+            provenance: "ai",
+            accessedAt: viewer.createdAt,
+            completed: true,
+            active: { id: sessionId, revision },
+            replayAvailable: true,
+          },
+        ]}
+      />
+    );
+  }
+  const view = render(history(1));
+  await user.click(screen.getByRole("button", { name: /Replay scenario/ }));
+  expect(screen.getByRole("dialog")).toBeVisible();
+  view.rerender(history(3));
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("button", { name: /Replay scenario/ })).toBeEnabled();
 });
 

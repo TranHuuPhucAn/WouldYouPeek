@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ConfirmationDialog } from "@/components/ConfirmationDialog";
 import type { SessionSnapshot } from "@/contracts/session";
 
 export function ScenarioCollision({
@@ -11,9 +12,13 @@ export function ScenarioCollision({
   viewerId: string;
 }) {
   const [pending, setPending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const owner = snapshot.scenarioOwner;
+  const title = snapshot.items[snapshot.currentIndex!].challenge.title;
   async function resolve(action: "resume" | "restart" | "continue") {
+    setConfirming(false);
+    setError("");
     setPending(true);
     try {
       const { resolveScenario } =
@@ -40,12 +45,12 @@ export function ScenarioCollision({
         {snapshot.title} · Scenario {snapshot.currentIndex! + 1} of{" "}
         {snapshot.items.length}
       </span>
-      <h1>{snapshot.items[snapshot.currentIndex!].challenge.title}</h1>
+      <h1>{title}</h1>
       {owner ? (
         <>
           <p>
             This Scenario is active in {owner.title}. Resume your saved attempt
-            there, or restart here and clear its saved choice.
+            there, or restart here.
           </p>
           <button
             className="button button-primary"
@@ -57,10 +62,40 @@ export function ScenarioCollision({
           <button
             className="button button-secondary"
             disabled={pending}
-            onClick={() => resolve("restart")}
+            onClick={() => setConfirming(true)}
           >
             Restart
           </button>
+          {confirming && (
+            <ConfirmationDialog
+              title="Restart in this Playlist?"
+              description={
+                <p>
+                  Restarting “{title}” here will replace your attempt in “
+                  {owner.title}” and{" "}
+                  <strong>permanently clear any saved choice</strong> for that
+                  Scenario. If that attempt is in a Playlist, it will wait here
+                  with earlier decisions saved.
+                </p>
+              }
+              onDismiss={() => setConfirming(false)}
+            >
+              <button
+                type="button"
+                className="secondary-action"
+                onClick={() => setConfirming(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary-action"
+                onClick={() => resolve("restart")}
+              >
+                Restart here
+              </button>
+            </ConfirmationDialog>
+          )}
         </>
       ) : (
         <>
@@ -74,6 +109,7 @@ export function ScenarioCollision({
           </button>
         </>
       )}
+      {pending && <p role="status">Opening Scenario…</p>}
       {error && <p role="alert">{error}</p>}
     </section>
   );
