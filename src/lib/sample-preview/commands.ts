@@ -65,6 +65,7 @@ type Command = {
   requestId: string;
   expectedRevision?: number;
   target?: SessionTarget;
+  expectedContentVersion?: string;
   content?: CreatorDraftContent;
   checklist?: ReviewChecklist;
   reviewId?: string;
@@ -184,6 +185,14 @@ function sessionCommand(
       );
     }
     const publication = state.publications[target.scenarioId];
+    if (
+      body.expectedContentVersion !== undefined &&
+      body.expectedContentVersion !== publication.version
+    )
+      fail(
+        "SCENARIO_CHANGED",
+        "The scenario has changed. Refresh the preview.",
+      );
     const { challenge } = playable(
       target.scenarioId,
       publication.version,

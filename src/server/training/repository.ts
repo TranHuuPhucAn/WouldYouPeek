@@ -12,6 +12,7 @@ export async function startOrResumeSession({
   requestId,
   target,
   expectedPublicationVersion,
+  expectedContentVersion,
   replaceSessionId,
   rememberReplacement,
 }: StartSessionRequest) {
@@ -26,7 +27,9 @@ export async function startOrResumeSession({
       : target
         ? client.rpc("start_selected_training_session", {
             p_request_id: requestId,
-            p_target: target,
+            p_target: expectedContentVersion
+              ? { ...target, expectedContentVersion }
+              : target,
           })
         : client.rpc("start_training_session", {
             p_request_id: requestId,

@@ -9,7 +9,6 @@ import type {
   SessionTarget,
   StartSessionRequest,
 } from "@/contracts/session";
-import { getLibraryScenario } from "@/lib/client/library-api";
 import { createOrResumeSession, getSession } from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { rememberVerificationScenario } from "@/lib/auth/verification-scenario";
@@ -22,6 +21,7 @@ type SessionStartProps = {
   viewer: AccountUser | null;
   returnTo: string;
   expectedContentVersion?: string;
+  replayPlaylist?: boolean;
   onFreshStart?: (session: SessionSnapshot) => void;
 };
 export function SessionStart(props: SessionStartProps) {
@@ -42,13 +42,13 @@ function SessionStartState({
   viewer,
   returnTo,
   expectedContentVersion,
+  replayPlaylist,
   onFreshStart,
 }: SessionStartProps) {
   const [oldest, setOldest] = useState<SessionSummary>();
   const playlist = target.kind === "playlist";
   const identity = JSON.stringify(target);
   const command = useRef<StartSessionRequest | null>(null);
-  const checkVersion = useRef(true);
   const [changed, setChanged] = useState(false);
   const [activeSnapshot, setActiveSnapshot] = useState<SessionSnapshot | null>(
     null,
@@ -94,10 +94,10 @@ function SessionStartState({
     if (request.current || !valid.current || !viewer?.emailVerified) return;
     const controller = new AbortController();
     function interruptStart() {
-      if (target.kind === "scenario")
+      if (target.kind === "scenario" || onFreshStart)
         window.dispatchEvent(new Event("wyp:scenario-interrupted"));
     }
-    if (target.kind === "scenario") {
+    if (target.kind === "scenario" || onFreshStart) {
       controller.signal.addEventListener("abort", interruptStart, {
         once: true,
       });
@@ -112,35 +112,17 @@ function SessionStartState({
             target,
             expectedPublicationVersion: expectedPublicationVersion!,
           }
-        : { requestId: requestId.current, target };
+        : {
+            requestId: requestId.current,
+            target,
+            ...(expectedContentVersion && { expectedContentVersion }),
+          };
     setPending(true);
     setError(null);
     setActive(null);
     setActiveSnapshot(null);
     setClosed(false);
     try {
-      // Recheck after capacity confirmation too. Once a command was sent,
-      // an uncertain response must retry the same command even if withdrawn.
-      if (
-        target.kind === "scenario" &&
-        expectedContentVersion &&
-        checkVersion.current
-      ) {
-        const latest = await getLibraryScenario(
-          target.scenarioId,
-          controller.signal,
-        );
-        if (controller.signal.aborted || !valid.current) return;
-        if (latest.contentVersion !== expectedContentVersion) {
-          interruptStart();
-          setChanged(true);
-          setError(
-            "This scenario has changed. Refresh the preview before starting.",
-          );
-          return;
-        }
-        checkVersion.current = false;
-      }
       const response = await createOrResumeSession(
         command.current,
         controller.signal,
@@ -171,7 +153,6 @@ function SessionStartState({
         error instanceof ApiClientError &&
         error.code === "ACTIVE_SESSION_EXISTS"
       ) {
-        checkVersion.current = true;
         setActive(
           error.details && "activeSession" in error.details
             ? error.details.activeSession
@@ -186,7 +167,6 @@ function SessionStartState({
         error instanceof ApiClientError &&
         error.code === "SESSION_LIMIT_REACHED"
       ) {
-        checkVersion.current = true;
         if (error.details && "activeSession" in error.details)
           setOldest(error.details.activeSession);
         else setError(error.message);
@@ -200,13 +180,13 @@ function SessionStartState({
         );
       } else if (
         error instanceof ApiClientError &&
-        error.code === "PLAYLIST_CHANGED"
+        ["SCENARIO_CHANGED", "PLAYLIST_CHANGED"].includes(error.code)
       ) {
         setChanged(true);
         command.current = null;
         requestId.current = null;
         setError(
-          "This playlist has changed. Refresh the preview before starting.",
+          `This ${target.kind} has changed. Refresh the preview before starting.`,
         );
       } else
         setError(
@@ -273,7 +253,7 @@ function SessionStartState({
   ) : !viewer?.emailVerified ? (
     <Link
       className={
-        target.kind === "scenario" ? "primary-action" : "button button-primary"
+        target.kind !== "demo" ? "primary-action" : "button button-primary"
       }
       href={`${viewer ? "/check-email" : "/sign-in"}?returnTo=${encodeURIComponent(returnTo)}`}
       onClick={() => {
@@ -281,13 +261,7 @@ function SessionStartState({
           rememberVerificationScenario(viewer.id, target.scenarioId);
       }}
     >
-      {playlist
-        ? viewer
-          ? "Verify email to play →"
-          : "Sign in to play →"
-        : viewer
-          ? "Verify email to start"
-          : "Sign in to start"}
+      {viewer ? "Verify email to start" : "Sign in to start"}
     </Link>
   ) : (
     !active &&
@@ -296,9 +270,7 @@ function SessionStartState({
       <button
         ref={startButton}
         className={
-          target.kind === "scenario"
-            ? "primary-action"
-            : "button button-primary"
+          target.kind !== "demo" ? "primary-action" : "button button-primary"
         }
         disabled={pending}
         onClick={() => void startScenario()}
@@ -308,7 +280,7 @@ function SessionStartState({
           : error
             ? `Retry starting ${target.kind}`
             : {
-                playlist: "Start playlist →",
+                playlist: replayPlaylist ? "Replay playlist" : "Start playlist",
                 demo: "Start or resume demo",
                 scenario: "Start Scenario",
               }[target.kind]}
@@ -316,23 +288,8 @@ function SessionStartState({
     )
   );
   return (
-    <section
-      className={playlist ? "scenario-start surface-card" : "scenario-start"}
-    >
-      {target.kind === "demo" ? (
-        startControl
-      ) : playlist ? (
-        <>
-          <h2>Your next session.</h2>
-          <p>
-            Play every scenario in the order shown. Your decisions and progress
-            are saved.
-          </p>
-          {startControl}
-        </>
-      ) : (
-        startControl
-      )}
+    <section className="scenario-start">
+      {startControl}
       {oldest && (
         <ReplacementDialog
           session={oldest}
@@ -381,7 +338,7 @@ function SessionStartState({
           {!activeSnapshot && (
             <Link
               className={
-                target.kind === "scenario"
+                target.kind !== "demo"
                   ? "primary-action"
                   : "button button-primary"
               }
@@ -427,8 +384,11 @@ function SessionStartState({
           View saved sessions
         </Link>
       )}
-      {(playlist || error) && (
-        <Link href="/library" className="text-button">
+      {error && (
+        <Link
+          href={playlist ? "/library/playlists" : "/library"}
+          className="text-button"
+        >
           Back to library
         </Link>
       )}

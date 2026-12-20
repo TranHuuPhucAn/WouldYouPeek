@@ -166,3 +166,42 @@
     flex: 1;
   }
 }
+.description {
+  margin-top: 20px;
+  white-space: pre-wrap;
+}
+.players {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.players a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.sequence li {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 16px;
+}
+.sequence li + li {
+  border-top: 1px solid var(--line);
+}
+.sequence li > span {
+  color: var(--muted);
+  font: 0.875rem/1.8 var(--font-mono, monospace);
+}
+.sequence h3 {
+  font-weight: var(--heading-weight);
+  font-size: 1.125rem;
+  letter-spacing: -0.02em;
+  line-height: 1.4;
+  margin-bottom: 4px;
+}
+.progress {
+  color: var(--mint);
+  font-size: 0.875rem;
+}
