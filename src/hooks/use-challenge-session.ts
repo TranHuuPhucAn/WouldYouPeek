@@ -42,6 +42,7 @@ export function useChallengeSession(
   const [oldest, setOldest] = useState<SessionSummary>();
   const confirmed = useRef<ReplacementConfirmation | { replaceSessionId?: never }>({});
   const startId = useRef<string | null>(null);
+  const startOpener = useRef<Element | null>(null);
   const valid = useRef(true);
   const current = useRef(state);
   current.current = state;
@@ -302,6 +303,7 @@ export function useChallengeSession(
     }
     const controller = new AbortController();
     request.current = controller;
+    if (!oldest) startOpener.current = document.activeElement;
     startId.current ??= crypto.randomUUID();
     dispatch({ type: "COMMAND_STARTED" });
     try {
@@ -355,7 +357,12 @@ export function useChallengeSession(
     pendingKind: session.pending?.kind ?? null,
     retrySave: () => (session.pending ? execute(session.pending) : undefined),
     oldest,
-    dismissReplacement: () => setOldest(undefined),
+    startOpener: startOpener.current,
+    dismissReplacement: () => {
+      startId.current = null;
+      confirmed.current = {};
+      setOldest(undefined);
+    },
     confirmReplacement: (remember: boolean) => {
       if (!oldest) return;
       confirmed.current = { replaceSessionId: oldest.id, rememberReplacement: remember || undefined };

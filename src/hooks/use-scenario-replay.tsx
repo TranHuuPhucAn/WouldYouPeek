@@ -6,26 +6,33 @@ import type {
   SessionSummary,
 } from "@/contracts/session";
 import { replayScenario } from "@/lib/client/library-api";
+import { ConfirmationDialog } from "@/components/ConfirmationDialog";
+import { ReplacementDialog } from "@/components/sessions/ReplacementDialog";
 
 export function useScenarioReplay(
   viewerId: string,
   scenarioId: string,
+  title: string,
   active?: ReplayConfirmation,
 ) {
+  const [confirming, setConfirming] = useState(false);
   const [oldest, setOldest] = useState<SessionSummary>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const running = useRef(false);
+  const opener = useRef<Element | null>(null);
   const command = useRef<{
     id: string;
     replacement?: ReplacementConfirmation;
   } | null>(null);
   function dismiss() {
     command.current = null;
+    setConfirming(false);
     setOldest(undefined);
   }
-  async function replay(replacement?: ReplacementConfirmation) {
+  async function start(replacement?: ReplacementConfirmation) {
     if (running.current) return;
+    setConfirming(false);
     running.current = true;
     setPending(true);
     setError("");
@@ -61,5 +68,46 @@ export function useScenarioReplay(
     running.current = false;
     setPending(false);
   }
-  return { replay, dismiss, pending, error, oldest };
+  function replay() {
+    opener.current = document.activeElement;
+    if (active) setConfirming(true);
+    else void start();
+  }
+  const dialog = confirming ? (
+    <ConfirmationDialog
+      title="Clear your saved choice?"
+      description={
+        <p>
+          Replaying “{title}” will{" "}
+          <strong>permanently clear your saved choice</strong> for this attempt
+          and restart Setup. Earlier decisions stay saved.
+        </p>
+      }
+      onDismiss={dismiss}
+    >
+      <button type="button" className="secondary-action" onClick={dismiss}>
+        Cancel
+      </button>
+      <button
+        type="button"
+        className="primary-action"
+        onClick={() => void start()}
+      >
+        Clear choice and replay
+      </button>
+    </ConfirmationDialog>
+  ) : oldest ? (
+    <ReplacementDialog
+      session={oldest}
+      returnFocus={opener.current}
+      onDismiss={dismiss}
+      onContinue={(remember) =>
+        void start({
+          replaceSessionId: oldest.id,
+          rememberReplacement: remember,
+        })
+      }
+    />
+  ) : null;
+  return { replay, pending, error, dialog };
 }
