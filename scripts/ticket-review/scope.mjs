@@ -33,7 +33,10 @@ export function allowsActionRedirect(
       new URL(requestPath, appOrigin),
     );
     return (
-      target.origin === appOrigin && matchesPage(pages, routes, target.pathname)
+      target.origin === appOrigin &&
+      !target.username &&
+      !target.password &&
+      matchesPage(pages, routes, target.pathname)
     );
   } catch {
     return false;

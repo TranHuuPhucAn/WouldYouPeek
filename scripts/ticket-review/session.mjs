@@ -7,7 +7,6 @@ import { fixtureCommand, fixtures } from "./fixtures.mjs";
 import { parseInputs, inputProgram } from "./inputs.mjs";
 import { observationProgram } from "./observation.mjs";
 
-const image = "wyp-review-cli:0.1.25";
 const commands = new Set([
   "goto",
   "click",
@@ -113,7 +112,10 @@ export function ticketReview(ticket) {
       return id;
     }
     try {
-      await docker(["build", "--quiet", "-t", image, directory]);
+      // A concurrent checkout can move a shared tag before container creation.
+      const image = (await docker(["build", "--quiet", directory])).trim();
+      if (!/^sha256:[a-f0-9]{64}$/.test(image))
+        throw new Error("Expected a Docker image ID for the review browser.");
       const desktop = (
         await docker(["info", "--format", "{{.OperatingSystem}}"])
       ).includes("Docker Desktop");

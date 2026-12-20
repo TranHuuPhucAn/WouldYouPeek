@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   parseTicketPages,
   allowsRequest,
+  allowsActionRedirect,
 } from "../../scripts/ticket-review/scope.mjs";
 
 const pages = ["/library", "/library/[scenarioId]"];
@@ -43,8 +44,6 @@ test("ticket pages admit their concrete routes and exclude unlisted pages, inclu
 });
 
 test("a Server Action may return a bundled redirect only for a page on the ticket", async () => {
-  const { allowsActionRedirect } =
-    await import("../../scripts/ticket-review/scope.mjs");
   assert.equal(
     allowsActionRedirect(policy, "/library", "/history;push"),
     false,
@@ -78,7 +77,7 @@ test("a page with no-referrer can recheck its account without enabling account A
   );
 });
 
-async function startReview(t, prepare, allowedPages) {
+async function startReview(t, prepare, allowedPages, options = {}) {
   const { randomUUID } = await import("node:crypto");
   const { mkdirSync, writeFileSync, rmSync } = await import("node:fs");
   const { join } = await import("node:path");
@@ -95,13 +94,15 @@ async function startReview(t, prepare, allowedPages) {
   };
   mkdirSync(join(target.workspace, ".next"), { recursive: true });
   t.after(() => rmSync(target.workspace, { recursive: true, force: true }));
-  const ticket = join(target.workspace, "ticket.md");
-  writeFileSync(
-    ticket,
-    "**Pages for testing:** " +
-      (allowedPages ??
-        (prepare ? "/library, /history, /library/[scenarioId]" : "/library")),
-  );
+  const ticket = options.ticket ?? join(target.workspace, "ticket.md");
+  if (!options.ticket) {
+    writeFileSync(
+      ticket,
+      "**Pages for testing:** " +
+        (allowedPages ??
+          (prepare ? "/library, /history, /library/[scenarioId]" : "/library")),
+    );
+  }
   writeFileSync(
     join(target.workspace, ".next/routes-manifest.json"),
     JSON.stringify({ staticRoutes: [], dynamicRoutes: routes }),
@@ -130,25 +131,34 @@ async function startReview(t, prepare, allowedPages) {
   const review = ticketReview(ticket)(
     target,
     {
-      SUPABASE_TEST_APP_URL: policy.appOrigin,
-      SUPABASE_TEST_URL: policy.apiOrigin,
+      SUPABASE_TEST_APP_URL: options.appOrigin ?? policy.appOrigin,
+      SUPABASE_TEST_URL: options.apiOrigin ?? policy.apiOrigin,
+      SUPABASE_SERVICE_ROLE_KEY: "private-service-key",
     },
     {
       signal: controller.signal,
-      async run(command, args, { signal, input }) {
-        if (command === process.execPath && prepare)
+      async run(command, args, { signal, input, cwd, env }) {
+        if (command === process.execPath && prepare) {
+          assert.equal(cwd, target.workspace);
           return prepare(...args.slice(3));
+        }
         assert.equal(command, "docker");
+        assert.equal(env?.SUPABASE_SERVICE_ROLE_KEY, undefined);
+        assert.doesNotMatch(JSON.stringify(args), /private-service-key/);
+        options.onDocker?.(args, target);
+        if (args[0] === "build")
+          return options.image ?? "sha256:" + "a".repeat(64);
         if (args[0] === "create")
-          return args.includes("none") ? "browser" : "gateway";
+          return args.includes("none") ? runId : "gateway-" + runId;
         if (args[0] === "exec") {
           if (args[1] === "-i") {
+            assert.equal(args[2], runId);
             events.push(["state", JSON.parse(input)]);
             return "";
           }
           if (prepare && ["close", "open", "state-load"].includes(args[3]))
             events.push(args.slice(3));
-          assert.deepEqual(args.slice(1, 3), ["browser", "playwright-cli"]);
+          assert.deepEqual(args.slice(1, 3), [runId, "playwright-cli"]);
           if (args[4] === "run-code") {
             const { runInNewContext } = await import("node:vm");
             const result = await runInNewContext(args[5], {
@@ -184,8 +194,145 @@ async function startReview(t, prepare, allowedPages) {
     "--raw",
     "snapshot",
   ]);
-  return { action, review, controller, events, page };
+  return { action, review, controller, events, page, target };
 }
+test("an external ticket scopes the candidate build and rejects peer navigation", async (t) => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const other = mkdtempSync(join(tmpdir(), "review-ticket-"));
+  t.after(() => rmSync(other, { recursive: true, force: true }));
+  const ticket = join(other, "ticket.md");
+  writeFileSync(ticket, "**Pages for testing:** /history");
+  const policies = [];
+  const onDocker = (args, target) => {
+    if (args[0] === "build")
+      assert.equal(
+        args.at(-1),
+        join(target.workspace, "scripts/ticket-review"),
+      );
+    if (args.includes("/review/gateway.mjs"))
+      policies.push(JSON.parse(args.at(-1)));
+  };
+  const library = await startReview(t, null, "/library", { onDocker });
+  const history = await startReview(t, null, null, {
+    ticket,
+    onDocker,
+    appOrigin: "http://localhost:3900",
+    apiOrigin: "http://127.0.0.1:3901",
+  });
+  assert.deepEqual(
+    policies.map((p) => p.pages),
+    [["/library"], ["/history"]],
+  );
+  for (const [review, own, peer] of [
+    [library, policies[0], policies[1]],
+    [history, policies[1], policies[0]],
+  ]) {
+    const [page] = own.pages;
+    const link = (origin, url) =>
+      allowsRequest(own, {
+        url,
+        method: "GET",
+        headers: {
+          host: new URL(origin).host,
+          "sec-fetch-dest": "document",
+          referer: own.appOrigin + page,
+        },
+      });
+    assert.ok(link(own.appOrigin, page));
+    assert.equal(link(own.appOrigin, peer.pages[0]), false);
+    assert.equal(link(peer.appOrigin, page), false);
+    assert.equal(link(peer.apiOrigin, page), false);
+    assert.equal(allowsActionRedirect(own, page, peer.appOrigin + page), false);
+    assert.equal(allowsActionRedirect(own, page, peer.pages[0]), false);
+    const credentialed = own.appOrigin.replace("//", "//user:secret@") + page;
+    assert.equal(allowsActionRedirect(own, page, credentialed), false);
+    for (const action of ["goto", "tab-new"]) {
+      for (const url of [peer.appOrigin + page, peer.apiOrigin, credentialed])
+        await assert.rejects(
+          review.action(action, url),
+          /^Error: Use a local app path\.$/,
+        );
+      assert.equal(
+        JSON.parse(await review.action(action, page)).at(-1),
+        own.appOrigin + page,
+      );
+    }
+  }
+});
+test("commands, fixture state and evidence stay with the named live attempt", async (t) => {
+  const { join } = await import("node:path");
+  const { rmSync } = await import("node:fs");
+  async function launch(name) {
+    const calls = [];
+    const prepare = () =>
+      JSON.stringify({ player: name, state: { cookies: ["private-" + name] } });
+    const session = await startReview(t, prepare, "/history", {
+      onDocker(args) {
+        if (args[0] === "cp" || args.includes("--raw")) calls.push(args);
+      },
+    });
+    const { sourceRoot, runId } = session.target;
+    const folder = join(sourceRoot, "test-results", "review-" + runId);
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    calls.length = 0;
+    return { ...session, calls, folder, runId };
+  }
+  const [a, b] = await Promise.all([launch("one"), launch("two")]);
+  for (const [session, name] of [
+    [a, "one"],
+    [b, "two"],
+  ]) {
+    const { action, events, calls, folder, runId } = session;
+    const result = await action("fixture", "apply", "resume");
+    assert.equal(JSON.parse(result).player, name);
+    assert.doesNotMatch(result, /private-/);
+    assert.deepEqual(
+      events.filter(([kind]) => kind === "state"),
+      [["state", { cookies: ["private-" + name] }]],
+    );
+    await action("fill", "e1", name);
+    await action("snapshot");
+    const file = await action("screenshot");
+    assert.equal(file, join(folder, "screenshot-1.png"));
+    assert.deepEqual(calls, [
+      ["exec", runId, "playwright-cli", "--raw", "fill", "e1", name],
+      ["exec", runId, "playwright-cli", "--raw", "snapshot"],
+      ["cp", runId + ":/tmp/review.png", file],
+    ]);
+  }
+  await a.action("done");
+  await a.review;
+  const replacement = await launch("three");
+  await assert.rejects(a.action("done"), /Review is not active/);
+  await assert.rejects(a.action("fill", "e1", "stale"), /Review is not active/);
+  assert.deepEqual(replacement.calls, []);
+  await b.action("snapshot");
+  await replacement.action("snapshot");
+});
+
+test("a second build between build and launch cannot replace the candidate browser", async (t) => {
+  const tags = new Map();
+  const launched = new Map();
+  const builds = ["a", "b"].map((letter) => {
+    const image = "sha256:" + letter.repeat(64);
+    return startReview(t, null, "/library", {
+      image,
+      onDocker(args) {
+        if (args[0] === "build" && args.includes("-t"))
+          tags.set(args[args.indexOf("-t") + 1], image);
+        if (args[0] === "create" && args.includes("none")) {
+          const reference = args[args.indexOf("node") - 1];
+          launched.set(image, tags.get(reference) ?? reference);
+        }
+      },
+    });
+  });
+  await Promise.all(builds);
+  assert.equal(launched.size, 2);
+  for (const [built, used] of launched) assert.equal(used, built);
+});
 test(
   "separate reviewer commands share the scoped browser and expire on done",
   { timeout: 10000 },
