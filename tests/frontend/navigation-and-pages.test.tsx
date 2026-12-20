@@ -5,7 +5,10 @@ import { SiteHeader } from "@/components/navigation/SiteHeader";
 import NotFound from "@/app/not-found";
 import { viewer } from "./session-fixtures";
 const navigation = vi.hoisted(() => ({ pathname: "/library" }));
-vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => navigation.pathname,
+  useSearchParams: () => new URLSearchParams(location.search),
+}));
 it("uses neutral unavailable-page copy with destinations for creators and learners", () => {
   render(<NotFound />);
   expect(
@@ -36,7 +39,7 @@ it("offers guests preview and authentication navigation", () => {
     "href",
     "/sign-in",
   );
-  expect(screen.getByRole("link", { name: "Join the lab" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Create account" })).toHaveAttribute(
     "href",
     "/sign-up",
   );
@@ -48,14 +51,14 @@ it("tabs from the primary destinations to sign-in and registration on desktop", 
   const user = userEvent.setup();
   render(<SiteHeader viewer={null} />);
   screen.getByRole("link", { name: "Home" }).focus();
-  for (const name of ["Library", "Tutorial", "Sign in", "Join the lab"]) {
+  for (const name of ["Library", "Tutorial", "Sign in", "Create account"]) {
     await user.tab();
     expect(screen.getByRole("link", { name })).toHaveFocus();
   }
 });
 it.each([
   ["/sign-in", "Sign in"],
-  ["/sign-up", "Join the lab"],
+  ["/sign-up", "Create account"],
 ])("indicates the current guest destination at %s", (pathname, name) => {
   navigation.pathname = pathname;
   render(<SiteHeader viewer={null} />);
@@ -159,3 +162,35 @@ it.each([
   expect(screen.queryByRole("link", { name: "Play" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Demo" })).not.toBeInTheDocument();
 });
+
+it.each([
+  [
+    "/sign-in",
+    "returnTo=%2Flibrary%2Fbind-clove-smoke-contest",
+    "/library/bind-clove-smoke-contest",
+  ],
+  ["/sign-up", "returnTo=%2F%2Fexample.org", "/library"],
+  ["/check-email", "returnTo=/history&returnTo=/creator", "/library"],
+  [
+    "/auth/confirm-email",
+    "next=/history&type=signup&token_hash=secret",
+    "/history",
+  ],
+])(
+  "carries only a validated destination through both guest links on %s",
+  (pathname, search, destination) => {
+    navigation.pathname = pathname;
+    history.replaceState(null, "", pathname + "?" + search);
+    render(<SiteHeader viewer={null} />);
+    for (const [name, path] of [
+      ["Sign in", "/sign-in"],
+      ["Create account", "/sign-up"],
+    ]) {
+      expect(screen.getByRole("link", { name })).toHaveAttribute(
+        "href",
+        path + "?returnTo=" + encodeURIComponent(destination),
+      );
+    }
+    history.replaceState(null, "", "/");
+  },
+);

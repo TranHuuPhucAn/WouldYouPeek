@@ -7,6 +7,7 @@ import {
 import { getCreatorProfile } from "@/server/account/creator-profile/service";
 import { ApiError } from "@/server/http";
 import { PlaylistEditor } from "@/components/creator/PlaylistEditor";
+import styles from "@/components/creator/PlaylistEditor.module.css";
 export default async function CreatorPlaylistPage({
   params,
 }: {
@@ -21,7 +22,7 @@ export default async function CreatorPlaylistPage({
       getCreatorProfile(),
     ]);
     return (
-      <main className="page-shell">
+      <main className={`product ${styles.page}`}>
         <PlaylistEditor
           key={`${viewer.id}-${id}`}
           initial={initial}

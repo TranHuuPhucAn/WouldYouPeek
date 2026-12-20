@@ -56,6 +56,86 @@ function editor(reviewed = false) {
   );
 }
 describe("playlist editor interaction", () => {
+  it("explains a selection which became unavailable between search and save", async () => {
+    const message =
+      "Selection 3 is no longer available. Remove it and search again for a published version.";
+    vi.mocked(api.saveCreatorPlaylist).mockRejectedValueOnce(
+      new ApiClientError("INVALID_REQUEST", "The request is invalid.", 400, {
+        issues: [{ path: "items.2", code: "INVALID_SELECTION", message }],
+      }),
+    );
+    editor();
+    fireEvent.click(screen.getByRole("button", { name: "Add Decision 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(
+      screen.getByRole("button", { name: "Remove Decision 3" }),
+    ).toBeEnabled();
+  });
+
+  it("keeps selections across searches and returns focus when closing the phone picker", async () => {
+    editor();
+    const open = screen.getByRole("button", { name: "Add scenarios" });
+    fireEvent.click(open);
+    const picker = within(
+      screen.getByRole("dialog", { name: "Add scenarios" }),
+    );
+    fireEvent.click(picker.getByRole("button", { name: "Add Decision 3" }));
+    vi.mocked(api.listPlaylistScenarioCandidates).mockResolvedValueOnce({
+      scenarios: [candidate(2), candidate(3)],
+      nextCursor: null,
+    });
+    const input = picker.getByRole("searchbox", { name: /title or player/i });
+    fireEvent.change(input, { target: { value: "Decision" } });
+    fireEvent.click(picker.getByRole("button", { name: "Search" }));
+    const add = await picker.findByRole("button", { name: "Add Decision 4" });
+    expect(
+      picker.getByRole("button", { name: "Added Decision 3" }),
+    ).toBeDisabled();
+    fireEvent.click(add);
+    fireEvent.click(picker.getByRole("button", { name: "Done" }));
+    expect(open).toHaveFocus();
+    const order = screen.getByRole("list", { name: "Playlist order" });
+    expect(
+      within(order)
+        .getAllByRole("heading")
+        .map((h) => h.textContent),
+    ).toEqual(["Decision 1", "Decision 2", "Decision 3", "Decision 4"]);
+  });
+
+  it("shows the last saved revision and local time while protecting unsaved work", async () => {
+    editor();
+    const toolbar = within(
+      screen.getByRole("region", { name: "Draft actions" }),
+    );
+    expect(toolbar.getByText(/Revision 1/)).toBeVisible();
+    expect(toolbar.getByRole("time")).toHaveAttribute(
+      "datetime",
+      playlistSnapshot().draft.savedAt,
+    );
+    const title = screen.getByLabelText("Playlist title");
+    fireEvent.change(title, { target: { value: "" } });
+    const leave = vi.spyOn(window, "confirm").mockReturnValue(false);
+    try {
+      expect(
+        fireEvent.click(screen.getByRole("link", { name: /Creator Studio/ })),
+      ).toBe(false);
+      expect(leave).toHaveBeenCalledOnce();
+      expect(title).toHaveValue("");
+      expect(toolbar.getByRole("button", { name: /Review/ })).toBeDisabled();
+      expect(
+        window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+      ).toBe(false);
+      fireEvent.click(toolbar.getByRole("button", { name: "Save draft" }));
+      expect(await toolbar.findByText(/Revision 2/)).toBeVisible();
+      expect(
+        window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+      ).toBe(true);
+    } finally {
+      leave.mockRestore();
+    }
+  });
+
   it("updates account-wide credit without losing a draft edit or showing a stale review", async () => {
     editor(true);
     expect(screen.getByText(/· Reviewed/)).toBeVisible();

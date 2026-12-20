@@ -257,8 +257,12 @@ export function toScenarioHistory(
     runs: input.runs.map((run: unknown) => {
       const row = record(run);
       if (typeof row.description !== "string") invalid();
+      const tags = row.mapsAndAgents;
+      if (!Array.isArray(tags) || !tags.every((tag) => typeof tag === "string"))
+        invalid();
       return {
         ...toSessionSummary(row),
+        mapsAndAgents: tags,
         accessedAt: date(row.accessedAt),
         description: row.description,
         replayAvailable: boolean(row.replayAvailable),

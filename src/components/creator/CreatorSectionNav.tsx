@@ -29,6 +29,7 @@ export function CreatorSectionNav({ active }: { active: CreatorSection }) {
 
 export function CreatorEditorNav() {
   const path = usePathname() ?? "";
+  if (/^\/creator\/playlists\/[^/]+\/?$/.test(path)) return null;
   if (
     !path.startsWith("/creator/scenarios/") &&
     !path.startsWith("/creator/playlists/")

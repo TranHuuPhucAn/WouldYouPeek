@@ -2,14 +2,32 @@
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import {
   INITIAL_AUTH_STATE,
-  NEW_PASSWORD_MIN_LENGTH,
-  PASSWORD_MAX_LENGTH,
   NEW_PASSWORD_HINT,
   type AuthFormState,
   type AuthChallengeConfig,
 } from "@/contracts/auth";
+import { isValidEmail, isValidPassword } from "@/lib/auth/credential-rules";
+import { PasswordField } from "./PasswordField";
 import { AuthChallenge } from "./AuthChallenge";
 type Field = "email" | "password" | "confirmPassword";
+function validate(data: FormData, newPassword: boolean) {
+  const errors: NonNullable<AuthFormState["fieldErrors"]> = {};
+  if (data.has("email") && !isValidEmail(data.get("email")))
+    errors.email = "Enter a valid email address.";
+  if (
+    data.has("password") &&
+    !isValidPassword(data.get("password"), newPassword)
+  )
+    errors.password = newPassword ? NEW_PASSWORD_HINT : "Enter your password.";
+  if (
+    data.has("confirmPassword") &&
+    (!data.get("confirmPassword") ||
+      data.get("password") !== data.get("confirmPassword"))
+  )
+    errors.confirmPassword = "Passwords must match.";
+  return errors;
+}
+
 export function AuthForm({
   action,
   fields,
@@ -28,38 +46,55 @@ export function AuthForm({
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [resetKey, setResetKey] = useState(0);
-  const [state, formAction, pending] = useActionState(
+  const [localError, setLocalError] = useState<AuthFormState>();
+  const [result, formAction, pending] = useActionState(
     action,
     INITIAL_AUTH_STATE,
   );
-  const [cooldown, setCooldown] = useState(0);
-  const summary = useRef<HTMLDivElement>(null);
-  const form = useRef<HTMLFormElement>(null);
-  const id = useId();
-  useEffect(() => {
-    if (state.status !== "idle") {
-      summary.current?.focus();
-      setCaptchaToken(null);
-      setResetKey((value) => value + 1);
-    }
-  }, [state]);
-  useEffect(() => {
-    setCooldown(state.retryAfter ?? 0);
-  }, [state]);
-  useEffect(() => {
-    if (!cooldown) return;
-    const timer = setTimeout(() => setCooldown((n) => n - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [cooldown]);
+  const state = localError ?? result;
   const labels = {
     email: "Email",
     password: newPassword ? "New password" : "Password",
     confirmPassword: "Confirm password",
   };
+  const [cooldown, setCooldown] = useState(0);
+  const summary = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (state.status !== "idle") summary.current?.focus();
+  }, [state]);
+  useEffect(() => {
+    if (result.status !== "idle") {
+      setCaptchaToken(null);
+      setResetKey((value) => value + 1);
+    }
+    setCooldown(result.retryAfter ?? 0);
+  }, [result]);
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = setTimeout(() => setCooldown((n) => n - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
   return (
     <form
-      ref={form}
       action={formAction}
+      noValidate
+      onSubmit={(event) => {
+        const fieldErrors = validate(
+          new FormData(event.currentTarget),
+          newPassword,
+        );
+        if (Object.keys(fieldErrors).length) {
+          event.preventDefault();
+          setLocalError({
+            status: "error",
+            message: "Check these fields.",
+            fieldErrors,
+          });
+        } else {
+          setLocalError(undefined);
+        }
+      }}
       className="auth-form"
       aria-label={label}
     >
@@ -67,66 +102,40 @@ export function AuthForm({
       {challenge.kind === "turnstile" && (
         <input type="hidden" name="captchaToken" value={captchaToken ?? ""} />
       )}
-      {fields.map((field) => (
-        <div className="form-field" key={field}>
-          <label htmlFor={`${id}-${field}`}>{labels[field]}</label>
-          <input
-            id={`${id}-${field}`}
+      {fields.map((field) =>
+        field === "email" ? (
+          <div className="form-field" key={field}>
+            <label htmlFor={id + "-email"}>Email</label>
+            <input
+              id={id + "-email"}
+              name="email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              maxLength={254}
+              autoComplete="email"
+              aria-invalid={!!state.fieldErrors?.email}
+              aria-describedby={
+                state.fieldErrors?.email ? id + "-email-error" : undefined
+              }
+            />
+            {state.fieldErrors?.email && (
+              <p id={id + "-email-error"} className="field-error">
+                {state.fieldErrors.email}
+              </p>
+            )}
+          </div>
+        ) : (
+          <PasswordField
+            key={field}
+            id={id + "-" + field}
             name={field}
-            type={field === "email" ? "email" : "password"}
-            value={field === "email" ? email : undefined}
-            onChange={
-              field === "email"
-                ? (event) => setEmail(event.target.value)
-                : undefined
-            }
-            required
-            maxLength={field === "email" ? 254 : PASSWORD_MAX_LENGTH}
-            minLength={
-              field !== "email" && newPassword
-                ? NEW_PASSWORD_MIN_LENGTH
-                : undefined
-            }
-            autoComplete={
-              field === "email"
-                ? "email"
-                : newPassword || field === "confirmPassword"
-                  ? "new-password"
-                  : "current-password"
-            }
-            aria-invalid={!!state.fieldErrors?.[field]}
-            aria-describedby={
-              state.fieldErrors?.[field]
-                ? `${id}-${field}-error`
-                : field === "password" && newPassword
-                  ? `${id}-password-hint`
-                  : undefined
-            }
-            onInput={() => {
-              const target = form.current?.elements.namedItem(
-                "confirmPassword",
-              ) as HTMLInputElement | null;
-              const password = form.current?.elements.namedItem(
-                "password",
-              ) as HTMLInputElement | null;
-              if (target)
-                target.setCustomValidity(
-                  target.value && target.value !== password?.value
-                    ? "Passwords must match."
-                    : "",
-                );
-            }}
+            newPassword={newPassword}
+            error={state.fieldErrors?.[field]}
           />
-          {field === "password" && newPassword && (
-            <small id={`${id}-password-hint`}>{NEW_PASSWORD_HINT}</small>
-          )}
-          {state.fieldErrors?.[field] && (
-            <p id={`${id}-${field}-error`} className="field-error">
-              {state.fieldErrors[field]}
-            </p>
-          )}
-        </div>
-      ))}
+        ),
+      )}
       {challenge.kind === "turnstile" && (
         <AuthChallenge
           siteKey={challenge.siteKey}
@@ -134,7 +143,7 @@ export function AuthForm({
           resetKey={resetKey}
         />
       )}
-      {state.status !== "idle" && (
+      {!pending && state.status !== "idle" && (
         <div
           ref={summary}
           tabIndex={-1}
@@ -145,11 +154,25 @@ export function AuthForm({
             (state.status === "error"
               ? "Please check the fields above."
               : "Done.")}
+          {fields.map(
+            (field) =>
+              state.fieldErrors?.[field] && (
+                <a key={field} href={"#" + id + "-" + field}>
+                  {labels[field]}
+                </a>
+              ),
+          )}
         </div>
+      )}
+      {pending && (
+        <span className="sr-only" role="status">
+          Please wait…
+        </span>
       )}
       <button
         type="submit"
-        className="button button-primary"
+        aria-busy={pending}
+        className="button button-primary primary-action"
         disabled={
           pending ||
           cooldown > 0 ||
