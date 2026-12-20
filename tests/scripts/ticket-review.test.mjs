@@ -8,6 +8,86 @@ import {
 
 const pages = ["/library", "/library/[scenarioId]"];
 const creatorReview = "/creator/scenarios/[id]/review";
+
+async function playbackReview(t) {
+  const { JSDOM } = await import("jsdom");
+  const { readFileSync } = await import("node:fs");
+  const { page, action } = await startReview(t);
+  const { window } = new JSDOM("", { runScripts: "outside-only" });
+  t.after(() => window.close());
+  window.eval(readFileSync("scripts/ticket-review/youtube.js", "utf8"));
+  page.evaluate = (fn, arg) => window.eval("(" + fn + ")")(arg);
+  const events = [];
+  function player(check = false) {
+    const mount = window.document.createElement("div");
+    window.document.body.append(mount);
+    return new window.YT.Player(mount, {
+      playerVars: check ? {} : { controls: 0 },
+      events: {
+        onReady() {},
+        onStateChange: e => events.push(e.data),
+        onAutoplayBlocked: () => events.push("blocked"),
+        onError: e => events.push(e.data),
+      },
+    });
+  }
+  return { player, events, run: op => action("playback", op) };
+}
+
+test("delayed seek settles only on release and stays in the selected document", async t => {
+  const { run, player } = await playbackReview(t);
+  const peer = await playbackReview(t);
+  const editor = player();
+  editor.seekTo(3);
+  await run("delay-seek");
+  const other = peer.player();
+  other.seekTo(5);
+  assert.equal(other.getCurrentTime(), 5);
+  editor.seekTo(13.25);
+  assert.equal(editor.getPlayerState(), 3);
+  assert.equal(editor.getCurrentTime(), 3);
+  assert.match(await run("status"), /pending.*13.25/);
+  assert.match(await run("release"), /completed/);
+  assert.equal(editor.getCurrentTime(), 13.25);
+  assert.equal(editor.getPlayerState(), 2);
+  editor.seekTo(16);
+  assert.equal(editor.getCurrentTime(), 16);
+  for (const cancel of [
+    () => run("reset"),
+    () => editor.cueVideoById({ startSeconds: 0, endSeconds: 20 }),
+    () => editor.destroy(),
+  ]) {
+    await run("delay-seek");
+    editor.seekTo(17);
+    await cancel();
+    assert.match(await run("release"), /matched and cancelled/);
+    assert.notEqual(editor.getCurrentTime(), 17);
+  }
+});
+
+test("simulated source failure skips manual playback and permits a retry", async t => {
+  const { run, player, events } = await playbackReview(t);
+  await run("fail-check");
+  player().playVideo();
+  player(true).playVideo();
+  player(true).playVideo();
+  assert.deepEqual(events, [1, 101, 1]);
+  assert.match(await run("status"), /fail-check matched and completed/);
+});
+
+test("scoped simulated autoplay rejection keeps the setup available for manual play", async t => {
+  const { run, player, events } = await playbackReview(t);
+  await assert.rejects(run("arbitrary"), /playback/);
+  assert.match(await run("reject-autoplay"), /armed/);
+  const setup = player();
+  setup.loadVideoById({ startSeconds: 12, endSeconds: 30 });
+  assert.equal(setup.getCurrentTime(), 12);
+  assert.deepEqual(events, ["blocked"]);
+  setup.playVideo();
+  assert.equal(setup.getPlayerState(), 1);
+  assert.match(await run("status"), /completed/);
+});
+
 for (const [fixture, type, next, start] of [
   ["auth-verification", "signup", "/library/bind-clove-smoke-contest", "/library/[scenarioId]"],
   ["auth-recovery", "recovery", "/reset-password", "/sign-in"],
@@ -603,6 +683,23 @@ test("operator guide starts at the fresh preview and keeps credentials private",
   assert.doesNotMatch(JSON.stringify(guide), /secret/);
   moderation.fresh.scenarioId = "players";
   await assert.rejects(apply(), /Fixture preparation failed/);
+});
+
+test("saved timing reads only the active Creator Preview YouTube draft", async t => {
+  const worker = (op, name, input) => op === "timing"
+    ? JSON.stringify({ id: input, decisionSeconds: 10.25 })
+    : JSON.stringify({ drafts: {
+        upload: { path: "/creator/scenarios/one/review" },
+        youtube: { path: "/creator/scenarios/two/review", id: "two" },
+      }, state: { cookies: [] } });
+  const { action } = await startReview(t, worker, creatorReview);
+  const saved = () => action("playback", "saved");
+  await assert.rejects(saved(), /creator-preview/);
+  await action("fixture", "apply", "creator-preview");
+  await assert.rejects(action("playback", "saved", "one"));
+  assert.deepEqual(JSON.parse(await saved()), { id: "two", decisionSeconds: 10.25 });
+  await action("fixture", "reset", "creator-preview");
+  await assert.rejects(saved(), /creator-preview/);
 });
 
 test("both Creator Preview paths must be permitted before loading the sign-in", async (t) => {

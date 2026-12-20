@@ -92,6 +92,24 @@ function credentials({ id, email, password }: TestUser) {
 
 async function prepare() {
   const target = assertDisposableTarget();
+  if (process.argv[2] === "timing") {
+    const id = readFileSync(0, "utf8");
+    const owner = target.runId + "/creator-preview";
+    const timing = fixtureSql(`select json_build_object(
+        'revision', d.revision,
+        'startSeconds', d.content #> '{media,startSeconds}',
+        'decisionSeconds', d.content #> '{media,decisionSeconds}',
+        'endSeconds', d.content #> '{media,endSeconds}')
+      from private.scenario_drafts d
+      join public.scenarios s on s.id = d.scenario_id
+      join auth.users u on u.id = s.creator_id
+      where d.scenario_id = ${sqlLiteral(id)}
+        and u.raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}
+        and d.content #>> '{source,kind}' is distinct from 'uploaded'`);
+    if (!timing) throw Error("No preview timing.");
+    process.stdout.write(timing);
+    return;
+  }
   if (process.argv[2] === "mail") {
     const { email, destination } = JSON.parse(readFileSync(0, "utf8"));
     const recovery = process.argv[3] === "auth-recovery";

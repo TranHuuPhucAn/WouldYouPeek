@@ -311,6 +311,12 @@ The launcher starts a fresh Firefox container and routes its requests through a 
 
 Ticket reviews run offline. Firefox loads a labelled simulated YouTube player with a clock and no video metadata. Enter credits manually and use the real creator controls to seek, confirm marks, replay clips and inspect previews. Record these observations as simulated. Check availability, provider overlays, actual frames, sound and spoiler timing separately with live YouTube playback. The review configuration leaves development, production and `npm run test:browser:youtube` unchanged.
 
+Arm one simulation in the current document for up to 120 seconds. Run `playback status` to distinguish armed, pending, completed and cancelled operations. Use `playback reset` to cancel. Reloading, closing the tab, resetting fixtures and ending the attempt clear the controls.
+
+- On a published YouTube Scenario preview, run `playback reject-autoplay` before Start. The next segment load is blocked once. Use Play setup to continue.
+- Run `playback fail-check` before entering a valid YouTube URL in a new Scenario. Retry the source check with the same URL.
+- In a timing editor run `playback delay-seek`, then take one step. Compare the pending target with the paused clock. Run `playback release` to settle there. A second transport command or replacing the player cancels the pending seek. After saving the simulated YouTube draft from `fixture apply creator-preview`, compare `playback saved` (revision and seconds from the disposable database) with the pending target and the reopened draft.
+
 #### Prepared players
 
 **Database warning.** Review mode applies existing migrations and writes seed data, accounts and progress to the attempt’s disposable Supabase database. These fixtures require no schema migration.
