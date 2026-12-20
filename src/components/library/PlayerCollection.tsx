@@ -1,6 +1,7 @@
 "use client";
 
-import { PlayerLink, PlayerFilters } from "./PlayerNavigation";
+import { PlayerLink } from "./PlayerNavigation";
+import { PlayerFilters } from "./PreviewLink";
 import type { ReactNode } from "react";
 import { libraryHref, playerHref, type Progress } from "@/contracts/progress";
 import type { PlayerSummary } from "@/contracts/player";

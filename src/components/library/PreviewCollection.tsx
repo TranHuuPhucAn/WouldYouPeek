@@ -12,8 +12,7 @@ import { PreviewLoading } from "./CollectionLoading";
 
 import { SampleView } from "@/components/preview/SampleView";
 import { usesSampleData } from "@/lib/client/sample-request";
-import { PlayerFilters, type Filters } from "./PlayerNavigation";
-import { OpenPreview } from "./PreviewLink";
+import { PlayerFilters, type Filters, OpenPreview } from "./PreviewLink";
 
 // Native history preserves the mounted rows, their loaded pages and both scroll
 // axes. A hard navigation always goes through the public item page instead.

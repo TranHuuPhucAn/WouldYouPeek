@@ -18,11 +18,8 @@ import {
 import { playerHref, type Progress } from "@/contracts/progress";
 import styles from "./LibraryView.module.css";
 
-export type Filters = {
-  query?: string;
-  progress?: Progress;
-};
-export const PlayerFilters = createContext<Filters>({});
+import { PlayerFilters } from "./PreviewLink";
+
 const Navigation = createContext<{
   open: (href: string, opener: HTMLAnchorElement) => void;
   origin: string;
