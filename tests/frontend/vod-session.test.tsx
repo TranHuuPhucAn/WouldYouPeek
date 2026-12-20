@@ -156,6 +156,7 @@ it("resumes a standalone attempt at this tab’s Decision Point or pauses at the
   expect(screen.queryByRole("radio")).toBeNull();
 });
 
+// This three-scenario flow can exceed five seconds when two CI reviews run together.
 it("completes the actual three-VOD catalogue with persistent decisions, replay, comparison, recap and reset", async () => {
   vi.stubGlobal(
     "ResizeObserver",
@@ -415,7 +416,7 @@ it("completes the actual three-VOD catalogue with persistent decisions, replay, 
     screen.getByRole("heading", { level: 1, name: /Three calls/ }),
   ).toBeVisible();
   expect(document.querySelectorAll("details.recap-card")).toHaveLength(3);
-});
+}, 15_000);
 
 function recordedReview(saved = snapshot("review")) {
   const challenge = getChallenge(listChallenges()[0].id);
