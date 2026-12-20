@@ -34,6 +34,7 @@ import {
   savePlaylist,
   saveProfile,
   selected,
+  startArgs,
   startPlaylist,
   withdrawScenario,
 } from "./helpers/playlists";
@@ -389,6 +390,7 @@ describe("creator playlists through real Auth and Data clients", () => {
       "get_library_playlist",
       { p_playlist_id: playlist.id },
     );
+    const publishedRevision = playlist.revision;
     const originalSelection = selected(one);
     const changed = structuredClone(one.draft.content);
     changed.source.player = `Replacement ${randomUUID()}`;
@@ -431,6 +433,22 @@ describe("creator playlists through real Auth and Data clients", () => {
       ).playlists.map((item) => item.id),
     ).toContain(playlist.id);
     playlist = await reviewPlaylist(owner, playlist, originalProfile);
+    // A current review and a fresh request isolate the revision check.
+    const stale = await owner.client.rpc("publish_creator_playlist", {
+      ...publishArgs(playlist),
+      p_expected_revision: publishedRevision,
+    });
+    expect(stale.error?.message).toBe("PLAYLIST_CONFLICT");
+    expect(
+      await rpc(owner.client, "get_library_playlist", {
+        p_playlist_id: playlist.id,
+      }),
+    ).toEqual(old);
+    expect(
+      await rpc(owner.client, "get_creator_playlist", {
+        p_playlist_id: playlist.id,
+      }),
+    ).toMatchObject({ revision: playlist.revision, review: playlist.review });
     const outdatedReview = publishArgs(playlist);
     const newerProfile = await saveProfile(
       owner,
@@ -500,6 +518,15 @@ describe("creator playlists through real Auth and Data clients", () => {
     );
     expect(blocked.publication.availability).toBe("blocked");
     expect(blocked.publication.currentVersion).toBe(originalVersion);
+    const learner = await createVerifiedTestUser();
+    const unavailableStart = await learner.client.rpc(
+      "start_playlist_training_session",
+      startArgs(blocked),
+    );
+    expect(unavailableStart.error?.message).toBe("PLAYLIST_UNAVAILABLE");
+    expect(await rpc(learner.client, "list_training_sessions")).toMatchObject({
+      sessions: [],
+    });
     expect(
       (await owner.client.rpc("publish_creator_playlist", staleReview)).error
         ?.message,
@@ -510,6 +537,7 @@ describe("creator playlists through real Auth and Data clients", () => {
     );
     expect(playlist.publication.availability).toBe("available");
     expect(playlist.publication.currentVersion).not.toBe(originalVersion);
+    expect((await startPlaylist(learner, playlist)).created).toBe(true);
     const withdrawn = await rpc<PlaylistMutationResponse>(
       owner.client,
       "unpublish_creator_playlist",

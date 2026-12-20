@@ -379,6 +379,40 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
         await page.getByRole("heading", { name: "Slot decision 49" }).waitFor();
       }
 
+      if (url === "/demo") {
+        // At capacity the learner can cancel before replacing a saved run.
+        const candidate = await publishPlaylist(
+          creator,
+          [selected(untouched)],
+          "One more playlist",
+        );
+        async function practice() {
+          const [sessions, choices] = await Promise.all([
+            learner.client.from("training_sessions").select("*").order("id"),
+            learner.client.from("attempts").select("*").order("id"),
+          ]);
+          expect(sessions.error).toBeNull();
+          expect(choices.error).toBeNull();
+          return { sessions: sessions.data, choices: choices.data };
+        }
+        const before = await practice();
+        expect(before.sessions).toHaveLength(51); // 50 active plus one finished
+        expect(before.choices).toHaveLength(2);
+        await page.goto(`/library/playlists/${candidate.id}`);
+        const start = page.getByRole("button", { name: "Start playlist" });
+        await start.waitFor();
+        expect(await practice()).toEqual(before);
+        await start.click();
+        const warning = page.getByRole("dialog", {
+          name: "Replace your oldest run?",
+        });
+        await warning.waitFor();
+        await page.keyboard.press("Escape");
+        await warning.waitFor({ state: "detached" });
+        await start.waitFor();
+        expect(await practice()).toEqual(before);
+      }
+
       await page.goto(`/library/${untouched.id}`);
       await page.getByRole("button", { name: "Start Scenario" }).click();
       await page
