@@ -529,6 +529,8 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     "creator-catalogue",
   ]);
   assert.match(list["playlist-editor"], /creator.*\/creator\/playlists\/\[id\].*19.*20.*21/);
+  assert.match(list["playlist-editor"], /publisher, returning, visitor.*History.*withdraw.*republish/i);
+  assert.match(list["playlist-editor"], /editor.conflicts.*device2.*missing title.*keep.*order.*version.*replace/i);
   assert.match(list["creator-catalogue"], /creator, empty, other.*\/creator.*Private drafts/);
   assert.match(list["dated-history"], /player.*\/history.*Today.*Yesterday/);
   assert.match(list["operator-reports"], /player, creator, operator.*\/library.*Report a problem/);
