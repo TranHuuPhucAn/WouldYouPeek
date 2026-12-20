@@ -25,56 +25,6 @@ function installSmokeFixture() {
     },
     true,
   );
-  if (new URLSearchParams(location.search).has("fresh")) {
-    window.entrance = [];
-    let startTime;
-    requestAnimationFrame(function sample(now) {
-      const surface = document.querySelector(".scenario-backdrop");
-      const control = findButton("Start Scenario");
-      if (!surface?.offsetHeight || !control) {
-        if (!window.entrance.length) requestAnimationFrame(sample);
-        return;
-      }
-      const box = surface.getBoundingClientRect();
-      const button = control.getBoundingClientRect();
-      const scale = box.width / surface.offsetWidth;
-      // The first paint can precede Chrome starting the animation clock.
-      if (
-        startTime === undefined ||
-        (now - startTime < 100 && Math.abs(scale - 0.4) < 0.002)
-      )
-        startTime = now;
-      const elapsed = now - startTime;
-      const style = getComputedStyle(control);
-      const matrix = new DOMMatrix(style.transform);
-      window.entrance.push({
-        elapsed,
-        // Metadata can switch the reserved frame from landscape to portrait.
-        scale,
-        fullWidth: surface.offsetWidth,
-        fullHeight: surface.offsetHeight,
-        center: box.x + box.width / 2,
-        top: box.y,
-        height: box.height,
-        buttonWidth: matrix.b === 0 ? button.width : control.offsetWidth,
-        angle: (Math.atan2(matrix.b, matrix.a) * 180) / Math.PI,
-        // The transformed center should trace an arc about the bottom midpoint.
-        pivotError: Math.abs(
-          button.x +
-            button.width / 2 -
-            box.x -
-            box.width / 2 -
-            (matrix.b * control.offsetHeight) / 2,
-        ),
-        opacity: Number(style.opacity),
-        heading: document.querySelector("h1").getBoundingClientRect().y,
-        situationGap:
-          document.querySelector(".scenario-situation").getBoundingClientRect()
-            .y - box.bottom,
-      });
-      requestAnimationFrame(sample);
-    });
-  }
   window.panelMotion = [];
   document.addEventListener("animationstart", ({ target }) => {
     if (!target.querySelector(".decision-panel")) return;
@@ -114,20 +64,11 @@ function installSmokeFixture() {
         { status: 409 },
       );
     }
-    if (new URLSearchParams(location.search).has("lateMetadata")) {
+    if (new URLSearchParams(location.search).has("keyboardStart")) {
       if (path === "/api/sessions" && init?.method === "POST")
         await new Promise((resolve) => {
           window.releaseStart = resolve;
         });
-      if (
-        path === "/api/media/playback" &&
-        JSON.parse(init.body).kind === "library-scenario"
-      ) {
-        await new Promise((resolve) => {
-          window.metadataRequest = init.signal;
-          window.releaseMetadata = resolve;
-        });
-      }
     }
     // Returning to the fixture tab rechecks the guest account.
     if (path === "/api/account")
@@ -250,83 +191,6 @@ function installSmokeFixture() {
       }
     },
   };
-}
-
-function checkEntrance(frames, reducedMotion) {
-  const expansion = 600;
-  const fade = 300;
-  const tolerance = 60; // Allow a few frames for the animation to start and paint.
-  const final = frames.at(-1);
-  for (const frame of frames) {
-    for (const key of [
-      "center",
-      "top",
-      "buttonWidth",
-      "heading",
-      "situationGap",
-    ])
-      assert(
-        Math.abs(frame[key] - final[key]) < 1,
-        key + " moved at " + frame.elapsed,
-      );
-    assert(
-      Math.abs(frame.height - frame.fullHeight) < 1,
-      "Full preview height",
-    );
-    assert(frame.pivotError < 0.5, "Start pivots around bottom center");
-    const phase = (frame.elapsed - expansion - fade) % 3000;
-    if (
-      reducedMotion ||
-      phase < -tolerance ||
-      (phase > 1000 + tolerance && phase < 3000 - tolerance)
-    )
-      assert.equal(frame.angle, 0, "Start stays upright outside the shake");
-    if (reducedMotion || frame.elapsed >= expansion + tolerance)
-      assert(
-        Math.abs(frame.scale - 1) * frame.fullWidth < 1,
-        "Full preview width",
-      );
-    if (reducedMotion || frame.elapsed >= expansion + fade + tolerance)
-      assert.equal(frame.opacity, 1, "Start Scenario visible");
-    else if (frame.elapsed < expansion - tolerance)
-      assert.equal(frame.opacity, 0, "Start Scenario hidden during expansion");
-  }
-  if (reducedMotion) return;
-  for (
-    let start = expansion + fade;
-    start + 1000 <= final.elapsed;
-    start += 3000
-  ) {
-    const shake = frames.filter(
-      ({ elapsed }) => elapsed >= start && elapsed < start + 1000,
-    );
-    const moving = shake.filter(({ angle }) => Math.abs(angle) > 0.25);
-    assert(
-      moving[0]?.elapsed < start + tolerance &&
-        moving.at(-1)?.elapsed > start + 1000 - 2 * tolerance,
-      "Shake spans one second at " + start,
-    );
-    const peaks = [];
-    for (const { angle } of moving) {
-      if (Math.sign(angle) !== Math.sign(peaks.at(-1))) peaks.push(angle);
-      else if (Math.abs(angle) > Math.abs(peaks.at(-1)))
-        peaks[peaks.length - 1] = angle;
-    }
-    assert.equal(peaks.length, 8, "Four oscillations at " + start);
-    for (const peak of [Math.max(...peaks), -Math.min(...peaks)])
-      assert(peak > 4.5 && peak <= 5.01, "Shake reaches five degrees each way");
-    assert(Math.abs(peaks.at(-1)) < 3, "Shake tapers off");
-  }
-  const near = (ms) => {
-    const frame = frames.find(({ elapsed }) => Math.abs(elapsed - ms) < 35);
-    assert(frame, "Missing preview frame near " + ms);
-    return frame;
-  };
-  assert(Math.abs(frames[0].scale - 0.4) < 0.02, "Starts at 40% width");
-  const halfway = near(expansion / 2).scale;
-  assert(halfway > 0.71 && halfway < 0.86, "Expansion eases out");
-  const opacity = near(expansion + fade / 2).opacity;
-  assert(opacity > 0 && opacity < 1, "Start Scenario fades in");
 }
 
 const entryDuration = 220;
@@ -492,7 +356,7 @@ export async function checkPlaybackSmoke(
   }
   async function openPreview(
     url,
-    { width, height = 720, reducedMotion, portrait, lateMetadata },
+    { width, height = 720, reducedMotion, portrait, keyboardStart },
   ) {
     await send("Emulation.setDeviceMetricsOverride", {
       width,
@@ -506,7 +370,7 @@ export async function checkPlaybackSmoke(
         "&fresh=" +
         crypto.randomUUID() +
         (portrait ? "&portrait=1" : "") +
-        (lateMetadata ? "&lateMetadata=1" : ""),
+        (keyboardStart ? "&keyboardStart=1" : ""),
     );
   }
   const header = 'document.querySelector("header").getBoundingClientRect()';
@@ -515,11 +379,9 @@ export async function checkPlaybackSmoke(
     height: 900,
     portrait: true,
   });
-  await until(
-    `document.readyState === "complete" && window.entrance?.at(-1)?.opacity === 1 &&
-      document.querySelector(".scenario-backdrop").offsetHeight > document.querySelector(".scenario-backdrop").offsetWidth`,
-    "Portrait preview ready",
-  );
+  const previewReady = `document.readyState === "complete" && document.querySelector("dialog:modal:focus-within") &&
+     !document.querySelector("dialog").getAnimations().some(a => a.playState === "running") && !!findButton("Start Scenario")`;
+  await until(previewReady, "Preview ready");
   async function interruptStart(code) {
     await evaluate("window.failStart = " + JSON.stringify(code));
     await click("Start Scenario");
@@ -536,7 +398,10 @@ export async function checkPlaybackSmoke(
     "Replacement warning holds focus and offers both choices",
   );
   await key("Escape", 27);
-  await until('!document.querySelector("dialog[open]")', "Warning dismissed");
+  await until(
+    'document.querySelectorAll("dialog[open]").length === 1 && document.activeElement === findButton("Start Scenario")',
+    "Back in preview after cancelling replacement",
+  );
   assert.equal(await evaluate(header + ".top"), 0);
   await interruptStart("ACTIVE_SESSION_EXISTS");
   await until(
@@ -559,8 +424,21 @@ export async function checkPlaybackSmoke(
     '!document.querySelector(".scenario-panel")?.getAnimations().some(a => a.playState === "running")',
     "Decision panel settled",
   );
-  await evaluate("window.scrollTo({top: 0, behavior: 'instant'})");
-  await until("scrollY === 0", "Player at the top");
+  // Keyboard focus can still be scrolling the stacked Decision Point into
+  // view after the panel itself finishes entering.
+  await evaluate(`{
+    let previous = scrollY, still = 0;
+    requestAnimationFrame(function settle() {
+      still = previous === scrollY ? still + 1 : 0;
+      previous = scrollY;
+      if (still < 5) requestAnimationFrame(settle);
+      else {
+        window.scrollTo({top: 0, behavior: "instant"});
+        window.returnedToTop = true;
+      }
+    });
+  }`);
+  await until("window.returnedToTop && scrollY === 0", "Player at the top");
   const pictureTop =
     'document.querySelector(".scenario-player video").getBoundingClientRect().top';
   const beforeReveal = await evaluate(pictureTop);
@@ -575,67 +453,45 @@ export async function checkPlaybackSmoke(
   assert.equal(await evaluate(pictureTop), beforeReveal);
 
   await checkHeader({ send, evaluate, until, key }, (options) =>
-    openPreview(origin + "/playback-verification?source=upload", options),
+    openPreview(origin + "/playback-verification?header=1", options),
   );
   for (const source of ["upload", "youtube"]) {
     const play = source === "upload" ? "Play" : "Play setup";
     const url = origin + "/playback-verification?source=" + source;
-    for (const { width, blocked, portrait, lateMetadata, reducedMotion } of [
+    for (const { width, blocked, portrait, keyboardStart, reducedMotion } of [
       { width: 390 },
       { width: 1440 },
       ...(source === "upload"
         ? [
             { width: 390, portrait: true },
             { width: 1440, portrait: true },
-            { width: 390, portrait: true, lateMetadata: true },
+            { width: 390, portrait: true, keyboardStart: true },
           ]
         : []),
       { width: 390, blocked: true, reducedMotion: true },
       { width: 1440, reducedMotion: true },
     ]) {
-      await openPreview(url, { width, reducedMotion, portrait, lateMetadata });
-      // Sample two full cycles on mobile and take measurements in the following rest.
-      const sampleUntil = width === 390 && !portrait ? 8100 : 2200;
-      await until(
-        `document.readyState === 'complete' && findButton('Start Scenario') && window.entrance?.at(-1)?.elapsed >= ${sampleUntil}`,
-        "Fresh Scenario ready",
-        12000,
-      );
-      if (lateMetadata) {
-        await until(
-          "!!window.releaseMetadata",
-          "Backdrop metadata request pending",
-        );
-      } else if (portrait) {
-        await until(
-          "document.querySelector('.scenario-backdrop').offsetHeight > document.querySelector('.scenario-backdrop').offsetWidth",
-          "Portrait Backdrop matches the recording",
-        );
-      }
-      checkEntrance(await evaluate("window.entrance"), reducedMotion);
-      assert.equal(await evaluate(header + ".top"), 0);
-      const headerHeight = await evaluate(header + ".height");
-      const backdrop = await evaluate(`(() => {
-        const button = findButton("Start Scenario").getBoundingClientRect();
-        const box = document.querySelector(".scenario-backdrop").getBoundingClientRect();
-        return {
-          centered: Math.abs(button.x + button.width/2 - box.x - box.width/2) < 1 &&
-            Math.abs(button.y + button.height/2 - box.y - box.height/2) < 1,
-          bounds: [box.x, box.y + scrollY, box.width, box.height].map(Math.round),
-        };
+      await openPreview(url, { width, reducedMotion, portrait, keyboardStart });
+      await until(previewReady, "Text preview ready");
+      const panel = await evaluate(`(() => {
+        const el = document.querySelector("dialog:modal");
+        const box = el.getBoundingClientRect();
+        return { right: box.right, width: box.width, height:box.height,
+          locked: getComputedStyle(document.documentElement).overflow === "hidden",
+          hasMedia: !!el.querySelector("video,iframe"),
+          focused: document.activeElement.getAttribute("aria-label") };
       })()`);
-      assert(backdrop.centered, JSON.stringify(backdrop));
-      if (lateMetadata)
-        assert(
-          backdrop.bounds[2] > backdrop.bounds[3],
-          "Landscape fallback before Start",
-        );
-      assert.equal(
-        await evaluate(
-          "!!document.querySelector('.scenario-player :is(video, iframe)')",
-        ),
-        false,
+      assert.equal(panel.right, width);
+      assert.equal(panel.height, 720);
+      assert(
+        width === 390
+          ? panel.width === width
+          : panel.width >= 560 && panel.width <= 640,
       );
+      assert(panel.locked);
+      assert(!panel.hasMedia);
+      assert.equal(panel.focused, "Close preview");
+      assert.equal(await evaluate(header + ".top"), 0);
       assert.equal(await evaluate("window.startRequests"), 0);
       await until(
         "!!window.scrollToHitTarget(findButton('Start Scenario'))",
@@ -653,55 +509,19 @@ export async function checkPlaybackSmoke(
             return play.call(this);
           };
         })()`);
-      if (lateMetadata) {
-        await evaluate(`(() => {
-          document.querySelector("h1").focus();
-          const style = getComputedStyle(findButton("Start Scenario"));
-          window.unfocusedShadow = style.boxShadow;
-        })()`);
+      if (keyboardStart) {
+        await key("Tab", 9);
         await key("Tab", 9);
         await until(
-          `(() => {
-            const start = findButton("Start Scenario");
-            const style = getComputedStyle(start);
-            const ring = parseFloat(style.outlineWidth) > 0 ||
-              (style.boxShadow !== "none" && style.boxShadow !== window.unfocusedShadow);
-            return start.matches(":focus-visible") && ring &&
-              Math.abs(new DOMMatrix(style.transform).b) > 0.05;
-          })()`,
-          "Keyboard focus visible during shake",
+          `document.activeElement === findButton("Start Scenario") && document.activeElement.matches(":focus-visible") && parseFloat(getComputedStyle(document.activeElement).outlineWidth)>0`,
+          "Keyboard Start focus",
         );
         await key("Enter", 13);
-        await until("!!window.releaseStart", "Start request pending", 300);
         await until(
-          'findButton("Opening…") && new DOMMatrix(getComputedStyle(findButton("Opening…")).transform).b === 0',
-          "Start stops shaking while the request is pending",
-          300,
+          "!!window.releaseStart && findButton('Opening…')?.disabled",
+          "Start pending",
         );
-        await until(
-          header + ".bottom <= 0",
-          "Keyboard Start hides navigation while pending",
-        );
-        await evaluate("window.scrollTo({top: 0, behavior: 'instant'})");
-        for (const [type, y] of [
-          ["touchStart", 300],
-          ["touchMove", 350],
-          ["touchEnd", null],
-        ]) {
-          await send("Input.dispatchTouchEvent", {
-            type,
-            touchPoints: y ? [{ x: 40, y }] : [],
-          });
-        }
-        await until(
-          header + ".top === 0",
-          "Swipe down reveals navigation during loading",
-        );
-        await evaluate("window.releaseMetadata()");
-        await until(
-          "window.metadataRequest.aborted",
-          "Backdrop metadata request settled",
-        );
+        await until(header + ".bottom <= 0", "Navigation hidden during Start");
         await evaluate("window.releaseStart()");
       } else {
         await click("Start Scenario");
@@ -720,26 +540,13 @@ export async function checkPlaybackSmoke(
         "One press reaches the Decision Point",
       );
       await until(
-        "document.querySelector('#verification-data').dataset.active === 'true'",
-        "Scenario refresh finds the active attempt",
+        '!document.querySelector("dialog[open]") && !!document.activeElement.closest("main")',
+        "Focus moved to the full player",
       );
-      const picture = await evaluate(`(() => {
-        const box = document.querySelector(".scenario-player :is(video, iframe)").getBoundingClientRect();
-        return [box.x, box.y + scrollY, box.width, box.height].map(Math.round);
-      })()`);
-      if (lateMetadata) assert.equal(await evaluate(header + ".top"), 0);
-      else
-        assert(
-          await evaluate(header + ".bottom <= 0"),
-          "Header hidden after Start",
-        );
-      const [left, top, widthBefore, heightBefore] = backdrop.bounds;
-      assert.deepEqual(picture, [
-        left,
-        top - headerHeight,
-        widthBefore,
-        heightBefore,
-      ]);
+      assert(
+        await evaluate(header + ".bottom <= 0"),
+        "Header hidden after Start",
+      );
       const times = await evaluate(`(() => {
         const { setup } = JSON.parse(document.querySelector("#verification-data").textContent);
         const video = document.querySelector(".scenario-player video");

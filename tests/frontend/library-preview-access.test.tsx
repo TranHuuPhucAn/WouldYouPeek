@@ -33,7 +33,7 @@ function uploaded(): LibraryScenarioPreview {
   };
 }
 
-describe("opening a standalone Scenario", () => {
+describe("previewing a Scenario", () => {
   it.each([
     null,
     { ...viewer, emailVerified: false },
@@ -47,11 +47,20 @@ describe("opening a standalone Scenario", () => {
         <LibraryScenarioDetail scenario={scenario} viewer={account} />,
       );
       expect(
+        screen.getByRole("dialog", { name: "Scenario preview" }),
+      ).toBeVisible();
+      expect(screen.getByText(/Current Score/)).toBeVisible();
+      expect(
+        screen.getByText(/Opening the source can reveal the outcome/),
+      ).toBeVisible();
+      expect(
         screen.getByRole("heading", { name: scenario.title }),
       ).toBeVisible();
       expect(screen.getByText(scenario.context)).toBeVisible();
       expect(screen.getByRole("link", { name: /Source:/ })).toBeVisible();
-      const link = screen.getByRole("link", { name: "Start Scenario" });
+      const link = screen.getByRole("link", {
+        name: account ? "Verify email to start" : "Sign in to start",
+      });
       const url = new URL(link.getAttribute("href")!, "http://localhost");
       expect(url.pathname).toBe(account ? "/check-email" : "/sign-in");
       expect(url.searchParams.get("returnTo")).toBe(`/library/${scenario.id}`);
@@ -61,9 +70,7 @@ describe("opening a standalone Scenario", () => {
         screen.getByRole("button", { name: "Start Scenario" }),
       ).toBeEnabled();
       expect(container.querySelector("video, iframe")).toBeNull();
-      expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
-        "/api/media/playback",
-      ]);
+      expect(fetcher).not.toHaveBeenCalled();
     },
   );
 });

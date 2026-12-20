@@ -1,3 +1,4 @@
+import { PreviewCollection } from "@/components/library/PreviewCollection";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PageHero } from "@/components/PageHero";
@@ -19,7 +20,7 @@ export function LibraryView({
 }) {
   const action = view === "scenarios" ? "/library" : "/library/playlists";
   return (
-    <main className={`product ${styles.library}`}>
+    <PreviewCollection><main className={`product ${styles.library}`}>
       <PageHero
         title="Library"
         description="Find scenarios and playlists by player."
@@ -48,6 +49,6 @@ export function LibraryView({
         </p>
       )}
       {children}
-    </main>
+    </main></PreviewCollection>
   );
 }

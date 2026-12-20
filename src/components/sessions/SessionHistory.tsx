@@ -14,6 +14,7 @@ import type {
   HistoryScenario,
   ScenarioHistory,
 } from "@/contracts/history";
+import { savedScenarioHref } from "@/lib/saved-scenario-href";
 import { useScenarioReplay } from "@/hooks/use-scenario-replay";
 import { PortraitScenarioDetails } from "@/components/library/ScenarioCard";
 import { analysisCredit } from "@/lib/analysis-credit";
@@ -121,10 +122,6 @@ function HistoryCard({
     item.title,
     item.active ?? undefined,
   );
-  const sessionPath = `/play/${item.sessionId}`;
-  const query = new URLSearchParams({ review: item.scenarioId });
-  if (item.reviewRevision !== undefined)
-    query.set("reviewRevision", String(item.reviewRevision));
   return (
     <article className={portrait.card}>
       <div className={portrait.content}>
@@ -136,7 +133,7 @@ function HistoryCard({
             title={item.title}
             completed={item.completed}
             accessedAt={item.accessedAt}
-            href={item.completed ? `${sessionPath}?${query}` : sessionPath}
+            href={savedScenarioHref(item)}
             replay={
               item.completed && item.replayAvailable
                 ? { onReplay: () => void replay(), pending }

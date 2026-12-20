@@ -24,7 +24,8 @@ import { preview as playlistPreview } from "./playlist-fixtures";
 import { listPublishedPlaylists } from "@/server/playlists/service";
 import { replayItem } from "@/app/library/replay-action";
 import { getLibrary, getLibraryScenario } from "@/server/library/service";
-import { getActiveSessionSummary, getSession } from "@/server/training/service";
+import { getScenarioHistory } from "@/server/training/history";
+import { getActiveSessionSummary } from "@/server/training/service";
 import { TENZ_PLAYER_ID } from "@/contracts/player";
 import { ApiError } from "@/server/http";
 import { libraryEntry, selectedSnapshot } from "./creator-fixtures";
@@ -61,6 +62,7 @@ vi.mock("@/server/library/service", () => ({
   getLibrary: vi.fn(),
   getLibraryScenario: vi.fn(),
 }));
+vi.mock("@/server/training/history", () => ({ getScenarioHistory: vi.fn() }));
 vi.mock("@/server/training/service", () => ({
   getActiveSessionSummary: vi.fn(),
   getSession: vi.fn(),
@@ -118,41 +120,123 @@ describe("public Library and compatibility pages", () => {
     ).toBeNull();
     expect(screen.queryByRole("region", { name: /Replay/ })).toBeNull();
   });
-  it("opens the owner's matching standalone attempt from its Scenario URL", async () => {
+  it("offers Resume in a passive preview over Library for the owner's saved attempt", async () => {
     const scenario = libraryEntry();
     const session = selectedSnapshot();
     vi.mocked(getLibraryScenario).mockResolvedValue(scenario);
     vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
-    vi.mocked(getSession).mockResolvedValue(session);
-    vi.mocked(getActiveSessionSummary).mockImplementation(async (id) =>
-      id === scenario.id
-        ? {
-            ...sessionSummary(),
-            id: session.id,
-            target: { kind: "scenario", scenarioId: scenario.id },
-          }
-        : sessionSummary(),
-    );
+    vi.mocked(getScenarioHistory).mockResolvedValue({
+      runs: [],
+      hasSessions: true,
+      scenarios: [
+        {
+          ...scenario,
+          scenarioId: scenario.id,
+          sessionId: session.id,
+          completed: false,
+          players: scenario.player.displayName,
+          accessedAt: session.createdAt,
+          replayAvailable: true,
+          active: null,
+        },
+      ],
+    });
     const open = (scenarioId = scenario.id) =>
       ScenarioPage({ params: Promise.resolve({ scenarioId }) });
     const resume = render(await open(scenario.id.toUpperCase()));
-    expect(screen.getByRole("button", { name: "Play setup" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Library" })).toBeVisible();
+    const preview = within(
+      screen.getByRole("dialog", { name: "Scenario preview" }),
+    );
+    expect(
+      preview.getByRole("link", { name: "Resume scenario" }),
+    ).toHaveAttribute("href", `/play/${session.id}`);
+    expect(screen.queryByRole("button", { name: "Play setup" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Start Scenario" })).toBeNull();
     resume.unmount();
-
     vi.mocked(getCurrentAccount).mockResolvedValue({
       ...viewer,
       emailVerified: false,
     });
     render(await open());
     expect(
-      screen.getByRole("link", { name: "Start Scenario" }),
+      screen.getByRole("link", { name: "Verify email to start" }),
     ).toHaveAttribute(
       "href",
       `/check-email?returnTo=${encodeURIComponent(`/library/${scenario.id}`)}`,
     );
   });
 
+  it("lets a player review the saved decision before confirming a Replay that clears it", async () => {
+    const user = userEvent.setup();
+    const scenario = libraryEntry();
+    const session = selectedSnapshot();
+    vi.mocked(getLibraryScenario).mockResolvedValue(scenario);
+    vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+    vi.mocked(getScenarioHistory).mockResolvedValue({
+      runs: [],
+      hasSessions: true,
+      scenarios: [
+        {
+          ...scenario,
+          scenarioId: scenario.id,
+          sessionId: session.id,
+          completed: true,
+          reviewRevision: 2,
+          players: scenario.player.displayName,
+          accessedAt: session.createdAt,
+          replayAvailable: true,
+          active: { id: session.id, revision: 2 },
+        },
+      ],
+    });
+    render(
+      await ScenarioPage({
+        params: Promise.resolve({ scenarioId: scenario.id }),
+      }),
+    );
+    const preview = screen.getByRole("dialog", { name: "Scenario preview" });
+    expect(
+      within(preview).getByRole("link", { name: "Review decision" }),
+    ).toHaveAttribute(
+      "href",
+      `/play/${session.id}?review=${scenario.id}&reviewRevision=2`,
+    );
+    const replay = within(preview).getByRole("button", {
+      name: "Replay scenario",
+    });
+    await user.click(replay);
+    expect(
+      screen.getByRole("dialog", { name: "Clear your saved choice?" }),
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(preview).toBeVisible();
+    expect(replay).toHaveFocus();
+  });
+  it("keeps the collection, typed search and focus on return from a shareable preview", async () => {
+    const user = userEvent.setup();
+    const scenario = libraryEntry();
+    vi.mocked(getLibraryScenario).mockResolvedValue(scenario);
+    window.history.replaceState(null, "", "/library?query=TenZ");
+    render(await page("TenZ"));
+    const search = screen.getByRole("searchbox");
+    await user.type(search, " on Bind");
+    const card = screen.getByRole("link", { name: scenario.title });
+    await user.click(card);
+    const preview = await screen.findByRole("dialog", {
+      name: "Scenario preview",
+    });
+    expect(location.pathname).toBe(`/library/${scenario.id}`);
+    expect(
+      within(preview).getByRole("heading", { name: scenario.title }),
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(preview).not.toBeInTheDocument());
+    expect(search).toHaveValue("TenZ on Bind");
+    expect(location.pathname + location.search).toBe("/library?query=TenZ");
+    expect(card).toHaveFocus();
+    window.history.replaceState(null, "", "/");
+  });
   it("keeps started and untouched cards together when a returning player searches", async () => {
     vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
     const touched = libraryEntry();

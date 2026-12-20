@@ -1,3 +1,4 @@
+import { PreviewCollection } from "@/components/library/PreviewCollection";
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { SampleView } from "@/components/preview/SampleView";
 import Link from "next/link";
@@ -45,9 +46,9 @@ export default async function PlayerPage({
   const { playerId } = await params;
   if (isSamplePreview())
     return (
-      <main className="page-shell">
+      <PreviewCollection><main className="page-shell">
         <SampleView view="player" id={playerId} />
-      </main>
+      </main></PreviewCollection>
     );
   const query = await searchParams;
   const view = query?.view === "playlists" ? "playlists" : "scenarios";
@@ -67,7 +68,7 @@ export default async function PlayerPage({
       ? await listPublishedPlaylists({ playerId: player.id })
       : null;
   return (
-    <main className="page-shell">
+    <PreviewCollection><main className="page-shell">
       <Link href="/library" className="text-button">
         ← All players
       </Link>
@@ -95,6 +96,6 @@ export default async function PlayerPage({
           playerId={player.id}
         />
       )}
-    </main>
+    </main></PreviewCollection>
   );
 }

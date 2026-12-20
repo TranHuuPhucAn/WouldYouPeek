@@ -1,3 +1,4 @@
+import { PreviewCollection } from "@/components/library/PreviewCollection";
 import Link from "next/link";
 import { LinkArrow } from "@/components/navigation/LinkArrow";
 import { HeroHeader } from "@/components/PageHero";
@@ -27,7 +28,7 @@ export function HomePageView({
   viewer: HomeViewer;
 }) {
   return (
-    <main className={`product ${styles.home}`}>
+    <PreviewCollection><main className={`product ${styles.home}`}>
       <HeroHeader className={styles.intro}>
         <h1>
           Pro level situation. <br />
@@ -64,7 +65,7 @@ export function HomePageView({
       <HomePlaylistSection section={data.playlists} />
       <HomeMomentSection section={data.moments} />
       <HomeCreatorInvitation viewer={viewer} />
-    </main>
+    </main></PreviewCollection>
   );
 }
 

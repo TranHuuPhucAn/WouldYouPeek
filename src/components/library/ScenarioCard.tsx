@@ -1,6 +1,6 @@
 import { analysisCredit } from "@/lib/analysis-credit";
 import type { ReactNode, Ref } from "react";
-import Link from "next/link";
+import { PreviewLink } from "./PreviewCollection";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 
 import { LibraryCardCrosshair } from "./LibraryCardCrosshair";
@@ -32,11 +32,7 @@ export function PortraitScenarioCard({
 }) {
   return (
     <article className={portrait.card}>
-      <Link
-        href={`/library/${item.id}`}
-        aria-label={item.title}
-        prefetch={false}
-      >
+      <PreviewLink href={`/library/${item.id}`} aria-label={item.title}>
         <PortraitScenarioDetails
           item={item}
           players={[
@@ -51,7 +47,7 @@ export function PortraitScenarioCard({
           <span>{analysisCredit(item)}</span>
           <strong>Open scenario →</strong>
         </div>
-      </Link>
+      </PreviewLink>
     </article>
   );
 }
@@ -71,17 +67,14 @@ export function ScenarioCard({
     <article
       className={sharedCard ? styles.container : "library-card-container"}
     >
-      <Link
+      <PreviewLink
         className={sharedCard ? styles.card : "library-card"}
         href={`/library/${item.id}`}
         aria-label={item.title}
         aria-disabled={navigationPending || undefined}
-        onNavigate={
-          navigationPending ? (event) => event.preventDefault() : undefined
-        }
       >
         <CardContents item={item} sharedCard={sharedCard} />
-      </Link>
+      </PreviewLink>
       {children}
     </article>
   );
