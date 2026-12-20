@@ -204,6 +204,7 @@ it("a logout request cancels earlier browser identity reconciliation", async () 
 });
 
 it("hides private content when another tab reports sign-out without a Supabase event", async () => {
+  history.replaceState(null, "", "/history?returnTo=//example.org");
   render(
     <AuthStateSync viewerId={viewer.id}>
       <p>Unfinished scenario</p>
@@ -212,4 +213,9 @@ it("hides private content when another tab reports sign-out without a Supabase e
   notifySignOut(viewer.id);
   expect(await screen.findByText("Your sign-in has changed.")).toBeVisible();
   expect(screen.queryByText("Unfinished scenario")).toBeNull();
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/sign-in?returnTo=%2Fhistory",
+  );
+  history.replaceState(null, "", "/");
 });

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { PreviewDismiss, PreviewPanel } from "./PreviewPanel";
+import { PreviewLoading } from "./CollectionLoading";
 
 import { OpenPreview } from "./PreviewLink";
 
@@ -62,7 +63,7 @@ function CollectionPreview({ path }: { path: string }) {
             <p role="alert">This preview couldn’t load.</p>
             <button
               type="button"
-              className="secondary-action"
+              className="primary-action"
               onClick={() => {
                 setContent(undefined);
                 setRetry(retry + 1);
@@ -72,7 +73,7 @@ function CollectionPreview({ path }: { path: string }) {
             </button>
           </>
         ) : (
-          <p role="status">Loading preview…</p>
+          <PreviewLoading />
         )}
       </PreviewPanel>
     )

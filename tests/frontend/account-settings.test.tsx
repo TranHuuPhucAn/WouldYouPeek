@@ -196,9 +196,15 @@ it("retains automatic replacement on failure and announces only a confirmed rest
   expect(await practice.findByRole("alert")).toHaveTextContent(/try again/i);
   expect(practice.getByText("Off")).toBeVisible();
   await user.click(practice.getByRole("button", { name: "Restore warnings" }));
-  expect(await practice.findByRole("status")).toHaveTextContent(
-    /warnings restored/i,
+  expect(await screen.findByText(/warnings restored/i)).toHaveAttribute(
+    "role",
+    "status",
   );
+  const dismiss = screen.getByRole("button", { name: "Dismiss notification" });
+  dismiss.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.queryByText(/warnings restored/i)).toBeNull();
+  expect(practice.getByText(/50 unfinished sessions/)).toBeVisible();
   expect(practice.getByText("On")).toBeVisible();
   expect(practice.queryByRole("button")).toBeNull();
 });

@@ -1,17 +1,21 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isSamplePreview } from "@/lib/sample-preview/mode";
+import { Recovery } from "@/components/Recovery";
 
 export default function SampleUnavailable() {
   if (!isSamplePreview()) notFound();
   return (
-    <main className="page-shell">
-      <h1>This feature needs a connected deployment.</h1>
-      <p>
-        In this preview you can publish a scenario, practice it, and view your
-        History.
-      </p>
-      <Link href="/library">Open Library →</Link>
-    </main>
+    <Recovery
+      title="This feature needs a connected workspace."
+      description="In the sample workspace you can publish a scenario, practice it and view your History in this browser."
+    >
+      <Link href="/library" className="primary-action">
+        Open Library
+      </Link>
+      <Link href="/history" className="secondary-action">
+        View History
+      </Link>
+    </Recovery>
   );
 }

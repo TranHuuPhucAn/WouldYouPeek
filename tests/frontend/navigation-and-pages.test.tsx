@@ -3,24 +3,57 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { SiteHeader } from "@/components/navigation/SiteHeader";
 import NotFound from "@/app/not-found";
+import ErrorPage from "@/app/error";
+import SampleUnavailable from "@/app/sample-unavailable/page";
 import { viewer } from "./session-fixtures";
 const navigation = vi.hoisted(() => ({ pathname: "/library" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
   useSearchParams: () => new URLSearchParams(location.search),
 }));
-it("uses neutral unavailable-page copy with destinations for creators and learners", () => {
+it("offers a keyboard retry of the failed route without exposing the cause", async () => {
+  const retry = vi.fn();
+  const user = userEvent.setup();
+  render(<ErrorPage retry={retry} />);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "We couldn’t load this page.",
+  );
+  await user.tab();
+  expect(screen.getByRole("button", { name: "Retry" })).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(retry).toHaveBeenCalledOnce();
+});
+it("explains connected-only features and offers Library first in the sample workspace", () => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "sample");
+  try {
+    render(<SampleUnavailable />);
+    expect(screen.getByRole("heading")).toHaveTextContent(/connected/i);
+    expect(screen.getAllByRole("link")[0]).toHaveAccessibleName("Open Library");
+    expect(screen.getByRole("link", { name: "Open Library" })).toHaveAttribute(
+      "href",
+      "/library",
+    );
+    expect(screen.getByRole("link", { name: "Get help" })).toHaveAttribute(
+      "href",
+      "/help",
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+it("uses neutral unavailable-page copy and puts Home before Library and Help", () => {
   render(<NotFound />);
   expect(
     screen.getByRole("heading", { name: "This page isn’t available." }),
   ).toBeVisible();
   for (const [name, href] of [
     ["Back to home", "/"],
-    ["Scenario library", "/library"],
-    ["Session history", "/history"],
-    ["Creator workspace", "/creator"],
+    ["Open Library", "/library"],
+    ["Get help", "/help"],
   ])
     expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+  expect(screen.getAllByRole("link")[0]).toHaveAccessibleName("Back to home");
 });
 it("offers guests preview and authentication navigation", () => {
   render(<SiteHeader viewer={null} />);

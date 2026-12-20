@@ -53,6 +53,11 @@ describe("public creator credit", () => {
     expect(screen.getByText("Coach Example")).toBeVisible();
     const edit = screen.getByRole("button", { name: "Edit public name" });
     expect(edit).toHaveFocus();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss notification" }),
+    );
+    expect(screen.queryByText(/Public name saved/)).toBeNull();
+    expect(edit).toHaveFocus();
     fireEvent.click(edit);
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: " Coach    Example " },

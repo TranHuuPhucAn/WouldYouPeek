@@ -1,6 +1,7 @@
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { SampleView } from "@/components/preview/SampleView";
 import Link from "next/link";
+import { Recovery } from "@/components/Recovery";
 import { requirePageAccount } from "@/app/protected-page";
 import { listOwnedScenarios } from "@/server/creator/service";
 import { CreatorDashboard } from "@/components/creator/CreatorDashboard";
@@ -24,16 +25,15 @@ export default async function CreatorPage() {
       ) : (
         <>
           <StudioHeader />
-          <section className={styles.placeholder}>
-            <h2>Enable creator access to get started.</h2>
-            <p>
-              Use a YouTube link, write your analysis, then review and publish
-              your scenario. Creator access also keeps all learner features.
-            </p>
+          <Recovery
+            inline
+            title="Enable creator access to get started."
+            description="Turn on creator access in Account settings to publish scenarios and playlists. You’ll keep all learner features."
+          >
             <Link className="primary-action" href="/account">
               Account settings →
             </Link>
-          </section>
+          </Recovery>
         </>
       )}
     </main>

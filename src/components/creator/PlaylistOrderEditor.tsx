@@ -8,6 +8,7 @@ import type {
 import { PLAYLIST_LIMITS } from "@/lib/playlists/content";
 import { movePlaylistItem, removePlaylistItem } from "@/lib/playlists/ordering";
 import styles from "./PlaylistEditor.module.css";
+import { Toast } from "@/components/Toast";
 export type PlaylistOrderItem = CreatorPlaylistItem & {
   previousTitle?: string;
 };
@@ -93,7 +94,6 @@ export function PlaylistOrderEditor({
   }
   const [removed, setRemoved] = useState<CreatorPlaylistItem | null>(null);
   const undo = useRef<HTMLButtonElement>(null);
-  const [paused, setPaused] = useState(false);
   const canUndo =
     removed &&
     items.length < PLAYLIST_LIMITS.items &&
@@ -101,15 +101,8 @@ export function PlaylistOrderEditor({
       (item) => item.selection.scenarioId === removed.selection.scenarioId,
     );
   useEffect(() => {
-    if (!removed) return;
-    if (!canUndo) {
-      setRemoved(null);
-      return;
-    }
-    if (paused) return;
-    const timer = window.setTimeout(() => setRemoved(null), 10000);
-    return () => window.clearTimeout(timer);
-  }, [removed, paused, canUndo]);
+    if (removed && !canUndo) setRemoved(null);
+  }, [removed, canUndo]);
   useLayoutEffect(() => {
     if (focusId.current) {
       if (focusId.current === "undo")
@@ -139,21 +132,20 @@ export function PlaylistOrderEditor({
         {notice}
       </p>
       {canUndo && (
-        <div
-          className={styles.undo}
-          onMouseEnter={() => setPaused(true)}
-          onMouseLeave={() =>
-            setPaused(undo.current === document.activeElement)
-          }
+        <Toast
+          key={removed.selection.scenarioId}
+          message={`Removed from position ${removed.position + 1}`}
+          onDismiss={() => {
+            setRemoved(null);
+            setNotice("");
+          }}
+          returnFocus={() => document.getElementById("playlist-order")?.focus()}
         >
-          <span>Removed from position {removed.position + 1}</span>
           <button
             ref={undo}
             type="button"
             className="secondary-action"
             disabled={disabled}
-            onFocus={() => setPaused(true)}
-            onBlur={() => setPaused(false)}
             onClick={() => {
               selections.splice(removed.position, 0, removed.selection);
               focusId.current = removed.selection.scenarioId;
@@ -164,7 +156,7 @@ export function PlaylistOrderEditor({
           >
             Undo
           </button>
-        </div>
+        </Toast>
       )}
       {!items.length && (
         <p className="creator-empty">
@@ -339,7 +331,6 @@ export function PlaylistOrderEditor({
                           : (items[index + 1]?.selection.scenarioId ??
                             items[index - 1]?.selection.scenarioId ??
                             "picker");
-                      setPaused(false);
                       setRemoved(item);
                       setNotice(`${title} removed. Undo is available.`);
                       onChange(removePlaylistItem(selections, id));

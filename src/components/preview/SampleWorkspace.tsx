@@ -10,6 +10,7 @@ import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
 import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 import { PlayerCollection } from "@/components/library/PlayerCollection";
+import { PlayerUnavailable } from "@/components/library/PlayerNavigation";
 import { ScenarioLibrary } from "@/components/library/ScenarioLibrary";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import { HomePageView } from "@/components/home/HomePageView";
@@ -188,7 +189,7 @@ function SampleContent({
               />
             </PlayerCollection>
           );
-        break;
+        return <PlayerUnavailable />;
       }
       const featured =
         entries.find((entry) => entry.id === PREFERRED_HOME_SCENARIO_ID) ??

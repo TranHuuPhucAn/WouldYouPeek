@@ -1,4 +1,5 @@
-import { isProgress, libraryHref } from "@/contracts/progress";
+import { isProgress } from "@/contracts/progress";
+import { LibraryRetry } from "@/components/library/LibraryRetry";
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { SampleView } from "@/components/preview/SampleView";
 import { getPublicPageMetadata } from "@/server/metadata";
@@ -27,7 +28,6 @@ export default async function LibraryPage({
       ? params.progress
       : "all"
     : undefined;
-  const retryHref = libraryHref("/library", query, progress);
   const catalogueKey = JSON.stringify([viewer?.id, query, progress]);
   const [players, saved] = await Promise.allSettled([
     sample
@@ -52,13 +52,7 @@ export default async function LibraryPage({
           initialPlayers={players.value}
         />
       ) : (
-        <section className="surface-card creator-empty" role="alert">
-          <h2>The library couldn’t load.</h2>
-          <p>Please try again. Your saved progress is safe.</p>
-          <a className="button button-secondary" href={retryHref}>
-            Retry library
-          </a>
-        </section>
+        <LibraryRetry key={catalogueKey} query={query} progress={progress} />
       )}
     </LibraryView>
   );

@@ -1,4 +1,5 @@
-import { isProgress, libraryHref } from "@/contracts/progress";
+import { isProgress } from "@/contracts/progress";
+import { LibraryRetry } from "@/components/library/LibraryRetry";
 import { getPublicPageMetadata } from "@/server/metadata";
 export function generateMetadata() {
   return getPublicPageMetadata({
@@ -27,7 +28,6 @@ export default async function LibraryPlaylistsPage({
       ? params.progress
       : "all"
     : undefined;
-  const retryHref = libraryHref("/library/playlists", query, progress);
   const catalogueKey = JSON.stringify([viewer?.id, query, progress]);
   const [catalogue, saved] = await Promise.allSettled([
     // Three complete landscape cards and a glimpse of the next.
@@ -49,12 +49,12 @@ export default async function LibraryPlaylistsPage({
           query={query}
         />
       ) : (
-        <section className="surface-card creator-empty" role="alert">
-          <h2>Playlists couldn’t load.</h2>
-          <a className="button button-secondary" href={retryHref}>
-            Retry playlists
-          </a>
-        </section>
+        <LibraryRetry
+          key={catalogueKey}
+          query={query}
+          progress={progress}
+          playlists
+        />
       )}
     </LibraryView>
   );
