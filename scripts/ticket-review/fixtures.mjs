@@ -50,6 +50,11 @@ export const fixtures = {
     start: "/library/[scenarioId]",
     steps: "As player, choose Report a problem and save the reference. Switch to operator and open the queue via /account. Compare the open report with the updated publication. As creator compare the resolved report's hold reason in Studio with the withdrawn example, which requires fresh review to Republish. As operator hide the open report's Scenario. As player check Library and preview are unavailable for that Scenario, then open History for the original Locked Choice and Debrief. Restore as operator and expect the revised publication back in Library with the report still open. Reset expires access and removes fixture reports. Reapply for fresh references.",
   },
+  "dated-history": {
+    roles: ["player"],
+    start: "/history",
+    steps: "Use this tab with simulated Melbourne time. Compare Today and Yesterday and the older dates in each collection, newest first. Review Morning opener, resume Morning practice at Morning follow-up. Resume Evening practice and Finish to move it to Completed. Reapply for original progress and dates. Reset closes the simulated tab.",
+  },
 };
 
 export function fixtureCommand(args) {

@@ -399,7 +399,7 @@ async function interact({
           { cwd: target.workspace, env, signal, capture: true },
         );
         if (action === "reset") return `Reset ${name}. Browser signed out.`;
-        const { state, player, session, oldest, drafts, actors, moderation } = JSON.parse(output);
+        const { state, player, session, oldest, drafts, actors, moderation, history } = JSON.parse(output);
         const result = { name, player, roles, start, starts: [start], steps, session, oldest };
         if (name === "creator-preview") {
           for (const { path } of [drafts.upload, drafts.youtube]) {
@@ -431,6 +431,16 @@ async function interact({
           const file = "/tmp/fixture.json";
           await saveState(file, JSON.stringify(state));
           await cli("state-load", file);
+        }
+        if (name === "dated-history") {
+          const zone = await cli("--raw", "run-code", `async page => {
+            const cdp = await page.context().newCDPSession(page);
+            await cdp.send("Emulation.setTimezoneOverride", { timezoneId: ${JSON.stringify(history.timeZone)} });
+            await page.clock.setFixedTime(${Date.parse(history.reference)});
+            return page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+          }`);
+          if (!zone.includes(history.timeZone)) throw Error("Could not set review time zone.");
+          result.history = history;
         }
         result.accounts = {};
         for (const role of roles) {
