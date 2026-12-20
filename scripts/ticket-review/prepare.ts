@@ -4,6 +4,7 @@ import { assertDisposableTarget } from "../local-target.mjs";
 import starter from "../../supabase/fixtures/curated-playlist.json";
 import { fixtureCommand } from "./fixtures.mjs";
 import { verificationActors } from "./verification";
+import { readEmailLink } from "../../tests/integration/helpers/local-supabase";
 import { creatorPreviews, resetPreviews } from "./creator-preview";
 import { answer, advance, browserState } from "./player";
 import {
@@ -85,6 +86,21 @@ function credentials({ id, email, password }: TestUser) {
 
 async function prepare() {
   const target = assertDisposableTarget();
+  if (process.argv[2] === "mail") {
+    const { email, destination } = JSON.parse(readFileSync(0, "utf8"));
+    const owner = target.runId + "/auth-verification";
+    // A resend rotates Auth's token. Never fall back to an older delivery,
+    // even when the email address and destination are identical.
+    const token = fixtureSql(`select confirmation_token from auth.users
+      where email = ${sqlLiteral(email)} and email_confirmed_at is null
+      and exists (select from auth.users u
+        where u.raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}
+        and (u.email = ${sqlLiteral(email)}
+          or u.raw_app_meta_data->'registrations' ? ${sqlLiteral(email)}))`);
+    if (!token) throw Error("No pending verification.");
+    process.stdout.write((await readEmailLink(email, "signup", destination, token)).href);
+    return;
+  }
   if (process.argv[2] === "sign-in") {
     const actor = JSON.parse(readFileSync(0, "utf8"));
     const owner = target.runId + "/" + process.argv[3];

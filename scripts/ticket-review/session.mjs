@@ -1,11 +1,12 @@
 import { networkProgram } from "./network.mjs";
+import { confirmationLink } from "./email.mjs";
 import { readActionIds, writes } from "./writes.mjs";
 import { initialReads } from "./initial-reads.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveBrowserActions } from "./control.mjs";
 import { matchesPage, parseTicketPages } from "./scope.mjs";
-import { fixtureCommand, fixtures } from "./fixtures.mjs";
+import { fixtureCommand, fixtures, verificationStarts } from "./fixtures.mjs";
 import { parseInputs, inputProgram } from "./inputs.mjs";
 import { observationProgram } from "./observation.mjs";
 
@@ -225,6 +226,7 @@ async function interact({
   await open();
   const accounts = new Set();
   const prepared = new Map();
+  const secrets = new Set();
   let screenshot = 0;
   let held = [];
   let holdMayBeActive = false;
@@ -274,6 +276,57 @@ async function interact({
     args => cliArguments(args, env.SUPABASE_TEST_APP_URL),
   );
   async function execute(args) {
+    if (["auth-fill", "mail-open"].includes(args[0])) {
+      const account = prepared.get(args[1]);
+      if (args.length !== 2 || account?.name !== "auth-verification")
+        throw Error("Use a current verification handle.");
+      const destination = verificationStarts[account.role === "resend" ? "scenario" : account.role];
+      const origin = env.SUPABASE_TEST_APP_URL;
+      const resend = account.role === "resend";
+      const form = resend ? "/check-email" : "/sign-up";
+      const required = args[0] === "auth-fill"
+        ? [destination, form]
+        : [destination, "/auth/confirm", "/auth/confirm-email"];
+      if (!required.every(path => matchesPage(pages, routes, path)))
+        throw Error("Verification outside ticket scope.");
+      if (args[0] === "auth-fill") {
+        const { email, password } = account.actor;
+        try {
+          const filled = await cli("--raw", "run-code", `async page => {
+            if (page.url().split(/[?#]/)[0] !== ${JSON.stringify(origin + form)}) return false;
+            await page.locator('input[name="email"]').fill(${JSON.stringify(email)});
+            if (!${resend}) {
+              await page.locator('input[name="password"]').fill(${JSON.stringify(password)});
+              await page.locator('input[name="confirmPassword"]').fill(${JSON.stringify(password)});
+            }
+            return true;
+          }`);
+          if (JSON.parse(filled) !== true) throw Error();
+          return "Filled verification form. Submit explicitly.";
+        } catch {
+          throw Error("Open the verification form on " + form + " first.");
+        }
+      }
+      try {
+        const link = await run(
+          process.execPath,
+          ["--import", "tsx", "scripts/ticket-review/prepare.ts", "mail", account.name],
+          { cwd: target.workspace, env, signal, capture: true,
+            input: JSON.stringify({ email: account.actor.email, destination }) },
+        );
+        const url = confirmationLink(link, origin, "signup", destination);
+        if (!url) throw Error();
+        secrets.add(url.searchParams.get("token_hash"));
+        const opened = await cli("--raw", "run-code", `async page => {
+          await page.goto(${JSON.stringify(url.href)});
+          return true;
+        }`);
+        if (JSON.parse(opened) !== true) throw Error();
+        return "Opened local signup mail. Verify email still requires explicit submission.";
+      } catch {
+        throw Error("No matching signup delivery.");
+      }
+    }
     const read = await reads.handle(args, holdMayBeActive);
     if (read) return read;
     if (args[0] === "fixture") {
@@ -340,13 +393,25 @@ async function interact({
           result.starts = [drafts.upload.path, drafts.youtube.path];
           result.drafts = { upload: drafts.upload, youtube: drafts.youtube };
         }
-        const file = "/tmp/fixture.json";
-        await saveState(file, JSON.stringify(state));
-        await cli("state-load", file);
+        if (name === "auth-verification") {
+          result.destinations = Object.fromEntries(
+            Object.entries(verificationStarts).filter(([, path]) =>
+              matchesPage(pages, routes, path.split("?")[0])),
+          );
+          result.starts = Object.values(result.destinations);
+        } else {
+          const file = "/tmp/fixture.json";
+          await saveState(file, JSON.stringify(state));
+          await cli("state-load", file);
+        }
         result.accounts = {};
         for (const role of roles) {
           const actor = actors?.[role];
           if (!actor) continue;
+          if (name === "auth-verification") {
+            secrets.add(actor.email);
+            secrets.add(actor.password);
+          }
           const handle = "fixture." + crypto.randomUUID();
           prepared.set(handle, { name, role, actor });
           result.accounts[role] = handle;
@@ -418,7 +483,21 @@ async function interact({
   }
 
   try {
-    await serveBrowserActions(target, signal, execute, () => {
+    function redact(output) {
+      let safe = output.replace(/https?:\/\/[^\s"']+\/auth\/confirm(?:-email)?\?[^\s"']+/g, "[verification link]");
+      for (const value of secrets) {
+        if (value) safe = safe.replaceAll(value, "[redacted]");
+      }
+      return safe;
+    }
+    async function dispatchReview(args) {
+      try {
+        return redact(await execute(args));
+      } catch (error) {
+        throw Error(redact(error.message));
+      }
+    }
+    await serveBrowserActions(target, signal, dispatchReview, () => {
       console.log("Review ready. Allowed pages:", pages.join(", "));
       console.log(
         "Use the playwright-cli skill. Run each action from this checkout:",
@@ -428,7 +507,7 @@ async function interact({
       );
       console.log(
         "Commands:",
-        [...commands, "sign-in", "fixture", "done"].join(", "),
+        [...commands, "sign-in", "fixture", "auth-fill", "mail-open", "done"].join(", "),
       );
       console.log(
         "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Cancels holds and closes all tabs. Release inputs first. Use goto with the reported start path. On failure reset or reapply.",

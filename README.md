@@ -319,11 +319,14 @@ Run `fixture list` for roles and starting pages without creating accounts. Run `
 | --- | --- |
 | `creator-preview` | Open `drafts.upload.path` (also `start`) and `drafts.youtube.path` under one sign-in. Compare cards, choices, assessments, observed action and Debrief with each draft’s `expected` content. YouTube is simulated. Only `/creator/scenarios/[id]/review` is needed. |
 | `unverified` | Start **Contest the smoke at 35 HP** and check the email verification destination. |
+| `auth-verification` | Start signed out. Use `destinations.scenario` for **Contest the smoke at 35 HP** or `destinations.playlist` for **TenZ — Three decisions on Bind**. Follow Sign in to registration. |
 | `resume` | In History resume **TenZ — Three decisions on Bind** at the second Scenario with one saved choice. |
 | `conflict` | Resume that **Playlist** from History, select **Next scenario** on its first Debrief and choose **Resume** to open the saved standalone attempt. Reapply and repeat, choosing to restart in the Playlist. |
 | `capacity` | Start the untouched smoke Scenario. Compare the warning with `oldest` (UTC timestamp, title and saved choice count). Dismiss and open `/play/<oldest.id>` to verify the saved choice. History lists the answered Scenario under Completed while its final review still occupies a slot. The first preparation publishes 49 reusable Scenarios and can take longer. |
 
-Use `fixture sign-in HANDLE` with a value from `accounts` to start a fresh session in the selected browser context. Open or reload an allowed page afterwards. Each handle belongs to this attempt and expires on reset or reapplication of its fixture.
+For `auth-verification`, run `auth-fill HANDLE` with the matching `accounts.scenario` or `accounts.playlist` handle on registration. Submit the form yourself. Check the named destination on Check your email. Run `mail-open HANDLE` with that same handle. This opens the current local signup link without confirming it. Reload, select **Verify email** once and check that the preview reopens with playback idle and History empty. Reapply for another signed-out case. For resend, open `destinations.resend`, use `auth-fill HANDLE` with `accounts.resend` and submit. Expect neutral feedback and a retry countdown. Reset invalidates all three handles. New addresses cannot read earlier deliveries.
+
+For accounts already verified, use `fixture sign-in HANDLE` with a value from `accounts` to start a fresh session in the selected browser context. Open or reload an allowed page afterwards. Each handle belongs to this attempt and expires on reset or reapplication of its fixture.
 
 For `creator-preview`, edit `/creator/scenarios/<drafts.upload.id>` if permitted. Leave a title unsaved. Run `tab-new --isolated-context=device2`, sign in with `accounts.creator` and open the same path. Expect the saved title. Change it and save. Use `tab-list` and `tab-select 0` to return to the original unsaved edit. In a new context named `device3`, sign in with `accounts.player` and check that the private draft is unavailable. Select device two and reload to see the saved change.
 

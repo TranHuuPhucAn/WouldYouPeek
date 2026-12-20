@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { confirmationLink } from "../../../scripts/ticket-review/email.mjs";
 import { assertDisposableTarget, testApiOrigin } from "../../../scripts/local-target.mjs";
 
 type LocalConfig = {
@@ -52,6 +53,7 @@ export async function readEmailLink(
   email: string,
   kind: "signup" | "recovery",
   expectedNext?: string,
+  expectedToken?: string,
 ): Promise<URL> {
   const { mailUrl, appOrigin } = getLocalTestConfig();
   const deadline = Date.now() + 20_000;
@@ -63,7 +65,7 @@ export async function readEmailLink(
         messages?: { ID: string; To?: { Address: string }[] }[];
       };
       for (const message of data.messages ?? []) {
-        if (!message.To?.some((recipient) => recipient.Address === email))
+        if (message.To?.length !== 1 || message.To[0].Address !== email)
           continue;
         const detail = await fetch(
           `${mailUrl}/api/v1/message/${encodeURIComponent(message.ID)}`,
@@ -75,8 +77,9 @@ export async function readEmailLink(
       const mailbox = encodeURIComponent(email.split("@")[0]);
       const response = await fetch(`${mailUrl}/api/v1/mailbox/${mailbox}`);
       if (response.ok) {
-        const messages = (await response.json()) as { id: string }[];
+        const messages = (await response.json()) as { id: string; to?: string[] }[];
         for (const message of messages) {
+          if (message.to?.length !== 1 || ![email, `<${email}>`].includes(message.to[0])) continue;
           const detail = await fetch(
             `${mailUrl}/api/v1/mailbox/${mailbox}/${encodeURIComponent(message.id)}`,
           );
@@ -91,16 +94,8 @@ export async function readEmailLink(
       const links =
         body.replaceAll("&amp;", "&").match(/https?:\/\/[^\s<>"']+/g) ?? [];
       for (const link of links) {
-        const url = new URL(link);
-        if (
-          url.origin === appOrigin &&
-          url.pathname === "/auth/confirm" &&
-          url.searchParams.get("type") === kind &&
-          url.searchParams.has("token_hash") &&
-          (expectedNext === undefined ||
-            url.searchParams.get("next") === expectedNext)
-        )
-          return url;
+        const url = confirmationLink(link, appOrigin, kind, expectedNext, expectedToken);
+        if (url) return url;
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 200));

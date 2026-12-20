@@ -8,6 +8,36 @@ import {
 
 const pages = ["/library", "/library/[scenarioId]"];
 const creatorReview = "/creator/scenarios/[id]/review";
+test("mail-open permits only the intended scoped signup and never submits it", async t => {
+  const path = "/library/bind-clove-smoke-contest";
+  const token = "private-signup-token-value";
+  const link = policy.appOrigin + "/auth/confirm?type=signup&next=" + path + "&token_hash=" + token;
+  let delivery;
+  const prepare = action => action === "mail" ? delivery : JSON.stringify({
+    actors: { scenario: { email: "private@example.test", password: "secret" } },
+  });
+  const { action, page } = await startReview(t, prepare, "/library/[scenarioId], /auth/confirm, /auth/confirm-email, /sign-up");
+  const { scenario } = JSON.parse(await action("fixture", "apply", "auth-verification")).accounts;
+  const visits = [];
+  const fields = [];
+  page.url = () => policy.appOrigin + "/sign-up";
+  page.locator = selector => ({ fill: async value => fields.push([selector, value]) });
+  assert.doesNotMatch(await action("auth-fill", scenario), /private|secret/);
+  assert.deepEqual(fields.map(([, value]) => value), ["private@example.test", "secret", "secret"]);
+  page.goto = async url => { visits.push(url); };
+  for (delivery of ["", link.replace("localhost", "other"), link.replace("signup", "recovery"),
+    link.replace(path, "/library/other"), link.replace("confirm", "other"), link + "&next=/history"]) {
+    await assert.rejects(action("mail-open", scenario), /^Error: No matching signup delivery\.$/);
+  }
+  assert.deepEqual(visits, []);
+  delivery = link;
+  assert.doesNotMatch(await action("mail-open", scenario), /private|token_hash/);
+  assert.deepEqual(visits, [link]);
+  assert.doesNotMatch(await action("find", link + " private@example.test secret"), /private|secret|token_hash/);
+  const restricted = await startReview(t, prepare, "/library/[scenarioId], /auth/confirm");
+  const { accounts } = JSON.parse(await restricted.action("fixture", "apply", "auth-verification"));
+  await assert.rejects(restricted.action("mail-open", accounts.scenario), /scope/);
+});
 test("registration starts signed out and reset expires the mailbox handle", async t => {
   const { action, events } = await startReview(t, () => JSON.stringify({
     actors: { scenario: { email: "private@example.test", password: "secret" } },
