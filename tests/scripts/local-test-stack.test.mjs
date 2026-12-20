@@ -26,6 +26,7 @@ test("full CI skips an occupied block and retries a lost Docker bind without tou
   let before, competitor, initial, raced;
   const stopped = [];
   const target = await runFullVerification(root, {
+    registryDirectory: fixtureProject(t),
     install: async (command, args, { cwd }) => {
       initial = readDisposableWorkspace(cwd);
       // A separate IPv6 listener can share a localhost port with Next on IPv4.
@@ -74,6 +75,7 @@ test("full CI skips an occupied block and retries a lost Docker bind without tou
 test("a listener winning the app handoff receives no readiness probes and CI retries", async (t) => {
   let competitor;
   const target = await runFullVerification(fixtureProject(t), {
+    registryDirectory: fixtureProject(t),
     install: async (command, args, { cwd }) => {
       const bin = join(cwd, "node_modules/next/dist/bin");
       mkdirSync(bin, { recursive: true });
@@ -213,6 +215,8 @@ function dockerFixture(target, ports = target.ports) {
 
 test("Docker ownership fails closed for absent or mismatched services", (t) => {
   const root = fixtureProject(t), target = prepareTestWorkspace(root);
+  const peer = prepareTestWorkspace(root);
+  assert.throws(() => assertDockerOwnership(target, dockerFixture(peer), { allowMissing: true }), /ownership/);
   assert.throws(() => assertDockerOwnership(target, () => ""), /missing/);
   assert.throws(() => assertDockerOwnership(target, (command, args) => args[0] === "ps" ? "container-id" : JSON.stringify({ "com.supabase.cli.project": "would-you-peek", "com.supabase.cli.workdir": root })), /ownership/);
   assert.throws(() => assertDockerOwnership(target, dockerFixture({ ...target, workspace: root })), /ownership/);

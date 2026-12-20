@@ -1,3 +1,4 @@
+import { acquireCapacity, releaseCapacity } from "./ci-capacity.mjs";
 import { ticketReview } from "./ticket-review/session.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -280,9 +281,11 @@ export async function stopTestStack(target) {
   console.log("[verify] Removed only this run's disposable Supabase services and volumes.");
 }
 
-export function cleanupTestWorkspace(target) {
+export function cleanupTestWorkspace(target, registryDirectory) {
   const owned = readDisposableWorkspace(target.workspace, target);
+  const kept = existsSync(join(owned.workspace, ".wyp-kept"));
   rmSync(owned.workspace, { recursive: true, force: false });
+  if (kept) releaseCapacity(owned, registryDirectory);
 }
 
 class AppPortConflict extends Error {}
@@ -420,18 +423,20 @@ export async function runVerificationPipeline(target, {
 }
 
 export async function runFullVerification(source = sourceDefault, {
-  keep = false, signal, review, install = runTestCommand,
+  keep = false, signal, review, registryDirectory, install = runTestCommand,
   startStack = startTestStack, stopStack = stopTestStack, verify = runVerificationPipeline,
 } = {}) {
   signal?.throwIfAborted();
   let target = prepareTestWorkspace(source);
-  let started = false, succeeded = false;
+  let admitted = false, reservation, started = false, succeeded = false;
   try {
     console.log(`[verify] Isolated workspace: ${target.workspace}`);
+    await acquireCapacity(target, signal, registryDirectory);
+    admitted = true;
     await install("npm", ["ci", "--prefer-offline"], { cwd: target.workspace, signal });
     for (;;) {
       signal?.throwIfAborted();
-      let reservation, stackReady = false;
+      let stackReady = false;
       try {
         reservation = await reservePorts(target);
         reservation.releaseDocker();
@@ -450,16 +455,16 @@ export async function runFullVerification(source = sourceDefault, {
         }
         if (error instanceof AppPortConflict) stagePendingMigrations(target);
         console.log("[verify] Port occupied. Retrying with a new assignment.");
-        target = nextAssignment(target);
-      } finally {
         reservation?.close();
+        target = nextAssignment(target);
       }
     }
   } finally {
-    if (!keep || signal?.aborted) {
-      let stopped = !started;
-      if (started) { await stopStack(target); stopped = true; }
-      if (stopped) {
+    try {
+      if (admitted && keep && !signal?.aborted) {
+        writeFileSync(join(target.workspace, ".wyp-kept"), "", { flag: "wx" });
+      } else {
+        if (started) await stopStack(target);
         if (!succeeded) {
           for (const name of [".wyp-server.log", ".wyp-media-worker.log"]) {
             const log = join(target.workspace, name);
@@ -470,8 +475,12 @@ export async function runFullVerification(source = sourceDefault, {
             writeFileSync(join(evidence, name.slice(1)), readFileSync(log, "utf8").slice(-100_000), { mode: 0o600 });
           }
         }
-        cleanupTestWorkspace(target);
+        reservation?.close();
+        cleanupTestWorkspace(target, registryDirectory);
+        if (admitted) releaseCapacity(target, registryDirectory);
       }
+    } finally {
+      reservation?.close();
     }
   }
 }
