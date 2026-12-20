@@ -220,6 +220,8 @@ Older `legacy-kept` runs lack the ownership record required for automatic releas
 
 ### Reproduce the concurrent CI trial
 
+The [December trial results](CI-TRIAL.md) include the browser checks and failures observed under load.
+
 Run this separately from CI with Docker running, the default four slots and an empty `--status` report. Use two clean worktrees at the same commit. Record their paths, revision, start and finish times, run IDs and exit codes. These runs apply existing migrations and write fixtures to disposable databases.
 
 1. In two interactive terminals in the first checkout, follow [the review procedure](#review-a-ticket-in-the-running-ci-app) with separate tickets allowing only `/` and only `/library`. Use absolute ticket paths if needed. In each attempt, open the allowed page with `goto` and take a snapshot. Check Featured Moment and Search players respectively. Use `tab-new` with the other route to verify denial, then `tab-select 0`.
