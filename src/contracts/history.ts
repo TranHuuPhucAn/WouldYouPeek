@@ -15,6 +15,7 @@ export type HistoryScenario = Pick<
   replayAvailable: boolean;
 };
 export type HistoryRun = import("./session").SessionSummary & {
+  mapsAndAgents?: string[];
   replayAvailable: boolean;
   description: string;
   accessedAt: string;
