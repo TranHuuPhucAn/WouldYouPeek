@@ -125,6 +125,7 @@ export function PlaylistEditor({
       position,
       selection,
       previousTitle: saved?.preview?.title,
+      savedVersion: saved?.selection.scenarioVersion,
       preview:
         saved?.selection.scenarioVersion === selection.scenarioVersion
           ? saved.preview

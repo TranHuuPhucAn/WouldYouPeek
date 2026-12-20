@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import type { CreateSessionResponse } from "@/contracts/session";
 import { parseHtml } from "./helpers/html.mjs";
+import { fixtureSql, sqlLiteral } from "../integration/helpers/database";
 import {
   createLocalTestClient,
   readEmailLink,
@@ -71,6 +72,40 @@ async function scanLink(confirmation: URL) {
 describe("email confirmation through the actual explicit form", () => {
   const users: { id: string }[] = [];
   afterAll(async () => cleanupTestUsers(users));
+  it("keeps practice empty when local Auth rate-limits a resend", async () => {
+    const credentials = newTestCredentials();
+    const client = createLocalTestClient();
+    const signup = await client.auth.signUp(credentials);
+    expect(signup.error).toBeNull();
+    const id = signup.data.user!.id;
+    users.push({ id });
+    const destination = "/library/bind-clove-smoke-contest";
+    const url = new URL("/check-email?resend=1", appOrigin());
+    url.searchParams.set("returnTo", destination);
+    const form = await renderedForm(url, "email");
+    form.data.set("email", credentials.email);
+
+    // Keep this disposable user inside the provider's resend cooldown even on
+    // slow workers. Read persisted practice directly since the user is unverified.
+    const user = sqlLiteral(id);
+    const practice = () =>
+      fixtureSql(`select
+      (select count(*) from public.training_sessions where user_id=${user}),
+      (select count(*) from public.attempts where user_id=${user});`);
+    expect(practice()).toBe("0|0");
+    fixtureSql(`update auth.users set confirmation_sent_at=now()+interval '1 minute'
+      where id=${user};`);
+    const response = await submit(form);
+    expect(response.status).toBe(200);
+    const document = parseHtml(await response.text());
+    expect(
+      document.querySelector('main [role="alert"]')?.textContent,
+    ).toContain("Too many requests");
+    expect(
+      document.querySelector('input[name="returnTo"]')?.getAttribute("value"),
+    ).toBe(destination);
+    expect(practice()).toBe("0|0");
+  });
   it("offers a neutral resend for an unknown address after a broken verification link", async () => {
     const callback = new URL("/auth/confirm", appOrigin());
     callback.searchParams.set("next", "/library/bind-clove-smoke-contest");

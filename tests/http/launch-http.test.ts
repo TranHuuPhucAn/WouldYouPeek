@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { api, appOrigin, loginBrowser } from "./helpers/browser";
 import { launchChrome, restrictToApp } from "./helpers/chrome";
-import { createVerifiedCreator } from "../integration/helpers/creator-scenarios";
-import { cleanupTestUsers } from "../integration/helpers/test-users";
+import {
+  createVerifiedCreator,
+  startSingle,
+} from "../integration/helpers/creator-scenarios";
+import {
+  cleanupTestUsers,
+  createVerifiedTestUser,
+} from "../integration/helpers/test-users";
+import { fixtureSql, sqlLiteral } from "../integration/helpers/database";
 import { moderationSql } from "../integration/helpers/moderation";
 import { parseHtml } from "./helpers/html.mjs";
 
@@ -237,11 +244,76 @@ describe("public launch HTTP surface", () => {
     }
   }, 60_000);
 
-  it("recovers confirmed frames, previews writing across screen sizes and leaves History empty", async () => {
+  it("recovers confirmed frames and previews writing without changing publication, History or gameplay", async () => {
     const origin = appOrigin();
     const creator = await createVerifiedCreator();
+    const learner = await createVerifiedTestUser();
     const browser = await launchChrome();
     try {
+      const id = sqlLiteral(creator.id);
+      const saved = () =>
+        fixtureSql(`select
+        (select count(*) from public.scenarios where creator_id=${id} and is_published),
+        (select count(*) from public.scenario_versions v join public.scenarios s
+          on s.id=v.scenario_id where s.creator_id=${id}),
+        (select count(*) from public.training_sessions where user_id=${id}),
+        (select count(*) from public.attempts where user_id=${id});`);
+      const original = saved();
+      expect(original).toBe("0|0|0|0");
+
+      // Compare a learner's real Decision Point in fresh tabs before and after
+      // the author tries a different choice. Neither tab locks an answer.
+      const run = await startSingle(learner, "bind-clove-smoke-contest");
+      const gameplay = await browser.newContext({
+        baseURL: origin,
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "reduce",
+      });
+      await restrictToApp(gameplay, origin);
+      await gameplay.addInitScript({
+        path: "scripts/ticket-review/youtube.js",
+      });
+      const login = await loginBrowser(learner);
+      await gameplay.addCookies(
+        [...login.jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+      async function decision() {
+        const tab = await gameplay.newPage();
+        await tab.goto(`/play/${run.id}`);
+        await tab.getByRole("button", { name: "Play setup" }).click();
+        const paused = tab.getByRole("region", { name: "Decision paused" });
+        await paused.waitFor();
+        const question = tab.getByRole("heading", {
+          name: run.items[0].challenge.question,
+        });
+        await question.waitFor();
+        const lock = tab.getByRole("button", { name: "Lock in your call" });
+        expect(await lock.isDisabled()).toBe(true);
+        const choices = tab.getByRole("group", { name: "Choose your action" });
+        expect(await choices.getByRole("radio").count()).toBe(
+          run.items[0].challenge.options.length,
+        );
+        await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+        const presentation = {
+          options: await choices.innerText(),
+          layout: await Promise.all(
+            [paused, question, choices, lock].map((element) =>
+              element.evaluate((node) => {
+                const style = getComputedStyle(node);
+                return [
+                  node.clientWidth,
+                  node.clientHeight,
+                  style.fontSize,
+                  style.color,
+                ];
+              }),
+            ),
+          ),
+        };
+        await tab.close();
+        return presentation;
+      }
+      const before = await decision();
       const { jar } = await loginBrowser(creator);
       const page = await browser.newPage({
         baseURL: origin,
@@ -398,9 +470,11 @@ describe("public launch HTTP surface", () => {
         .waitFor();
       await page.goto("/history");
       await page.getByRole("heading", { name: /Your first session/ }).waitFor();
+      expect(saved()).toBe(original);
+      expect(await decision()).toEqual(before);
     } finally {
       await browser.close();
-      await cleanupTestUsers([creator]);
+      await cleanupTestUsers([creator, learner]);
     }
   }, 60_000);
 
