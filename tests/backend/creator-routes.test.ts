@@ -96,8 +96,14 @@ describe("creator routes and safe HTTP boundaries", () => {
         )
       ).status,
     ).toBe(400);
-    await collection.GET(new Request(`${origin}/api?status=published`));
-    expect(mocks.listOwnedScenarios).toHaveBeenCalledWith(null, "published");
+    await collection.GET(
+      new Request(`${origin}/api?status=published&query=retake`),
+    );
+    expect(mocks.listOwnedScenarios).toHaveBeenCalledWith(
+      null,
+      "published",
+      "retake",
+    );
     await item.GET(new Request(origin), context);
     expect(mocks.findOwnedScenario).toHaveBeenCalledWith(creatorScenarioId);
     await review.GET(new Request(`${origin}/api?revision=3`), context);

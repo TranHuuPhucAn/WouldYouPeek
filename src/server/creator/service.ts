@@ -32,13 +32,16 @@ function mutation(value: unknown, id: string): CreatorMutationResponse {
 export async function listOwnedScenarios(
   cursor?: string | null,
   status?: string | null,
+  query?: string | null,
 ) {
-  await requireCreator();
+  const creator = await requireCreator();
   const filter = validation.parseCreatorFilter(status);
+  const title = validation.parseTitleQuery(query);
   return toCreatorList(
     await repository.listOwnedScenarios(
       filter,
-      validation.parseCreatorCursor(cursor, filter),
+      validation.parseCreatorCursor(cursor, filter, title, creator.id),
+      title,
     ),
   );
 }

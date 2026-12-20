@@ -20,6 +20,8 @@ import type {
 } from "@/contracts/session";
 import {
   checklist,
+  createDraftFixture,
+  createVerifiedCreator,
   validContent,
 } from "../integration/helpers/creator-scenarios";
 import {
@@ -33,6 +35,80 @@ import {
   page,
   type Browser,
 } from "./helpers/browser";
+import { launchChrome, restrictToApp } from "./helpers/chrome";
+
+it("searches a private draft beyond page one and restores the loaded Studio view from its editor", async () => {
+  const creator = await createVerifiedCreator();
+  const target = await createDraftFixture(creator, {
+    ...validContent(),
+    title: "Opening on B",
+  });
+  for (let i = 1; i <= 20; i++)
+    await createDraftFixture(creator, {
+      ...validContent(),
+      title: "Opening " + i,
+    });
+  const { jar } = await loginBrowser(creator);
+  const browser = await launchChrome();
+  try {
+    const origin = appOrigin();
+    const tab = await browser.newPage({
+      baseURL: origin,
+      viewport: { width: 320, height: 720 },
+      reducedMotion: "reduce",
+    });
+    await restrictToApp(tab.context(), origin);
+    await tab
+      .context()
+      .addCookies(
+        [...jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+    await tab.goto("/creator");
+    const main = tab.getByRole("main");
+    const title = main.getByRole("link", { name: target.draft.content.title });
+    const search = main.getByRole("searchbox", { name: "Search titles" });
+    const more = main.getByRole("button", { name: "Load more scenarios" });
+    await more.waitFor();
+    expect(await title.count()).toBe(0);
+    await search.fill("on B");
+    await title.waitFor();
+    await main.getByRole("button", { name: "Private drafts" }).click();
+    await search.fill("Opening");
+    await more.click();
+    await title.scrollIntoViewIfNeeded();
+    const y = await tab.evaluate(() => window.scrollY);
+    expect(y).toBeGreaterThan(0);
+    await title.click();
+    await tab.waitForURL("**/creator/scenarios/" + target.id);
+    await tab.goBack();
+    await title.waitFor();
+    expect(await search.inputValue()).toBe("Opening");
+    expect(
+      await main
+        .getByRole("button", { name: "Private drafts", pressed: true })
+        .count(),
+    ).toBe(1);
+    await expect
+      .poll(() => title.evaluate((el) => el === document.activeElement))
+      .toBe(true);
+    expect(await tab.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      320,
+    );
+    expect(await tab.evaluate(() => window.scrollY)).toBeCloseTo(y, 0);
+    await main
+      .getByRole("row")
+      .filter({ hasText: "Opening on B" })
+      .getByRole("link", { name: /Review/ })
+      .click();
+    await tab.waitForURL("**/creator/scenarios/" + target.id + "/review");
+    await tab
+      .getByRole("heading", { level: 1, name: target.draft.content.title })
+      .waitFor();
+    expect(await main.innerText()).toContain("Draft " + target.draft.revision);
+  } finally {
+    await browser.close();
+  }
+}, 60_000);
 
 describe("creator publication and selected learning through real Next HTTP routes", () => {
   let creator: Browser, learner: Browser, other: Browser;

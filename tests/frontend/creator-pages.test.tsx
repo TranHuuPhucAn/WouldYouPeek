@@ -104,7 +104,7 @@ describe("server page authorization and safe load boundaries", () => {
     vi.mocked(requireVerifiedUser).mockResolvedValue(viewer);
     render(await CreatorPage());
     expect(
-      screen.getByRole("link", { name: "Manage creator access →" }),
+      screen.getByRole("link", { name: "Account settings →" }),
     ).toBeInTheDocument();
     expect(creator.listOwnedScenarios).not.toHaveBeenCalled();
     await expect(

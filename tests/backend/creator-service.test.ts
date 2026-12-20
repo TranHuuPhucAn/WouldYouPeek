@@ -145,7 +145,14 @@ describe("creator service use cases", () => {
       scenarios: [],
       nextCursor: null,
     });
-    expect(mocks.listOwnedScenarios).toHaveBeenCalledWith("withdrawn", null);
+    expect(mocks.listOwnedScenarios).toHaveBeenCalledWith(
+      "withdrawn",
+      null,
+      "",
+    );
+    await expect(
+      service.listOwnedScenarios(null, "all", "a".repeat(121)),
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
     await expect(
       service.listOwnedScenarios(null, "anything"),
     ).rejects.toMatchObject({ code: "INVALID_REQUEST" });

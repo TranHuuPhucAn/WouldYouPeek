@@ -1,13 +1,19 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { NewScenario } from "./NewScenario";
-import type { CreatorFilter, CreatorListResponse } from "@/contracts/creator";
+import type { CreatorListResponse } from "@/contracts/creator";
+import styles from "./studio.module.css";
 import { StudioHeader } from "./StudioHeader";
 import { listCreatorScenarios } from "@/lib/client/creator-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
-import { CreatorStatus } from "./CreatorStatus";
+import { StudioFilters, defaultView, type StudioView } from "./StudioFilters";
+import {
+  readStudioReturn,
+  saveStudioReturn,
+  type StudioReturn,
+} from "./studio-return";
+import { StudioTable } from "./StudioTable";
 export function CreatorDashboard({
   initial,
   creatorId,
@@ -15,8 +21,12 @@ export function CreatorDashboard({
   initial: CreatorListResponse;
   creatorId?: string;
 }) {
-  const [list, setList] = useState(initial),
-    [filter, setFilter] = useState<CreatorFilter>("all");
+  const key = `wyp:studio:scenarios:${creatorId ?? "sample"}`;
+  const [list, setList] = useState({ ...initial, view: defaultView, pages: 1 }),
+    [selected, setSelected] = useState<StudioReturn>(),
+    [view, setView] = useState<StudioView>(defaultView);
+  const debounce = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const retry = useRef<() => void>(() => {});
   const [pending, setPending] = useState(false),
     [creating, setCreating] = useState(false),
     [invalid, setInvalid] = useState(false),
@@ -25,19 +35,36 @@ export function CreatorDashboard({
     valid = useRef(true);
   useEffect(() => {
     valid.current = true;
+    const point = readStudioReturn(key);
+    if (point) {
+      setView(point.view);
+      void load(point.view, null, point);
+    }
     const invalidate = () => {
+      saveStudioReturn(key);
       valid.current = false;
+      clearTimeout(debounce.current);
       request.current?.abort();
       setInvalid(true);
-      setList({ scenarios: [], nextCursor: null });
+      setList({ scenarios: [], nextCursor: null, view: defaultView, pages: 1 });
     };
     window.addEventListener("wyp:identity-invalidated", invalidate);
     return () => {
       valid.current = false;
+      clearTimeout(debounce.current);
       request.current?.abort();
       window.removeEventListener("wyp:identity-invalidated", invalidate);
     };
-  }, []);
+  }, [key]);
+  useEffect(() => {
+    if (!selected) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(selected.linkId)?.focus({ preventScroll: true });
+      if (window.scrollY !== selected.scrollY)
+        window.scrollTo({ top: selected.scrollY, behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selected]);
   function authError(error: unknown) {
     if (error instanceof ApiClientError && [401, 403].includes(error.status)) {
       invalidateAccountView();
@@ -45,35 +72,47 @@ export function CreatorDashboard({
     }
     return false;
   }
-  async function load(status: CreatorFilter, cursor: string | null) {
+  async function load(
+    next: StudioView,
+    cursor: string | null = null,
+    restore?: StudioReturn,
+  ) {
+    retry.current = () => void load(next, cursor, restore);
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
     setError(null);
     try {
-      const next = await listCreatorScenarios(
-        cursor,
-        status,
-        controller.signal,
+      const rows = new Map(
+        (cursor ? list.scenarios : []).map((s) => [s.id, s]),
       );
-      if (!controller.signal.aborted && valid.current)
-        setList((previous) => ({
-          scenarios: cursor
-            ? [
-                ...new Map(
-                  [...previous.scenarios, ...next.scenarios].map((item) => [
-                    item.id,
-                    item,
-                  ]),
-                ).values(),
-              ]
-            : next.scenarios,
-          nextCursor: next.nextCursor,
-        }));
+      let pages = cursor ? list.pages : 0;
+      let nextCursor: string | null = cursor;
+      do {
+        const page: CreatorListResponse = await listCreatorScenarios(
+          nextCursor,
+          next.status,
+          controller.signal,
+          next.query,
+        );
+        if (controller.signal.aborted || !valid.current) return;
+        for (const item of page.scenarios) rows.set(item.id, item);
+        nextCursor = page.nextCursor;
+        pages++;
+      } while (restore && nextCursor && pages < restore.pages);
+      setList({ view: next, scenarios: [...rows.values()], nextCursor, pages });
+      if (restore) {
+        saveStudioReturn(key);
+        setSelected(restore);
+      }
     } catch (error) {
       if (!controller.signal.aborted && valid.current && !authError(error))
-        setError("Your scenarios couldn’t load. Try again.");
+        setError(
+          cursor
+            ? "More scenarios couldn’t load."
+            : "Your scenarios couldn’t refresh. Previous results are still shown.",
+        );
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -81,11 +120,19 @@ export function CreatorDashboard({
       }
     }
   }
-  function changeFilter(status: CreatorFilter) {
-    setFilter(status);
-    setList({ scenarios: [], nextCursor: null });
-    void load(status, null);
+  function changeFilter(next: StudioView, delay = false) {
+    clearTimeout(debounce.current);
+    request.current?.abort();
+    request.current = null;
+    saveStudioReturn(key);
+    setSelected(undefined);
+    setView(next);
+    setPending(true);
+    setError(null);
+    if (delay) debounce.current = setTimeout(() => void load(next), 250);
+    else void load(next);
   }
+  const filtered = view.status !== "all" || !!view.query.trim();
   if (invalid)
     return (
       <p role="status">Your sign-in changed. Refreshing creator access…</p>
@@ -97,7 +144,7 @@ export function CreatorDashboard({
         creatorId={creatorId}
         onBack={(created) => {
           setCreating(false);
-          if (created) changeFilter("all");
+          if (created) changeFilter(defaultView);
         }}
       />
     );
@@ -108,96 +155,78 @@ export function CreatorDashboard({
           New scenario →
         </button>
       </StudioHeader>
-      <div
-        className="creator-filter"
-        role="group"
-        aria-label="Filter your scenarios"
-      >
-        {(["all", "unpublished", "published", "withdrawn"] as const).map(
-          (status) => (
-            <button
-              key={status}
-              aria-pressed={status === filter}
-              onClick={() => changeFilter(status)}
-            >
-              {
-                {
-                  all: "All scenarios",
-                  unpublished: "Private drafts",
-                  published: "Published",
-                  withdrawn: "Withdrawn",
-                }[status]
-              }
-            </button>
-          ),
-        )}
-      </div>
-      {pending && <p role="status">Loading scenarios…</p>}
+      <StudioFilters view={view} onChange={changeFilter} />
+      <p role="status" className={styles.feedback}>
+        {pending
+          ? "Loading scenarios…"
+          : !error &&
+            list.scenarios.length > 0 && (
+              <span className="sr-only">
+                {list.scenarios.length} scenarios loaded.
+              </span>
+            )}
+      </p>
       {error && (
         <div role="alert" className="creator-alert">
           <p>{error}</p>
-          <button
-            className="text-button"
-            onClick={() => void load(filter, list.nextCursor)}
-          >
+          <button className="text-button" onClick={() => retry.current()}>
             Retry loading
           </button>
         </div>
       )}
       {!pending && !error && !list.scenarios.length && (
-        <section className="surface-card creator-empty">
-          <h2>
-            {filter === "all"
-              ? "Your first scenario starts with one moment."
-              : "No scenarios in this view yet."}
-          </h2>
-          <p>
-            Save a video moment privately, add your reasoning, and review it
-            before learners see it.
-          </p>
+        <section className={styles.placeholder} role="status">
+          {filtered ? (
+            <>
+              <h2>
+                {view.query.trim()
+                  ? "No matching scenarios."
+                  : "No scenarios in this view yet."}
+              </h2>
+              <button
+                className="secondary-action"
+                onClick={() => changeFilter(defaultView)}
+              >
+                Clear filters
+              </button>
+            </>
+          ) : (
+            <>
+              <h2>Your first scenario starts with one moment.</h2>
+              <p>
+                Save a video moment privately, add your reasoning and review it
+                before players see it.
+              </p>
+              <button
+                className="secondary-action"
+                onClick={() => setCreating(true)}
+              >
+                Create your first scenario
+              </button>
+            </>
+          )}
         </section>
       )}
-      <div className="creator-list">
-        {list.scenarios.map((scenario) => (
-          <article className="surface-card creator-row" key={scenario.id}>
-            <div>
-              <CreatorStatus
-                publication={scenario.publication}
-                canReview={scenario.canReview}
-                reviewed={scenario.reviewed}
-              />
-              <h2>
-                <Link href={`/creator/scenarios/${scenario.id}`}>
-                  {scenario.title || "Untitled scenario"}
-                </Link>
-              </h2>
-              <p className="quiet-note">
-                Saved {new Date(scenario.updatedAt).toLocaleDateString()} ·
-                Draft {scenario.draftRevision}
-              </p>
-            </div>
-            <div className="creator-row-actions">
-              <Link
-                className="button button-secondary"
-                href={`/creator/scenarios/${scenario.id}`}
-              >
-                Edit draft
-              </Link>
-              <Link
-                className="text-button"
-                href={`/creator/scenarios/${scenario.id}/review`}
-              >
-                Review →
-              </Link>
-            </div>
-          </article>
-        ))}
-      </div>
-      {list.nextCursor && (
+      {list.scenarios.length > 0 && (
+        <StudioTable
+          items={list.scenarios}
+          selected={selected?.linkId}
+          onSelect={(linkId) =>
+            saveStudioReturn(key, {
+              view: list.view,
+              pages: list.pages,
+              linkId,
+              scrollY: window.scrollY,
+            })
+          }
+        />
+      )}
+      {list.nextCursor && !error && (
         <button
-          className="button button-secondary"
+          className={`secondary-action ${styles.more}`}
+          aria-busy={pending}
           disabled={pending}
-          onClick={() => void load(filter, list.nextCursor)}
+          onClick={() => void load(view, list.nextCursor)}
         >
           Load more scenarios
         </button>

@@ -22,8 +22,14 @@ import {
 } from "./store";
 import { libraryEntry, makeDraft, playable } from "./scenarios";
 
-export function creatorList(state: SampleState, filter: string | null = "all") {
+export function creatorList(
+  state: SampleState,
+  filter: string | null = "all",
+  title = "",
+) {
+  const query = title.trim().toLowerCase();
   const scenarios = Object.values(state.drafts)
+    .filter((s) => s.draft.content.title.toLowerCase().includes(query))
     .filter(
       (s) =>
         !filter ||
@@ -41,6 +47,7 @@ export function creatorList(state: SampleState, filter: string | null = "all") {
       reviewed: !!s.review,
       publication: s.publication,
       createdAt: s.draft.savedAt,
+      savedAt: s.draft.savedAt,
       updatedAt: s.updatedAt,
     }));
   return { scenarios, nextCursor: null };
@@ -268,7 +275,12 @@ export async function sampleRequest(
   if (method === "GET") {
     const state = readState();
     if (isCreator) {
-      if (!id) return creatorList(state, path.searchParams.get("status"));
+      if (!id)
+        return creatorList(
+          state,
+          path.searchParams.get("status"),
+          path.searchParams.get("query") ?? "",
+        );
       const s = state.drafts[id];
       if (!s) fail("SCENARIO_NOT_FOUND", "Scenario unavailable.", 404);
       return action === "review" ? reviewPreview(s) : s;
