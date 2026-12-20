@@ -524,12 +524,14 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     "auth-verification",
     "auth-recovery",
     "operator-reports",
+    "dated-history",
     "playlist-editor",
     "creator-catalogue",
   ]);
   assert.match(list["playlist-editor"], /creator.*\/creator\/playlists\/\[id\].*19.*20.*21/);
   assert.match(list["playlist-editor"], /publisher, returning, visitor.*History.*withdraw.*republish/i);
   assert.match(list["creator-catalogue"], /creator, empty, other.*\/creator.*Private drafts/);
+  assert.match(list["dated-history"], /player.*\/history.*Today.*Yesterday/);
   assert.match(list["operator-reports"], /player, creator, operator.*\/library.*Report a problem/);
   assert.match(list["operator-reports"], /withdrawn.*Republish.*History.*Debrief.*Restore/);
   assert.match(list.capacity, /player.*50 Active Sessions/);
@@ -569,14 +571,16 @@ test("Playlist guide opens only a permitted private draft and keeps account cred
   await assert.rejects(apply(), /Fixture preparation failed/);
 });
 
-test("Studio guide exposes Scenario search examples and account handles", async (t) => {
+test("Studio guide exposes Scenario and Playlist search examples and account handles", async (t) => {
   const scenarios = { query: "Harbor", later: { id: "lantern" } };
+  const playlists = { query: "Coast", later: { id: "beacon" } };
   const actors = { creator: { password: "secret" }, empty: {}, other: {} };
   const { action } = await startReview(t, () =>
-    JSON.stringify({ scenarios, actors, state: {} }), "/creator");
+    JSON.stringify({ scenarios, playlists, actors, state: {} }), "/creator");
   const guide = JSON.parse(await action("fixture", "apply", "creator-catalogue"));
   assert.equal(guide.start, "/creator");
   assert.deepEqual(guide.scenarios, scenarios);
+  assert.deepEqual(guide.playlists, playlists);
   assert.deepEqual(Object.keys(guide.accounts), ["creator", "empty", "other"]);
   assert.doesNotMatch(JSON.stringify(guide), /secret/);
 });
