@@ -71,6 +71,27 @@ export function parseStartSession(value: unknown): StartSessionRequest {
     return { requestId: parseUuid(input.requestId) };
   }
   const target = parseSessionTarget(raw.target);
+  if (
+    target.kind === "scenario" &&
+    Object.hasOwn(raw, "expectedContentVersion")
+  ) {
+    const input = object(value, [
+      "requestId",
+      "target",
+      "expectedContentVersion",
+    ]);
+    const version = input.expectedContentVersion;
+    if (typeof version !== "string" || !/^[\w.-]{1,80}$/.test(version))
+      throw new ApiError(
+        "INVALID_REQUEST",
+        "A valid scenario version is required.",
+      );
+    return {
+      requestId: parseUuid(input.requestId),
+      target,
+      expectedContentVersion: version,
+    };
+  }
   const input = object(
     value,
     target.kind === "playlist"

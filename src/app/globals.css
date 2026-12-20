@@ -3427,7 +3427,7 @@ select:focus-visible {
   grid-area: heading;
 }
 /* Start replaces the collection with full playback until the player leaves. */
-.app-shell:has(> .standalone-scenario) > main {
+.app-shell:has(> .standalone-scenario) main.product {
   display: none;
 }
 .standalone-scenario .scenario-screen .media-topline {

@@ -159,7 +159,10 @@ it("requires a fresh preview before starting a changed publication", async () =>
   const fetcher = vi
     .fn()
     .mockResolvedValue(
-      Response.json({ ...libraryEntry(), contentVersion: "new-version" }),
+      Response.json(
+        { error: { code: "SCENARIO_CHANGED", message: "Republished" } },
+        { status: 409 },
+      ),
     );
   vi.stubGlobal("fetch", fetcher);
   const user = userEvent.setup();
@@ -169,14 +172,15 @@ it("requires a fresh preview before starting a changed publication", async () =>
     await screen.findByRole("link", { name: "Refresh scenario preview" }),
   ).toHaveAttribute("href", `/library/${creatorId}`);
   expect(screen.getByText(libraryEntry().context)).toBeVisible();
-  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
-    `/api/library/scenarios/${creatorId}`,
-  ]);
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/sessions"]);
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({
+    expectedContentVersion: libraryEntry().contentVersion,
+    target: { kind: "scenario", scenarioId: creatorId },
+  });
 });
 it("leaves the recording unopened while inspecting an active-session conflict", async () => {
   const fetcher = vi
     .fn()
-    .mockResolvedValueOnce(Response.json(libraryEntry()))
     .mockResolvedValueOnce(
       Response.json(
         {
@@ -207,7 +211,7 @@ it("leaves the recording unopened while inspecting an active-session conflict", 
   expect(
     screen.getByRole("link", { name: /Resume current session/ }),
   ).toBeVisible();
-  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });
 it("reports the owned current item without submitting an answer", async () => {
   const fetcher = vi.fn().mockResolvedValue(Response.json(receipt()));

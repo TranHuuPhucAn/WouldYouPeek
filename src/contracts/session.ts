@@ -67,18 +67,21 @@ export type ReplacementConfirmation = {
 export type StartSessionRequest = (
   | ReplacementConfirmation
   | { replaceSessionId?: never; rememberReplacement?: never }
-) & (
-  | {
-      requestId: string;
-      target?: Exclude<SessionTarget, { kind: "playlist" }>;
-      expectedPublicationVersion?: never;
-    }
-  | {
-      requestId: string;
-      target: Extract<SessionTarget, { kind: "playlist" }>;
-      expectedPublicationVersion: string;
-    }
-);
+) &
+  (
+    | {
+        requestId: string;
+        target?: Exclude<SessionTarget, { kind: "playlist" }>;
+        expectedPublicationVersion?: never;
+        expectedContentVersion?: string;
+      }
+    | {
+        requestId: string;
+        target: Extract<SessionTarget, { kind: "playlist" }>;
+        expectedPublicationVersion: string;
+        expectedContentVersion?: never;
+      }
+  );
 export type AnswerSessionRequest = {
   optionId: string;
   requestId: string;
