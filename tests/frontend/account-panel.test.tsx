@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { AccountPanel } from "@/components/account/AccountPanel";
@@ -11,6 +11,20 @@ vi.mock("@/components/auth/AuthStateSync", () => ({
   invalidateAccountView: vi.fn(),
 }));
 vi.mock("@/lib/client/account-api", () => ({ enableCreatorAccess: vi.fn() }));
+it("keeps the verified sign-in email private with protected password change and separate sign-out", () => {
+  render(<AccountPanel viewer={viewer} />);
+  const details = within(
+    screen.getByRole("region", { name: "Sign-in details" }),
+  );
+  expect(details.getByText(viewer.email)).toBeVisible();
+  expect(details.getByText(/private/i)).toBeVisible();
+  expect(details.getByText(/Verified/)).toBeVisible();
+  expect(
+    details.getByRole("link", { name: "Change password" }),
+  ).toHaveAttribute("href", "/reset-password");
+  expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
+  expect(details.queryByRole("button", { name: "Sign out" })).toBeNull();
+});
 it("waits for enrollment confirmation and preserves learner access", async () => {
   let resolve!: (
     value: Awaited<ReturnType<typeof enableCreatorAccess>>,
@@ -24,19 +38,14 @@ it("waits for enrollment confirmation and preserves learner access", async () =>
     screen.getByRole("button", { name: "Enable creator access" }),
   );
   expect(
-    screen.queryByRole("link", { name: /Open creator/ }),
+    screen.queryByRole("link", { name: "Open Creator Studio" }),
   ).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Enabling…" })).toBeDisabled();
   resolve({ ...viewer, role: "creator", capabilities: ["learn", "create"] });
   expect(
-    await screen.findByRole("link", { name: /Open creator/ }),
-  ).toBeVisible();
-  expect(screen.getByText(/Creator and learner/)).toBeVisible();
-  expect(
-    screen.getByText(
-      /review every choice, and publish it to the learner library/,
-    ),
-  ).toBeVisible();
+    await screen.findByRole("link", { name: "Open Creator Studio" }),
+  ).toHaveAttribute("href", "/creator");
+  expect(screen.getByRole("status")).toHaveTextContent(/saved practice/);
 });
 it("offers retry without optimistic role change after failure", async () => {
   vi.mocked(enableCreatorAccess).mockRejectedValueOnce(new Error("Offline"));
@@ -47,7 +56,7 @@ it("offers retry without optimistic role change after failure", async () => {
   );
   expect(await screen.findByRole("alert")).toHaveTextContent("try again");
   expect(
-    screen.queryByRole("link", { name: /Open creator/ }),
+    screen.queryByRole("link", { name: "Open Creator Studio" }),
   ).not.toBeInTheDocument();
 });
 it("only exposes operator access from its separate verified membership flag", () => {
