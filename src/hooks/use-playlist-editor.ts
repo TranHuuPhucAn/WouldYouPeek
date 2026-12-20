@@ -98,7 +98,7 @@ export function usePlaylistEditor(
         conflict,
         retainCommand: !rejected,
         message: conflict
-          ? "Another change was saved. Compare with the latest draft before continuing; your local text is still here."
+          ? "Another change was saved. Compare with the latest draft before continuing. Your local edits are still here."
           : rejected
             ? error.details && "issues" in error.details
               ? (error.details.issues[0]?.message ?? error.message)
@@ -135,7 +135,7 @@ export function usePlaylistEditor(
           conflict: current.current.conflict,
           retainCommand: !!current.current.command,
           message:
-            "The latest draft couldn’t load. Your edits are still here; try again.",
+            "The latest draft couldn’t load. Your edits are still here. Try again.",
         });
     } finally {
       if (request.current === controller) request.current = null;
@@ -147,6 +147,7 @@ export function usePlaylistEditor(
     saveDraft,
     retrySave: () => state.command && execute(state.command),
     fetchLatest,
+    keepEdits: () => dispatch({ type: "KEEP_EDITS" }),
     acceptLatest: () => {
       if (!current.current.command) dispatch({ type: "ACCEPT_LATEST" });
     },

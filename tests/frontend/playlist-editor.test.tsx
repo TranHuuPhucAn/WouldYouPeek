@@ -25,8 +25,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.saveCreatorPlaylist).mockImplementation(async (_id, input) => {
     const next = playlistSnapshot();
-    next.revision = 2;
-    next.draft = { ...next.draft, revision: 2, content: input.content };
+    next.revision = input.expectedRevision + 1;
+    next.draft = {
+      ...next.draft,
+      revision: next.revision,
+      content: input.content,
+    };
     next.items = input.content.items.map((selection, position) => ({
       position,
       selection,
@@ -56,6 +60,223 @@ function editor(reviewed = false) {
   );
 }
 describe("playlist editor interaction", () => {
+  it("identifies the updated scenario before saving even when it is outside the loaded picker page", () => {
+    const initial = playlistSnapshot();
+    initial.items[0].currentVersion = "creator-2";
+    render(
+      <PlaylistEditor
+        initial={initial}
+        initialCandidates={{ scenarios: [candidate(1)], nextCursor: "more" }}
+        profile={{ displayName: "Coach", revision: 1 }}
+        viewerId="owner"
+      />,
+    );
+    const order = within(screen.getByRole("list", { name: "Playlist order" }));
+    fireEvent.click(order.getByRole("button", { name: "Update to latest" }));
+    expect(order.getByRole("heading", { name: /Decision 1/ })).toHaveFocus();
+    expect(order.getByText(/Selected version creator-2/)).toBeVisible();
+    expect(order.getByText(/previous title/i)).toBeVisible();
+  });
+
+  it("compares versions, positions and descriptions, then allows an explicit retry against the viewed revision", async () => {
+    const latest = playlistSnapshot();
+    latest.revision = 5;
+    latest.draft.revision = 3;
+    latest.draft.content.description = "Remote notes";
+    vi.mocked(api.getCreatorPlaylist).mockResolvedValueOnce(latest);
+    vi.mocked(api.saveCreatorPlaylist).mockRejectedValueOnce(
+      new ApiClientError("PLAYLIST_CONFLICT", "Changed", 409),
+    );
+    editor();
+    fireEvent.change(screen.getByLabelText("Description (optional)"), {
+      target: { value: "My notes" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Move Decision 2 up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update to latest" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByRole("alert")).toHaveFocus();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Compare latest saved draft" }),
+    );
+    const mine = within(
+      await screen.findByRole("region", { name: "My edits" }),
+    );
+    const theirs = within(
+      screen.getByRole("region", { name: "Latest saved draft" }),
+    );
+    expect(mine.getByText("My notes")).toBeVisible();
+    expect(theirs.getByText("Remote notes")).toBeVisible();
+    expect(mine.getAllByRole("listitem")[1]).toHaveTextContent(
+      /Decision 1.*creator-2/,
+    );
+    expect(theirs.getAllByRole("listitem")[0]).toHaveTextContent(
+      /Decision 1.*creator-1/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Keep my edits" }));
+    expect(screen.getByLabelText("Playlist title")).toHaveFocus();
+    expect(api.saveCreatorPlaylist).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Unsaved changes")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("All changes saved.");
+    expect(vi.mocked(api.saveCreatorPlaylist).mock.calls[1][1]).toMatchObject({
+      expectedRevision: 5,
+      content: {
+        description: "My notes",
+        items: [
+          { scenarioId: candidate(1).scenarioId, scenarioVersion: "creator-1" },
+          { scenarioId: candidate().scenarioId, scenarioVersion: "creator-2" },
+        ],
+      },
+    });
+  });
+
+  it("preserves order edits made during a save and a lost response until a separate save", async () => {
+    let reject!: (error: Error) => void;
+    vi.mocked(api.saveCreatorPlaylist).mockImplementationOnce(
+      () => new Promise((_, fail) => (reject = fail)),
+    );
+    editor();
+    fireEvent.click(screen.getByRole("button", { name: "Move Decision 2 up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(screen.getByText("Saving draft…")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Move Decision 1 up" }));
+    await act(async () => reject(new Error("Offline")));
+    fireEvent.click(screen.getByRole("button", { name: "Add Decision 3" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Retry the same save" }),
+    );
+    await screen.findByText("Unsaved changes");
+    const order = within(screen.getByRole("list", { name: "Playlist order" }));
+    expect(order.getAllByRole("heading").map((h) => h.textContent)).toEqual([
+      "Decision 1",
+      "Decision 2",
+      "Decision 3",
+    ]);
+    expect(screen.getByRole("button", { name: /Review saved/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("All changes saved.");
+    const requests = vi
+      .mocked(api.saveCreatorPlaylist)
+      .mock.calls.map((call) => call[1]);
+    expect(requests[0]).toEqual(requests[1]);
+    expect(requests[2].requestId).not.toBe(requests[0].requestId);
+    expect(requests[2].expectedRevision).toBe(2);
+    expect(requests[2].content.items.map((item) => item.scenarioId)).toEqual([
+      candidate().scenarioId,
+      candidate(1).scenarioId,
+      candidate(2).scenarioId,
+    ]);
+  });
+
+  it("keeps published versions distinct and blocks review until unavailable selections are resolved", () => {
+    const initial = playlistSnapshot();
+    initial.items[0].currentVersion = "creator-2";
+    const withdrawn = initial.items[1];
+    withdrawn.currentVersion = null;
+    withdrawn.issues = [
+      {
+        path: "items.1",
+        code: "SCENARIO_UNAVAILABLE",
+        message: "This scenario is withdrawn.",
+      },
+    ];
+    initial.readiness = { canReview: false, issues: withdrawn.issues };
+    render(
+      <PlaylistEditor
+        initial={initial}
+        initialCandidates={{
+          scenarios: [
+            {
+              ...candidate(),
+              scenarioVersion: "creator-2",
+              title: "Revised decision",
+            },
+          ],
+          nextCursor: null,
+        }}
+        profile={{ displayName: "Coach", revision: 1 }}
+        viewerId="owner"
+      />,
+    );
+    const order = within(screen.getByRole("list", { name: "Playlist order" }));
+    expect(screen.getByRole("button", { name: /Review saved/ })).toBeDisabled();
+    const [pinned, unavailable] = order
+      .getAllByRole("listitem")
+      .map((row) => within(row));
+    expect(unavailable.getByText(/This scenario is withdrawn/)).toBeVisible();
+    expect(
+      unavailable.getByRole("link", { name: /Open current/ }),
+    ).toHaveAttribute("href", "/creator/scenarios/" + candidate(1).scenarioId);
+    expect(
+      unavailable.getByRole("button", { name: "Remove Decision 2" }),
+    ).toBeEnabled();
+    expect(pinned.getByRole("heading")).toHaveTextContent("Decision 1");
+    fireEvent.click(pinned.getByText("Version identifiers"));
+    expect(pinned.getByText(candidate().scenarioId)).toBeVisible();
+    expect(pinned.getByText("creator-1")).toBeVisible();
+    expect(pinned.getByText("creator-2")).toBeVisible();
+    fireEvent.click(pinned.getByRole("button", { name: "Update to latest" }));
+    expect(pinned.getByRole("heading")).toHaveTextContent("Revised decision");
+    expect(
+      pinned.queryByRole("button", { name: "Update to latest" }),
+    ).toBeNull();
+  });
+
+  it("moves the dragged selection across multiple positions only when dropped", () => {
+    editor();
+    fireEvent.click(screen.getByRole("button", { name: "Add Decision 3" }));
+    const order = within(screen.getByRole("list", { name: "Playlist order" }));
+    const handle = order.getByTitle("Drag Decision 1 to reorder");
+    const last = order.getByRole("heading", { name: "Decision 3" });
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1 });
+    fireEvent.pointerMove(last, { pointerId: 1 });
+    expect(order.getAllByRole("heading")[2]).toBe(last);
+    fireEvent.pointerCancel(last, { pointerId: 1 });
+    expect(order.getAllByRole("heading")[2]).toBe(last);
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 2 });
+    fireEvent.pointerMove(last, { pointerId: 2 });
+    fireEvent.pointerUp(last, { pointerId: 2 });
+    expect(order.getAllByRole("heading").map((h) => h.textContent)).toEqual([
+      "Decision 2",
+      "Decision 3",
+      "Decision 1",
+    ]);
+    expect(order.getByRole("heading", { name: "Decision 1" })).toHaveFocus();
+    expect(screen.getByText("Decision 1 moved to position 3.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+  });
+
+  it("announces Undo and restores the original position and pin without losing later work", () => {
+    editor();
+    const order = within(screen.getByRole("list", { name: "Playlist order" }));
+    fireEvent.click(order.getByRole("button", { name: "Remove Decision 1" }));
+    expect(screen.getByText(/Decision 1 removed.*Undo/)).toHaveAttribute(
+      "role",
+      "status",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add Decision 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(order.getAllByRole("heading").map((h) => h.textContent)).toEqual([
+      "Decision 1",
+      "Decision 2",
+      "Decision 3",
+    ]);
+    expect(order.getByRole("heading", { name: "Decision 1" })).toHaveFocus();
+    expect(
+      order.getByRole("button", { name: "Update to latest" }),
+    ).toBeEnabled();
+    expect(
+      order.getByRole("button", { name: "Move Decision 1 up" }),
+    ).toBeDisabled();
+    expect(
+      order.getByRole("button", { name: "Move Decision 3 down" }),
+    ).toBeDisabled();
+    fireEvent.click(order.getByRole("button", { name: "Remove Decision 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Decision 1" }));
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
   it("explains a selection which became unavailable between search and save", async () => {
     const message =
       "Selection 3 is no longer available. Remove it and search again for a published version.";
