@@ -118,6 +118,8 @@ describe("immutable playlist sessions and uploaded playback", () => {
       }),
     ).toEqual(session);
     const replacement = validContent();
+    replacement.source.agent = "Jett";
+    replacement.source.map = "Haven";
     replacement.question =
       "A newer source and explanation must not replace this saved run";
     uploaded = await republishScenario(
@@ -227,6 +229,7 @@ describe("immutable playlist sessions and uploaded playback", () => {
           title: "Original practice sequence",
           description: "A mixed-player practice collection.",
           playlist: originalMetadata,
+          mapsAndAgents: ["Bind", "Clove"],
           replayAvailable: false,
         },
       ],

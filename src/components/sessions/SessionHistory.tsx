@@ -5,7 +5,15 @@ import {
   type PlaylistReplayAction,
 } from "@/components/library/PlaylistCard";
 import Link from "next/link";
-import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
 import { CollectionRow } from "@/components/library/CollectionRow";
 import browse from "@/components/library/LibraryView.module.css";
 
@@ -193,30 +201,99 @@ function RunCard({
   );
 }
 
+type Collection = "Scenario" | "Playlist" | "Demo";
+
 function HistoryRow({
   label,
   count,
   children,
+  expanded,
+  onExpand,
 }: {
-  label: "Scenario" | "Playlist" | "Demo";
+  label: Collection;
   count: number;
   children: ReactNode;
+  expanded: Collection | null;
+  onExpand: (value: Collection | null) => void;
 }) {
+  const action = useRef<HTMLButtonElement>(null);
+  const left = useRef(0);
+  const top = useRef<number | null>(null);
+  const open = expanded === label;
+  useLayoutEffect(() => {
+    if (top.current === null) return;
+    action.current?.focus({ preventScroll: true });
+    const destination = open ? 0 : top.current;
+    if (window.scrollY !== destination)
+      window.scrollTo({ top: destination, behavior: "instant" });
+    if (open)
+      action.current?.scrollIntoView?.({
+        block: "nearest",
+        behavior: "instant",
+      });
+    if (!open) top.current = null;
+  }, [open]);
+
   if (!count) return null;
   const name = label === "Demo" ? "Demo run" : label.toLowerCase();
   const summary = `${count} ${name}${count === 1 ? "" : "s"}`;
+  const title = label === "Demo" ? "Demo runs" : label + "s";
+  if (open)
+    return (
+      <section aria-label={title} className={browse.results}>
+        <div>
+          <button
+            type="button"
+            className="secondary-action"
+            ref={action}
+            onClick={() => onExpand(null)}
+          >
+            ← Back to History
+          </button>
+        </div>
+        <div className={styles.gridTitle}>
+          <h2>{title}</h2>
+          <span>{summary}</span>
+        </div>
+        <div
+          className={
+            label === "Scenario" ? browse.scenarioGrid : browse.playlistGrid
+          }
+        >
+          {children}
+        </div>
+      </section>
+    );
   return (
-    <CollectionRow
-      title={label === "Demo" ? "Demo runs" : label + "s"}
-      count={summary}
-      kind={label === "Scenario" ? "scenario" : "playlist"}
-      itemName={name}
-      status=""
-      error={false}
-      pending={false}
-    >
-      {children}
-    </CollectionRow>
+    <div hidden={expanded !== null}>
+      <CollectionRow
+        title={title}
+        scrollPosition={left}
+        action={
+          count > 1 && (
+            <button
+              type="button"
+              aria-label={`View all ${name}s`}
+              ref={action}
+              onClick={() => {
+                top.current = window.scrollY;
+                onExpand(label);
+              }}
+            >
+              View all <LinkArrow diagonal />
+            </button>
+          )
+        }
+        count={summary}
+        kind={label === "Scenario" ? "scenario" : "playlist"}
+        itemName={name}
+        status=""
+        error={false}
+        pending={false}
+      >
+        {children}
+      </CollectionRow>
+    </div>
   );
 }
 
@@ -228,6 +305,9 @@ export function SessionHistory({
 }: ScenarioHistory & { viewerId: string }) {
   const { actionFor } = usePlaylistReplay(viewerId);
   const id = useId();
+  const search = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<Collection | null>(null);
   const [tab, setTab] = useState(() =>
     runs.some((run) => run.status === "in_progress") ||
     scenarios.some((item) => !item.completed)
@@ -245,14 +325,34 @@ export function SessionHistory({
       </section>
     );
   const completed = tab === 1;
-  const items = scenarios.filter((item) => item.completed === completed);
+  const term = query.trim().toLowerCase();
+  const matches = (value: string) => value.toLowerCase().includes(term);
+  const items = scenarios.filter(
+    (item) =>
+      item.completed === completed &&
+      (matches(item.title) || matches(item.players)),
+  );
   const selectedRuns = runs.filter(
-    (run) => (run.status === "completed") === completed,
+    (run) =>
+      (run.status === "completed") === completed &&
+      (matches(run.title) ||
+        run.playlist?.players.some((player) => matches(player.displayName)) ||
+        run.mapsAndAgents?.some(matches)),
   );
   const playlists = selectedRuns.filter(
     (run) => run.target.kind === "playlist",
   );
   const demos = selectedRuns.filter((run) => run.target.kind === "demo");
+  const count = items.length + selectedRuns.length;
+  const row = { expanded, onExpand: setExpanded };
+  function selectStatus(next: number) {
+    setExpanded(null);
+    setTab(next);
+  }
+  function filter(value: string) {
+    setExpanded(null);
+    setQuery(value);
+  }
   return (
     <>
       <div className={browse.toolbar}>
@@ -270,7 +370,7 @@ export function SessionHistory({
               aria-selected={tab === index}
               aria-controls={`${id}-panel`}
               tabIndex={tab === index ? 0 : -1}
-              onClick={() => setTab(index)}
+              onClick={() => selectStatus(index)}
               onKeyDown={(event) => {
                 if (
                   !["ArrowLeft", "ArrowRight", "Home", "End"].includes(
@@ -286,28 +386,58 @@ export function SessionHistory({
                       ? 1
                       : 1 - index;
                 document.getElementById(`${id}-tab-${next}`)?.focus();
-                setTab(next);
+                selectStatus(next);
               }}
             >
               {label}
             </button>
           ))}
         </div>
+        <div className={browse.search} role="search">
+          <input
+            ref={search}
+            type="search"
+            aria-label="Search History"
+            placeholder="Title, player, map or agent"
+            value={query}
+            onChange={(event) => filter(event.target.value)}
+          />
+          {query && (
+            <button
+              type="button"
+              className="secondary-action"
+              onClick={() => {
+                filter("");
+                search.current?.focus();
+              }}
+            >
+              Clear search
+            </button>
+          )}
+        </div>
       </div>
       <div
-        key={tab}
         className={browse.groups}
         role="tabpanel"
         id={`${id}-panel`}
         aria-labelledby={`${id}-tab-${tab}`}
         tabIndex={0}
       >
-        {!items.length && !selectedRuns.length && (
-          <p role="status">
-            {completed ? "No completed practice yet." : "You’re all caught up."}
-          </p>
-        )}
-        <HistoryRow label="Scenario" count={items.length}>
+        <p role="status" className={count ? "sr-only" : undefined}>
+          {count
+            ? `${tabs[tab]} · ${count} ${count === 1 ? "result" : "results"}`
+            : term
+              ? `No matches in ${tabs[tab]}.`
+              : completed
+                ? "No completed practice yet."
+                : "You’re all caught up."}
+        </p>
+        <HistoryRow
+          {...row}
+          key={`scenario-${tab}-${term}`}
+          label="Scenario"
+          count={items.length}
+        >
           {items.map((item) => (
             <HistoryCard
               key={JSON.stringify([
@@ -323,7 +453,12 @@ export function SessionHistory({
             />
           ))}
         </HistoryRow>
-        <HistoryRow label="Playlist" count={playlists.length}>
+        <HistoryRow
+          {...row}
+          key={`playlist-${tab}-${term}`}
+          label="Playlist"
+          count={playlists.length}
+        >
           {playlists.map((run) => (
             <RunCard
               key={run.id}
@@ -338,7 +473,12 @@ export function SessionHistory({
             />
           ))}
         </HistoryRow>
-        <HistoryRow label="Demo" count={demos.length}>
+        <HistoryRow
+          {...row}
+          key={`demo-${tab}-${term}`}
+          label="Demo"
+          count={demos.length}
+        >
           {demos.map((run) => (
             <RunCard key={run.id} run={run} />
           ))}
