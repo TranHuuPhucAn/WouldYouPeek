@@ -107,6 +107,18 @@ async function startReview(t, prepare, allowedPages, options = {}) {
     workspace: join(process.cwd(), ".wyp-test-work", runId),
   };
   mkdirSync(join(target.workspace, ".next"), { recursive: true });
+  mkdirSync(join(target.workspace, ".next/server"), { recursive: true });
+  writeFileSync(
+    join(target.workspace, ".next/server/server-reference-manifest.json"),
+    JSON.stringify({
+      node: {
+        restore: { exportedName: "restoreWarnings" },
+        retry: { exportedName: "retryWarnings" },
+        register: { exportedName: "signUpAction" },
+      },
+      encryptionKey: "secret",
+    }),
+  );
   t.after(() => rmSync(target.workspace, { recursive: true, force: true }));
   const ticket = options.ticket ?? join(target.workspace, "ticket.md");
   if (!options.ticket) {
@@ -548,6 +560,8 @@ test("a crashed review expires and its browser and gateway can be reclaimed besi
   const workspace = join(process.cwd(), ".wyp-test-work", runId);
   const target = { runId, workspace, sourceRoot: process.cwd() };
   mkdirSync(join(workspace, ".next"), { recursive: true });
+  mkdirSync(join(workspace, ".next/server"), { recursive: true });
+  writeFileSync(join(workspace, ".next/server/server-reference-manifest.json"), '{"node":{}}');
   t.after(() => rmSync(workspace, { recursive: true, force: true }));
   writeFileSync(join(workspace, "ticket.md"), "**Pages for testing:** /");
   writeFileSync(
@@ -799,6 +813,11 @@ async function networkReview(t) {
   const playlists = policy.appOrigin + "/api/library/playlists?";
   let intercept, match;
   context.route = (url, handler) => {
+    if (typeof url === "function") {
+      match = (value) => url(new URL(value));
+      intercept = handler;
+      return;
+    }
     assert.ok([sessions, scenarios + "*", playlists + "*"].includes(url));
     match =
       url === sessions
@@ -812,12 +831,12 @@ async function networkReview(t) {
     for (const resume of paused) resume();
     intercept = undefined;
   };
-  async function send(kind, url = sessions, method = "POST") {
+  async function send(kind, url = sessions, method = "POST", headers = {}, status = 201) {
     const request = {
       url: () => url,
       method: () => method,
       resourceType: () => "fetch",
-      headers: () => ({ "content-type": "application/json", cookie: "secret" }),
+      headers: () => ({ "content-type": "application/json", cookie: "secret", ...headers }),
       postDataJSON: () => ({
         requestId: "secret",
         target: { kind, scenarioId: "secret" },
@@ -827,7 +846,7 @@ async function networkReview(t) {
     const forward = () => {
       paused.delete(forward);
       sent.push(kind);
-      context.emit("response", { request: () => request, status: () => 201 });
+      context.emit("response", { request: () => request, status: () => status });
       context.emit("requestfinished", request);
     };
     paused.add(forward);
@@ -972,6 +991,60 @@ test("one held start permits input and other operations, then releases exactly o
   assert.equal(result.history[1].outcome, "completed");
   assert.deepEqual(sent, ["playlist", "scenario", "scenario"]);
   await assert.rejects(action("fail", pending), /pending/);
+});
+
+test("Server Action holds isolate Restore warnings from retry and omit registration data", async (t) => {
+  const { read, send, sent, aborted } = await networkReview(t);
+  const submit = (path, id) =>
+    send(id, policy.appOrigin + path + "?token=secret", "POST", {
+      "next-action": id,
+      "content-type": "multipart/form-data; boundary=secret",
+    });
+  await read("hold", "restore-warnings");
+  await submit("/account", "retry");
+  await submit("/account", "restore");
+  await read("fail", (await read("requests")).pending);
+  await submit("/account", "restore");
+  await read("hold", "sign-up");
+  await submit("/sign-up", "register");
+  const result = await read("release", (await read("requests")).pending);
+  assert.doesNotMatch(JSON.stringify(result), /secret|register/);
+  assert.deepEqual(sent, ["retry", "restore", "register"]);
+  assert.deepEqual(aborted, ["restore"]);
+});
+
+test("draft holds distinguish creation, save and review and expose rejected releases", async (t) => {
+  const { read, send, sent, aborted } = await networkReview(t);
+  for (const kind of ["scenario", "playlist"]) {
+    const base = policy.appOrigin + "/api/creator/" + kind + "s";
+    const draft = base + "/76af0a04-4751-4d26-9233-183a252e124b";
+    await read("hold", "create-" + kind);
+    await send("review", draft + "/review");
+    await send("create", base);
+    await read("fail", (await read("requests")).pending);
+    await send("retry", base);
+    await read("hold", "save-" + kind);
+    await send("save", draft, "PUT", {}, 409);
+    const result = await read("release", (await read("requests")).pending);
+    assert.equal(result.history.at(-1).outcome, "server-rejected");
+    assert.equal(result.history.at(-1).status, 409);
+  }
+  assert.deepEqual(sent, ["review", "retry", "save", "review", "retry", "save"]);
+  assert.deepEqual(aborted, ["create", "create"]);
+});
+
+test("a Playlist start ignores Scenario starts and cancellation permits retry", async (t) => {
+  const { read, send, sent, aborted } = await networkReview(t);
+  await read("hold", "start-playlist");
+  await send("scenario");
+  await send("playlist");
+  const { pending } = await read("requests");
+  assert.ok(pending);
+  const result = await read("network-reset");
+  assert.equal(result.cancellation.id, pending);
+  await send("playlist");
+  assert.deepEqual(aborted, ["playlist"]);
+  assert.deepEqual(sent, ["scenario", "playlist"]);
 });
 
 test("failure, reset, expiry and interruption abort without submitting or trapping retries", async (t) => {

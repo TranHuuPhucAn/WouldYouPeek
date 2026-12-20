@@ -1,4 +1,5 @@
 import { networkProgram } from "./network.mjs";
+import { readActionIds, writes } from "./writes.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveBrowserActions } from "./control.mjs";
@@ -225,6 +226,7 @@ async function interact({
   let screenshot = 0;
   let held = [];
   let holdMayBeActive = false;
+  const actionIds = readActionIds(target.workspace);
   // Killing docker exec can lose the result while Firefox still receives the
   // inputs. Drain the bounded command before releasing its holds on shutdown.
   const dispatch = (steps) =>
@@ -319,13 +321,13 @@ async function interact({
     const changesTab = args[0].startsWith("tab-") && args[0] !== "tab-list";
     // The daemon can expire a hold between launcher commands.
     if (holdMayBeActive && changesTab) {
-      await runNetwork(networkProgram(["requests"], origin));
+      await runNetwork(networkProgram(["requests"], origin, false, actionIds));
       if (holdMayBeActive)
         throw Error(
           "Resolve the hold or use network-reset before changing tabs.",
         );
     }
-    const network = networkProgram(args, origin, holdMayBeActive);
+    const network = networkProgram(args, origin, holdMayBeActive, actionIds);
     if (network) {
       if (args[0] === "hold") holdMayBeActive = true;
       return runNetwork(network);
@@ -389,6 +391,9 @@ async function interact({
       );
       console.log(
         "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Cancels holds and closes all tabs. Release inputs first. Use goto with the reported start path. On failure reset or reapply.",
+      );
+      console.log(
+        "One-shot submission controls: hold start-playlist | hold " + writes.join(" | hold ") + ". Use hydrated forms. A failed hold aborts before dispatch. Check requests for HTTP server-rejected and inspect the page for form errors.",
       );
       console.log(
         "requests starts/lists 256 local requests | hold start-scenario | hold scenario-row | hold playlist-row (with search query) | click ref then requests for pending ID | release ID | fail ID | network-reset. One hold per context, 120 s from arming. Resolve before switching tabs. Reset, expiry and shutdown cancel. Stale IDs rejected.",
