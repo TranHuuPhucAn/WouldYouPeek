@@ -169,7 +169,11 @@ export function CreatorProfileForm({
   }
   if (invalid) return <p role="status">Your sign-in changed. Refreshing…</p>;
   return (
-    <section className={`product ${styles.credit}`}>
+    <section
+      id="playlist-credit"
+      tabIndex={-1}
+      className={`product ${styles.credit}`}
+    >
       <div className={styles.row}>
         <div>
           <h3>Public creator name</h3>

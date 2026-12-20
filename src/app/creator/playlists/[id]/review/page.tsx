@@ -42,7 +42,7 @@ export default async function CreatorPlaylistReviewPage({
     else throw error;
   }
   return (
-    <main className="page-shell">
+    <main className="product">
       <PlaylistReview
         key={`${viewer.id}-${id}`}
         initial={initial}

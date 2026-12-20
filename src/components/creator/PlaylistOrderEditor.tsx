@@ -127,7 +127,11 @@ export function PlaylistOrderEditor({
     }
   }, [items]);
   return (
-    <section className="playlist-order-editor">
+    <section
+      id="playlist-order"
+      tabIndex={-1}
+      className="playlist-order-editor"
+    >
       <h2>
         Playlist order <span className="quiet-note">{items.length}/20</span>
       </h2>
@@ -179,6 +183,8 @@ export function PlaylistOrderEditor({
             updated = latest && latest !== item.selection.scenarioVersion;
           return (
             <li
+              id={`playlist-item-${index}`}
+              tabIndex={-1}
               className="playlist-item"
               key={id}
               data-insert={
