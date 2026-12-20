@@ -1,3 +1,4 @@
+import { PreviewCollection } from "@/components/library/PreviewCollection";
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { SampleView } from "@/components/preview/SampleView";
 import Link from "next/link";
@@ -45,9 +46,11 @@ export default async function PlayerPage({
   const { playerId } = await params;
   if (isSamplePreview())
     return (
-      <main className="page-shell">
-        <SampleView view="player" id={playerId} />
-      </main>
+      <PreviewCollection>
+        <main className="page-shell">
+          <SampleView view="player" id={playerId} />
+        </main>
+      </PreviewCollection>
     );
   const query = await searchParams;
   const view = query?.view === "playlists" ? "playlists" : "scenarios";
@@ -67,34 +70,37 @@ export default async function PlayerPage({
       ? await listPublishedPlaylists({ playerId: player.id })
       : null;
   return (
-    <main className="page-shell">
-      <Link href="/library" className="text-button">
-        ← All players
-      </Link>
-      <div className="page-heading">
-        <span className="eyebrow">
-          {view === "playlists" ? "PLAYLISTS FEATURING" : "PLAYER SCENARIOS"}
-        </span>
-        <h1>{player.displayName}</h1>
-        <p>
-          Explore the recording, make your decision, then compare perspectives.
-        </p>
-      </div>
-      <LibrarySectionNav view={view} playerId={player.id} />
-      {initial && (
-        <ScenarioLibrary
-          key={player.id}
-          initial={initial}
-          playerId={player.id}
-        />
-      )}
-      {playlists && (
-        <PlaylistLibrary
-          key={player.id}
-          initial={playlists}
-          playerId={player.id}
-        />
-      )}
-    </main>
+    <PreviewCollection>
+      <main className="page-shell">
+        <Link href="/library" className="text-button">
+          ← All players
+        </Link>
+        <div className="page-heading">
+          <span className="eyebrow">
+            {view === "playlists" ? "PLAYLISTS FEATURING" : "PLAYER SCENARIOS"}
+          </span>
+          <h1>{player.displayName}</h1>
+          <p>
+            Explore the recording, make your decision, then compare
+            perspectives.
+          </p>
+        </div>
+        <LibrarySectionNav view={view} playerId={player.id} />
+        {initial && (
+          <ScenarioLibrary
+            key={player.id}
+            initial={initial}
+            playerId={player.id}
+          />
+        )}
+        {playlists && (
+          <PlaylistLibrary
+            key={player.id}
+            initial={playlists}
+            playerId={player.id}
+          />
+        )}
+      </main>
+    </PreviewCollection>
   );
 }

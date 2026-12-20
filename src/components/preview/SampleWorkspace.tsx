@@ -126,14 +126,19 @@ function SampleContent({
         );
       break;
     case "scenario":
-      if (Object.hasOwn(state.publications, id))
-        return (
-          <LibraryScenarioDetail
-            scenario={libraryEntry(id, state.publications[id])}
-            viewer={viewer}
-          />
-        );
-      break;
+      return (
+        <LibraryScenarioDetail
+          scenario={
+            Object.hasOwn(state.publications, id)
+              ? libraryEntry(id, state.publications[id])
+              : null
+          }
+          saved={sampleScenarioHistory(state).scenarios.find(
+            (item) => item.scenarioId === id,
+          )}
+          viewer={viewer}
+        />
+      );
     default: {
       const { entries, groups } = catalogue(state, query);
       if (view === "library")

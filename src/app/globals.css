@@ -3343,9 +3343,9 @@ select:focus-visible {
 .scenario-screen .media-topline {
   grid-area: heading;
 }
-/* Keep the reserved opening frame in-page. Fullscreen uses the native recording ratio. */
-.standalone-scenario .recorded-stage:not(:fullscreen) .scenario-screen {
-  --picture-ratio: var(--opening-picture-ratio, 1.77777778);
+/* Start replaces the collection with full playback until the player leaves. */
+.app-shell:has(> .standalone-scenario) > main {
+  display: none;
 }
 .standalone-scenario .scenario-screen .media-topline {
   display: none;
@@ -3361,37 +3361,6 @@ select:focus-visible {
   inset: 0;
   z-index: -1;
   background: #080b0e;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .standalone-scenario[data-opening] .scenario-preview .scenario-backdrop {
-    animation: scale-up-hor-center 600ms ease-out;
-  }
-  .standalone-scenario[data-opening] .scenario-preview > .button {
-    transform-origin: bottom center;
-    animation:
-      scenario-start-fade 300ms linear 600ms backwards,
-      shake-bottom 3s ease-in-out 900ms infinite;
-  }
-}
-@keyframes scale-up-hor-center {
-  from {
-    transform: scaleX(0.4);
-  }
-}
-/* Four oscillations in the first second, then two seconds upright. */
-@keyframes shake-bottom {
-  0%, 33.3333%, 100% { transform: rotate(0deg); }
-  2.0833%, 10.4167% { transform: rotate(5deg); }
-  6.25%, 14.5833% { transform: rotate(-5deg); }
-  18.75% { transform: rotate(3deg); }
-  22.9167% { transform: rotate(-3deg); }
-  27.0833% { transform: rotate(1deg); }
-  31.25% { transform: rotate(-1deg); }
-}
-@keyframes scenario-start-fade {
-  from {
-    opacity: 0;
-  }
 }
 .scenario-screen :is(.uploaded-viewport, .youtube-viewport, .scenario-preview) {
   grid-area: picture;
