@@ -1,62 +1,60 @@
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { sampleCreator } from "@/lib/sample-preview/account";
-import Link from "next/link";
 import { getPrivatePageMetadata } from "@/server/metadata";
-export const metadata = getPrivatePageMetadata("Your account");
 import { requirePageAccount } from "@/app/protected-page";
 import { getCreatorProfile } from "@/server/account/creator-profile/service";
+import { usesAutomaticReplacement } from "@/server/account/service";
+import { hasOperatorAccess } from "@/server/auth/guards";
+import { PageHero } from "@/components/PageHero";
 import { CreatorProfileForm } from "@/components/account/CreatorProfileForm";
 import { CapacityWarnings } from "@/components/account/CapacityWarnings";
-import { usesAutomaticReplacement } from "@/server/account/service";
 import { AccountPanel } from "@/components/account/AccountPanel";
-import { hasOperatorAccess } from "@/server/auth/guards";
+import styles from "@/components/account/Account.module.css";
+
+export const metadata = getPrivatePageMetadata("Account settings");
+
 export default async function AccountPage({
   searchParams,
 }: {
   searchParams: Promise<{ password?: string }>;
 }) {
-  if (isSamplePreview())
-    return (
-      <main className="page-shell">
-        <h1>Your account</h1>
-        <section className="surface-card">
-          <h2>{sampleCreator.email}</h2>
-          <p>Preview creator · Changes are saved in this browser.</p>
-          <Link href="/creator">Open creator space →</Link>
-        </section>
-      </main>
-    );
-  const viewer = await requirePageAccount("/account");
-  const query = await searchParams;
-  const profile = viewer.role === "creator" ? await getCreatorProfile() : null;
-  const operatorAccess = await hasOperatorAccess().catch(() => null);
+  const sample = isSamplePreview();
+  const viewer = sample ? sampleCreator : await requirePageAccount("/account");
+  const [query, profile, operatorAccess, automatic] = await Promise.all([
+    searchParams,
+    !sample && viewer.role === "creator"
+      ? getCreatorProfile().catch(() => null)
+      : null,
+    sample ? false : hasOperatorAccess().catch(() => null),
+    sample ? null : usesAutomaticReplacement(viewer.id).catch(() => null),
+  ]);
   return (
-    <main className="page-shell">
-      <div className="page-heading">
-        <span className="eyebrow">THE PERSON BEHIND THE CALL</span>
-        <h1>Your account.</h1>
-        {query.password === "updated" && (
-          <p role="status">Your password has been updated.</p>
-        )}
-      </div>
+    <main className={`product ${styles.page}`}>
+      <PageHero
+        title="Account settings"
+        description={
+          sample
+            ? "Your preview workspace is saved in this browser."
+            : "Manage your sign-in, creator profile and practice preferences."
+        }
+      />
       <AccountPanel
         key={viewer.id}
         viewer={viewer}
+        sample={sample}
+        passwordUpdated={!sample && query.password === "updated"}
         operatorAccess={operatorAccess === true}
         operatorAccessUnavailable={operatorAccess === null}
-      />
-      <CapacityWarnings
-        key={viewer.id + "-warnings"}
-        viewerId={viewer.id}
-        automatic={await usesAutomaticReplacement(viewer.id)}
-      />
-      {profile && (
-        <CreatorProfileForm
-          key={viewer.id}
-          initial={profile}
-          viewerId={viewer.id}
-        />
-      )}
+        profile={
+          profile && (
+            <CreatorProfileForm initial={profile} viewerId={viewer.id} />
+          )
+        }
+      >
+        {!sample && (
+          <CapacityWarnings viewerId={viewer.id} automatic={automatic} />
+        )}
+      </AccountPanel>
     </main>
   );
 }

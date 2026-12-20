@@ -28,44 +28,51 @@ export function HomePageView({
   viewer: HomeViewer;
 }) {
   return (
-    <PreviewCollection><main className={`product ${styles.home}`}>
-      <HeroHeader className={styles.intro}>
-        <h1>
-          Pro level situation. <br />
-          Make your decision<span>.</span>
-        </h1>
-        <p>
-          Step into a pro Valorant player’s POV. Make your call before the
-          action unfolds, then see what they did and understand the reasoning
-          behind each choice.
-        </p>
-        <div className={styles.actions}>
-          <Link href="/tutorial" prefetch={false} className="primary-action">
-            <svg width="16" height="18" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M6 4 20 12 6 20z"
-                fill="currentColor"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinejoin="round"
-              />
-            </svg>
-            Start with the tutorial
-          </Link>
-          <Link href="/library" prefetch={false}>
-            Visit the library
-            <LinkArrow />
-          </Link>
-        </div>
-      </HeroHeader>
-      <TutorialShowcase />
-      <HomeResume resume={data.resume} />
-      <HomeHero featured={data.featured} />
-      <HomePlayerSection section={data.players} />
-      <HomePlaylistSection section={data.playlists} />
-      <HomeMomentSection section={data.moments} />
-      <HomeCreatorInvitation viewer={viewer} />
-    </main></PreviewCollection>
+    <PreviewCollection>
+      <main className={`product ${styles.home}`}>
+        <HeroHeader className={styles.intro}>
+          <h1>
+            Pro level situation. <br />
+            Make your decision<span>.</span>
+          </h1>
+          <p>
+            Step into a pro Valorant player’s POV. Make your call before the
+            action unfolds, then see what they did and understand the reasoning
+            behind each choice.
+          </p>
+          <div className={styles.actions}>
+            <Link href="/tutorial" prefetch={false} className="primary-action">
+              <svg
+                width="16"
+                height="18"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  d="M6 4 20 12 6 20z"
+                  fill="currentColor"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              Start with the tutorial
+            </Link>
+            <Link href="/library" prefetch={false}>
+              Visit the library
+              <LinkArrow />
+            </Link>
+          </div>
+        </HeroHeader>
+        <TutorialShowcase />
+        <HomeResume resume={data.resume} />
+        <HomeHero featured={data.featured} />
+        <HomePlayerSection section={data.players} />
+        <HomePlaylistSection section={data.playlists} />
+        <HomeMomentSection section={data.moments} />
+        <HomeCreatorInvitation viewer={viewer} />
+      </main>
+    </PreviewCollection>
   );
 }
 

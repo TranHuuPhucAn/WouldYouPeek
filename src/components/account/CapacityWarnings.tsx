@@ -1,34 +1,86 @@
 "use client";
-import { useActionState } from "react";
-import { restoreWarnings } from "@/app/account/restore-warnings";
+import { useActionState, useEffect, useState } from "react";
+import { restoreWarnings, retryWarnings } from "@/app/account/restore-warnings";
+import styles from "./Account.module.css";
 
 export function CapacityWarnings({
   automatic,
   viewerId,
 }: {
-  automatic: boolean;
+  automatic: boolean | null;
   viewerId: string;
 }) {
-  const [message, restore, pending] = useActionState(
-    restoreWarnings.bind(null, viewerId),
-    "",
-  );
+  const [replacement, setReplacement] = useState(automatic);
+  useEffect(() => setReplacement(automatic), [automatic]);
+  const [message, submit, pending] = useActionState(async () => {
+    try {
+      if (replacement === null) {
+        setReplacement(await retryWarnings(viewerId));
+        return null;
+      }
+      const error = await restoreWarnings(viewerId);
+      if (error) return { error };
+      setReplacement(false);
+      return { success: "Session limit warnings restored." };
+    } catch {
+      return replacement === null
+        ? null
+        : { error: "We couldn’t confirm the change. Please try again." };
+    }
+  }, null);
+
   return (
-    <section className="surface-card">
-      <h2>Capacity warnings</h2>
-      <p>
-        {automatic
-          ? "Starting a run at the 50-run limit automatically deletes your oldest unfinished run and its saved choices."
-          : "At the 50-run limit, you’ll be asked before your oldest unfinished run is deleted."}
-      </p>
-      {automatic && (
-        <form action={restore}>
-          <button className="button button-secondary" disabled={pending}>
-            Restore capacity warnings
+    <section className={styles.panel} aria-labelledby="practice-preferences">
+      <h2 id="practice-preferences">Practice preferences</h2>
+      <div className={styles.row}>
+        <h3>Session limit warnings</h3>
+        {replacement !== null && (
+          <span className={replacement ? styles.attention : styles.success}>
+            {replacement ? "Off" : "On"}
+          </span>
+        )}
+      </div>
+      {replacement === null ? (
+        <form className={styles.row} action={submit}>
+          <p role="alert" className={styles.error}>
+            We couldn’t load your session limit warnings.
+          </p>
+          <button
+            className="secondary-action"
+            disabled={pending}
+            aria-busy={pending}
+          >
+            Retry
           </button>
         </form>
+      ) : (
+        <div className={styles.row}>
+          <p>
+            {replacement
+              ? "At 50 unfinished sessions, starting a new session automatically deletes your oldest unfinished session and its saved choices."
+              : "At 50 unfinished sessions, we’ll ask before deleting your oldest unfinished session and its saved choices to make room for a new one."}
+          </p>
+          {replacement && (
+            <form action={submit}>
+              <button
+                className="secondary-action"
+                disabled={pending}
+                aria-busy={pending}
+              >
+                Restore warnings
+              </button>
+            </form>
+          )}
+        </div>
       )}
-      {message && <p role="status">{message}</p>}
+      {message?.error && (
+        <p role="alert" className={styles.error}>
+          {message.error}
+        </p>
+      )}
+      <div role="status" className={styles.success}>
+        {message?.success}
+      </div>
     </section>
   );
 }

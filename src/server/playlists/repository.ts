@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import "server-only";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { databaseError } from "@/server/http";
@@ -6,6 +7,7 @@ export async function listPublishedPlaylists(
   playerId: string | null,
   cursor: string | null,
   untouched?: boolean,
+  progress?: Progress,
   limit = 20,
 ) {
   const client = await createServerSupabaseClient();
@@ -13,6 +15,7 @@ export async function listPublishedPlaylists(
     p_query: query,
     ...(playerId ? { p_player_id: playerId } : {}),
     ...(cursor ? { p_cursor: cursor } : {}),
+    ...(progress ? { p_progress: progress } : {}),
     ...(untouched ? { p_untouched: true } : {}),
     p_limit: limit,
   });

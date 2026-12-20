@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import type { ReplayConfirmation, ReplayResult } from "@/contracts/library";
 import { usesSampleData, requestSampleData } from "./sample-request";
 import { isOneOf } from "@/lib/validation";
@@ -54,6 +55,16 @@ export function parseLibraryEntry(
     publishedAt,
   };
 }
+function parseListedScenario(
+  value: unknown,
+): LibraryListResponse["scenarios"][number] {
+  if (!isRecord(value)) invalidResponse();
+  const { progress, ...preview } = value;
+  if (progress === undefined) return parseLibraryEntry(preview);
+  if (progress !== "completed" && progress !== "in-progress") invalidResponse();
+  return { ...parseLibraryEntry(preview), progress };
+}
+
 export function parseLibraryPage(value: unknown): LibraryListResponse {
   if (
     !isRecord(value) ||
@@ -70,21 +81,31 @@ export function parseLibraryPage(value: unknown): LibraryListResponse {
     )
   )
     invalidResponse();
-  const scenarios = value.scenarios.map((item) => parseLibraryEntry(item));
+  const scenarios = value.scenarios.map(parseListedScenario);
   if (new Set(scenarios.map((item) => item.id)).size !== scenarios.length)
     invalidResponse();
   return { scenarios, nextCursor: value.nextCursor };
 }
 export async function listLibraryScenarios(
   {
+    progress,
     untouched,
     cursor = null,
     playerId,
-  }: { untouched?: boolean; cursor?: string | null; playerId?: string } = {},
+    query: playerQuery,
+  }: {
+    progress?: Progress;
+    query?: string;
+    untouched?: boolean;
+    cursor?: string | null;
+    playerId?: string;
+  } = {},
   signal?: AbortSignal,
 ) {
   if (playerId !== undefined && !isUuid(playerId)) invalidResponse();
   const query = new URLSearchParams();
+  if (progress) query.set("progress", progress);
+  if (playerQuery) query.set("query", playerQuery);
   if (untouched) query.set("untouched", "1");
   if (cursor) query.set("cursor", cursor);
   if (playerId) query.set("playerId", playerId);
@@ -115,7 +136,7 @@ export function parsePlayerGroup(value: unknown): PlayerGroup {
   )
     invalidResponse();
   const player = parsePlayerSummary(value.player);
-  const scenarios = value.scenarios.map((item) => parseLibraryEntry(item));
+  const scenarios = value.scenarios.map(parseListedScenario);
   if (
     scenarios.some((item) => item.player.id !== player.id) ||
     new Set(scenarios.map((item) => item.id)).size !== scenarios.length
@@ -157,9 +178,11 @@ export async function listLibraryPlayers(
   {
     query = "",
     rows,
+    progress,
     untouched,
     cursor = null,
   }: {
+    progress?: Progress;
     rows?: boolean;
     untouched?: boolean;
     query?: string;
@@ -168,6 +191,7 @@ export async function listLibraryPlayers(
   signal?: AbortSignal,
 ) {
   const params = new URLSearchParams();
+  if (progress) params.set("progress", progress);
   if (rows) params.set("rows", "1");
   if (untouched) params.set("untouched", "1");
   if (query) params.set("query", query);

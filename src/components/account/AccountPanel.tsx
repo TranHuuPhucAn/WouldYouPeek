@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { AccountUser } from "@/contracts/auth";
@@ -10,16 +16,48 @@ import {
   invalidateAccountView,
   notifySignOut,
 } from "@/components/auth/AuthStateSync";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
+import styles from "./Account.module.css";
+
+function RetrySection({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  return (
+    <div className={styles.row}>
+      <p className={styles.error} role="alert">
+        {children}
+      </p>
+      <button
+        className="secondary-action"
+        disabled={pending}
+        aria-busy={pending}
+        onClick={() => startTransition(() => router.refresh())}
+      >
+        Retry
+      </button>
+    </div>
+  );
+}
+
 export function AccountPanel({
   viewer,
+  profile,
+  children,
+  sample = false,
+  passwordUpdated = false,
   operatorAccess = false,
   operatorAccessUnavailable = false,
 }: {
   viewer: AccountUser;
+  profile?: ReactNode;
+  children?: ReactNode;
+  sample?: boolean;
+  passwordUpdated?: boolean;
   operatorAccess?: boolean;
   operatorAccessUnavailable?: boolean;
 }) {
-  const [account, setAccount] = useState(viewer);
+  const [enabled, setEnabled] = useState(false);
+  const creator = viewer.role === "creator" || enabled;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef<AbortController | null>(null);
@@ -38,7 +76,7 @@ export function AccountPanel({
         return;
       }
       if (!controller.signal.aborted && next.id === viewer.id) {
-        setAccount(next);
+        setEnabled(true);
         router.refresh();
       }
     } catch (error) {
@@ -59,81 +97,118 @@ export function AccountPanel({
     }
   }
   return (
-    <div className="account-grid">
-      <section className="surface-card">
-        <span className="eyebrow">YOUR ACCOUNT</span>
-        <h2>{account.email}</h2>
-        <p>
-          Verified email ·{" "}
-          {account.role === "creator" ? "Creator and learner" : "Learner"}
-        </p>
-        <p>Your saved sessions are available whenever you sign in.</p>
-        <div className="card-actions">
-          <Link className="text-button" href="/reset-password">
-            Change password
-          </Link>
-          <form
-            action={async () => {
-              invalidateAccountView(null);
-              try {
-                await signOutAction();
-              } finally {
-                notifySignOut(viewer.id);
-              }
-            }}
-          >
-            <button className="button button-secondary">Sign out</button>
-          </form>
+    <div className={styles.stack}>
+      <section className={styles.panel} aria-labelledby="sign-in-details">
+        <h2 id="sign-in-details">Sign-in details</h2>
+        <div className={styles.row}>
+          <div>
+            <div className={styles.email}>
+              <strong>{viewer.email}</strong>
+              {viewer.emailVerified && !sample && (
+                <span className={styles.success}>
+                  <span aria-hidden="true">✓ </span>Verified
+                </span>
+              )}
+            </div>
+            <p>
+              {sample
+                ? "Preview creator · Changes are saved in this browser."
+                : "Your email stays private."}
+            </p>
+          </div>
+          {!sample && (
+            <Link className="secondary-action" href="/reset-password">
+              Change password
+            </Link>
+          )}
         </div>
+        {passwordUpdated && (
+          <p className={styles.success} role="status">
+            Your password has been updated.
+          </p>
+        )}
       </section>
-      <section className="surface-card">
-        <span className="eyebrow">CREATOR ACCESS</span>
-        <h2>
-          {account.role === "creator"
-            ? "You’re ready to create."
-            : "Bring your perspective."}
-        </h2>
-        <p>
-          Enable creator access for your account. You keep all learner features
-          and saved sessions.
-        </p>
-        <p className="quiet-note">
-          Turn a video moment into a scenario, review every choice, and publish
-          it to the learner library.
-        </p>
-        {account.role === "creator" ? (
-          <Link href="/creator" className="button button-primary">
-            Open creator space →
-          </Link>
+      <section className={styles.panel} aria-labelledby="creator-access">
+        <div className={styles.row}>
+          <h2 id="creator-access">
+            {creator ? "Creator profile" : "Creator access"}
+          </h2>
+          {creator && (
+            <Link href="/creator" className={styles.studio}>
+              Open Creator Studio <LinkArrow diagonal />
+            </Link>
+          )}
+        </div>
+        {creator ? (
+          <>
+            {enabled && (
+              <p role="status" className={styles.success}>
+                Creator access enabled. Your saved practice is still in History.
+              </p>
+            )}
+            {!sample &&
+              viewer.role === "creator" &&
+              (profile ?? (
+                <RetrySection>
+                  We couldn’t load your public creator name.
+                </RetrySection>
+              ))}
+          </>
         ) : (
-          <button
-            className="button button-primary"
-            onClick={enable}
-            disabled={pending}
-          >
-            {pending ? "Enabling…" : "Enable creator access"}
-          </button>
+          <div className={styles.row}>
+            <p>
+              Build and publish scenarios and playlists on this account. You’ll
+              keep your saved practice in History.
+            </p>
+            <button
+              className="primary-action"
+              onClick={enable}
+              disabled={pending}
+              aria-busy={pending}
+            >
+              {pending ? "Enabling…" : "Enable creator access"}
+            </button>
+          </div>
         )}
         {error && (
-          <p role="alert" className="field-error">
+          <p role="alert" className={styles.error}>
             {error}
           </p>
         )}
       </section>
-      {operatorAccess && viewer.emailVerified && account.emailVerified && (
-        <section className="surface-card">
-          <span className="eyebrow">OPERATOR</span>
-          <h2>Review scenario reports.</h2>
-          <p>Review reported moments and manage their public visibility.</p>
-          <Link href="/operator/reports" className="button button-secondary">
-            Review scenario reports →
-          </Link>
-        </section>
-      )}
-      {operatorAccessUnavailable && (
-        <p role="status">
-          Operator access couldn’t be checked. Refresh to try again.
-        </p>
+      {(operatorAccess || operatorAccessUnavailable) &&
+        viewer.emailVerified && (
+          <section className={styles.panel} aria-labelledby="operator-access">
+            <h2 id="operator-access">Operator access</h2>
+            {operatorAccessUnavailable ? (
+              <RetrySection>We couldn’t check operator access.</RetrySection>
+            ) : (
+              <div className={styles.row}>
+                <p>
+                  Review reported moments and manage their public visibility.
+                </p>
+                <Link href="/operator/reports" className="secondary-action">
+                  Review scenario reports <LinkArrow diagonal />
+                </Link>
+              </div>
+            )}
+          </section>
+        )}
+      {children}
+      {!sample && (
+        <form
+          className={styles.signOut}
+          action={async () => {
+            invalidateAccountView(null);
+            try {
+              await signOutAction();
+            } finally {
+              notifySignOut(viewer.id);
+            }
+          }}
+        >
+          <button className="secondary-action">Sign out</button>
+        </form>
       )}
     </div>
   );

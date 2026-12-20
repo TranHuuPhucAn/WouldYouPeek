@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import type { Progress } from "@/contracts/progress";
 import Link from "next/link";
 import type { LibraryListResponse } from "@/contracts/library";
 import { listLibraryScenarios } from "@/lib/client/library-api";
@@ -7,6 +8,8 @@ import { ScenarioCard } from "./ScenarioCard";
 export function useScenarioPage(
   initial: LibraryListResponse,
   playerId?: string,
+  progress?: Progress,
+  query?: string,
 ) {
   const [list, setList] = useState(initial),
     [pending, setPending] = useState(false),
@@ -28,7 +31,12 @@ export function useScenarioPage(
     setError(false);
     try {
       const next = await listLibraryScenarios(
-        { cursor: list.nextCursor, playerId },
+        {
+          cursor: list.nextCursor,
+          playerId,
+          progress,
+          query: progress ? query : undefined,
+        },
         controller.signal,
       );
       if (!controller.signal.aborted && valid.current) {

@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import "server-only";
 import { isScenarioId } from "@/lib/scenario-id";
 import type { ReplayCardItem, ReplayItem } from "@/contracts/library";
@@ -7,12 +8,20 @@ import { parseLibraryFilters, parseLibraryScenarioId } from "./validation";
 import { toLibraryList, toLibraryPreview } from "./projections";
 import * as repository from "./repository";
 export async function getLibrary(
-  filters: { untouched?: boolean; playerId?: unknown; cursor?: unknown } = {},
+  filters: {
+    untouched?: boolean;
+    progress?: Progress;
+    query?: string;
+    playerId?: unknown;
+    cursor?: unknown;
+  } = {},
 ) {
   return toLibraryList(
     await repository.listPublishedScenarios({
       ...parseLibraryFilters(filters),
       untouched: filters.untouched,
+      progress: filters.progress,
+      query: filters.query,
     }),
   );
 }

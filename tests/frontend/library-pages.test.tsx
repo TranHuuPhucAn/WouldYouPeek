@@ -441,6 +441,7 @@ describe("public Library and compatibility pages", () => {
         screen.queryByRole("region", { name: "Saved session" }),
       ).toBeNull();
       expect(screen.getByRole("searchbox")).toHaveValue("TenZ");
+      expect(screen.queryByRole("navigation", { name: "Progress" })).toBeNull();
     },
   );
   it("includes only the signed-in learner's saved session and keeps public results when that read fails", async () => {
@@ -542,4 +543,92 @@ describe("selected scenario authentication return", () => {
       expect(screen.getByText(returnTo)).toBeVisible();
     },
   );
+});
+
+it("keeps the player search while filtering across Library tabs and clearing an empty selection", async () => {
+  vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+  const result = render(await page("side lane"));
+  const controls = within(screen.getByRole("navigation", { name: "Progress" }));
+  expect(controls.getByRole("link", { name: "All" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(controls.getByRole("link", { name: "Unplayed" })).toHaveAttribute(
+    "href",
+    "/library?query=side%20lane&progress=unplayed",
+  );
+  expect(controls.getByRole("link", { name: "In progress" })).toHaveAttribute(
+    "href",
+    "/library?query=side%20lane&progress=in-progress",
+  );
+  expect(controls.getByRole("link", { name: "Completed" })).toHaveAttribute(
+    "href",
+    "/library?query=side%20lane&progress=completed",
+  );
+  const params = Promise.resolve({ query: "side lane", progress: "completed" });
+  vi.mocked(getPlayers).mockResolvedValue({ players: [], nextCursor: null });
+  result.rerender(await LibraryPage({ searchParams: params }));
+  expect(screen.getByRole("link", { name: "Playlists" })).toHaveAttribute(
+    "href",
+    "/library/playlists?query=side%20lane&progress=completed",
+  );
+  expect(screen.getByRole("link", { name: "Clear filter" })).toHaveAttribute(
+    "href",
+    "/library?query=side%20lane",
+  );
+  vi.mocked(listPublishedPlaylists).mockResolvedValue({
+    playlists: [],
+    nextCursor: null,
+  });
+  result.rerender(await LibraryPlaylistsPage({ searchParams: params }));
+  expect(screen.getByRole("link", { name: "Completed" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(screen.getByRole("link", { name: "Clear search" })).toHaveAttribute(
+    "href",
+    "/library/playlists?progress=completed",
+  );
+  expect(screen.getByRole("link", { name: "Clear filter" })).toHaveAttribute(
+    "href",
+    "/library/playlists?query=side%20lane",
+  );
+  expect(
+    new FormData(screen.getByRole("search") as HTMLFormElement).get("progress"),
+  ).toBe("completed");
+});
+
+it("identifies saved decisions and unfinished playlists without marking unplayed cards", async () => {
+  vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+  const entry = libraryEntry();
+  vi.mocked(getPlayers).mockResolvedValue({
+    players: [
+      {
+        player: entry.player,
+        scenarioCount: 2,
+        scenarios: [
+          { ...entry, progress: "completed" },
+          { ...entry, id: "fresh", title: "Unplayed decision" },
+        ],
+      },
+    ],
+    nextCursor: null,
+  });
+  const result = render(await page());
+  expect(
+    screen.getByRole("link", { name: entry.title }),
+  ).toHaveAccessibleDescription("Completed");
+  expect(
+    screen.getByRole("link", { name: "Unplayed decision" }),
+  ).not.toHaveAccessibleDescription();
+  vi.mocked(listPublishedPlaylists).mockResolvedValue({
+    playlists: [{ ...playlistPreview(), progress: "in-progress" }],
+    nextCursor: null,
+  });
+  result.rerender(
+    await LibraryPlaylistsPage({ searchParams: Promise.resolve({}) }),
+  );
+  expect(
+    screen.getByRole("link", { name: playlistPreview().title }),
+  ).toHaveAccessibleDescription("In progress");
 });
