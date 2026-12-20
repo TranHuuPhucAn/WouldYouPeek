@@ -442,6 +442,7 @@ export async function runVerificationPipeline(target, {
   assertDisposableTarget(env, owned.workspace);
   const options = { cwd: owned.workspace, env, signal };
   const appEnv = applicationEnvironment(env);
+  if (review) appEnv.NEXT_PUBLIC_REVIEW_CREATION = "1";
   await run(process.execPath, ["--test", "tests/scripts/*.test.mjs"], options);
   console.log("[verify] Checking preservation of milestone-three accounts and sessions.");
   await run(process.execPath, ["tests/migrations/milestone-4-preservation.test.mjs"], options);

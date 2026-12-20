@@ -1,3 +1,4 @@
+import { leave, storage } from "./recovery.mjs";
 import { networkProgram } from "./network.mjs";
 import { confirmationLink } from "./email.mjs";
 import { readActionIds, writes } from "./writes.mjs";
@@ -478,6 +479,8 @@ async function interact({
       }
     }
     const origin = env.SUPABASE_TEST_APP_URL;
+    if (args[0] === "leave") return leave(cli, args, origin);
+    if (args[0] === "storage") return storage(cli, args);
     const changesTab = args[0].startsWith("tab-") && args[0] !== "tab-list";
     // The daemon can expire a hold between launcher commands.
     if (holdMayBeActive && changesTab) {
@@ -569,6 +572,8 @@ async function interact({
         [...commands, "sign-in", "fixture", "auth-fill", "mail-open", "done"].join(", "),
       );
       console.log(
+        "storage hold | deny in New scenario simulates one delayed or denied browser save for this creator in this tab. Edit once. storage status | release | reset. A later edit supersedes a pending save. Reset, 120 s expiry, leaving, fixture changes and teardown cancel without writing.",
+        "leave dismiss | leave accept immediately reloads this saved Scenario or Playlist editor (8 s timeout). Handles only this reload's native leave prompt. Check prompt (absent, dismissed, accepted or failed) and navigation, then snapshot.",
         "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Cancels holds and closes all tabs. Release inputs first. Use goto with the reported start path. On failure reset or reapply.",
       );
       console.log(

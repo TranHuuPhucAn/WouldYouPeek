@@ -45,6 +45,7 @@ import {
   type ScenarioCreationState,
 } from "./creation-storage";
 
+import { useCreationReview } from "./review-creation";
 import { fieldLabel, sectionFor } from "./scenario-sections";
 
 function creationError({ path, message, code }: ValidationIssue) {
@@ -71,6 +72,7 @@ export function NewScenario({
 }) {
   const router = useRouter();
   const key = creationKey(creatorId);
+  const reviewSave = useCreationReview(key);
   const [initial] = useState(() => recoverCreation(key) ?? emptyCreation());
   const started = useRef(!!initial.requestId);
   const [requestId] = useState(() =>
@@ -123,30 +125,40 @@ export function NewScenario({
     if (createdScenarioId) return;
     if (!started.current && !savedUrl) return;
     started.current = true;
-    try {
-      const work: ScenarioCreationState = {
-        requestId,
-        section,
-        furthest: steps[furthest],
-        draft,
-        url: savedUrl,
-        details,
-        score,
-        credit,
-      };
-      localStorage.setItem(key, JSON.stringify(work));
-      setSaveFailed(false);
-      setSaveStatus("Saving…");
-      // Write immediately so even a quick reload is safe. Announce once typing settles.
-      const timer = setTimeout(
-        () => setSaveStatus("Saved in this browser"),
-        450,
-      );
-      return () => clearTimeout(timer);
-    } catch {
-      setSaveFailed(true);
+    let timer: number | undefined;
+    setSaveFailed(false);
+    setSaveStatus("Saving…");
+    function save(allowed: boolean) {
+      if (!allowed) return setSaveFailed(true);
+      try {
+        const work: ScenarioCreationState = {
+          requestId,
+          section,
+          furthest: steps[furthest],
+          draft,
+          url: savedUrl,
+          details,
+          score,
+          credit,
+        };
+        localStorage.setItem(key, JSON.stringify(work));
+        // Write immediately so even a quick reload is safe. Announce once typing settles.
+        timer = window.setTimeout(
+          () => setSaveStatus("Saved in this browser"),
+          450,
+        );
+      } catch {
+        setSaveFailed(true);
+      }
     }
+    const intercept = reviewSave.current;
+    const cancel = intercept ? intercept(save) : save(true);
+    return () => {
+      cancel?.();
+      clearTimeout(timer);
+    };
   }, [
+    reviewSave,
     key,
     requestId,
     createdScenarioId,

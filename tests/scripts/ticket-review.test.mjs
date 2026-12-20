@@ -1025,6 +1025,47 @@ test("diagnostics retain only event categories and outcomes across navigation", 
   assert.equal(emitter.listenerCount("load"), 0);
 });
 
+test("leave handles one native editor reload and reports a missing prompt separately", async (t) => {
+  const { page, action } = await startReview(t);
+  const { EventEmitter } = await import("node:events");
+  const events = new EventEmitter();
+  page.on = events.on.bind(events);
+  page.off = events.off.bind(events);
+  page.url = () => policy.appOrigin + "/creator/playlists/123";
+  const decisions = [];
+  page.reload = async () => {
+    events.emit("dialog", {
+      type: () => "beforeunload",
+      dismiss: async () => decisions.push("dismiss"),
+      accept: async () => decisions.push("accept"),
+    });
+    if (decisions.at(-1) === "dismiss") throw Error("aborted");
+  };
+  assert.match(await action("leave", "dismiss"), /dismissed/);
+  await action("snapshot");
+  assert.match(await action("leave", "accept"), /accepted/);
+  page.reload = async () => {};
+  assert.match(await action("leave", "dismiss"), /absent/);
+  page.reload = async () => { throw Error("timeout"); };
+  assert.match(await action("leave", "accept"), /failed/);
+  events.emit("dialog", { type: () => "beforeunload", accept: async () => decisions.push("extra") });
+  assert.deepEqual(decisions, ["dismiss", "accept"]);
+});
+
+test("review storage commands are limited to New scenario on the selected page", async (t) => {
+  const { action, page } = await startReview(t);
+  const { runInNewContext } = await import("node:vm");
+  let creator = false;
+  page.evaluate = async (fn, action) => runInNewContext("("+fn+")(action)", {
+    window: creator ? { reviewCreation: () => "pending" } : {},
+    action,
+  });
+  await assert.rejects(action("storage", "hold"), /New scenario/);
+  creator = true;
+  assert.match(await action("storage", "status"), /pending/);
+  await assert.rejects(action("storage", "deny", "arbitrary-key"), /Use storage/);
+});
+
 async function networkReview(t) {
   const review = await startReview(t, () => "");
   const { EventEmitter } = await import("node:events");

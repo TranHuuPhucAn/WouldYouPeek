@@ -33,6 +33,44 @@ function startScenario(creatorId = "first") {
   return screen.getByLabelText("YouTube URL");
 }
 
+it("review can pause one browser save, deny another and reopen later edits", () => {
+  vi.stubEnv("NEXT_PUBLIC_REVIEW_CREATION", "1");
+  vi.useFakeTimers();
+  try {
+    const input = startScenario();
+    const command = (action: string) => {
+      act(() => {
+        window.reviewCreation?.(action);
+      });
+    };
+    const edit = (value: string) => fireEvent.change(input, { target: { value } });
+    command("hold");
+    edit("first edit");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByText("Saving…")).toBeVisible();
+    expect(localStorage.length).toBe(0);
+    command("release");
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.getByText("Saved in this browser")).toBeVisible();
+    for (const stop of ["reset", "expiry"]) {
+      command("hold");
+      edit(stop);
+      if (stop === "reset") command("reset");
+      else act(() => vi.advanceTimersByTime(120000));
+      expect(screen.getByText(/couldn’t save your latest/)).toBeVisible();
+      expect(localStorage.getItem(localStorage.key(0)!)).toContain("first edit");
+    }
+    command("deny");
+    edit("second edit");
+    expect(screen.getByText(/couldn’t save your latest/)).toBeVisible();
+    edit("third edit");
+    cleanup();
+    expect(startScenario()).toHaveValue("third edit");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 function useVideo() {
   fireEvent.click(screen.getByRole("button", { name: "Use this video" }));
 }
