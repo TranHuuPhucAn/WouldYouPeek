@@ -1,5 +1,8 @@
 import { analysisCredit } from "@/lib/analysis-credit";
 import type { ReactNode, Ref } from "react";
+import { useId } from "react";
+import { ProgressBadge } from "./ProgressBadge";
+import type { CardProgress } from "@/contracts/progress";
 import Link from "next/link";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 
@@ -28,13 +31,15 @@ export function analysisLabel(
 export function PortraitScenarioCard({
   scenario: item,
 }: {
-  scenario: LibraryScenarioPreview;
+  scenario: LibraryScenarioPreview & CardProgress;
 }) {
+  const progressId = useId();
   return (
     <article className={portrait.card}>
       <Link
         href={`/library/${item.id}`}
         aria-label={item.title}
+        aria-describedby={item.progress ? progressId : undefined}
         prefetch={false}
       >
         <span className={portrait.topic}>{item.topic}</span>
@@ -45,6 +50,7 @@ export function PortraitScenarioCard({
             .join(" · ")}
         </p>
         <p className={portrait.context}>{item.context}</p>
+        <ProgressBadge id={progressId} progress={item.progress} />
         <div className={portrait.footer}>
           <span>{analysisCredit(item)}</span>
           <strong>Open scenario →</strong>

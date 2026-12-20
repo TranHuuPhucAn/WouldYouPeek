@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import "server-only";
 import { parsePlayerQuery, parsePlayerId } from "@/server/players/validation";
 import { parsePlaylistCursor } from "./cursors";
@@ -7,6 +8,7 @@ export function parsePlaylistFilters(
   playerId?: unknown,
   cursor?: unknown,
   untouched = false,
+  progress?: Progress,
 ) {
   const q = parsePlayerQuery(query);
   const player =
@@ -24,6 +26,7 @@ export function parsePlaylistFilters(
         playerId: player,
       },
       untouched,
+      progress,
     ),
   };
 }

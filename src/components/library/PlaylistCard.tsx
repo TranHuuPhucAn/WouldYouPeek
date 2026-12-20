@@ -1,3 +1,6 @@
+import { useId } from "react";
+import { ProgressBadge } from "./ProgressBadge";
+import type { CardProgress } from "@/contracts/progress";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { PlaylistPreview } from "@/contracts/playlist";
@@ -18,11 +21,12 @@ export function PlaylistCard({
   prefetch,
   libraryAction: replay,
 }: {
-  playlist: PlaylistPreview;
+  playlist: PlaylistPreview & CardProgress;
   headingLevel?: 2 | 3;
   prefetch?: boolean;
   libraryAction?: PlaylistReplayAction;
 }) {
+  const progressId = useId();
   const Heading = headingLevel === 3 ? "h3" : "h2";
   const href = `/library/playlists/${playlist.id}`;
   const count = `${playlist.itemCount} ${playlist.itemCount === 1 ? "decision" : "decisions"}`;
@@ -79,13 +83,18 @@ export function PlaylistCard({
         <span>{count}</span>
       </div>
       <Heading className={landscape.title}>
-        <Link href={href} prefetch={prefetch}>
+        <Link
+          aria-describedby={playlist.progress ? progressId : undefined}
+          href={href}
+          prefetch={prefetch}
+        >
           {playlist.title}
         </Link>
       </Heading>
       {playlist.description && (
         <p className={landscape.description}>{playlist.description}</p>
       )}
+      <ProgressBadge id={progressId} progress={playlist.progress} />
       <ul className={landscape.players} aria-label="Included players">
         {playlist.players.slice(0, 3).map((player) => (
           <li key={player.id}>

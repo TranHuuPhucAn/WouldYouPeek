@@ -1,3 +1,4 @@
+import { isProgress, libraryHref } from "@/contracts/progress";
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { SampleView } from "@/components/preview/SampleView";
 import { getPublicPageMetadata } from "@/server/metadata";
@@ -12,28 +13,41 @@ import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 export default async function LibraryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ query?: string | string[] }>;
+  searchParams: Promise<{
+    query?: string | string[];
+    progress?: string | string[];
+  }>;
 }) {
   const params = await searchParams;
   const query = typeof params.query === "string" ? params.query.trim() : "";
-  const retryHref = query
-    ? `/library?query=${encodeURIComponent(query)}`
-    : "/library";
   const sample = isSamplePreview();
   const viewer = sample ? null : await getCurrentAccount();
+  const progress = viewer?.emailVerified
+    ? isProgress(params.progress)
+      ? params.progress
+      : "all"
+    : undefined;
+  const retryHref = libraryHref("/library", query, progress);
+  const catalogueKey = JSON.stringify([viewer?.id, query, progress]);
   const [players, saved] = await Promise.allSettled([
     sample
       ? { players: [], nextCursor: null }
-      : getPlayers({ query, rows: true }),
+      : getPlayers({ query, rows: true, progress }),
     viewer?.emailVerified ? getActiveSessionSummary() : null,
   ]);
   return (
-    <LibraryView view="scenarios" query={query} saved={saved}>
+    <LibraryView
+      view="scenarios"
+      query={query}
+      progress={progress}
+      saved={saved}
+    >
       {sample ? (
         <SampleView view="library" query={query} />
       ) : players.status === "fulfilled" ? (
         <ExploreLibrary
-          key={query}
+          key={catalogueKey}
+          progress={progress}
           query={query}
           initialPlayers={players.value}
         />

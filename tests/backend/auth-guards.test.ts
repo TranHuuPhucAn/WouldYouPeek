@@ -34,7 +34,11 @@ beforeEach(() => {
     error: null,
   });
   mock.single.mockReset().mockResolvedValue({
-    data: { role: "learner", created_at: "2026-01-01" },
+    data: {
+      role: "learner",
+      created_at: "2026-01-01",
+      email_verified_at: "2026-01-01",
+    },
     error: null,
   });
 });
@@ -93,7 +97,11 @@ describe("validated account guards", () => {
   });
   it("keeps learner access with creator role", async () => {
     mock.single.mockResolvedValue({
-      data: { role: "creator", created_at: "2026-01-01" },
+      data: {
+        role: "creator",
+        created_at: "2026-01-01",
+        email_verified_at: "2026-01-01",
+      },
       error: null,
     });
     expect(await requireCreator()).toMatchObject({
@@ -133,7 +141,11 @@ describe("validated account guards", () => {
 describe("operator access is independently checked", () => {
   it("does not trust account role or editable metadata", async () => {
     mock.single.mockResolvedValue({
-      data: { role: "creator", created_at: "2026-01-01" },
+      data: {
+        role: "creator",
+        created_at: "2026-01-01",
+        email_verified_at: "2026-01-01",
+      },
       error: null,
     });
     await expect(hasOperatorAccess()).resolves.toBe(false);

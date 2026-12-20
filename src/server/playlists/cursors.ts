@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import "server-only";
 import { catalogueCursorBody } from "@/server/library/cursors";
 import { ApiError } from "@/server/http";
@@ -9,6 +10,7 @@ export function parsePlaylistCursor(
   kind: PlaylistCursorKind,
   filter: Record<string, unknown>,
   untouched = false,
+  progress?: Progress,
 ): string | null {
   if (value === null || value === undefined) return null;
   try {
@@ -18,7 +20,7 @@ export function parsePlaylistCursor(
       !/^[A-Za-z0-9_-]+$/.test(value)
     )
       throw new Error();
-    const body = catalogueCursorBody(value, untouched);
+    const body = catalogueCursorBody(value, untouched, progress);
     const bytes = Buffer.from(body, "base64url");
     if (bytes.toString("base64url") !== body) throw new Error();
     const c = JSON.parse(

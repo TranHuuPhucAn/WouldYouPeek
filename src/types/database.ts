@@ -286,13 +286,13 @@ isOneToOne: false
 { Args: { "p_cursor"?: string,"p_limit"?: number }; Returns: Json
                            },
 "list_library_players":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string,"p_rows"?: boolean,"p_untouched"?: boolean }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_progress"?: string,"p_query"?: string,"p_rows"?: boolean,"p_untouched"?: boolean }; Returns: Json
                            },
 "list_library_playlists":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_query"?: string,"p_untouched"?: boolean }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_progress"?: string,"p_query"?: string,"p_untouched"?: boolean }; Returns: Json
                            },
 "list_library_previews":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_untouched"?: boolean }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_progress"?: string,"p_query"?: string,"p_untouched"?: boolean }; Returns: Json
                            },
 "list_operator_reports":
 { Args: { "p_cursor"?: string,"p_limit"?: number,"p_status"?: string }; Returns: Json
