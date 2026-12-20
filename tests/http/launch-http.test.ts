@@ -183,6 +183,95 @@ describe("public launch HTTP surface", () => {
     }
   }, 60_000);
 
+  it("keeps the recording beside match fields on desktop, stacks on phones and recovers confirmed frames", async () => {
+    const origin = appOrigin();
+    const creator = await createVerifiedCreator();
+    const browser = await launchChrome();
+    try {
+      const { jar } = await loginBrowser(creator);
+      const page = await browser.newPage({
+        baseURL: origin,
+        viewport: { width: 1440, height: 900 },
+        reducedMotion: "reduce",
+      });
+      await restrictToApp(page.context(), origin);
+      await page
+        .context()
+        .addCookies(
+          [...jar].map(([name, value]) => ({ name, value, url: origin })),
+        );
+      await page.addInitScript({ path: "scripts/ticket-review/youtube.js" });
+      await page.route("**/api/creator/youtube?*", (route) =>
+        route.fulfill({ json: {} }),
+      );
+      await page.goto("/creator");
+      const main = page.getByRole("main");
+      const click = (name: string | RegExp) =>
+        main.getByRole("button", { name }).click();
+      await click(/New scenario/);
+      const link = main.getByLabel("YouTube URL");
+      await link.fill("https://youtu.be/abcdefghijk");
+      await click("Use this video");
+      const title = main.getByLabel("Video title");
+      const frame = main.getByTitle("YouTube source recording");
+      await title.fill("Archive match");
+      const video = (await frame.boundingBox())!;
+      const field = (await title.boundingBox())!;
+      expect(video.x + video.width).toBeLessThanOrEqual(field.x);
+      await main.getByLabel("Your team").fill("8");
+      await main.getByLabel("Opponents").fill("3");
+      await main.getByText("Round 12").waitFor();
+      await page.setViewportSize({ width: 320, height: 740 });
+      const phoneVideo = (await frame.boundingBox())!;
+      expect(phoneVideo.y + phoneVideo.height).toBeLessThanOrEqual(
+        (await title.boundingBox())!.y,
+      );
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(320);
+      await click(/Next.*Mark and review/);
+      await main.getByLabel("Seek recording").press("ArrowRight");
+      await main.getByLabel("Seek recording").press("Home");
+      await click("Forward 0.1s");
+      await click("Set Setup start");
+      await click("Confirm mark");
+      await click("Forward 1s");
+      await click("Forward 1s");
+      await click("Set Decision Point");
+      await click("Confirm mark");
+      await click("Forward 1s");
+      await click("Set Continuation end");
+      await click("Confirm mark");
+      await main.getByText("Setup · 0:00.1 – 0:02.1").waitFor();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(320);
+      await click(/Next.*Basic information/);
+      await click(/^Source/);
+      await main.getByText("Saved in this browser").waitFor();
+      await page.reload();
+      await click("Continue editing");
+      await main.getByText("Round 12").waitFor();
+      expect(await title.inputValue()).toBe("Archive match");
+      await link.fill("https://youtu.be/Z-y_9qK17Ws");
+      await click("Use this video");
+      await page.getByRole("dialog").waitFor();
+      await page.keyboard.press("Escape");
+      expect(await link.inputValue()).toBe("https://youtu.be/abcdefghijk");
+      await click(/^Timing/);
+      await main.getByText("Continuation · 0:02.1 – 0:03.1").waitFor();
+      await click("Play full Setup");
+      await main.getByText("Setup complete.").waitFor();
+      await click("Play full Continuation");
+      await main.getByText("Continuation complete.").waitFor();
+      await click("Return to marking");
+      await main.getByText("Decision Point · 0:02.1").waitFor();
+    } finally {
+      await browser.close();
+      await cleanupTestUsers([creator]);
+    }
+  }, 60_000);
+
   it("enforces YouTube-only UI and API admission before transport, then restores local uploads", async () => {
     const creator = await createVerifiedCreator();
     const browser = await loginBrowser(creator);

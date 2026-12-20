@@ -536,6 +536,47 @@ it("identifies invalid proposals and changes only the confirmed outer boundary",
   expect(screen.getByText("Continuation · 0:12.125 – 0:20")).toBeVisible();
 });
 
+it("waits for the duration even on a stationary frame and rejects a mark beyond the recording", async () => {
+  vi.useFakeTimers();
+  const { target, change } = await startMarking();
+  let duration = 0;
+  target.getDuration = () => duration;
+  change(2, 12.123);
+  const mark = screen.getByRole("button", { name: "Set Setup start" });
+  expect(mark).toBeDisabled();
+  duration = 12;
+  act(() => vi.advanceTimersByTime(250));
+  expect(mark).toBeEnabled();
+  click("Set Setup start");
+  expect(screen.getByRole("alert")).toHaveTextContent(/within the recording/);
+  expect(screen.queryByText("Confirm mark")).toBeNull();
+});
+
+it("pauses autoplaying seeks and settles precise steps at both recording bounds", async () => {
+  const { target, change } = await startMarking();
+  const mark = screen.getByRole("button", { name: "Set Setup start" });
+  for (const [start, action, expected] of [
+    [10.125, "Forward 0.1s", 10.225],
+    [499.25, "Forward 1s", 500],
+    [500, "Back 0.1s", 499.9],
+    [0.025, "Back 1s", 0],
+  ] as const) {
+    change(2, start);
+    click(action);
+    expect(target.seekTo).toHaveBeenLastCalledWith(expected, true);
+    expect(
+      screen.getByText(/Waiting for the recording to pause/),
+    ).toBeVisible();
+    expect(mark).toBeDisabled();
+    vi.mocked(target.pauseVideo).mockClear();
+    change(1, expected);
+    expect(target.pauseVideo).toHaveBeenCalled();
+    expect(mark).toBeDisabled();
+    change(2, expected);
+    expect(mark).toBeEnabled();
+  }
+});
+
 it("keeps a stalled short seek blocked until the player acknowledges the pause", async () => {
   vi.useFakeTimers();
   const { recording, change } = await startMarking();
@@ -870,18 +911,15 @@ it("keeps descriptions for the same recording and confirms clearing them for ano
   const { players } = await openDecision();
   fill("Setup description", "First recording");
   fill("Decision Point description", "First pause");
-  const confirm = vi
-    .spyOn(window, "confirm")
-    .mockReturnValueOnce(false)
-    .mockReturnValueOnce(true);
   function returnToSource() {
     click(/Back.*Basic information/);
     click(/Back.*Mark and review/);
     click(/Back.*Source and round/);
   }
-  async function replace(url: string) {
+  async function replace(url: string, marked = false) {
     fill("YouTube URL", url);
     await act(async () => useVideo());
+    if (marked) await act(async () => click("Replace recording"));
     const player = players.at(-1)!;
     let time = 1;
     Object.assign(player.target, {
@@ -900,17 +938,35 @@ it("keeps descriptions for the same recording and confirms clearing them for ano
     };
   }
   returnToSource();
-  await replace("https://www.youtube.com/watch?v=abcdefghijk");
-  expect(confirm).not.toHaveBeenCalled();
+  const original = "https://www.youtube.com/watch?v=abcdefghijk";
+  await replace(original);
+  expect(screen.queryByRole("dialog")).toBeNull();
   click(/Next.*Basic information/);
   await act(async () => click(/Next.*Setup and Decision Point/));
   expect(screen.getByLabelText("Decision Point description")).toHaveValue(
     "First pause",
   );
   returnToSource();
-  const seek = await replace("https://youtu.be/Z-y_9qK17Ws");
-  expect(screen.getByLabelText("YouTube URL")).toBeVisible();
-  click(/Next.*Mark and review/);
+  fill("Video title", "Original");
+  fill("Agent", "Sage");
+  const replacement = "https://youtu.be/Z-y_9qK17Ws";
+  fill("YouTube URL", replacement);
+  await act(async () => useVideo());
+  expect(screen.getByRole("dialog")).toHaveTextContent(/timing.*descriptions/i);
+  expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.getByLabelText("YouTube URL")).toHaveValue(original);
+  expect(screen.getByLabelText("Video title")).toHaveValue("Original");
+  click(/^Timing/);
+  expect(screen.getByText("Setup · 0:10.125 – 0:15")).toBeVisible();
+  await act(async () => click(/^Decision/));
+  expect(screen.getByLabelText("Decision Point description")).toHaveValue(
+    "First pause",
+  );
+  click(/^Source/);
+  const seek = await replace(replacement, true);
+  expect(screen.getByText("Setup start · Unset")).toBeVisible();
+  expect(screen.getByRole("button", { name: /^Details/ })).toBeDisabled();
   for (const [label, seconds] of [
     ["Setup start", 1],
     ["Decision Point", 6],
@@ -924,7 +980,12 @@ it("keeps descriptions for the same recording and confirms clearing them for ano
   await act(async () => click(/Next.*Setup and Decision Point/));
   expect(screen.getByLabelText("Setup description")).toHaveValue("");
   expect(screen.getByLabelText("Decision Point description")).toHaveValue("");
-  confirm.mockRestore();
+  click(/^Details/);
+  expect(screen.getByLabelText("Player-visible context")).toHaveValue(
+    "Your team is rotating.",
+  );
+  click(/^Source/);
+  expect(screen.getByLabelText("Agent")).toHaveValue("Sage");
 });
 
 async function openResult(timed = false) {
@@ -1112,6 +1173,25 @@ async function reopenScenario() {
   click(/Back to Creator Studio/);
   await act(async () => click(/New scenario|Continue editing/));
 }
+
+it("rechecks a recovered source before revealing match fields or allowing step jumps", async () => {
+  const { players } = await confirmClips();
+  click(/Next.*Basic information/);
+  click(/Source.*completed/);
+  fill("Your team", "7");
+  fill("Opponents", "3");
+  await reopenScenario();
+  expect(screen.queryByLabelText("Agent")).toBeNull();
+  expect(screen.getByRole("button", { name: /^Timing/ })).toBeDisabled();
+  const { target, events } = players[1];
+  act(() => events.onError({ target, data: 100 }));
+  expect(screen.queryByLabelText("Agent")).toBeNull();
+  expect(screen.getByRole("button", { name: /^Details/ })).toBeDisabled();
+  await act(async () => click("Retry source player"));
+  await play(players[2]);
+  expect(screen.getByText("Round 11")).toBeVisible();
+  expect(screen.getByRole("button", { name: /^Timing/ })).toBeEnabled();
+});
 
 it("reopens Mark and review with confirmed clips instead of a pending replacement", async () => {
   const { change, players, target } = await confirmClips();

@@ -243,3 +243,116 @@
 .recovery [role="alert"] {
   color: #ff9393;
 }
+.link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.link > :global(.creator-field) {
+  flex: 1 1 28rem;
+  margin-bottom: 0;
+}
+.link > button {
+  align-self: end;
+}
+.source,
+.timing :global(.scenario-source-preview) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.source :global(.scenario-source-preview),
+.timing :global(.scenario-source-preview) {
+  margin: 0;
+}
+.source :global(.scenario-source-preview) > div,
+.timing :global(.scenario-source-preview) > :is(div, section) {
+  min-width: 0;
+  max-width: none;
+}
+.source :global(.scenario-source-preview) [role="status"],
+.timing :global(.scenario-source-preview) [role="status"]:first-child {
+  color: var(--mint);
+  margin-bottom: 12px;
+}
+.source :global(.youtube-viewport),
+.timing :global(.youtube-viewport) {
+  overflow: hidden;
+  border-radius: 12px;
+}
+.timing :global(.creation-navigation) {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+.timing :global(.timing-step-controls) button {
+  min-height: 44px;
+  flex: 1 1 5rem;
+  padding: 8px;
+  border-radius: var(--button-radius);
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.timing :global(.timing-step-controls) button:enabled:hover {
+  border-color: var(--coral);
+}
+.timing :global(.timing-mark-controls) > div {
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+  flex: 1 1 100%;
+}
+.timing :global(.timing-mark-controls) strong {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.timing :global(.volume-control),
+.timing :global(.video-controls),
+.timing :global(.media-topline) {
+  flex-wrap: wrap;
+}
+.timing :global(.authoring-controls) {
+  margin-top: 0;
+}
+.timing :global(.authoring-controls) :global(.button-secondary) {
+  border-radius: var(--button-radius);
+  font-size: 0.9375rem;
+  font-weight: 550;
+}
+.timing :global(.authoring-controls) :global(.button-secondary):not(:hover) {
+  background: var(--panel-raised);
+}
+.timing :global(.timing-step-controls) button:disabled {
+  color: var(--muted);
+}
+.timing input[type="range"] {
+  min-height: 32px;
+}
+@container (min-width: 58rem) {
+  .source,
+  .timing :global(.scenario-source-preview) {
+    grid-template-columns: minmax(0, 1.2fr) minmax(24rem, 1fr);
+    gap: 32px;
+  }
+  .source > :first-child,
+  .timing :global(.scenario-source-preview) > :first-child,
+  .timing :global(.scenario-source-preview) > section {
+    position: sticky;
+    top: calc(var(--visible-header) + 16px);
+  }
+  .timing :global(.timing-mark-controls) > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+@container (max-width: 40rem) {
+  .source :global(.creator-field-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .timing :global(.creation-navigation) > button {
+    width: 100%;
+    text-align: center;
+  }
+}
