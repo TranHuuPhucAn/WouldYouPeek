@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { OWNER_FILE } from "./local-target.mjs";
 
 const defaultDirectory = join(homedir(), ".would-you-peek", "ci");
 
@@ -88,7 +89,10 @@ export function printCapacityStatus() {
       // Runs started by older checkouts have no request timestamp.
       const start = created ?? statSync(workspace, { throwIfNoEntry: false })?.birthtimeMs;
       const elapsed = start ? Math.max(0, Math.floor((Date.now() - start) / 1000)) + "s" : "-";
-      const state = position ? "waiting" : existsSync(join(workspace, ".wyp-kept")) ? "retained" : "active";
+      // Registration fixes arrival order. The owner file appears only after all source reads.
+      const state = position
+        ? (existsSync(join(workspace, OWNER_FILE)) ? "waiting" : "preparing")
+        : (existsSync(join(workspace, ".wyp-kept")) ? "retained" : "active");
       const checkout = dirname(dirname(workspace)).replace(/[\x00-\x1f\x7f]/g, "?");
       console.log([id, state, elapsed, position ?? "-", checkout].join("\t"));
     }

@@ -1,11 +1,28 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import fs, { mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { fixtureEnvironment } from "./helpers.mjs";
 import { once } from "node:events";
 import { readDisposableWorkspace } from "../../scripts/local-target.mjs";
 import { cleanupTestWorkspace, runFullVerification, withVerificationSignals } from "../../scripts/local-test-stack.mjs";
 
 const source = process.argv[2];
+
+if (process.argv[3] === "inspect-copy") {
+  // Inspect from another process during the first copy without relying on file sizes or sleeps.
+  const copy = fs.cpSync;
+  fs.cpSync = (...args) => {
+    fs.cpSync = copy;
+    syncBuiltinESMExports();
+    const runner = fileURLToPath(new URL("../../scripts/local-test-stack.mjs", import.meta.url));
+    const report = execFileSync(process.execPath, [runner, "--status"], { encoding: "utf8", timeout: 5000 });
+    process.send({ phase: "copying", report });
+    return copy(...args);
+  };
+  syncBuiltinESMExports();
+}
 
 async function gatewayPages(target, review) {
   mkdirSync(join(target.workspace, ".next"));
@@ -34,7 +51,7 @@ if (process.argv[3] === "cleanup") {
 } else await withVerificationSignals(async signal => {
   const result = runFullVerification(source, {
     signal, keep: process.argv[3] === "keep",
-    ticket: isAbsolute(process.argv[3]) ? process.argv[3] : undefined,
+    ticket: process.argv[3] === "review" ? process.argv[4] : undefined,
     install: async () => process.send({ phase: "install" }),
     startStack: async () => {},
     verify: async (target, { review }) => {

@@ -9,8 +9,8 @@ import test from "node:test";
 import { assertDisposableTarget } from "../../scripts/local-target.mjs";
 import { fixtureProject, fixtureEnvironment } from "./helpers.mjs";
 
-function launch(t, home, source, mode = "run") {
-  const child = fork(new URL("./ci-child.mjs", import.meta.url), [source, mode], {
+function launch(t, home, source, mode = "run", ...args) {
+  const child = fork(new URL("./ci-child.mjs", import.meta.url), [source, mode, ...args], {
     env: { HOME: home, PATH: home + ":" + process.env.PATH }, silent: true,
   });
   const messages = [];
@@ -24,25 +24,23 @@ function launch(t, home, source, mode = "run") {
     if (child.exitCode === null && !child.signalCode) child.kill("SIGKILL");
     await exit;
   });
+  async function until(label, observe) {
+    for (let i = 0; i < 500; i++) {
+      const found = observe();
+      if (found) return found;
+      if (child.exitCode !== null || child.signalCode) break;
+      await delay(10);
+    }
+    assert.fail(`Missing ${label}: ${output} ${errors}`);
+  }
   return {
     child, exit, messages,
     get workspace() { return /Isolated workspace: (.+)/.exec(output)[1]; },
-    async position(number) {
-      for (let i = 0; i < 500; i++) {
-        if (output.includes(`queue position ${number}\n`)) return;
-        if (child.exitCode !== null) break;
-        await delay(10);
-      }
-      assert.fail(`Missing position ${number}: ${output} ${errors}`);
+    position(number) {
+      return until(`position ${number}`, () => output.includes(`queue position ${number}\n`));
     },
-    async wait(phase) {
-      for (let i = 0; i < 500; i++) {
-        const found = messages.find(message => message.phase === phase);
-        if (found) return found;
-        if (child.exitCode !== null) break;
-        await delay(10);
-      }
-      assert.fail(`Missing ${phase}: ${errors}`);
+    wait(phase) {
+      return until(phase, () => messages.find(message => message.phase === phase));
     },
   };
 }
@@ -104,7 +102,7 @@ test("a shared limit of one preserves the waiting clone's snapshot across cancel
   writeFileSync(join(home, ".would-you-peek/ci/limit"), "1\n");
   const ticket = join(source, "review.md");
   writeFileSync(ticket, "**Pages for testing:** /library");
-  const peer = launch(t, home, clone, ticket);
+  const peer = launch(t, home, clone, "review", ticket);
   await peer.position(1);
   writeFileSync(ticket, "**Pages for testing:** /history");
   writeFileSync(join(clone, "src/example.ts"), "later");
@@ -161,6 +159,15 @@ test("a teardown failure keeps capacity occupied until cleanup is safe", async t
   assert.deepEqual(peer.messages.map(m => m.phase), ["snapshot"]);
   peer.child.kill("SIGTERM");
   assert.deepEqual(await peer.exit, [1, null]);
+});
+
+test("status distinguishes an unfinished source copy from a frozen waiting snapshot", async t => {
+  const home = fixtureProject(t), source = fixtureProject(t);
+  const run = launch(t, home, source, "inspect-copy");
+  const { report } = await run.wait("copying");
+  const target = await run.wait("ready");
+  assert.ok(report.includes(target.runId + "\tpreparing\t"), report);
+  await finish(run);
 });
 
 test("status from another checkout reports full capacity without joining the queue", async t => {
