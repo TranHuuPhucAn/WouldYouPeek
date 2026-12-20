@@ -5,8 +5,10 @@ import * as actions from "@/app/(auth)/actions";
 import { SignInForm } from "@/components/auth/SignInForm";
 import { SignUpForm } from "@/components/auth/SignUpForm";
 import { ForgotPasswordForm } from "@/components/auth/ForgotPasswordForm";
+import ForgotPasswordPage from "@/app/(auth)/forgot-password/page";
 import { ResetPasswordForm } from "@/components/auth/ResetPasswordForm";
 import { ResendVerificationForm } from "@/components/auth/ResendVerificationForm";
+vi.mock("server-only", () => ({}));
 vi.mock("@/app/(auth)/actions", () => ({
   signInAction: vi.fn(async () => ({
     status: "error",
@@ -89,6 +91,30 @@ it.each([
     expect(data.get("confirmPassword")).toBe("Abcd123!");
   },
 );
+it("offers password recovery with retry feedback and a way back to sign in", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "local");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://127.0.0.1");
+  vi.stubEnv("WYP_DEPLOYMENT_MODE", "local");
+  try {
+    render(ForgotPasswordPage());
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  expect(
+    screen.getByRole("heading", { name: "Forgot password" }),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/sign-in",
+  );
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Email"), "missing-domain{Enter}");
+  expect(screen.getByRole("alert")).toHaveFocus();
+  expect(screen.getByLabelText("Email")).toHaveAccessibleDescription(
+    "Enter a valid email address.",
+  );
+});
 it("shows generic reset response without revealing account existence", async () => {
   const user = userEvent.setup();
   render(<ForgotPasswordForm />);
@@ -124,6 +150,43 @@ it("reveals verification resend by keyboard and keeps the selected preview", asy
       .mock.calls.at(-1)?.[1]
       .get("returnTo"),
   ).toBe("/library/tenz-bind-clove-utility-before-contact");
+});
+it("lets players inspect and correct their password without losing either entry", async () => {
+  const user = userEvent.setup();
+  render(<ResetPasswordForm />);
+  const password = screen.getByLabelText("New password");
+  const confirmation = screen.getByLabelText("Confirm password");
+  await user.type(password, "Abcd1234");
+  expect(screen.getByRole("list")).toHaveTextContent("Needed Symbol");
+  await user.keyboard("!");
+  expect(screen.getByRole("list")).toHaveTextContent("Met Symbol");
+  await user.type(confirmation, "Abcd1234");
+  for (const name of ["Show new password", "Show password confirmation"])
+    await user.click(screen.getByRole("button", { name }));
+  await user.click(screen.getByRole("button", { name: "Update password" }));
+  expect(password).toHaveAttribute("type", "text");
+  expect(confirmation).toHaveAttribute("type", "text");
+  expect(password).toHaveValue("Abcd1234!");
+  expect(confirmation).toHaveValue("Abcd1234");
+  expect(confirmation).toHaveAccessibleDescription("Passwords must match.");
+  expect(
+    screen.getByRole("link", { name: "Confirm password" }),
+  ).toHaveAttribute("href", "#" + confirmation.id);
+  expect(actions.updatePasswordAction).not.toHaveBeenCalled();
+});
+it("offers a fresh reset link after recovery authorization expires", async () => {
+  vi.mocked(actions.updatePasswordAction).mockResolvedValueOnce({
+    status: "error",
+    message: "Request a new reset link.",
+  });
+  const user = userEvent.setup();
+  render(<ResetPasswordForm />);
+  await user.type(screen.getByLabelText("New password"), "Abcd123!");
+  await user.type(screen.getByLabelText("Confirm password"), "Abcd123!{Enter}");
+  expect(await screen.findByRole("alert")).toHaveFocus();
+  expect(
+    screen.getByRole("link", { name: "Request a new reset link" }),
+  ).toHaveAttribute("href", "/forgot-password");
 });
 it("disables repeated submissions during recovery", async () => {
   let resolve!: (value: { status: "success"; message: string }) => void;

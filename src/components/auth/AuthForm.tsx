@@ -1,5 +1,12 @@
 "use client";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   INITIAL_AUTH_STATE,
   NEW_PASSWORD_HINT,
@@ -35,6 +42,7 @@ export function AuthForm({
   returnTo,
   newPassword = false,
   focusEmail = false,
+  retry,
   challenge = { kind: "none" },
 }: {
   action: (state: AuthFormState, data: FormData) => Promise<AuthFormState>;
@@ -43,6 +51,7 @@ export function AuthForm({
   returnTo?: string;
   newPassword?: boolean;
   focusEmail?: boolean;
+  retry?: ReactNode;
   challenge?: AuthChallengeConfig;
 }) {
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
@@ -165,6 +174,7 @@ export function AuthForm({
                 </a>
               ),
           )}
+          {state.status === "error" && !state.fieldErrors && retry}
         </div>
       )}
       {pending && (

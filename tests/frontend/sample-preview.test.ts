@@ -13,6 +13,7 @@ import {
   getCreatorReview,
   reviewCreatorScenario,
   publishCreatorScenario,
+  unpublishCreatorScenario,
 } from "@/lib/client/creator-api";
 import { getLibraryScenario, replayScenario } from "@/lib/client/library-api";
 import {
@@ -76,7 +77,7 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     expectedRevision: preview.scenario.revision,
     checklist,
   });
-  await publishCreatorScenario(draftId, {
+  const published = await publishCreatorScenario(draftId, {
     requestId: requestId(),
     expectedRevision: reviewed.scenario.revision,
     reviewId: reviewed.scenario.review!.id,
@@ -145,6 +146,19 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     status: "completed",
     answeredCount: 1,
   });
+  const withdrawn = await unpublishCreatorScenario(draftId, {
+    requestId: requestId(),
+    expectedRevision: published.scenario.revision,
+  });
+  expect((await getCreatorScenario(draftId)).review).toBeNull();
+  await expect(
+    publishCreatorScenario(draftId, {
+      requestId: requestId(),
+      expectedRevision: withdrawn.scenario.revision,
+      reviewId: reviewed.scenario.review!.id,
+    }),
+  ).rejects.toMatchObject({ status: 400 });
+  expect((await getSession(session.id)).phase).toBe("completed");
   document.documentElement.dataset.samplePreview = "feature/another";
   expect((await listSessions()).sessions.map((s) => s.target)).toEqual([
     { kind: "scenario", scenarioId: "bind-classic-contact" },

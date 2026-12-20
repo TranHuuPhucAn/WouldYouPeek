@@ -105,7 +105,9 @@ it("searches a private draft beyond page one and restores the loaded Studio view
     await tab
       .getByRole("heading", { level: 1, name: target.draft.content.title })
       .waitFor();
-    expect(await main.innerText()).toContain("Draft " + target.draft.revision);
+    expect(await main.innerText()).toContain(
+      "Saved revision " + target.draft.revision,
+    );
   } finally {
     await browser.close();
   }
@@ -220,6 +222,11 @@ it("saves incomplete edits across sections and resolves a stale draft without ch
     expect(await title.inputValue()).toBe("Later edit");
     await tab.getByRole("link", { name: "Review saved scenario" }).click();
     await tab.waitForURL("**/creator/scenarios/" + original.id + "/review");
+    await tab.getByRole("link", { name: /^Decision pause ·/ }).click();
+    await expect
+      .poll(() => pause.evaluate((el) => el === document.activeElement))
+      .toBe(true);
+    expect(await pause.inputValue()).toBe("");
     await phone.save.click();
     await phone.tab
       .getByRole("button", { name: "Compare with latest" })
@@ -243,6 +250,93 @@ it("saves incomplete edits across sections and resolves a stale draft without ch
       "/api/library/scenarios/" + original.id,
     );
     expect(live.data.title).toBe(original.draft.content.title);
+  } finally {
+    await browser.close();
+  }
+}, 60_000);
+
+it("previews a saved scenario without practice and publishes and withdraws it separately on mobile", async () => {
+  const creator = await createVerifiedCreator();
+  const content = validContent();
+  content.media.decisionSeconds = content.media.startSeconds! + 3;
+  content.media.endSeconds = content.media.decisionSeconds + 2;
+  const draft = await createDraftFixture(creator, content);
+  const owner = await loginBrowser(creator);
+  const origin = appOrigin();
+  const browser = await launchChrome();
+  try {
+    const tab = await browser.newPage({
+      baseURL: origin,
+      viewport: { width: 320, height: 720 },
+      reducedMotion: "reduce",
+    });
+    await restrictToApp(tab.context(), origin);
+    await tab
+      .context()
+      .addCookies(
+        [...owner.jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+    await tab.addInitScript({ path: "scripts/ticket-review/youtube.js" });
+    await tab.goto(`/creator/scenarios/${draft.id}/review`);
+    const main = tab.getByRole("main");
+    const preview = main.getByRole("region", { name: "Creator Preview" });
+    const button = (name: string) =>
+      main.getByRole("button", { name, exact: true });
+    await button("Play setup").click();
+    await preview
+      .getByRole("radio", { name: content.options[0].label })
+      .click();
+    await button("Lock in your call").click();
+    await preview
+      .getByRole("region", { name: "Results" })
+      .getByRole("button", { name: "Continue" })
+      .click();
+    const debrief = preview.getByRole("region", { name: "Answer feedback" });
+    await debrief.waitFor();
+    expect(
+      (await api<SessionHistoryResponse>(owner, "/api/sessions")).data.sessions,
+    ).toEqual([]);
+
+    const mark = button("Mark reviewed");
+    const checks = main
+      .getByRole("group", { name: "Confirm your review" })
+      .getByRole("checkbox");
+    expect(await checks.count()).toBe(7);
+    for (const box of await checks.all()) {
+      expect(await mark.isDisabled()).toBe(true);
+      await box.check();
+    }
+    await main.getByText("7 of 7 checked").waitFor();
+    const publish = button("Publish scenario");
+    expect(await publish.isDisabled()).toBe(true);
+    await mark.click();
+    await button("This revision is reviewed").waitFor();
+    expect(await debrief.isVisible()).toBe(true);
+    const entry = "/api/library/scenarios/" + draft.id;
+    expect((await api(null, entry)).response.status).toBe(404);
+    await publish.click();
+    await main.getByText(/is now visible in the Library/).waitFor();
+    expect(
+      await main
+        .getByRole("link", { name: "View Library entry" })
+        .getAttribute("href"),
+    ).toBe("/library/" + draft.id);
+    expect(await tab.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      320,
+    );
+    const unpublish = button("Unpublish scenario");
+    await unpublish.click();
+    await button("Cancel").click();
+    expect((await api<LibraryScenarioPreview>(null, entry)).data.title).toBe(
+      content.title,
+    );
+    await unpublish.click();
+    await button("Confirm unpublish").click();
+    await main.getByText(/Scenario withdrawn/).waitFor();
+    await tab.reload();
+    await main.getByText("0 of 7 checked").waitFor();
+    expect(await button("Republish").isDisabled()).toBe(true);
+    expect((await api(null, entry)).response.status).toBe(404);
   } finally {
     await browser.close();
   }
