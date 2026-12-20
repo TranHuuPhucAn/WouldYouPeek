@@ -24,6 +24,9 @@ import { ScenarioPreview } from "./ScenarioPreview";
 import { PublicationControls } from "./PublicationControls";
 import { CreatorStatus } from "./CreatorStatus";
 import { fieldId } from "./EditorFields";
+import { fieldLabel } from "./scenario-sections";
+import { ReviewChecklist as EditorialChecklist } from "./ReviewControls";
+import styles from "./Review.module.css";
 const labels: Record<keyof ReviewChecklist, string> = {
   povInformationChecked:
     "The scenario uses only information available to the player.",
@@ -52,24 +55,32 @@ export function CreatorReview({
   initial,
   initialPreview,
   initialError,
+  youtubeOnly = false,
   viewerId,
 }: {
   initial: CreatorScenarioSnapshot;
   initialPreview: CreatorReviewPreview | null;
   initialError?: string;
+  youtubeOnly?: boolean;
   viewerId: string;
 }) {
-  const [scenario, setScenario] = useState(initial),
+  const saved = initialPreview?.scenario ?? initial;
+  const [scenario, setScenario] = useState(saved),
     [preview, setPreview] = useState(initialPreview),
     [checklist, setChecklist] = useState<ReviewChecklist>(
-      initial.review?.checklist ?? emptyChecklist,
+      saved.review?.checklist ?? emptyChecklist,
     ),
-    [pending, setPending] = useState(false),
+    [action, setAction] = useState<Command["kind"] | "reload" | null>(null),
     [error, setError] = useState<string | null>(initialError ?? null),
     [unresolved, setUnresolved] = useState(false),
     [conflict, setConflict] = useState(!!initialError),
     [invalid, setInvalid] = useState(false),
     [notice, setNotice] = useState<string | null>(null);
+  const pending = action !== null;
+  const feedback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    feedback.current?.focus();
+  }, [error, notice]);
   const request = useRef<AbortController | null>(null),
     command = useRef<Command | null>(null),
     valid = useRef(true),
@@ -112,7 +123,7 @@ export function CreatorReview({
     const controller = new AbortController();
     request.current = controller;
     command.current = next;
-    setPending(true);
+    setAction(next.kind);
     setError(null);
     setNotice(null);
     try {
@@ -136,15 +147,22 @@ export function CreatorReview({
               );
       if (controller.signal.aborted || !valid.current) return;
       validateCreatorContinuity(result.scenario, current.current);
-      const contentChanged =
-        result.scenario.draft.revision !== current.current.draft.revision;
+      // A retry returns the original receipt with the latest owner snapshot.
+      // Publication and withdrawal can supersede it without editing the draft.
+      const superseded =
+        result.scenario.revision !== next.input.expectedRevision + 1 ||
+        result.scenario.draft.revision !== current.current.draft.revision ||
+        (next.kind === "publish" &&
+          (result.scenario.publication.state !== "published" ||
+            result.scenario.publication.currentVersion !==
+              result.publishedVersion));
       setScenario(result.scenario);
-      if (contentChanged) {
+      if (superseded) {
         setPreview(null);
         setChecklist(emptyChecklist());
         setConflict(true);
         setNotice(
-          "The draft changed after this command. Reload the latest saved preview before continuing.",
+          "The action was saved, but the draft or publication has since changed. Reload the latest review to continue.",
         );
       } else {
         // Review/publication changes the owner revision, while this preview's draft stays identical.
@@ -158,9 +176,9 @@ export function CreatorReview({
             ? "Saved revision reviewed. You can publish it now."
             : next.kind === "publish"
               ? result.scenario.publication.operatorVisibility.hidden
-                ? "Publication saved. This scenario remains hidden by the operator; publishing does not restore public visibility."
-                : `Publication confirmed${result.publishedVersion ? ` (${result.publishedVersion})` : ""}. The status below shows the latest saved state.`
-              : "Scenario withdrawn. Existing learner sessions keep their saved content.",
+                ? "Publication saved. Only the operator can restore visibility."
+                : `“${result.scenario.draft.content.title}” is now visible in the Library.`
+              : "Scenario withdrawn. Players can still resume and review saved practice.",
         );
       }
       command.current = null;
@@ -186,7 +204,7 @@ export function CreatorReview({
     } finally {
       if (request.current === controller) {
         request.current = null;
-        setPending(false);
+        setAction(null);
       }
     }
   }
@@ -194,18 +212,26 @@ export function CreatorReview({
     if (request.current || !valid.current || command.current) return;
     const controller = new AbortController();
     request.current = controller;
-    setPending(true);
+    setAction("reload");
+    setNotice(null);
     setError(null);
     try {
       const latest = await getCreatorScenario(initial.id, controller.signal);
       validateCreatorContinuity(latest, current.current);
-      const nextPreview = latest.readiness.canReview
-        ? await getCreatorReview(initial.id, latest.revision, controller.signal)
-        : null;
+      const nextPreview =
+        latest.readiness.canReview &&
+        !(youtubeOnly && latest.draft.content.source.kind === "uploaded")
+          ? await getCreatorReview(
+              initial.id,
+              latest.revision,
+              controller.signal,
+            )
+          : null;
       if (controller.signal.aborted || !valid.current) return;
-      setScenario(latest);
+      const saved = nextPreview?.scenario ?? latest;
+      setScenario(saved);
       setPreview(nextPreview);
-      setChecklist(latest.review?.checklist ?? emptyChecklist());
+      setChecklist(saved.review?.checklist ?? emptyChecklist());
       setConflict(false);
       setNotice(null);
     } catch (error) {
@@ -214,7 +240,7 @@ export function CreatorReview({
     } finally {
       if (request.current === controller) {
         request.current = null;
-        setPending(false);
+        setAction(null);
       }
     }
   }
@@ -223,75 +249,46 @@ export function CreatorReview({
     expectedRevision: scenario.revision,
   });
   const canReview = scenario.readiness.canReview && !!preview && !conflict;
+  const unsupported =
+    youtubeOnly && scenario.draft.content.source.kind === "uploaded";
   if (invalid)
     return (
       <p role="status">Your creator session has changed. Refreshing access…</p>
     );
   return (
-    <div className="creator-review">
-      <Link href={`/creator/scenarios/${initial.id}`} className="text-button">
-        ← Edit draft
-      </Link>
-      <div className="page-heading">
-        <span className="eyebrow">REVIEW THE SAVED MOMENT</span>
+    <div className={`creator-review ${styles.review}`}>
+      <header className={`product ${styles.header}`}>
+        <Link href={`/creator/scenarios/${initial.id}`} prefetch={false}>
+          ← Edit draft
+        </Link>
+        <p>Scenario review · Saved revision {scenario.draft.revision}</p>
         <h1>{scenario.draft.content.title || "Untitled scenario"}</h1>
-        <p>
-          Draft {scenario.draft.revision} · Saved{" "}
-          {new Date(scenario.draft.savedAt).toLocaleString()}. Review means your
-          own editorial assessment.
-        </p>
         <CreatorStatus
           publication={scenario.publication}
           reviewed={!!scenario.review}
           canReview={scenario.readiness.canReview}
         />
-      </div>
-      {error && (
-        <div className="creator-alert" role="alert">
-          <p>{error}</p>
-          {unresolved ? (
-            <button
-              className="button button-secondary"
-              disabled={pending}
-              onClick={() => command.current && void execute(command.current)}
-            >
-              Retry the same action
-            </button>
-          ) : (
-            <button
-              className="button button-secondary"
-              disabled={pending}
-              onClick={() => void reloadReview()}
-            >
-              Reload latest review
-            </button>
-          )}
-        </div>
-      )}
-      {notice && (
-        <p role="status" className="creator-notice">
-          {notice}
-        </p>
-      )}
-      {conflict && !error && (
-        <button
-          className="button button-secondary"
-          disabled={pending}
-          onClick={() => void reloadReview()}
-        >
-          Reload latest review
-        </button>
+      </header>
+      {unsupported && (
+        <section className={`product ${styles.warning}`}>
+          <h2>Replace this recording to continue.</h2>
+          <p>
+            Your draft is saved. Choose a YouTube link in Source before
+            reviewing or publishing.
+          </p>
+        </section>
       )}
       {!scenario.readiness.canReview && (
-        <section className="creator-issues">
+        <section className={`product ${styles.warning}`}>
           <h2>Complete the draft before review</h2>
           <ul>
             {scenario.readiness.issues.map((issue, index) => (
               <li key={index}>
                 <Link
+                  prefetch={false}
                   href={`/creator/scenarios/${initial.id}#${fieldId(issue.path)}`}
                 >
-                  {issue.message}
+                  {fieldLabel(issue.path)} · {issue.message}
                 </Link>
               </li>
             ))}
@@ -304,65 +301,74 @@ export function CreatorReview({
           preview={preview}
         />
       )}
-      <section className="surface-card review-checklist">
-        <h2>Editorial review</h2>
-        <p>
-          Play the saved preview, listen to the source, and check every choice.
-          These confirmations record your review; they are not independent
-          verification.
-        </p>
-        <fieldset
-          disabled={pending || unresolved || !canReview || !!scenario.review}
-        >
-          <legend className="sr-only">Confirm your review</legend>
-          {REVIEW_CHECKLIST_KEYS.map((key) => (
-            <label key={key}>
-              <input
-                type="checkbox"
-                checked={checklist[key]}
-                onChange={(event) =>
-                  setChecklist({ ...checklist, [key]: event.target.checked })
-                }
-              />
-              <span>{labels[key]}</span>
-            </label>
-          ))}
-        </fieldset>
-        <button
-          className="button button-primary"
-          disabled={
-            pending ||
-            unresolved ||
-            !canReview ||
-            !REVIEW_CHECKLIST_KEYS.every((key) => checklist[key]) ||
-            !!scenario.review
-          }
-          onClick={() =>
+      <div className={`product ${styles.controls}`}>
+        <EditorialChecklist
+          keys={REVIEW_CHECKLIST_KEYS}
+          labels={labels}
+          checklist={checklist}
+          onChange={setChecklist}
+          reviewed={!!scenario.review}
+          pending={action === "review"}
+          disabled={pending || unresolved || !canReview}
+          onReview={() =>
             void execute({
               kind: "review",
               input: { ...base(), checklist: { ...checklist } },
             })
           }
         >
-          {pending
-            ? "Saving…"
-            : scenario.review
-              ? "This revision is reviewed"
-              : "Mark reviewed"}
-        </button>
-      </section>
-      <PublicationControls
-        scenario={scenario}
-        disabled={pending || unresolved || conflict}
-        onPublish={() => {
-          if (scenario.review)
-            void execute({
-              kind: "publish",
-              input: { ...base(), reviewId: scenario.review.id },
-            });
-        }}
-        onUnpublish={() => void execute({ kind: "unpublish", input: base() })}
-      />
+          Play the saved recording in Creator Preview and try each choice.
+          Saving changes to this draft requires a fresh review.
+        </EditorialChecklist>
+        <PublicationControls
+          scenario={scenario}
+          disabled={pending || unresolved || conflict}
+          publishing={action === "publish"}
+          unsupported={unsupported}
+          uncertain={conflict || unresolved || action === "unpublish"}
+          onPublish={() => {
+            if (canReview && scenario.review)
+              void execute({
+                kind: "publish",
+                input: { ...base(), reviewId: scenario.review.id },
+              });
+          }}
+          onUnpublish={() => void execute({ kind: "unpublish", input: base() })}
+        >
+          {(error || notice) && (
+            <div
+              className={
+                error
+                  ? styles.error
+                  : conflict
+                    ? styles.warning
+                    : styles.success
+              }
+              tabIndex={-1}
+              ref={feedback}
+              role={error ? "alert" : "status"}
+            >
+              <p>{error ?? notice}</p>
+              {(conflict || error) && (
+                <button
+                  className="secondary-action"
+                  disabled={pending}
+                  aria-busy={pending}
+                  onClick={() => {
+                    if (unresolved && command.current)
+                      void execute(command.current);
+                    else void reloadReview();
+                  }}
+                >
+                  {unresolved
+                    ? "Retry the same action"
+                    : "Reload latest review"}
+                </button>
+              )}
+            </div>
+          )}
+        </PublicationControls>
+      </div>
     </div>
   );
 }

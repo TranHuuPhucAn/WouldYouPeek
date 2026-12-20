@@ -33,7 +33,10 @@ describe("saved owner preview", () => {
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
     const p = creatorPreview();
-    render(<ScenarioPreview preview={p} />);
+    const { rerender } = render(<ScenarioPreview preview={p} />);
+    expect(
+      screen.getByRole("region", { name: "Creator Preview" }),
+    ).toBeVisible();
     const player = screen.getByRole("group", { name: "Scenario playback" });
     expect(screen.queryByRole("region", { name: "The situation" })).toBeNull();
     expect(
@@ -104,6 +107,15 @@ describe("saved owner preview", () => {
     expect(screen.queryByRole("region", { name: "The situation" })).toBeNull();
     const debrief = screen.getByRole("region", { name: "Answer feedback" });
     expect(within(debrief).getByRole("heading", { level: 2 })).toHaveFocus();
+    // Marking the same draft reviewed advances the owner revision only.
+    rerender(
+      <ScenarioPreview
+        preview={{ ...p, scenario: { ...p.scenario, revision: 2 } }}
+      />,
+    );
+    expect(
+      screen.getByRole("region", { name: "Answer feedback" }),
+    ).toBeVisible();
     for (const feedback of p.feedbackByOption[option.id].optionFeedback) {
       expect(within(debrief).getByText(feedback.explanation)).toBeVisible();
     }

@@ -106,7 +106,14 @@ describe("review and publication controls", () => {
     expect(
       screen.getByRole("button", { name: "Publish scenario" }),
     ).toBeDisabled();
-    checkAll();
+    expect(screen.getByText("0 of 7 checked")).toBeVisible();
+    const boxes = screen.getAllByRole("checkbox");
+    for (const input of boxes.slice(0, 6)) fireEvent.click(input);
+    expect(screen.getByText("6 of 7 checked")).toBeVisible();
+    expect(mark).toBeDisabled();
+    fireEvent.click(boxes[6]);
+    expect(screen.getByText("7 of 7 checked")).toBeVisible();
+    expect(mark).toBeEnabled();
     fireEvent.change(screen.getByLabelText("Preview state marker"), {
       target: { value: "Still at continuation" },
     });
@@ -141,17 +148,31 @@ describe("review and publication controls", () => {
       { requestId: expect.any(String), expectedRevision: 2, reviewId },
       expect.any(AbortSignal),
     );
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Publish update" }),
-      ).toBeDisabled(),
-    );
     expect(
-      screen.getByText(/Publication confirmed \(creator-1\)/),
-    ).toBeInTheDocument();
+      await screen.findByRole("link", { name: "View Library entry" }),
+    ).toHaveAttribute("href", `/library/${creatorId}`);
+    expect(
+      screen.queryByRole("button", { name: "Publish update" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Back to Studio" }),
+    ).toHaveAttribute("href", "/creator");
+    expect(screen.getByText(/is now visible in the Library/)).toHaveTextContent(
+      published().draft.content.title,
+    );
   });
   it("does not allow review or publication of incomplete drafts", () => {
     renderReview(creatorSnapshot(false));
+    expect(
+      screen.getByText("Scenario review · Saved revision 1"),
+    ).toBeVisible();
+    expect(screen.getByText("Private draft · Incomplete draft")).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: /^Decision question ·/ }),
+    ).toHaveAttribute(
+      "href",
+      `/creator/scenarios/${creatorId}#creator-question`,
+    );
     expect(
       screen.getByRole("heading", { name: "Complete the draft before review" }),
     ).toBeInTheDocument();
@@ -220,29 +241,74 @@ describe("review and publication controls", () => {
       screen.getByRole("button", { name: "Mark reviewed" }),
     ).toBeDisabled();
   });
-  it("requires inline confirmation to unpublish and clears review after withdrawal", async () => {
+  it("requires confirmation to unpublish and clears review after withdrawal", async () => {
     renderReview(published());
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    const unpublish = screen.getByRole("button", {
+      name: "Unpublish scenario",
+    });
+    fireEvent.click(unpublish);
     expect(api.unpublishCreatorScenario).not.toHaveBeenCalled();
     expect(
-      screen.getByRole("group", { name: "Confirm unpublish" }),
+      screen.getByRole("dialog", { name: "Unpublish scenario?" }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Keep published" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(unpublish).toHaveFocus();
     expect(api.unpublishCreatorScenario).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+    fireEvent.click(unpublish);
     fireEvent.click(screen.getByRole("button", { name: "Confirm unpublish" }));
     await waitFor(() =>
       expect(api.unpublishCreatorScenario).toHaveBeenCalledTimes(1),
     );
-    await screen.findByText(
-      "Scenario withdrawn. Existing learner sessions keep their saved content.",
-    );
+    await screen.findByText(/Scenario withdrawn/);
+    expect(screen.getByText("0 of 7 checked")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Republish" })).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "Publish scenario" }),
-    ).toBeDisabled();
-    expect(
-      screen.queryByRole("link", { name: /View library/ }),
+      screen.queryByRole("link", { name: /View Library/ }),
     ).not.toBeInTheDocument();
+  });
+  it("keeps an operator hold clear when republishing a corrected scenario", async () => {
+    const draft = withdrawn();
+    const hold = { hidden: true, reason: "Fix the source", changedAt: when };
+    draft.publication.operatorVisibility = hold;
+    const reviewed = { ...draft, revision: 5, review: published().review };
+    const corrected = published();
+    corrected.revision = 6;
+    corrected.publication.operatorVisibility = hold;
+    vi.mocked(api.reviewCreatorScenario).mockResolvedValue({
+      scenario: reviewed,
+      replayed: false,
+      publishedVersion: null,
+    });
+    vi.mocked(api.publishCreatorScenario).mockResolvedValue({
+      scenario: corrected,
+      replayed: false,
+      publishedVersion: "creator-1",
+    });
+    renderReview(draft);
+    expect(screen.queryByText(/publish it for new players/)).toBeNull();
+    checkAll();
+    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }));
+    await screen.findByRole("button", { name: "This revision is reviewed" });
+    fireEvent.click(screen.getByRole("button", { name: "Republish" }));
+    await screen.findByText(/Only the operator can restore visibility/);
+    expect(screen.getByText("Fix the source")).toBeVisible();
+    expect(
+      screen.queryByRole("link", { name: "View Library entry" }),
+    ).toBeNull();
+  });
+  it("never announces a recovered publication as visible after another tab withdraws the same draft", async () => {
+    vi.mocked(api.publishCreatorScenario).mockResolvedValue({
+      scenario: withdrawn(),
+      replayed: true,
+      publishedVersion: "creator-1",
+    });
+    renderReview(creatorSnapshot(true, true));
+    fireEvent.click(screen.getByRole("button", { name: "Publish scenario" }));
+    await screen.findByText(/Withdrawn · Ready for review/);
+    expect(screen.queryByText(/now visible/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reload latest review" }),
+    ).toBeVisible();
   });
   it("provides a reload path when a recovered command returns newer content", async () => {
     const latest = published();

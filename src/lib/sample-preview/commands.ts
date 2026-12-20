@@ -150,6 +150,7 @@ function creatorCommand(
   } else if (action === "unpublish" && s.publication.state === "published") {
     delete state.publications[id];
     s.publication.state = "withdrawn";
+    s.review = null;
   } else
     fail("INVALID_REQUEST", "The draft is not ready for this action.", 400);
   s.revision++;

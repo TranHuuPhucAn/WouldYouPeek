@@ -23,7 +23,7 @@ export function ScenarioPreview({
 }) {
   return (
     <PreviewScenario
-      key={`${preview.scenario.id}:${preview.scenario.revision}`}
+      key={`${preview.scenario.id}:${preview.scenario.draft.revision}`}
       preview={preview}
     />
   );
@@ -48,7 +48,7 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
   const scopeKey = JSON.stringify([
     "creator",
     preview.scenario.id,
-    preview.scenario.revision,
+    preview.scenario.draft.revision,
     state.attempt,
   ]);
   const presentation = useReviewPresentation({
@@ -102,11 +102,13 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
   return (
     <section
       className="creator-preview scenario-player"
-      aria-label="Creator learner preview"
+      aria-label="Creator Preview"
     >
       <div className="creator-preview-heading">
-        <span className="eyebrow">LEARNER PREVIEW</span>
-        <p>Creator preview — no session or progress is saved.</p>
+        <span className="eyebrow">Creator Preview</span>
+        <p>
+          Try any choice here. Your History and active sessions stay unchanged.
+        </p>
       </div>
       <ScenarioHeader
         challenge={challenge}

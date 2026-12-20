@@ -53,20 +53,6 @@ vi.mock("@/components/creator/CreatorDashboard", () => ({
 vi.mock("@/components/creator/ScenarioEditor", () => ({
   ScenarioEditor: () => <div>Owner editor</div>,
 }));
-vi.mock("@/components/creator/CreatorReview", () => ({
-  CreatorReview: ({
-    initialError,
-    initialPreview,
-  }: {
-    initialError?: string;
-    initialPreview: unknown;
-  }) => (
-    <div>
-      {initialError ??
-        (initialPreview ? "Saved owner preview" : "Readiness blockers")}
-    </div>
-  ),
-}));
 vi.mock("@/components/library/ScenarioLibrary", () => ({
   ScenarioLibrary: () => <div>Published previews</div>,
 }));
@@ -153,7 +139,9 @@ describe("server page authorization and safe load boundaries", () => {
       creatorSnapshot(false),
     );
     render(await ReviewPage({ params: Promise.resolve({ id: creatorId }) }));
-    expect(screen.getByText("Readiness blockers")).toBeInTheDocument();
+    expect(
+      screen.getByText("Complete the draft before review"),
+    ).toBeInTheDocument();
     expect(creator.getReviewPreview).not.toHaveBeenCalled();
   });
   it("binds review preview to resource revision and recovers a concurrent change", async () => {
@@ -225,7 +213,14 @@ it("does not request a review preview for an uploaded draft on a YouTube-only si
   vi.mocked(getDeploymentCapabilities).mockResolvedValue({
     sourceMode: "youtube-only",
   });
-  const saved = creatorSnapshot();
+  const saved = creatorSnapshot(true, true);
+  saved.publication = {
+    ...saved.publication,
+    state: "published",
+    currentVersion: "creator-1",
+    hasUnpublishedChanges: true,
+    publishedAt: saved.updatedAt,
+  };
   const { url: _url, ...attribution } = saved.draft.content.source as Extract<
     typeof saved.draft.content.source,
     { url: string }
@@ -243,5 +238,9 @@ it("does not request a review preview for an uploaded draft on a YouTube-only si
       name: "Replace this recording to continue.",
     }),
   ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Unpublish scenario" }),
+  ).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Publish update" })).toBeDisabled();
   expect(creator.getReviewPreview).not.toHaveBeenCalled();
 });
