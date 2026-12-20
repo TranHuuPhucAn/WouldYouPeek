@@ -1,0 +1,93 @@
+.empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: var(--panel-padding);
+  border-radius: var(--card-radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.empty h2 {
+  font-weight: var(--heading-weight);
+  font-size: 1.625rem;
+  letter-spacing: -0.035em;
+}
+.empty p,
+.credit,
+.actions time {
+  color: var(--muted);
+}
+.credit,
+.actions time,
+.unavailable {
+  font-size: 0.8125rem;
+}
+.credit {
+  border-top: 1px solid #34393a;
+  padding-block: 10px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-top: auto;
+}
+.actions time {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.actions time::before {
+  content: "◷";
+  color: var(--mint);
+  font-size: 1rem;
+}
+.actions[data-completed="true"] time::before {
+  content: "✓";
+}
+.actions a,
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.015em;
+  font-size: 0.9375rem;
+  color: var(--coral);
+  transition: color var(--control-time);
+}
+.actions a::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  content: "";
+}
+.actions button,
+.feedback,
+.actions time {
+  position: relative;
+  z-index: 1;
+}
+.actions button {
+  color: var(--text);
+}
+.actions button:disabled {
+  color: var(--muted);
+  cursor: progress;
+}
+.actions a:hover,
+.actions button:enabled:hover {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+.actions a:active,
+.actions button:enabled:active {
+  color: var(--accent-pressed);
+}
+.unavailable {
+  color: var(--amber);
+  padding-bottom: 10px;
+}

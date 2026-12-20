@@ -148,7 +148,9 @@ export function catalogue(state: SampleState, query = "") {
 
 export function sampleScenarioHistory(state: SampleState) {
   const scenarios = new Map<string, HistoryScenario>();
-  for (const { session, accessedAt } of Object.values(state.runs).sort(
+  for (const { session, accessedAt, publication } of Object.values(
+    state.runs,
+  ).sort(
     (a, b) =>
       b.session.createdAt.localeCompare(a.session.createdAt) ||
       b.session.id.localeCompare(a.session.id),
@@ -163,6 +165,8 @@ export function sampleScenarioHistory(state: SampleState) {
     const { id, title, topic, context, source } = item.challenge;
     scenarios.set(id, {
       scenarioId: id,
+      editorialOrigin: "creator",
+      provenance: publication.content.analysis.author,
       title,
       topic,
       context,

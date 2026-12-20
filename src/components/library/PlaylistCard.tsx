@@ -71,7 +71,6 @@ export function PlaylistCard({
       </article>
     );
   }
-  const remaining = playlist.players.length - 3;
   return (
     <article className={landscape.card}>
       <div className={landscape.metadata}>
@@ -86,19 +85,7 @@ export function PlaylistCard({
       {playlist.description && (
         <p className={landscape.description}>{playlist.description}</p>
       )}
-      <ul className={landscape.players} aria-label="Included players">
-        {playlist.players.slice(0, 3).map((player) => (
-          <li key={player.id}>
-            <Link
-              href={`/library/players/${player.id}?view=playlists`}
-              prefetch={prefetch}
-            >
-              {player.displayName}
-            </Link>
-          </li>
-        ))}
-        {remaining > 0 && <li>+{remaining} more</li>}
-      </ul>
+      <PlaylistPlayers players={playlist.players} prefetch={prefetch} />
       <div className={landscape.footer}>
         <span>By {playlist.credit.displayName}</span>
         <Link href={href} prefetch={prefetch}>
@@ -106,5 +93,30 @@ export function PlaylistCard({
         </Link>
       </div>
     </article>
+  );
+}
+
+export function PlaylistPlayers({
+  players,
+  prefetch,
+}: {
+  players: PlaylistPreview["players"];
+  prefetch?: boolean;
+}) {
+  const remaining = players.length - 3;
+  return (
+    <ul className={landscape.players} aria-label="Included players">
+      {players.slice(0, 3).map((player) => (
+        <li key={player.id}>
+          <Link
+            href={`/library/players/${player.id}?view=playlists`}
+            prefetch={prefetch}
+          >
+            {player.displayName}
+          </Link>
+        </li>
+      ))}
+      {remaining > 0 && <li>+{remaining} more</li>}
+    </ul>
   );
 }

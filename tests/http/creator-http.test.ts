@@ -246,6 +246,19 @@ describe("creator publication and selected learning through real Next HTTP route
     expect(demo.response.status).toBe(200);
     expect(demo.data.created).toBe(true);
     expect(demo.data.session.id).not.toBe(session.id);
+    // Leave only the selected run so its Completed tab is the initial
+    // History view after withdrawal and Finish.
+    expect((await page(learner, "/history")).html).toContain(
+      `/play/${demo.data.session.id}`,
+    );
+    expect(
+      (
+        await api(learner, `/api/sessions/${demo.data.session.id}/end`, {
+          requestId: randomUUID(),
+          expectedRevision: demo.data.session.revision,
+        })
+      ).response.status,
+    ).toBe(200);
   });
 
   it("keeps a pinned learner version while later edits are reviewed and published", async () => {
@@ -356,9 +369,9 @@ describe("creator publication and selected learning through real Next HTTP route
     session = finished.data.session;
     expect(session).toMatchObject({ phase: "completed", revision: 2 });
     const fresh = await loginBrowser(learnerUser);
-    expect((await page(fresh, "/history")).html).toContain(
-      "Review saved decision",
-    );
+    const saved = (await page(fresh, "/history")).html;
+    expect(saved).toContain("Review saved decision");
+    expect(saved).toContain("Replay unavailable");
     expect(
       (await api<SessionSnapshot>(fresh, `/api/sessions/${session.id}`)).data,
     ).toEqual(session);

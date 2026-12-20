@@ -67,6 +67,7 @@
   color: var(--text);
 }
 .players a {
+  z-index: 1;
   text-decoration: underline;
   text-decoration-color: #656b6c;
   text-underline-offset: 4px;

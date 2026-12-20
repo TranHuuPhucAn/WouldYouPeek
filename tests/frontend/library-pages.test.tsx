@@ -207,6 +207,8 @@ describe("public Library and compatibility pages", () => {
               ...sessionSummary("completed"),
               accessedAt: "2026-12-12T00:00:01Z",
               target: { kind: "playlist", playlistId: playlist.id },
+              description: playlist.description,
+              replayAvailable: true,
               title: playlist.title,
             },
           ]}
@@ -215,7 +217,9 @@ describe("public Library and compatibility pages", () => {
           viewerId={viewer.id}
         />,
       );
-      const section = within(screen.getByRole("region", { name: "Completed" }));
+      const section = within(
+        screen.getByRole("tabpanel", { name: "Completed" }),
+      );
       const playlistReplay = section.getByRole("button", {
         name: /Replay playlist/,
       });

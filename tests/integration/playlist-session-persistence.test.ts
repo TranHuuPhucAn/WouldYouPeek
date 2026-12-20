@@ -220,6 +220,28 @@ describe("immutable playlist sessions and uploaded playback", () => {
     ).toEqual(["creator", "creator"]);
     expect(session.playlist).toEqual(originalMetadata);
     expect(session.title).toBe("Original practice sequence");
+    expect(await rpc(fresh, "get_scenario_history")).toMatchObject({
+      runs: [
+        {
+          id: session.id,
+          title: "Original practice sequence",
+          description: "A mixed-player practice collection.",
+          playlist: originalMetadata,
+          replayAvailable: false,
+        },
+      ],
+      scenarios: session.items.toReversed().map((item) => ({
+        scenarioId: item.challenge.id,
+        editorialOrigin: "creator",
+        provenance: "creator",
+        completed: true,
+        replayAvailable: false,
+      })),
+    });
+    expect(await rpc(stranger.client, "get_scenario_history")).toMatchObject({
+      runs: [],
+      scenarios: [],
+    });
     // Completed recap replay still resolves the original version after both
     // source edits and withdrawal. Authorization is a read, not an advance.
     for (const phase of ["setup", "reveal"] as const) {

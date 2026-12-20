@@ -39,9 +39,7 @@ async function signedInContext(
 
 async function activeHistory(page: Page) {
   await page.goto("/history");
-  await page
-    .getByRole("heading", { name: "Return to your decisions." })
-    .waitFor();
+  await page.getByRole("heading", { name: "History", exact: true }).waitFor();
   return page
     .getByRole("link", {
       name: /Resume scenario|Resume playlist|Resume session/,
@@ -110,6 +108,14 @@ it("continues the most recently played Active Session at its saved position", as
       .getByRole("button", { name: "Sessions and History", expanded: true })
       .waitFor();
     await page.getByRole("link", { name: "Open History" }).click();
+    await page
+      .getByRole("tab", { name: "In progress", selected: true })
+      .waitFor();
+    const hero = page.getByRole("heading", { name: "History", exact: true });
+    await hero.hover({ trial: true });
+    const initialPosition = await hero.boundingBox();
+    await page.getByRole("tab", { name: "Completed" }).click();
+    expect(await hero.boundingBox()).toEqual(initialPosition);
     await olderRow.getByRole("button", { name: /Replay scenario/ }).waitFor();
     // An answered Scenario is completed in History while Play still permits finishing final review.
     const [visitSaved] = await Promise.all([
@@ -162,7 +168,7 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
       scenarios.slice(49).map(selected),
       "Last-slot playlist",
     );
-    await finishSession(
+    const completedRun = await finishSession(
       learner,
       (await startPlaylist(learner, playlist)).session,
     );
@@ -196,15 +202,32 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
     for (const [url, label] of starts) {
       await page.goto(url);
       if (url === "/history") {
-        const title = page.getByRole("heading", {
-          name: "Last-slot playlist",
-          exact: true,
+        await page.getByRole("tab", { name: "Completed" }).click();
+        const decisions = page.getByRole("link", {
+          name: /Review saved decision/,
         });
-        // The footer button covers the title. Click through that overlay at the title's position.
-        await title.click({ force: true });
-      } else {
-        await page.getByRole("button", { name: label, exact: true }).click();
+        expect(await decisions.first().getAttribute("aria-label")).toContain(
+          "Slot decision 50",
+        );
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              response.request().method() === "POST" &&
+              new URL(response.url()).pathname === `/play/${completedRun.id}`,
+          ),
+          decisions.last().click(),
+        ]);
+        await page.getByRole("heading", { name: "Slot decision 49" }).waitFor();
+        await page.goto("/history");
+        await page.getByRole("tab", { name: "Completed" }).click();
+        expect(await decisions.first().getAttribute("aria-label")).toContain(
+          "Slot decision 49",
+        );
+        await page
+          .getByRole("link", { name: "Review playlist · Last-slot playlist" })
+          .waitFor();
       }
+      await page.getByRole("button", { name: label, exact: true }).click();
       await page.waitForURL("**/play/*");
       const path = new URL(page.url()).pathname;
       expect(original).not.toContain(path);
