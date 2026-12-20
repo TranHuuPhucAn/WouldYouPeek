@@ -10,7 +10,7 @@ import { fixtureProject, fixtureEnvironment } from "./helpers.mjs";
 
 function launch(t, home, source, mode = "run") {
   const child = fork(new URL("./ci-child.mjs", import.meta.url), [source, mode], {
-    env: { HOME: home, PATH: process.env.PATH }, silent: true,
+    env: { HOME: home, PATH: home + ":" + process.env.PATH }, silent: true,
   });
   const messages = [];
   let errors = "";
@@ -33,6 +33,13 @@ function launch(t, home, source, mode = "run") {
       assert.fail(`Missing ${phase}: ${errors}`);
     },
   };
+}
+
+async function finish(peer) {
+  peer.child.send("finish");
+  await peer.wait("stopping");
+  peer.child.send("remove");
+  assert.deepEqual(await peer.exit, [0, null]);
 }
 
 test("four simultaneous environments share capacity across checkouts through teardown", async t => {
@@ -76,10 +83,7 @@ test("a shared limit of one preserves the waiting clone's snapshot across cancel
   const target = await peer.wait("ready");
   assert.equal(existsSync(first.workspace), false);
   assert.equal(readFileSync(join(target.workspace, "src/example.ts"), "utf8"), "export const example = 1;\n");
-  peer.child.send("finish");
-  await peer.wait("stopping");
-  peer.child.send("remove");
-  assert.deepEqual(await peer.exit, [0, null]);
+  await finish(peer);
 });
 
 test("a failed run leaves bounded evidence and its same-checkout peer continues", async t => {
@@ -100,10 +104,7 @@ test("a failed run leaves bounded evidence and its same-checkout peer continues"
   assert.ok(log.endsWith(a.runId));
   assert.equal(existsSync(evidence(b.runId)), false);
   assertDisposableTarget(other, b.workspace);
-  peer.child.send("finish");
-  await peer.wait("stopping");
-  peer.child.send("remove");
-  assert.deepEqual(await peer.exit, [0, null]);
+  await finish(peer);
   assert.equal(existsSync(b.workspace), false);
 });
 
@@ -136,11 +137,14 @@ test("the existing manual cleanup of a kept workspace returns its slot", async t
   await peer.wait("snapshot");
   await delay(300);
   assert.deepEqual(peer.messages.map(m => m.phase), ["snapshot"]);
+  const docker = join(home, "docker");
+  writeFileSync(docker, '#!/bin/sh\nif [ "$1" = volume ]; then echo owned-volume; fi\n', { mode: 0o700 });
+  const unsafe = launch(t, home, target.workspace, "cleanup");
+  assert.deepEqual(await unsafe.exit, [1, null]);
+  assert.ok(existsSync(target.workspace));
+  writeFileSync(docker, "#!/bin/sh\nexit 0\n");
   const cleanup = launch(t, home, target.workspace, "cleanup");
   assert.deepEqual(await cleanup.exit, [0, null]);
   await peer.wait("ready");
-  peer.child.send("finish");
-  await peer.wait("stopping");
-  peer.child.send("remove");
-  assert.deepEqual(await peer.exit, [0, null]);
+  await finish(peer);
 });

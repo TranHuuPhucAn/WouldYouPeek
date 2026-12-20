@@ -284,6 +284,16 @@ export async function stopTestStack(target) {
 export function cleanupTestWorkspace(target, registryDirectory) {
   const owned = readDisposableWorkspace(target.workspace, target);
   const kept = existsSync(join(owned.workspace, ".wyp-kept"));
+  if (kept) {
+    // Manual cleanup can be called independently of stopTestStack.
+    const filter = "label=com.supabase.cli.project=" + owned.projectId;
+    for (const args of [["ps", "-aq"], ["volume", "ls", "-q"], ["network", "ls", "-q"]]) {
+      const remaining = execFileSync("docker", [...args, "--filter", filter], {
+        encoding: "utf8", env: cleanChildEnvironment(),
+      });
+      if (remaining.trim()) throw new Error("Stop the kept Supabase project before removing its workspace.");
+    }
+  }
   rmSync(owned.workspace, { recursive: true, force: false });
   if (kept) releaseCapacity(owned, registryDirectory);
 }
@@ -460,27 +470,27 @@ export async function runFullVerification(source = sourceDefault, {
       }
     }
   } finally {
+    const retain = admitted && keep && !signal?.aborted;
     try {
-      if (admitted && keep && !signal?.aborted) {
-        writeFileSync(join(target.workspace, ".wyp-kept"), "", { flag: "wx" });
-      } else {
-        if (started) await stopStack(target);
-        if (!succeeded) {
-          for (const name of [".wyp-server.log", ".wyp-media-worker.log"]) {
-            const log = join(target.workspace, name);
-            if (!existsSync(log)) continue;
-            const evidence = join(target.sourceRoot, "test-results", `milestone-7-${target.runId}`);
-            mkdirSync(evidence, { recursive: true });
-            // These services must redact credentials; preserve only bounded diagnostics.
-            writeFileSync(join(evidence, name.slice(1)), readFileSync(log, "utf8").slice(-100_000), { mode: 0o600 });
-          }
-        }
-        reservation?.close();
-        cleanupTestWorkspace(target, registryDirectory);
-        if (admitted) releaseCapacity(target, registryDirectory);
-      }
+      if (started && !retain) await stopStack(target);
     } finally {
       reservation?.close();
+    }
+    if (retain) {
+      writeFileSync(join(target.workspace, ".wyp-kept"), "", { flag: "wx" });
+    } else {
+      if (!succeeded) {
+        for (const name of [".wyp-server.log", ".wyp-media-worker.log"]) {
+          const log = join(target.workspace, name);
+          if (!existsSync(log)) continue;
+          const evidence = join(target.sourceRoot, "test-results", `milestone-7-${target.runId}`);
+          mkdirSync(evidence, { recursive: true });
+          // These services must redact credentials; preserve only bounded diagnostics.
+          writeFileSync(join(evidence, name.slice(1)), readFileSync(log, "utf8").slice(-100_000), { mode: 0o600 });
+        }
+      }
+      cleanupTestWorkspace(target, registryDirectory);
+      if (admitted) releaseCapacity(target, registryDirectory);
     }
   }
 }
