@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import Link from "next/link";
 import type { PlayerGroup } from "@/contracts/player";
 import { LinkArrow } from "@/components/navigation/LinkArrow";
@@ -5,11 +6,21 @@ import { CollectionRow } from "./CollectionRow";
 import { PortraitScenarioCard } from "./ScenarioCard";
 import { useScenarioPage } from "./ScenarioLibrary";
 
-export function PlayerSection({ group }: { group: PlayerGroup }) {
+export function PlayerSection({
+  group,
+  progress,
+  query,
+}: {
+  group: PlayerGroup;
+  progress?: Progress;
+  query?: string;
+}) {
   const { player, scenarioCount, scenarios, nextCursor } = group;
   const { list, pending, error, loadMore } = useScenarioPage(
     { scenarios, nextCursor: nextCursor ?? null },
     player.id,
+    progress,
+    query,
   );
   return (
     <CollectionRow

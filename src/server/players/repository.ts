@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import "server-only";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { databaseError } from "@/server/http";
@@ -5,11 +6,13 @@ export async function listPlayerGroups({
   query,
   rows,
   untouched,
+  progress,
   cursor,
 }: {
   query: string;
   rows?: boolean;
   untouched?: boolean;
+  progress?: Progress;
   cursor: string | null;
 }) {
   const client = await createServerSupabaseClient();
@@ -17,6 +20,7 @@ export async function listPlayerGroups({
     p_query: query,
     ...(rows ? { p_rows: true } : {}),
     ...(cursor ? { p_cursor: cursor } : {}),
+    ...(progress ? { p_progress: progress } : {}),
     ...(untouched ? { p_untouched: true } : {}),
     p_limit: 12,
   });

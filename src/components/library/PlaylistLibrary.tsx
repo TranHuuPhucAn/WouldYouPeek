@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import { libraryHref, type Progress } from "@/contracts/progress";
 import { useEffect, useRef, useState } from "react";
 import type { LibraryPlaylistResponse } from "@/contracts/playlist";
 import { listLibraryPlaylists } from "@/lib/client/playlist-api";
@@ -6,11 +8,13 @@ import { PlaylistCard } from "./PlaylistCard";
 import { CollectionRow } from "./CollectionRow";
 export function PlaylistLibrary({
   initial,
+  progress,
   query = "",
   untouched,
   playerId,
 }: {
   initial: LibraryPlaylistResponse;
+  progress?: Progress;
   query?: string;
   untouched?: boolean;
   playerId?: string;
@@ -28,7 +32,7 @@ export function PlaylistLibrary({
     setError(false);
     try {
       const next = await listLibraryPlaylists(
-        { query, playerId, cursor: list.nextCursor, untouched },
+        { query, playerId, cursor: list.nextCursor, untouched, progress },
         controller.signal,
       );
       if (!controller.signal.aborted)
@@ -82,18 +86,30 @@ export function PlaylistLibrary({
           players.
         </p>
       )}
-      {!list.playlists.length && (
-        <section className="surface-card creator-empty">
-          <h2>
-            {query ? "No matching playlists." : "No playlists available yet."}
-          </h2>
-          <p>
-            {query
-              ? "Try another player name or clear your search."
-              : "Published collections featuring this selection will appear here."}
-          </p>
-        </section>
-      )}
+      {!list.playlists.length &&
+        (progress && progress !== "all" ? (
+          <section className="surface-card creator-empty" role="status">
+            <h2>No matching playlists.</h2>
+            <Link
+              className="text-button"
+              href={libraryHref("/library/playlists", query)}
+              scroll={false}
+            >
+              Clear filter
+            </Link>
+          </section>
+        ) : (
+          <section className="surface-card creator-empty">
+            <h2>
+              {query ? "No matching playlists." : "No playlists available yet."}
+            </h2>
+            <p>
+              {query
+                ? "Try another player name or clear your search."
+                : "Published collections featuring this selection will appear here."}
+            </p>
+          </section>
+        ))}
       <div className="product playlist-grid">{cards}</div>
       {error && (
         <p role="alert" className="field-error">

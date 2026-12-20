@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import "server-only";
 import { ApiError } from "@/server/http";
 import {
@@ -10,18 +11,26 @@ import * as repository from "./repository";
 export async function getPlayers({
   rows,
   untouched,
+  progress,
   query: rawQuery,
   cursor: rawCursor,
 }: {
   rows?: boolean;
   untouched?: boolean;
+  progress?: Progress;
   query?: unknown;
   cursor?: unknown;
 } = {}) {
   const query = parsePlayerQuery(rawQuery),
-    cursor = parsePlayerCursor(rawCursor, query, untouched);
+    cursor = parsePlayerCursor(rawCursor, query, untouched, progress);
   return toPlayerList(
-    await repository.listPlayerGroups({ query, cursor, untouched, rows }),
+    await repository.listPlayerGroups({
+      query,
+      cursor,
+      untouched,
+      progress,
+      rows,
+    }),
   );
 }
 export async function getPlayer(rawId: unknown) {

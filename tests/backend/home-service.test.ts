@@ -21,7 +21,11 @@ vi.mock("@supabase/ssr", () => ({
       select: () => ({
         eq: () => ({
           single: async () => ({
-            data: { role: account.role, created_at: account.createdAt },
+            data: {
+              role: account.role,
+              created_at: account.createdAt,
+              email_verified_at: account.createdAt,
+            },
           }),
         }),
       }),
