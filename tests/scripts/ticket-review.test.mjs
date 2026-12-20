@@ -8,6 +8,32 @@ import {
 
 const pages = ["/library", "/library/[scenarioId]"];
 const creatorReview = "/creator/scenarios/[id]/review";
+for (const [fixture, type, next, start] of [
+  ["auth-verification", "signup", "/library/bind-clove-smoke-contest", "/library/[scenarioId]"],
+  ["auth-recovery", "recovery", "/reset-password", "/sign-in"],
+]) test(fixture + " distinguishes prepared examples from newer deliveries", async t => {
+  const original = policy.appOrigin + "/auth/confirm?type=" + type + "&next=" + next + "&token_hash=private-original-token";
+  const replacement = original.replace("original", "replacement");
+  const actor = { email: "hidden@example.test", password: "hidden-password", example: original };
+  const { action, page } = await startReview(t, op => op === "mail" ? replacement :
+    JSON.stringify({ actors: { expired: actor, consumed: actor } }),
+    start + ", /auth/confirm, /auth/confirm-email, /reset-password");
+  const guide = await action("fixture", "apply", fixture);
+  assert.doesNotMatch(guide, /hidden|private-original/);
+  const { expired, consumed } = JSON.parse(guide).accounts;
+  const visits = [];
+  page.goto = async url => { visits.push(url); };
+  for (const handle of [expired, consumed]) {
+    const result = await action("mail-open", handle, "example");
+    assert.match(result, /delivery 1/);
+    assert.doesNotMatch(result, /private|hidden/);
+  }
+  assert.match(await action("mail-open", expired), /delivery 2/);
+  assert.match(await action("mail-open", expired), /delivery 2/);
+  assert.deepEqual(visits, [original, original, replacement, replacement]);
+  await action("fixture", "reset", fixture);
+  await assert.rejects(action("mail-open", consumed, "example"), /current/);
+});
 test("recovery fills real password fields without loading a session or exposing credentials", async t => {
   const { action, events, page } = await startReview(t, () => JSON.stringify({
     actors: { player: { email: "private@example.test", password: "original", replacement: "changed" } },

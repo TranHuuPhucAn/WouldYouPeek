@@ -1,4 +1,5 @@
 const preview = "/library/bind-clove-smoke-contest";
+const examples = " While signed out, run mail-open HANDLE example with expired or consumed. Confirm explicitly. Expect rejection and no access. For a replacement use the expired handle, submit after cooldown and run mail-open HANDLE for delivery 2. Reset clears examples and handles.";
 export const verificationStarts = {
   scenario: preview,
   playlist: "/library/playlists/7ecf3523-18cb-5cbe-a307-5b5cd43d1836",
@@ -35,14 +36,14 @@ export const fixtures = {
     steps: "Expect two private drafts and zero publications. Use goto with either draft path to review the upload or simulated YouTube.",
   },
   "auth-verification": {
-    roles: Object.keys(verificationStarts),
+    roles: [...Object.keys(verificationStarts), "expired", "consumed"],
     start: preview,
-    steps: "Signed out. From Contest the smoke at 35 HP or TenZ — Three decisions on Bind follow Sign in to registration. Use auth-fill HANDLE for the matching role, submit, then mail-open HANDLE. Reload before Verify email. Expect the preview, idle playback and empty History. Playlist order: Utility before the next fight, Contest the smoke at 35 HP, Reassess after gaining the advantage. For resend, visit the resend start and use auth-fill with its handle before submitting. Expect neutral feedback and a countdown. Reapply for fresh addresses.",
+    steps: "Signed out. From Contest the smoke at 35 HP or TenZ — Three decisions on Bind follow Sign in to registration. Use auth-fill HANDLE for the matching role, submit, then mail-open HANDLE. Reload before Verify email. Expect the preview, idle playback and empty History. Playlist order: Utility before the next fight, Contest the smoke at 35 HP, Reassess after gaining the advantage. For resend, visit the resend start and use auth-fill with its handle before submitting. Expect neutral feedback and a countdown. Reapply for fresh addresses." + examples,
   },
   "auth-recovery": {
-    roles: ["player"],
+    roles: ["player", "expired", "consumed"],
     start: "/sign-in",
-    steps: "Signed out. Use auth-fill HANDLE then submit Sign in. Expect the verified player. Sign out. On /forgot-password use auth-fill HANDLE request and submit. Use mail-open HANDLE, reload and choose Continue to reset password. On /reset-password use auth-fill HANDLE mismatch then submit for confirmation feedback. Use auth-fill HANDLE reset and submit for the Account settings success notice. Sign out and use auth-fill HANDLE new on /sign-in. Use mail-open HANDLE replay to retry the used link. Reapply for a fresh verified account.",
+    steps: "Signed out. Use auth-fill HANDLE then submit Sign in. Expect the verified player. Sign out. On /forgot-password use auth-fill HANDLE request and submit. Use mail-open HANDLE, reload and choose Continue to reset password. On /reset-password use auth-fill HANDLE mismatch then submit for confirmation feedback. Use auth-fill HANDLE reset and submit for the Account settings success notice. Sign out and use auth-fill HANDLE new on /sign-in. Use mail-open HANDLE replay to retry the used link. Reapply for a fresh verified account." + examples,
   },
   "operator-reports": {
     roles: ["player", "creator", "operator"],

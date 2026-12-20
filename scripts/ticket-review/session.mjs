@@ -280,12 +280,12 @@ async function interact({
       const account = prepared.get(args[1]);
       const recovery = account?.name === "auth-recovery";
       if ((!recovery && account?.name !== "auth-verification") ||
-          args.length > (recovery ? 3 : 2))
+          args.length > (recovery || args[0] === "mail-open" ? 3 : 2))
         throw Error("Use a current authentication handle.");
+      const resend = ["expired", "consumed", "resend"].includes(account.role);
       const destination = recovery ? "/reset-password" :
-        verificationStarts[account.role === "resend" ? "scenario" : account.role];
+        verificationStarts[resend ? "scenario" : account.role];
       const origin = env.SUPABASE_TEST_APP_URL;
-      const resend = account.role === "resend";
       if (args[0] === "auth-fill") {
         const { email, password, replacement } = account.actor;
         const forms = {
@@ -318,9 +318,10 @@ async function interact({
       if (![destination, "/auth/confirm", "/auth/confirm-email"].every(path => matchesPage(pages, routes, path)))
         throw Error("Mail outside ticket scope.");
       const kind = recovery ? "recovery" : "signup";
-      if (args.length === 3 && args[2] !== "replay") throw Error("Unknown mail option.");
+      if (args.length === 3 && !["example", "replay"].includes(args[2])) throw Error("Unknown mail option.");
       try {
-        const link = args[2] === "replay" ? account.lastLink : await run(
+        const link = args[2] === "example" ? account.actor.example :
+          args[2] === "replay" ? account.lastLink : await run(
           process.execPath,
           ["--import", "tsx", "scripts/ticket-review/prepare.ts", "mail", account.name],
           { cwd: target.workspace, env, signal, capture: true,
@@ -334,8 +335,14 @@ async function interact({
           return true;
         }`);
         if (JSON.parse(opened) !== true) throw Error();
-        if (recovery) account.lastLink = url.href;
-        return "Opened local " + kind + " mail. Confirm explicitly.";
+        account.lastLink = url.href;
+        const token = url.searchParams.get("token_hash");
+        account.deliveries ??= new Set();
+        if (account.actor.example)
+          account.deliveries.add(new URL(account.actor.example).searchParams.get("token_hash"));
+        account.deliveries.add(token);
+        const number = [...account.deliveries].indexOf(token) + 1;
+        return `Opened local ${kind} mail for ${account.role}, delivery ${number}. Confirm explicitly.`;
       } catch {
         throw Error("No matching " + kind + " delivery.");
       }
@@ -540,7 +547,7 @@ async function interact({
         "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Cancels holds and closes all tabs. Release inputs first. Use goto with the reported start path. On failure reset or reapply.",
       );
       console.log(
-        "auth-fill HANDLE [request|mismatch|reset|new] fills only. Submit explicitly. Hide passwords before screenshots. mail-open HANDLE opens current local mail. Add replay for the last opened recovery link.",
+        "auth-fill HANDLE [request|mismatch|reset|new] fills only. Submit explicitly. Hide passwords before screenshots. mail-open HANDLE opens current local mail. Add example for the prepared expired or consumed link, replay for the last opened link. Numbers identify distinct deliveries seen per handle.",
       );
       console.log(
         "fixture sign-in HANDLE uses accounts from apply. For a separate device run tab-new --isolated-context=device2 first. Use tab-select to return. Reset or reapply expires that fixture's handles.",

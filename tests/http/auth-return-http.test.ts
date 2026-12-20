@@ -97,6 +97,9 @@ describe("email confirmation through the actual explicit form", () => {
       where id=${user};`);
     const response = await submit(form);
     expect(response.status).toBe(200);
+    expect(response.headers.getSetCookie().length).toBe(0);
+    expect(fixtureSql(`select email_confirmed_at is null and last_sign_in_at is null
+      from auth.users where id=${user}`)).toBe("t");
     const document = parseHtml(await response.text());
     expect(
       document.querySelector('main [role="alert"]')?.textContent,
