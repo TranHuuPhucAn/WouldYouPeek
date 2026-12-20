@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { assertDisposableTarget } from "../local-target.mjs";
 import starter from "../../supabase/fixtures/curated-playlist.json";
 import { fixtureCommand } from "./fixtures.mjs";
-import { verificationActors } from "./verification";
+import { mailExamples, verificationActors } from "./verification";
 import { readEmailLink } from "../../tests/integration/helpers/local-supabase";
 import { creatorPreviews, resetPreviews } from "./creator-preview";
 import { answer, advance, browserState } from "./player";
@@ -212,7 +212,8 @@ async function prepare() {
     user = await createVerifiedTestUser({}, tag);
     if (name === "auth-recovery") {
       const player = { ...credentials(user), replacement: newTestCredentials().password };
-      process.stdout.write(JSON.stringify({ player: user.id, actors: { player } }));
+      const actors = { player, ...await mailExamples(tag, "recovery") };
+      process.stdout.write(JSON.stringify({ player: user.id, actors }));
       return;
     }
     // Sign in before the unverified fixture revokes confirmation.

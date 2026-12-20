@@ -1,4 +1,5 @@
 const preview = "/library/bind-clove-smoke-contest";
+const examples = " While signed out, run mail-open HANDLE example with expired or consumed. Confirm explicitly. Expect rejection and no access. For a replacement use the expired handle, submit after cooldown and run mail-open HANDLE for delivery 2. Reset clears examples and handles.";
 export const verificationStarts = {
   scenario: preview,
   playlist: "/library/playlists/7ecf3523-18cb-5cbe-a307-5b5cd43d1836",
@@ -35,19 +36,19 @@ export const fixtures = {
     steps: "Expect two private drafts and zero publications. Use goto with either draft path to review the upload or simulated YouTube.",
   },
   "auth-verification": {
-    roles: Object.keys(verificationStarts),
+    roles: [...Object.keys(verificationStarts), "expired", "consumed"],
     start: preview,
-    steps: "Signed out. From Contest the smoke at 35 HP or TenZ — Three decisions on Bind follow Sign in to registration. Use auth-fill HANDLE for the matching role, submit, then mail-open HANDLE. Reload before Verify email. Expect the preview, idle playback and empty History. Playlist order: Utility before the next fight, Contest the smoke at 35 HP, Reassess after gaining the advantage. For resend, visit the resend start and use auth-fill with its handle before submitting. Expect neutral feedback and a countdown. Reapply for fresh addresses.",
+    steps: "Signed out. From Contest the smoke at 35 HP or TenZ — Three decisions on Bind follow Sign in to registration. Use auth-fill HANDLE for the matching role, submit, then mail-open HANDLE. Reload before Verify email. Expect the preview, idle playback and empty History. Playlist order: Utility before the next fight, Contest the smoke at 35 HP, Reassess after gaining the advantage. For resend, visit the resend start and use auth-fill with its handle before submitting. Expect neutral feedback and a countdown. Reapply for fresh addresses." + examples,
   },
   "auth-recovery": {
-    roles: ["player"],
+    roles: ["player", "expired", "consumed"],
     start: "/sign-in",
-    steps: "Signed out. Use auth-fill HANDLE then submit Sign in. Expect the verified player. Sign out. On /forgot-password use auth-fill HANDLE request and submit. Use mail-open HANDLE, reload and choose Continue to reset password. On /reset-password use auth-fill HANDLE mismatch then submit for confirmation feedback. Use auth-fill HANDLE reset and submit for the Account settings success notice. Sign out and use auth-fill HANDLE new on /sign-in. Use mail-open HANDLE replay to retry the used link. Reapply for a fresh verified account.",
+    steps: "Signed out. Use auth-fill HANDLE then submit Sign in. Expect the verified player. Sign out. On /forgot-password use auth-fill HANDLE request and submit. Use mail-open HANDLE, reload and choose Continue to reset password. On /reset-password use auth-fill HANDLE mismatch then submit for confirmation feedback. Use auth-fill HANDLE reset and submit for the Account settings success notice. Sign out and use auth-fill HANDLE new on /sign-in. Use mail-open HANDLE replay to retry the used link. Reapply for a fresh verified account." + examples,
   },
   "operator-reports": {
     roles: ["player", "creator", "operator"],
     start: "/library/[scenarioId]",
-    steps: "As player, choose Report a problem and save the reference. Switch to operator and open the queue via /account. Compare the open report with the updated publication and find the resolved report on the held Scenario. Reset expires access and removes fixture reports. Reapply for fresh references.",
+    steps: "As player, choose Report a problem and save the reference. Switch to operator and open the queue via /account. Compare the open report with the updated publication. As creator compare the resolved report's hold reason in Studio with the withdrawn example, which requires fresh review to Republish. As operator hide the open report's Scenario. As player check Library and preview are unavailable for that Scenario, then open History for the original Locked Choice and Debrief. Restore as operator and expect the revised publication back in Library with the report still open. Reset expires access and removes fixture reports. Reapply for fresh references.",
   },
   "creator-catalogue": {
     roles: ["creator", "empty", "other"],
