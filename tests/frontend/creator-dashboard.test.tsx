@@ -35,7 +35,9 @@ describe("creator dashboard", () => {
     expect(
       screen.getByRole("button", { name: "Use this video" }),
     ).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /Back to dashboard/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Back to Creator Studio/ }),
+    );
     expect(
       screen.getByText("Your first scenario starts with one moment."),
     ).toBeInTheDocument();
