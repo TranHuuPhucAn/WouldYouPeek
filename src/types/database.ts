@@ -312,6 +312,9 @@ isOneToOne: false
 "list_training_sessions":
 { Args: { "p_cursor"?: string,"p_limit"?: number }; Returns: Json
                            },
+"password_recovery":
+{ Args: { "p_consume": boolean }; Returns: boolean
+                           },
 "publish_creator_playlist":
 { Args: { "p_expected_revision": number,"p_playlist_id": string,"p_request_id": string,"p_review_id": string }; Returns: Json
                            },

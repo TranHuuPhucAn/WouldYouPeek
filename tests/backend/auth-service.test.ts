@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 const mocks = vi.hoisted(() => ({
   client: {
+    rpc: vi.fn(),
     auth: {
       signUp: vi.fn(),
       signInWithPassword: vi.fn(),
@@ -110,6 +111,19 @@ describe("auth provider operations", () => {
         confirmPassword: "Abcd123!",
       }),
     ).rejects.toThrow("denied");
+    expect(mocks.client.auth.updateUser).not.toHaveBeenCalled();
+  });
+  it("rejects a verified session with no remaining recovery authorization", async () => {
+    mocks.client.rpc.mockResolvedValue({ data: false, error: null });
+    await expect(
+      auth.updatePassword({
+        password: "Abcd123!",
+        confirmPassword: "Abcd123!",
+      }),
+    ).rejects.toMatchObject({
+      code: "INVALID_REQUEST",
+      message: expect.stringContaining("new reset link"),
+    });
     expect(mocks.client.auth.updateUser).not.toHaveBeenCalled();
   });
   it("logs out only the current device", async () => {
