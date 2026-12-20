@@ -1,4 +1,4 @@
-import { acquireCapacity, releaseCapacity } from "./ci-capacity.mjs";
+import { acquireCapacity, printCapacityStatus, releaseCapacity } from "./ci-capacity.mjs";
 import { ticketReview } from "./ticket-review/session.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -55,7 +55,7 @@ export function copyProjectSources(sourceRoot, workspace) {
   }
 }
 
-export function prepareTestWorkspace(source = sourceDefault, { baseline = true } = {}) {
+function createWorkspace(source) {
   const sourceRoot = realpathSync(source);
   const runId = randomUUID();
   const parent = join(sourceRoot, ".wyp-test-work");
@@ -63,6 +63,14 @@ export function prepareTestWorkspace(source = sourceDefault, { baseline = true }
   if (realpathSync(parent) !== parent) throw new Error("Disposable parent cannot be a symlink.");
   const workspace = join(parent, runId), projectId = testProjectId(runId);
   mkdirSync(workspace, { mode: 0o700 });
+  return { workspace, sourceRoot, projectId, runId };
+}
+
+export function prepareTestWorkspace(source = sourceDefault, { baseline = true } = {}) {
+  return snapshotWorkspace(createWorkspace(source), baseline);
+}
+
+function snapshotWorkspace({ workspace, sourceRoot, projectId, runId }, baseline) {
   copyProjectSources(sourceRoot, workspace);
   writeFileSync(join(workspace, "supabase/config.toml"), testConfig(readFileSync(join(sourceRoot, "supabase/config.toml"), "utf8"), projectId, testPorts(runId, 0)));
   writeFileSync(join(workspace, OWNER_FILE), JSON.stringify({ schemaVersion: 2, attempt: 0, sourceRoot, workspace, projectId, runId }), { mode: 0o600, flag: "wx" });
@@ -433,16 +441,24 @@ export async function runVerificationPipeline(target, {
 }
 
 export async function runFullVerification(source = sourceDefault, {
-  keep = false, signal, review, registryDirectory, install = runTestCommand,
+  keep = false, signal, ticket, review = ticket === undefined ? undefined : ticketReview(ticket),
+  registryDirectory, install = runTestCommand,
   startStack = startTestStack, stopStack = stopTestStack, verify = runVerificationPipeline,
 } = {}) {
   signal?.throwIfAborted();
-  let target = prepareTestWorkspace(source);
-  let admitted = false, reservation, started = false, succeeded = false;
+  const request = createWorkspace(source);
+  console.log(`[verify] Isolated workspace: ${request.workspace}`);
+  let target;
   try {
-    console.log(`[verify] Isolated workspace: ${target.workspace}`);
-    await acquireCapacity(target, signal, registryDirectory);
-    admitted = true;
+    await acquireCapacity(request, () => {
+      target = snapshotWorkspace(request, true);
+    }, signal, registryDirectory);
+  } catch (error) {
+    rmSync(request.workspace, { recursive: true, force: true });
+    throw error;
+  }
+  let reservation, started = false, succeeded = false;
+  try {
     await install("npm", ["ci", "--prefer-offline"], { cwd: target.workspace, signal });
     for (;;) {
       signal?.throwIfAborted();
@@ -470,7 +486,7 @@ export async function runFullVerification(source = sourceDefault, {
       }
     }
   } finally {
-    const retain = admitted && keep && !signal?.aborted;
+    const retain = keep && !signal?.aborted;
     try {
       if (started && !retain) await stopStack(target);
     } finally {
@@ -490,7 +506,7 @@ export async function runFullVerification(source = sourceDefault, {
         }
       }
       cleanupTestWorkspace(target, registryDirectory);
-      if (admitted) releaseCapacity(target, registryDirectory);
+      releaseCapacity(target, registryDirectory);
     }
   }
 }
@@ -516,12 +532,16 @@ export async function withVerificationSignals(run) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args = process.argv.slice(2);
-    let review;
-    if (args.length === 2 && args[0] === "--review") {
-      review = ticketReview(args[1]);
-    } else if (args.length && !(args.length === 1 && args[0] === "--keep")) {
-      throw new Error("Use npm run test:ci, optionally with -- --keep or -- --review <ticket.md>.");
+    if (args.length === 1 && args[0] === "--status") {
+      printCapacityStatus();
+    } else {
+      let ticket;
+      if (args.length === 2 && args[0] === "--review") {
+        ticket = args[1];
+      } else if (args.length && !(args.length === 1 && args[0] === "--keep")) {
+        throw new Error("Use npm run test:ci, optionally with -- --keep, -- --status or -- --review <ticket.md>.");
+      }
+      await withVerificationSignals((signal) => runFullVerification(sourceDefault, { signal, ticket, keep: args[0] === "--keep" }));
     }
-    await withVerificationSignals((signal) => runFullVerification(sourceDefault, { signal, review, keep: args[0] === "--keep" }));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
