@@ -137,7 +137,11 @@ export function PlayerNavigation({
   }
   return (
     <Navigation.Provider value={{ open, origin }}>
-      <div hidden={!!path}>
+      <div
+        inert={!!path}
+        aria-hidden={!!path}
+        className={path ? styles.parkedRows : undefined}
+      >
         <PlayerFilters.Provider value={{ query, progress }}>
           {children}
         </PlayerFilters.Provider>

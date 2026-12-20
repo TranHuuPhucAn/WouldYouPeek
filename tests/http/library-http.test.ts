@@ -332,6 +332,82 @@ describe("public player Library through real Next HTTP routes", () => {
     }
   });
 
+  it("restores all scrolled rows after changing a player's tab with motion enabled", async () => {
+    const origin = appOrigin();
+    const browser = await launchChrome();
+    try {
+      const context = await browser.newContext({
+        baseURL: origin,
+        viewport: { width: 1280, height: 900 },
+        reducedMotion: "no-preference",
+      });
+      await restrictToApp(context, origin);
+      const tab = await context.newPage();
+      const user = scenarioBrowsers[0];
+      await context.addCookies(
+        [...user.jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+      await tab.goto("/library?query=side%20lane&progress=unplayed");
+      const originUrl = tab.url();
+      const row = (name: string) =>
+        tab.getByRole("region", { name, exact: true });
+      async function advance(player: string) {
+        const next = row(player).getByRole("button", { name: /Next/ });
+        const movement = await next.evaluateHandle((button) => ({
+          finished: new Promise<void>((resolve) => {
+            const track = document.getElementById(
+              button.getAttribute("aria-controls")!,
+            )!;
+            track.addEventListener("scrollend", () => resolve(), {
+              once: true,
+            });
+          }),
+        }));
+        await next.click();
+        await movement.evaluate(({ finished }) => finished);
+        await movement.dispose();
+      }
+      await advance("Aster");
+      await advance("Aster");
+      await advance("Beryl");
+      await tab.getByRole("button", { name: "Load more players" }).click();
+      await advance("Merlin");
+      const players = ["Aster", "Beryl", "Merlin"];
+      const offsets = () =>
+        Promise.all(
+          players.map((player) =>
+            row(player)
+              .getByRole("article")
+              .first()
+              .evaluate((card) => card.getBoundingClientRect().left),
+          ),
+        );
+      const all = row("Merlin").getByRole("link", { name: /View all Merlin/ });
+      await all.focus();
+      const before = await offsets();
+      const position = await all.boundingBox();
+      await all.press("Enter");
+      await tab.getByRole("link", { name: "Playlists (0)" }).click();
+      await tab.getByText("No matching playlists.").waitFor();
+      await tab.getByRole("link", { name: "Back to Library" }).click();
+      await all.waitFor();
+      expect(tab.url()).toBe(originUrl);
+      expect(
+        await all.evaluate((link) => link === document.activeElement),
+      ).toBe(true);
+      expect(await all.boundingBox()).toEqual(position);
+      expect(await offsets()).toEqual(before);
+      for (const player of players)
+        expect(
+          await row(player)
+            .getByRole("button", { name: /Previous/ })
+            .isEnabled(),
+        ).toBe(true);
+    } finally {
+      await browser.close();
+    }
+  }, 60000);
+
   it("searches aliases and retries one row without replacing its neighbours", async () => {
     const origin = appOrigin();
     const browser = await launchChrome();
