@@ -1,6 +1,7 @@
-import { acquireCapacity, printCapacityStatus, releaseCapacity, retainCapacity, withRetainedRun } from "./ci-capacity.mjs";
-import { ticketReview } from "./ticket-review/session.mjs";
-import { spawn, execFileSync } from "node:child_process";
+import { acquireCapacity, printCapacityStatus, recordPhase, releaseCapacity, retainCapacity, withRetainedRun } from "./ci-capacity.mjs";
+import { recoverReview, ticketReview } from "./ticket-review/session.mjs";
+import { execFileSync } from "node:child_process";
+import { spawnSupervised, stopSupervised, waitForChildren } from "./ci-children.mjs";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:net";
 import {
@@ -111,18 +112,8 @@ const bindFailure = /EADDRINUSE|address already in use|port is already allocated
 export async function runTestCommand(command, args, { cwd, env = cleanChildEnvironment(), capture = false, input, signal, detectBindFailure = false } = {}) {
   signal?.throwIfAborted();
   return new Promise((resolvePromise, reject) => {
-    const grouped = Boolean(signal) && process.platform !== "win32";
-    const child = spawn(command, args, { cwd, env, detached: grouped, stdio: [input === undefined ? "ignore" : "pipe", capture ? "pipe" : "inherit", detectBindFailure ? "pipe" : "inherit"] });
-    let killTimer;
-    const kill = (kind) => {
-      try { if (grouped && child.pid) process.kill(-child.pid, kind); else child.kill(kind); }
-      catch (error) { if (error.code !== "ESRCH") throw error; }
-    };
-    const abort = () => {
-      kill("SIGTERM");
-      killTimer = setTimeout(() => kill("SIGKILL"), 5000);
-      killTimer.unref();
-    };
+    const child = spawnSupervised(command, args, { cwd, env, stdio: [input === undefined ? "ignore" : "pipe", capture ? "pipe" : "inherit", detectBindFailure ? "pipe" : "inherit"] });
+    const abort = () => stopSupervised(child);
     signal?.addEventListener("abort", abort, { once: true });
     let diagnostic = "";
     child.stderr?.on("data", chunk => {
@@ -132,12 +123,11 @@ export async function runTestCommand(command, args, { cwd, env = cleanChildEnvir
     let output = "";
     child.stdout?.on("data", (chunk) => {
       output += chunk;
-      if (output.length > 20 * 1024 * 1024) child.kill("SIGTERM");
+      if (output.length > 20 * 1024 * 1024) abort();
     });
     if (input !== undefined) child.stdin.end(input);
     child.on("error", () => reject(new Error(`Could not start ${basename(command)}.`)));
     child.on("close", (code, exitSignal) => {
-      clearTimeout(killTimer);
       signal?.removeEventListener("abort", abort);
       if (signal?.aborted) reject(signal.reason);
       else if (code === 0) resolvePromise(output);
@@ -321,19 +311,34 @@ async function releaseRetainedRun(runId, { workspace, attempt }) {
   const daemon = readFileSync(marker, "utf8");
   if (daemon !== "no-start" && daemon !== dockerDaemon())
     throw new Error("Docker daemon does not match the retained run.");
+  await waitForChildren(workspace);
+  await removeProject(target, daemon);
+  cleanupTestWorkspace(target);
+  console.log(`[verify] Released ${runId}.`);
+}
+
+async function recoverResources(target, daemon) {
+  await waitForChildren(target.workspace);
+  if (daemon === null) return;
+  if (daemon !== dockerDaemon()) throw new Error("Docker daemon changed.");
+  await recoverReview(target, runTestCommand);
+  await removeProject(target, daemon);
+}
+
+async function removeProject(target, daemon) {
   const { containers, volumes, networks } = projectResources(target);
   const allowedVolumes = ["supabase_db_" + target.projectId, "supabase_storage_" + target.projectId];
   if (volumes.some(name => !allowedVolumes.includes(name))
     || networks.some(name => name !== "supabase_network_" + target.projectId)) {
-    throw new Error("Cannot verify retained Docker resource ownership.");
+    throw new Error("Cannot verify Docker resource ownership.");
   }
   // Installation may have failed before Supabase was even installed.
   if (containers.length || volumes.length || networks.length) {
     if (daemon === "no-start") throw new Error("Unexpected Docker resources for an unstarted run.");
     await stopTestStack(target);
+    if (Object.values(projectResources(target)).some(resources => resources.length))
+      throw new Error("Disposable Docker resources remain.");
   }
-  cleanupTestWorkspace(target);
-  console.log(`[verify] Released ${runId}.`);
 }
 
 export function cleanupTestWorkspace(target, registryDirectory) {
@@ -355,7 +360,7 @@ export async function startTestApp(target, env, { signal } = {}) {
   readDisposableWorkspace(target.workspace, target);
   assertDisposableTarget(env, target.workspace);
   const logPath = join(target.workspace, ".wyp-server.log"), fd = openSync(logPath, "w", 0o600);
-  const app = spawn(process.execPath, [join(target.workspace, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(target.ports.app)],
+  const app = spawnSupervised(process.execPath, [join(target.workspace, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(target.ports.app)],
     { cwd: target.workspace, env: applicationEnvironment(env), stdio: ["ignore", fd, fd] });
   closeSync(fd);
   let failed = false;
@@ -386,10 +391,8 @@ export async function startTestApp(target, env, { signal } = {}) {
 export async function stopTestApp(app) {
   if (!app || app.exitCode !== null || app.signalCode !== null) return;
   const exited = new Promise((done) => app.once("exit", done));
-  app.kill("SIGTERM");
-  const timer = setTimeout(() => { if (app.exitCode === null && app.signalCode === null) app.kill("SIGKILL"); }, 5000);
+  stopSupervised(app);
   await exited;
-  clearTimeout(timer);
 }
 
 export async function startTestMediaWorker(target, env, { signal } = {}) {
@@ -398,10 +401,10 @@ export async function startTestMediaWorker(target, env, { signal } = {}) {
   await runTestCommand("npm", ["run", "media:setup"], options);
   await runTestCommand("npm", ["run", "media:check"], options);
   const fd = openSync(join(owned.workspace, ".wyp-media-worker.log"), "a", 0o600);
-  const worker = spawn(process.execPath, [join(owned.workspace, "scripts/local-media-worker.mjs"), "worker"],
+  const worker = spawnSupervised(process.execPath, [join(owned.workspace, "scripts/local-media-worker.mjs"), "worker"],
     { cwd: owned.workspace, env: applicationEnvironment(env), stdio: ["ignore", "pipe", fd] });
   closeSync(fd);
-  const abort = () => worker.kill("SIGTERM");
+  const abort = () => stopSupervised(worker);
   signal?.addEventListener("abort", abort, { once: true });
   try {
     await new Promise((done, fail) => {
@@ -484,7 +487,7 @@ export async function runVerificationPipeline(target, {
 
 export async function runFullVerification(source = sourceDefault, {
   keep = false, signal, ticket, review = ticket === undefined ? undefined : ticketReview(ticket),
-  registryDirectory, install = runTestCommand,
+  registryDirectory, install = runTestCommand, identifyDaemon = dockerDaemon,
   startStack = startTestStack, stopStack = stopTestStack, verify = runVerificationPipeline,
 } = {}) {
   signal?.throwIfAborted();
@@ -494,7 +497,7 @@ export async function runFullVerification(source = sourceDefault, {
   try {
     await acquireCapacity(request, () => {
       target = snapshotWorkspace(request, true);
-    }, signal, registryDirectory);
+    }, signal, registryDirectory, recoverResources);
   } catch (error) {
     rmSync(request.workspace, { recursive: true, force: true });
     throw error;
@@ -507,7 +510,8 @@ export async function runFullVerification(source = sourceDefault, {
       let stackReady = false;
       try {
         reservation = await reservePorts(target);
-        if (keep) daemon = dockerDaemon();
+        daemon = identifyDaemon();
+        recordPhase(target, "starting", registryDirectory, daemon);
         reservation.releaseDocker();
         started = true; // A failed start may still have created owned resources.
         await startStack(target, { signal });
@@ -526,11 +530,13 @@ export async function runFullVerification(source = sourceDefault, {
         console.log("[verify] Port occupied. Retrying with a new assignment.");
         reservation?.close();
         target = nextAssignment(target);
+        recordPhase(target, "retry", registryDirectory);
       }
     }
   } finally {
     const retain = keep && !signal?.aborted;
     try {
+      await waitForChildren(target.workspace);
       if (started && !retain) await stopStack(target);
     } finally {
       reservation?.close();
@@ -550,6 +556,8 @@ export async function runFullVerification(source = sourceDefault, {
           writeFileSync(join(evidence, name.slice(1)), readFileSync(log, "utf8").slice(-100_000), { mode: 0o600 });
         }
       }
+      readDisposableWorkspace(target.workspace, target);
+      recordPhase(target, "removing", registryDirectory);
       cleanupTestWorkspace(target, registryDirectory);
       releaseCapacity(target, registryDirectory);
     }

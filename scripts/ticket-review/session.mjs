@@ -71,6 +71,36 @@ function cliArguments(args, origin) {
   return args;
 }
 
+// The runner verifies the workspace, daemon and dead owner before calling this.
+// Docker labels survive a crash even between create and receipt of the ID.
+export async function recoverReview({ workspace, runId }, run) {
+  const docker = (...args) => run("docker", args, { cwd: workspace, capture: true });
+  const list = async () => (
+    await docker("ps", "-aq", "--no-trunc", "--filter", "label=wyp.review=" + runId)
+  ).trim().split(/\s+/).filter(Boolean);
+  const containers = new Map();
+  for (const id of await list()) {
+    if (!/^[a-f0-9]{64}$/.test(id)) throw Error("Invalid review container ID.");
+    const labels = JSON.parse(
+      await docker("container", "inspect", "--format", "{{json .Config.Labels}}", id),
+    );
+    const role = labels?.["wyp.role"];
+    if (
+      labels?.["wyp.review"] !== runId ||
+      labels["wyp.workspace"] !== workspace ||
+      !["browser", "gateway"].includes(role) ||
+      containers.has(role)
+    ) throw Error("Cannot verify review container ownership.");
+    containers.set(role, id);
+  }
+  for (const role of ["browser", "gateway"]) {
+    const id = containers.get(role);
+    if (id) await docker("rm", "--force", "--volumes", id);
+  }
+  if (containers.size && (await list()).length)
+    throw Error("Review containers remain after cleanup.");
+}
+
 export function ticketReview(ticket) {
   const pages = parseTicketPages(readFileSync(ticket, "utf8"));
   return async (target, env, { signal, run }) => {
@@ -88,9 +118,9 @@ export function ticketReview(ticket) {
       apiOrigin: origins[1],
     });
     const docker = (args, options = {}) =>
-      run("docker", args, { capture: true, signal, ...options });
+      run("docker", args, { cwd: workspace, capture: true, signal, ...options });
     const containers = [];
-    async function start(args) {
+    async function start(role, args) {
       signal?.throwIfAborted();
       // Acquire the exact ID before observing cancellation, so finally can reclaim it.
       const id = (
@@ -102,6 +132,10 @@ export function ticketReview(ticket) {
             "--security-opt=no-new-privileges",
             "--label",
             `wyp.review=${target.runId}`,
+            "--label",
+            `wyp.workspace=${workspace}`,
+            "--label",
+            `wyp.role=${role}`,
             ...args,
           ],
           { signal: undefined },
@@ -119,7 +153,7 @@ export function ticketReview(ticket) {
       const desktop = (
         await docker(["info", "--format", "{{.OperatingSystem}}"])
       ).includes("Docker Desktop");
-      const gateway = await start([
+      const gateway = await start("gateway", [
         "--network",
         desktop ? "bridge" : "host",
         "--volume",
@@ -132,7 +166,7 @@ export function ticketReview(ticket) {
         desktop ? "host.docker.internal" : "127.0.0.1",
         policy,
       ]);
-      const browser = await start([
+      const browser = await start("browser", [
         "--network",
         "none",
         "--volumes-from",

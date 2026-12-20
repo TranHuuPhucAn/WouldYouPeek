@@ -11,7 +11,7 @@ import { assertDisposableTarget } from "../../scripts/local-target.mjs";
 import { fixtureProject, fixtureEnvironment } from "./helpers.mjs";
 
 function launch(t, home, source, mode = "run", ...args) {
-  if (mode === "keep" && !existsSync(join(home, "docker")))
+  if (!existsSync(join(home, "docker")))
     writeFileSync(join(home, "docker"), '#!/bin/sh\nif [ "$1" = info ]; then echo fixture; fi\n', { mode: 0o700 });
   const child = fork(new URL("./ci-child.mjs", import.meta.url), [source, mode, ...args], {
     env: { HOME: home, PATH: home + ":" + process.env.PATH }, silent: true,
@@ -39,6 +39,7 @@ function launch(t, home, source, mode = "run", ...args) {
   return {
     child, exit, messages,
     get output() { return output; },
+    warning(id) { return until("recovery warning", () => errors.includes("Cannot safely recover CI run " + id)); },
     get workspace() { return /Isolated workspace: (.+)/.exec(output)[1]; },
     position(number) {
       return until(`position ${number}`, () => output.includes(`queue position ${number}\n`));
@@ -151,6 +152,8 @@ test("a teardown failure keeps capacity occupied until cleanup is safe", async t
   const home = fixtureProject(t), source = fixtureProject(t);
   const run = launch(t, home, source);
   const target = await run.wait("ready");
+  disposableDatabase(home, target);
+  writeFileSync(join(home, "inspect"), "{}");
   writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
   run.child.send("finish");
   await run.wait("stopping");
@@ -235,7 +238,7 @@ function disposableDatabase(home, target) {
 if [ "$1" = info ]; then echo fixture; exit 0; fi
 if [ -f "$HOME/stopped" ]; then exit 0; fi
 case "$1" in
-  ps) echo database ;;
+  ps) case "$*" in *wyp.review*) exit 0 ;; *) echo database ;; esac ;;
   inspect) cat "$HOME/inspect" ;;
 esac
 `, { mode: 0o700 });
@@ -387,9 +390,99 @@ test("the existing manual cleanup of a kept workspace returns its slot", async t
   const unsafe = launch(t, home, target.workspace, "cleanup");
   assert.deepEqual(await unsafe.exit, [1, null]);
   assert.ok(existsSync(target.workspace));
-  writeFileSync(docker, "#!/bin/sh\nexit 0\n");
+  writeFileSync(docker, '#!/bin/sh\nif [ "$1" = info ]; then echo fixture; fi\n');
   const cleanup = launch(t, home, target.workspace, "cleanup");
   assert.deepEqual(await cleanup.exit, [0, null]);
   await peer.wait("ready");
   await finish(peer);
+});
+
+test("a killed waiter loses its snapshot and later requests advance in order", async t => {
+  const home = fixtureProject(t), source = fixtureProject(t);
+  const active = launch(t, home, source);
+  await active.wait("ready");
+  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  const dead = launch(t, home, source);
+  await dead.position(1);
+  const first = launch(t, home, source);
+  await first.position(2);
+  const last = launch(t, home, source);
+  await last.position(3);
+  dead.child.kill("SIGKILL");
+  await dead.exit;
+  await first.position(1);
+  await last.position(2);
+  assert.equal(existsSync(dead.workspace), false);
+  await finish(active);
+  await first.wait("ready");
+  await finish(first);
+  await last.wait("ready");
+  await finish(last);
+});
+
+test("two waiters recover a dead partial launch once and only the oldest starts", async t => {
+  const home = fixtureProject(t), source = fixtureProject(t);
+  const dead = launch(t, home, source, "partial");
+  const target = await dead.wait("starting");
+  disposableDatabase(home, target);
+  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  const first = launch(t, home, source);
+  await first.position(1);
+  const last = launch(t, home, source);
+  await last.position(2);
+  dead.child.kill("SIGKILL");
+  await dead.exit;
+  await first.wait("ready");
+  assert.equal(existsSync(target.workspace), false);
+  assert.equal(readFileSync(join(home, "stopped"), "utf8"), `stop --project-id ${target.projectId} --no-backup\n`);
+  assert.deepEqual(last.messages.map(m => m.phase), ["snapshot"]);
+  await finish(first);
+  await last.wait("ready");
+  await finish(last);
+});
+
+test("interrupted teardown preserves conflicting resources and retries after verification", async t => {
+  const home = fixtureProject(t), source = fixtureProject(t);
+  const dead = launch(t, home, source);
+  const target = await dead.wait("ready");
+  disposableDatabase(home, target);
+  const inspect = join(home, "inspect"), original = readFileSync(inspect, "utf8");
+  writeFileSync(inspect, original.replace(target.workspace, source));
+  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  const peer = launch(t, home, source);
+  await peer.position(1);
+  dead.child.send("finish");
+  await dead.wait("stopping");
+  dead.child.kill("SIGKILL");
+  await dead.exit;
+  await peer.warning(target.runId);
+  assert.ok(existsSync(target.workspace));
+  assert.equal(existsSync(join(home, "stopped")), false);
+  writeFileSync(inspect, original);
+  await peer.wait("ready");
+  assert.equal(existsSync(target.workspace), false);
+  await finish(peer);
+});
+
+test("a successor resumes when the process recovering a dead run also dies", async t => {
+  const home = fixtureProject(t), source = fixtureProject(t);
+  const dead = launch(t, home, source);
+  const target = await dead.wait("ready");
+  disposableDatabase(home, target);
+  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  writeFileSync(join(home, "pause"), "");
+  const rescuer = launch(t, home, source);
+  await rescuer.position(1);
+  dead.child.kill("SIGKILL");
+  await dead.exit;
+  for (let i = 0; i < 300 && !existsSync(join(home, "stopped")); i++) await delay(10);
+  assert.ok(existsSync(join(home, "stopped")));
+  rescuer.child.kill("SIGKILL");
+  await rescuer.exit;
+  unlinkSync(join(home, "pause"));
+  const next = launch(t, home, source);
+  await next.wait("ready");
+  assert.equal(existsSync(target.workspace), false);
+  assert.equal(existsSync(rescuer.workspace), false);
+  await finish(next);
 });

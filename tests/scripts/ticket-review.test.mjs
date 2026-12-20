@@ -77,11 +77,22 @@ test("a page with no-referrer can recheck its account without enabling account A
   );
 });
 
+async function firstSnapshot(action, signal) {
+  const { setTimeout: delay } = await import("node:timers/promises");
+  for (;;) {
+    try {
+      return await action("snapshot");
+    } catch (error) {
+      if (!error.message.includes("Review is not active")) throw error;
+      await delay(10, undefined, { signal });
+    }
+  }
+}
+
 async function startReview(t, prepare, allowedPages, options = {}) {
   const { randomUUID } = await import("node:crypto");
   const { mkdirSync, writeFileSync, rmSync } = await import("node:fs");
   const { join } = await import("node:path");
-  const { setTimeout: delay } = await import("node:timers/promises");
   const { runBrowserAction } =
     await import("../../scripts/playwright-ticket.mjs");
   const { ticketReview } =
@@ -199,17 +210,8 @@ async function startReview(t, prepare, allowedPages, options = {}) {
     await Promise.allSettled([review]);
   });
   const action = (...args) => runBrowserAction(runId, args);
-  async function firstSnapshot() {
-    for (;;) {
-      try {
-        return await action("snapshot");
-      } catch (error) {
-        if (!error.message.includes("Review is not active")) throw error;
-        await delay(10, undefined, { signal: controller.signal });
-      }
-    }
-  }
-  assert.deepEqual(JSON.parse(await Promise.race([review, firstSnapshot()])), [
+  const snapshot = firstSnapshot(action, controller.signal);
+  assert.deepEqual(JSON.parse(await Promise.race([review, snapshot])), [
     "--raw",
     "snapshot",
   ]);
@@ -527,6 +529,65 @@ test("failed sequences report timing, skip subsequent inputs and release holds",
     ["up", "Shift"],
   ]);
 });
+test("a crashed review expires and its browser and gateway can be reclaimed beside a live peer", async (t) => {
+  const { randomUUID } = await import("node:crypto");
+  const { mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { fork } = await import("node:child_process");
+  const { once } = await import("node:events");
+  const { join } = await import("node:path");
+  const { runBrowserAction } =
+    await import("../../scripts/playwright-ticket.mjs");
+  const { recoverReview } =
+    await import("../../scripts/ticket-review/session.mjs");
+  const peer = await startReview(t);
+  const runId = randomUUID();
+  const workspace = join(process.cwd(), ".wyp-test-work", runId);
+  const target = { runId, workspace, sourceRoot: process.cwd() };
+  mkdirSync(join(workspace, ".next"), { recursive: true });
+  t.after(() => rmSync(workspace, { recursive: true, force: true }));
+  writeFileSync(join(workspace, "ticket.md"), "**Pages for testing:** /");
+  writeFileSync(
+    join(workspace, ".next/routes-manifest.json"),
+    JSON.stringify({ staticRoutes: [], dynamicRoutes: routes }),
+  );
+  const child = fork(new URL("./ticket-review-child.mjs", import.meta.url), [
+    JSON.stringify(target),
+  ]);
+  t.after(() => child.kill());
+  const signal = AbortSignal.timeout(5000);
+  const [containers] = await once(child, "message", { signal });
+  const action = (...args) => runBrowserAction(runId, args);
+  await firstSnapshot(action, signal);
+  const exited = once(child, "exit");
+  child.kill("SIGKILL");
+  await exited;
+  await assert.rejects(action("snapshot"), /Review is not active/);
+  const removed = [];
+  async function docker(command, args) {
+    assert.equal(command, "docker");
+    if (args[0] === "ps") {
+      assert.ok(args.includes("label=wyp.review=" + runId));
+      return containers.map(({ id }) => id).join("\n");
+    }
+    const resource = containers.find(({ id }) => id === args.at(-1));
+    if (args.includes("inspect")) return JSON.stringify(resource.labels);
+    assert.deepEqual(args, ["rm", "--force", "--volumes", resource.id]);
+    removed.push(resource.id);
+    containers.splice(containers.indexOf(resource), 1);
+  }
+  const [gateway, browser] = containers;
+  browser.labels["wyp.workspace"] = peer.target.workspace;
+  await assert.rejects(recoverReview(target, docker), /ownership/);
+  assert.deepEqual(removed, []);
+  browser.labels["wyp.workspace"] = workspace;
+  await recoverReview(target, docker);
+  assert.deepEqual(removed, [browser.id, gateway.id]);
+  assert.deepEqual(JSON.parse(await peer.action("snapshot")), [
+    "--raw",
+    "snapshot",
+  ]);
+});
+
 test("interrupting a review releases held inputs and expires the attempt", async (t) => {
   const { action, events, controller, review } = await startReview(t);
   await action("keydown", "Shift");

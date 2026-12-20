@@ -26,6 +26,7 @@ test("full CI skips an occupied block and retries a lost Docker bind without tou
   let before, competitor, initial, raced;
   const stopped = [];
   const target = await runFullVerification(root, {
+    identifyDaemon: () => "fixture",
     registryDirectory: fixtureProject(t),
     install: async (command, args, { cwd }) => {
       initial = readDisposableWorkspace(cwd);
@@ -75,6 +76,7 @@ test("full CI skips an occupied block and retries a lost Docker bind without tou
 test("a listener winning the app handoff receives no readiness probes and CI retries", async (t) => {
   let competitor;
   const target = await runFullVerification(fixtureProject(t), {
+    identifyDaemon: () => "fixture",
     registryDirectory: fixtureProject(t),
     install: async (command, args, { cwd }) => {
       const bin = join(cwd, "node_modules/next/dist/bin");

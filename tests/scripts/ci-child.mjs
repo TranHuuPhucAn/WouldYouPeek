@@ -53,7 +53,12 @@ if (process.argv[3] === "cleanup") {
     signal, keep: process.argv[3] === "keep",
     ticket: process.argv[3] === "review" ? process.argv[4] : undefined,
     install: async () => process.send({ phase: "install" }),
-    startStack: async () => {},
+    startStack: async target => {
+      if (process.argv[3] === "partial") {
+        process.send({ phase: "starting", ...target });
+        await once(process, "message", { signal });
+      }
+    },
     verify: async (target, { review }) => {
       const pages = review && await gatewayPages(target, review);
       process.send({ phase: "ready", ...target, pages });

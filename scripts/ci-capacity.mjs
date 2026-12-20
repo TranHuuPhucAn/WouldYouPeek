@@ -1,9 +1,9 @@
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { OWNER_FILE } from "./local-target.mjs";
+import { OWNER_FILE, readDisposableWorkspace, testProjectId } from "./local-target.mjs";
 
 const defaultDirectory = join(homedir(), ".would-you-peek", "ci");
 
@@ -44,17 +44,116 @@ function openRegistry(directory = defaultDirectory) {
       FROM requests WHERE id NOT IN (SELECT id FROM runs);
     CREATE TRIGGER IF NOT EXISTS forget_request AFTER DELETE ON runs
       BEGIN DELETE FROM requests WHERE id = OLD.id; END;
+    CREATE TABLE IF NOT EXISTS recovery (
+      id TEXT PRIMARY KEY, workspace TEXT NOT NULL, owner INTEGER NOT NULL,
+      identity TEXT NOT NULL, phase TEXT NOT NULL, claimant INTEGER,
+      attempt INTEGER NOT NULL DEFAULT 0, daemon TEXT
+    );
+    CREATE TRIGGER IF NOT EXISTS forget_recovery AFTER DELETE ON requests
+      BEGIN DELETE FROM recovery WHERE id = OLD.id; END;
   `);
   return db;
 }
 
-export async function acquireCapacity(request, snapshot, signal, directory) {
+function identity(workspace) {
+  const info = lstatSync(workspace, { bigint: true, throwIfNoEntry: false });
+  if (!info) return null;
+  if (!info.isDirectory() || realpathSync(workspace) !== workspace)
+    throw new Error("Invalid workspace directory.");
+  return [info.dev, info.ino, info.birthtimeNs].join("/");
+}
+
+function gone(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error("Invalid owner.");
+  try { process.kill(pid, 0); return false; }
+  catch (error) {
+    if (error.code === "ESRCH") return true;
+    throw error;
+  }
+}
+
+export function recordPhase(target, phase, directory, daemon = null) {
+  const db = openRegistry(directory);
+  try {
+    const result = db.prepare(`
+      UPDATE recovery SET phase = ?, attempt = ?, daemon = ?
+      WHERE id = ? AND workspace = ? AND owner = ? AND identity = ?
+    `).run(phase, target.attempt, daemon, target.runId, target.workspace, process.pid, identity(target.workspace));
+    if (!result.changes) throw new Error("CI workspace ownership changed.");
+  } finally {
+    db.close();
+  }
+}
+
+async function removeSnapshot(db, row, cleanup) {
+  const { id, workspace, phase } = row;
+  testProjectId(id);
+  const current = identity(workspace);
+  if (phase === "removing" && current === null) return;
+  if (workspace !== join(dirname(dirname(workspace)), ".wyp-test-work", id)
+    || current !== row.identity || existsSync(join(workspace, ".wyp-kept")))
+    throw new Error("Cannot verify workspace.");
+  if (!["copying", "waiting", "starting", "retry", "removing"].includes(phase)
+    || (phase === "starting" && !row.daemon)) throw new Error("Unknown recovery phase.");
+  if (phase !== "copying" && phase !== "removing") {
+    const target = readDisposableWorkspace(workspace);
+    if (target.runId !== id || target.attempt !== row.attempt)
+      throw new Error("CI assignment changed.");
+    await cleanup(target, row.daemon);
+    readDisposableWorkspace(workspace, target);
+    if (identity(workspace) !== current) throw new Error("Workspace replaced.");
+  }
+  db.prepare("UPDATE recovery SET phase = 'removing' WHERE id = ?").run(id);
+  rmSync(workspace, { recursive: true });
+}
+
+async function recoverAbandoned(db, warned, cleanup) {
+  const rows = db.prepare(`
+    SELECT requests.id, requests.pid, requests.workspace, recovery.claimant, recovery.owner,
+      runs.pid AS active, runs.workspace AS admitted
+    FROM requests LEFT JOIN runs USING (id)
+    LEFT JOIN recovery USING (id, workspace)
+    WHERE requests.pid != ? AND requests.id NOT IN (SELECT id FROM retained)
+  `).all(process.pid);
+  for (const row of rows) {
+    const { id, pid, claimant } = row;
+    try {
+      if (!gone(pid) || (claimant != null && !gone(claimant))) continue;
+      if (row.owner !== pid || (row.active != null && (row.active !== pid || row.admitted !== row.workspace)))
+        throw new Error("Conflicting CI owner.");
+      // Recheck retention atomically. A live owner could have exited with --keep
+      // between the initial scan and the liveness probe.
+      const claim = db.prepare(`
+        UPDATE recovery SET claimant = ?
+        WHERE id = ? AND claimant IS ? AND owner = ? AND workspace = ?
+          AND id NOT IN (SELECT id FROM retained)
+        RETURNING *
+      `).get(process.pid, id, claimant, pid, row.workspace);
+      if (!claim) continue;
+      await removeSnapshot(db, claim, cleanup);
+      // Admission may have happened between the scan and owner exit.
+      if (!db.prepare("DELETE FROM runs WHERE id = ?").run(id).changes)
+        db.prepare("DELETE FROM requests WHERE id = ?").run(id);
+    } catch {
+      if (!warned.has(id)) console.error(`[verify] Cannot safely recover CI run ${id}. Check ownership and resources.`);
+      warned.add(id);
+      db.prepare("UPDATE recovery SET claimant = NULL WHERE id = ? AND claimant = ?").run(id, process.pid);
+    }
+  }
+}
+
+export async function acquireCapacity(request, snapshot, signal, directory, cleanup) {
   const db = openRegistry(directory);
   const { runId, workspace } = request;
   try {
+    db.exec("BEGIN IMMEDIATE");
     db.prepare("INSERT INTO requests (id, workspace, pid, created) VALUES (?, ?, ?, ?)")
       .run(runId, workspace, process.pid, Date.now());
+    db.prepare("INSERT INTO recovery (id, workspace, owner, identity, phase) VALUES (?, ?, ?, ?, 'copying')")
+      .run(runId, workspace, process.pid, identity(workspace));
+    db.exec("COMMIT");
     snapshot();
+    db.prepare("UPDATE recovery SET phase = 'waiting' WHERE id = ?").run(runId);
     // Keep the existing runs table compatible with other checkouts and manual cleanup.
     const claim = db.prepare(`
       INSERT INTO runs SELECT id, workspace, pid FROM requests
@@ -62,8 +161,11 @@ export async function acquireCapacity(request, snapshot, signal, directory) {
         AND (SELECT count(*) FROM runs) < ?
     `);
     const lookup = db.prepare("SELECT position FROM waiting WHERE id = ?");
+    const warned = new Set();
     let previous;
     for (;;) {
+      signal?.throwIfAborted();
+      await recoverAbandoned(db, warned, cleanup);
       signal?.throwIfAborted();
       if (claim.run(runId, capacity(directory)).changes) return;
       const { position } = lookup.get(runId);
@@ -83,21 +185,25 @@ export function printCapacityStatus() {
   const db = openRegistry();
   try {
     const rows = db.prepare(`
-      SELECT runs.id, runs.workspace, created, NULL AS position, retained.id AS kept
+      SELECT runs.id, runs.workspace, created, NULL AS position, retained.id AS kept, runs.pid
       FROM runs LEFT JOIN requests USING (id) LEFT JOIN retained USING (id)
       UNION ALL
-      SELECT id, workspace, created, position, NULL FROM waiting JOIN requests USING (id)
+      SELECT id, workspace, created, position, NULL, pid FROM waiting JOIN requests USING (id)
       ORDER BY position, created
     `).all();
     console.log("Run ID\tState\tElapsed\tPosition\tCheckout");
-    for (const { id, workspace, position, created, kept } of rows) {
+    for (const { id, workspace, position, created, kept, pid } of rows) {
       // Runs started by older checkouts have no request timestamp.
       const start = created ?? statSync(workspace, { throwIfNoEntry: false })?.birthtimeMs;
       const elapsed = start ? Math.max(0, Math.floor((Date.now() - start) / 1000)) + "s" : "-";
       // Registration fixes arrival order. The owner file appears only after all source reads.
-      const state = position
+      let state = position
         ? (existsSync(join(workspace, OWNER_FILE)) ? "waiting" : "preparing")
         : kept ? "retained" : existsSync(join(workspace, ".wyp-kept")) ? "legacy-kept" : "active";
+      if (!kept && state !== "legacy-kept") {
+        try { if (gone(pid)) state = "abandoned"; }
+        catch { state = "unknown-owner"; }
+      }
       const checkout = dirname(dirname(workspace)).replace(/[\x00-\x1f\x7f]/g, "?");
       console.log([id, state, elapsed, position ?? "-", checkout].join("\t"));
     }
