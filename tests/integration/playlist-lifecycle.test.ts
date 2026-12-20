@@ -39,6 +39,67 @@ import {
 } from "./helpers/playlists";
 
 describe("creator playlists through real Auth and Data clients", () => {
+  it("restricts new selections to current eligible versions but keeps previously saved versions", async () => {
+    const owner = await createVerifiedCreator();
+    const learner = await createVerifiedTestUser();
+    const picker = "list_creator_playlist_scenarios";
+    expect((await learner.client.rpc(picker)).error?.message).toBe(
+      "CREATOR_REQUIRED",
+    );
+    expect((await createLocalTestClient().rpc(picker)).error).toBeTruthy();
+
+    const request = { p_request_id: randomUUID() };
+    const create = () =>
+      rpc<PlaylistMutationResponse>(
+        owner.client,
+        "create_creator_playlist",
+        request,
+      );
+    const { playlist: blank } = await create();
+    expect(await create()).toMatchObject({
+      replayed: true,
+      playlist: { id: blank.id },
+    });
+    expect(blank.draft.content).toEqual({
+      title: "",
+      description: "",
+      items: [],
+    });
+    expect(blank.publication.state).toBe("never_published");
+    expect(blank.readiness.canReview).toBe(false);
+    const source = await publishScenarioFixture(owner);
+    const pinned = await createPlaylist(owner, [selected(source)]);
+    const current = await republishScenario(
+      owner,
+      await saveDraftFixture(owner, source, {
+        ...source.draft.content,
+        title: "Updated decision",
+      }),
+    );
+    for (const candidate of [source, current]) {
+      if (candidate === current) {
+        await withdrawScenario(owner, current);
+        expect(
+          (await rpc<CreatorPlaylistScenarioList>(owner.client, picker))
+            .scenarios,
+        ).toEqual([]);
+      }
+      const result = await owner.client.rpc("save_creator_playlist", {
+        p_playlist_id: blank.id,
+        p_request_id: randomUUID(),
+        p_expected_revision: blank.revision,
+        p_content: { ...blank.draft.content, items: [selected(candidate)] },
+      });
+      expect(result.error?.message).toBe("INVALID_REQUEST");
+    }
+    const edited = await savePlaylist(owner, pinned, {
+      ...pinned.draft.content,
+      title: "Retained selection",
+    });
+    expect(edited.draft.content.items).toEqual([selected(source)]);
+    expect(edited.readiness.canReview).toBe(false);
+  });
+
   it("paginates distinct owned draft titles within each publication filter and rejects cross-view cursors", async () => {
     const owner = await createVerifiedCreator();
     const other = await createVerifiedCreator();

@@ -100,7 +100,9 @@ export function usePlaylistEditor(
         message: conflict
           ? "Another change was saved. Compare with the latest draft before continuing; your local text is still here."
           : rejected
-            ? error.message
+            ? error.details && "issues" in error.details
+              ? (error.details.issues[0]?.message ?? error.message)
+              : error.message
             : "We couldn’t confirm this save. Retry the same save before submitting more changes.",
       });
     } finally {
