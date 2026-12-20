@@ -30,7 +30,7 @@ export const fixtures = {
       "50 Active Sessions, warnings on. Start the Untouched Scenario Contest the smoke at 35 HP.",
   },
   "creator-preview": {
-    roles: ["creator"],
+    roles: ["creator", "player"],
     start: "/creator/scenarios/[id]/review",
     steps: "Expect two private drafts and zero publications. Use goto with either draft path to review the upload or simulated YouTube.",
   },

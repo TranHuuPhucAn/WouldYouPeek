@@ -1,4 +1,5 @@
 // Private worker stdout goes to the launcher, never directly to the reviewer.
+import { readFileSync } from "node:fs";
 import { assertDisposableTarget } from "../local-target.mjs";
 import starter from "../../supabase/fixtures/curated-playlist.json";
 import { fixtureCommand } from "./fixtures.mjs";
@@ -78,8 +79,21 @@ async function progress(user: TestUser, name: string) {
   return { session: session.id };
 }
 
+function credentials({ id, email, password }: TestUser) {
+  return { id, email, password };
+}
+
 async function prepare() {
   const target = assertDisposableTarget();
+  if (process.argv[2] === "sign-in") {
+    const actor = JSON.parse(readFileSync(0, "utf8"));
+    const owner = target.runId + "/" + process.argv[3];
+    const id = fixtureSql(`select id from auth.users where id = ${sqlLiteral(actor.id)}
+      and raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}`);
+    if (!id || id !== actor.id) throw Error("Unknown account.");
+    process.stdout.write(JSON.stringify(await browserState(actor)));
+    return;
+  }
   const { action, name } = fixtureCommand([
     "fixture",
     ...process.argv.slice(2),
@@ -118,7 +132,13 @@ async function prepare() {
     if (action === "reset") return;
     user = await createVerifiedCreator(tag);
     state = await browserState(user);
-    details = { drafts: await creatorPreviews(user) };
+    details = {
+      drafts: await creatorPreviews(user),
+      actors: {
+        creator: credentials(user),
+        player: credentials(await createVerifiedTestUser({}, tag)),
+      },
+    };
   } else {
     fixtureSql(`delete from auth.users where id in (${owners})`);
     if (action === "reset") return;
@@ -129,7 +149,10 @@ async function prepare() {
     user = await createVerifiedTestUser({}, tag);
     // Sign in before the unverified fixture revokes confirmation.
     state = await browserState(user);
-    details = await progress(user, name);
+    details = {
+      ...await progress(user, name),
+      actors: name === "unverified" ? {} : { player: credentials(user) },
+    };
   }
   process.stdout.write(JSON.stringify({ state, player: user.id, ...details }));
 }

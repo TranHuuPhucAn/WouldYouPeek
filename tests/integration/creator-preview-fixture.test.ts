@@ -12,9 +12,10 @@ import {
 import { createLocalTestClient } from "./helpers/local-supabase";
 import { fixture, objectPath, uploadedContent, uploadReady } from "./helpers/videos";
 import { createVerifiedTestUser } from "./helpers/test-users";
+import { fixtureSql, sqlLiteral } from "./helpers/database";
 import { assertDisposableTarget } from "../../scripts/local-target.mjs";
 
-function prepare(action: "apply" | "reset") {
+function prepare(action: "apply" | "reset" | "sign-in", actor?: unknown) {
   return execFileSync(
     process.execPath,
     [
@@ -24,7 +25,7 @@ function prepare(action: "apply" | "reset") {
       action,
       "creator-preview",
     ],
-    { encoding: "utf8" },
+    { encoding: "utf8", input: JSON.stringify(actor) },
   );
 }
 
@@ -38,6 +39,19 @@ it("replaces only the tagged preview creator and preserves another creator's sav
   const admin = createLocalTestClient("admin");
   const apply = () => JSON.parse(prepare("apply"));
   const first = apply();
+  const sessions = (id: string) => Number(fixtureSql(
+    `select count(*) from auth.sessions where user_id = ${sqlLiteral(id)}`,
+  ));
+  expect(first.actors.creator.id).toBe(first.player);
+  expect(first.actors.player.id).not.toBe(first.player);
+  const before = sessions(first.player);
+  const playerBefore = sessions(first.actors.player.id);
+  prepare("sign-in", first.actors.creator);
+  expect(sessions(first.player)).toBe(before + 1);
+  expect(sessions(first.actors.player.id)).toBe(playerBefore);
+  prepare("sign-in", first.actors.player);
+  expect(sessions(first.actors.player.id)).toBe(playerBefore + 1);
+  expect(sessions(first.player)).toBe(before + 1);
   expect(first.drafts.upload.id).toBe(first.drafts.upload.path.split("/")[3]);
   for (const source of ["upload", "youtube"]) {
     const { path, expected } = first.drafts[source] as {
