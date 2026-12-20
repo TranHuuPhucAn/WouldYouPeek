@@ -97,7 +97,18 @@ describe("email confirmation through the actual explicit form", () => {
       where id=${user};`);
     const response = await submit(form);
     expect(response.status).toBe(200);
-    expect(response.headers.getSetCookie().length).toBe(0);
+    // Supabase writes PKCE verifier cookies before the provider can throttle
+    // the resend. Reject session cookies (including chunks) without logging values.
+    for (const header of response.headers.getSetCookie()) {
+      expect(header.split("=", 1)[0]).toMatch(
+        /^sb-[\w-]+-auth-token(?:-flows|-flow-[\w-]{8,64})?-code-verifier$/,
+      );
+    }
+    const account = await fetch(new URL("/api/account", appOrigin()), {
+      headers: { Cookie: cookieHeader(response) },
+      redirect: "manual",
+    });
+    expect(account.status).toBe(401);
     expect(fixtureSql(`select email_confirmed_at is null and last_sign_in_at is null
       from auth.users where id=${user}`)).toBe("t");
     const document = parseHtml(await response.text());

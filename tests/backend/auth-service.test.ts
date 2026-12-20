@@ -27,7 +27,10 @@ vi.mock("@/server/auth/redirects", () => ({
 }));
 import * as auth from "@/server/auth/service";
 beforeEach(() => {
-  mocks.appConfig.mockReset().mockReturnValue({ deploymentMode: "local" });
+  mocks.appConfig.mockReset().mockReturnValue({
+    deploymentMode: "local",
+    turnstileSiteKey: null,
+  });
   for (const fn of Object.values(mocks.client.auth))
     fn.mockReset().mockResolvedValue({ error: null });
   mocks.requireVerifiedUser.mockReset().mockResolvedValue({ id: "u" });
