@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LibraryPlaylistResponse } from "@/contracts/playlist";
 import { listLibraryPlaylists } from "@/lib/client/playlist-api";
 import { PlaylistCard } from "./PlaylistCard";
+import styles from "./LibraryView.module.css";
 import { CollectionRow } from "./CollectionRow";
 export function PlaylistLibrary({
   initial,
@@ -79,14 +80,27 @@ export function PlaylistLibrary({
     );
   }
   return (
-    <div className="playlist-library">
+    <div className={styles.results}>
+      <span role="status" className="sr-only">
+        {pending ? "Loading playlists…" : `${cards.length} playlists loaded`}
+      </span>
       {playerId && (
         <p className="quiet-note">
           Every playlist plays its full sequence, including all featured
           players.
         </p>
       )}
-      {!list.playlists.length &&
+      {playerId && !cards.length && (
+        <section className={styles.empty} role="status">
+          <h2>
+            {progress && progress !== "all"
+              ? "No matching playlists."
+              : "No published playlists for this player yet."}
+          </h2>
+        </section>
+      )}
+      {!playerId &&
+        !list.playlists.length &&
         (progress && progress !== "all" ? (
           <section className="surface-card creator-empty" role="status">
             <h2>No matching playlists.</h2>
@@ -110,7 +124,7 @@ export function PlaylistLibrary({
             </p>
           </section>
         ))}
-      <div className="product playlist-grid">{cards}</div>
+      <div className={styles.playlistGrid}>{cards}</div>
       {error && (
         <p role="alert" className="field-error">
           More playlists couldn’t load. Your current results are still here.
@@ -118,7 +132,7 @@ export function PlaylistLibrary({
       )}
       {list.nextCursor && (
         <button
-          className="button button-secondary"
+          className="secondary-action"
           disabled={pending}
           onClick={() => void loadMore()}
         >

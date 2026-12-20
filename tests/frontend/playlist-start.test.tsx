@@ -52,7 +52,7 @@ describe("preview-bound playlist starts", () => {
   it("keeps guest and unverified returns on exact preview without creating a session", () => {
     const view = setup(null);
     expect(
-      screen.getByRole("link", { name: /Sign in to play/ }),
+      screen.getByRole("link", { name: "Sign in to start" }),
     ).toHaveAttribute(
       "href",
       `/sign-in?returnTo=${encodeURIComponent(`/library/playlists/${playlistId}`)}`,

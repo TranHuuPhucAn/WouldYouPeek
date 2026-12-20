@@ -1,5 +1,5 @@
-import type { Progress } from "@/contracts/progress";
-import Link from "next/link";
+import { playerHref, type Progress } from "@/contracts/progress";
+import { PlayerLink } from "./PlayerNavigation";
 import type { PlayerGroup } from "@/contracts/player";
 import { LinkArrow } from "@/components/navigation/LinkArrow";
 import { CollectionRow } from "./CollectionRow";
@@ -32,12 +32,12 @@ export function PlayerSection({
       error={error}
       status={`${list.scenarios.length} of ${scenarioCount} scenarios loaded for ${player.displayName}`}
       action={
-        <Link
-          href={`/library/players/${player.id}`}
+        <PlayerLink
+          href={playerHref(player.id, "scenarios", query, progress)}
           aria-label={`View all ${player.displayName} scenarios →`}
         >
           View all <LinkArrow diagonal />
-        </Link>
+        </PlayerLink>
       }
     >
       {list.scenarios.map((item) => (

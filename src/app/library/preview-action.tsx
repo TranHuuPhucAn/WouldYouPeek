@@ -1,4 +1,6 @@
 "use server";
+import { getPublishedPlaylist } from "@/server/playlists/service";
+import { LibraryPlaylistDetail } from "@/components/library/LibraryPlaylistDetail";
 import { getCurrentAccount } from "@/server/auth/guards";
 import { getLibraryScenario } from "@/server/library/service";
 import { getScenarioHistory } from "@/server/training/history";
@@ -41,6 +43,39 @@ export async function loadScenarioPreview(scenarioId: string) {
     <LibraryScenarioDetail
       key={`${viewer?.id ?? "guest"}-${id}`}
       scenario={scenario}
+      viewer={viewer}
+      saved={saved}
+    />
+  );
+}
+
+export async function loadPlaylistPreview(playlistId: string) {
+  const viewer = await getCurrentAccount();
+  let playlist = null;
+  try {
+    playlist = await getPublishedPlaylist(playlistId);
+  } catch (error) {
+    if (!(
+      error instanceof ApiError &&
+      [
+        "INVALID_REQUEST",
+        "PLAYLIST_UNAVAILABLE",
+        "PLAYLIST_NOT_FOUND",
+      ].includes(error.code)
+    ))
+      throw error;
+  }
+  const saved =
+    playlist && viewer?.emailVerified
+      ? (await getScenarioHistory()).runs.find(
+          ({ target }) =>
+            target.kind === "playlist" && target.playlistId === playlist.id,
+        )
+      : undefined;
+  return (
+    <LibraryPlaylistDetail
+      key={`${viewer?.id ?? "guest"}-${playlistId}`}
+      playlist={playlist}
       viewer={viewer}
       saved={saved}
     />

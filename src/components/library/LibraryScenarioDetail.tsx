@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { HistoryScenario } from "@/contracts/history";
 import type { AccountUser } from "@/contracts/auth";
-import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
+import { PreviewPlayback } from "./PreviewPlayback";
 import type { SessionSnapshot } from "@/contracts/session";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 import { PreviewPanel } from "./PreviewPanel";
@@ -29,10 +29,6 @@ export function LibraryScenarioDetail({
   saved?: HistoryScenario;
 }) {
   const [start, setStart] = useState<SessionSnapshot>();
-  useLayoutEffect(() => {
-    if (start && window.scrollY)
-      window.scrollTo({ top: 0, behavior: "instant" });
-  }, [start]);
   const [displayed, setDisplayed] = useState(scenario);
   useEffect(() => setDisplayed(scenario), [scenario]);
   const report = useScenarioReport(
@@ -41,17 +37,7 @@ export function LibraryScenarioDetail({
   );
 
   if (start && viewer?.emailVerified)
-    return (
-      <div className="standalone-scenario">
-        <ChallengePlayer
-          key={start.id}
-          initialSession={start}
-          viewer={viewer}
-          startedInPlace
-          recapOnSessionPage
-        />
-      </div>
-    );
+    return <PreviewPlayback session={start} viewer={viewer} />;
 
   if (!displayed)
     return (

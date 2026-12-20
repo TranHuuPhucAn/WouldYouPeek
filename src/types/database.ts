@@ -249,6 +249,9 @@ isOneToOne: false
 "get_library_player":
 { Args: { "p_player_id": string }; Returns: Json
                            },
+"get_library_player_counts":
+{ Args: { "p_player_id": string,"p_progress"?: string }; Returns: Json
+                           },
 "get_library_playlist":
 { Args: { "p_playlist_id": string }; Returns: Json
                            },

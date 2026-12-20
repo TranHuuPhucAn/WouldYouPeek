@@ -372,6 +372,32 @@ describe("public player Library through real Next HTTP routes", () => {
       await last.getByRole("heading", { name: "Merlin" }).first().waitFor();
       expect(await last.getByRole("article").count()).toBe(6);
       expect(await cards.count()).toBe(8);
+      const all = last.getByRole("link", { name: /View all Merlin/ });
+      await all.focus();
+      const libraryPosition = await position();
+      await all.press("Enter");
+      await tab.getByRole("heading", { level: 1, name: "Merlin" }).waitFor();
+      await tab.getByRole("link", { name: "Scenarios (6)" }).waitFor();
+      const grid = tab.getByRole("region", { name: "Merlin scenarios" });
+      const cardTops = await grid
+        .getByRole("article")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect().top),
+        );
+      expect(cardTops).toHaveLength(6);
+      expect(cardTops[5]).toBeGreaterThan(cardTops[0]);
+      await tab.getByRole("link", { name: "Playlists (0)" }).click();
+      await tab
+        .getByText("No published playlists for this player yet.")
+        .waitFor();
+      await tab.getByRole("link", { name: "Back to Library" }).click();
+      await all.waitFor();
+      expect(tab.url()).toBe(original);
+      expect(
+        await all.evaluate((link) => link === document.activeElement),
+      ).toBe(true);
+      expect(await position()).toEqual(libraryPosition);
+      expect(await cards.count()).toBe(8);
     } finally {
       await browser.close();
     }
@@ -414,7 +440,65 @@ describe("public player Library through real Next HTTP routes", () => {
         .getByRole("link", { name: playlistTitles[5] })
         .waitFor({ state: "attached" });
       expect(await titles.allTextContents()).toEqual(playlistTitles);
+      const opener = row.getByRole("link", { name: playlistTitles[5] });
+      await opener.focus();
+      const original = tab.url();
+      await opener.press("Enter");
+      const preview = tab.getByRole("dialog", { name: "Playlist preview" });
+      await preview.getByRole("heading", { name: playlistTitles[5] }).waitFor();
+      expect(
+        await preview
+          .getByRole("list", { name: "Play order" })
+          .getByRole("listitem")
+          .count(),
+      ).toBe(2);
+      await tab.keyboard.press("Escape");
+      await preview.waitFor({ state: "detached" });
+      await tab.waitForURL(original);
+      expect(
+        await opener.evaluate((link) => document.activeElement === link),
+      ).toBe(true);
+      expect(await titles.allTextContents()).toEqual(playlistTitles);
       expect(await search.inputValue()).toBe("side lane");
+      const featured = row
+        .getByRole("link", { name: "Cedar", exact: true })
+        .first();
+      await featured.click();
+      await tab.getByRole("heading", { level: 1, name: "Cedar" }).waitFor();
+      expect(
+        await tab
+          .getByRole("link", { name: "Playlists (6)" })
+          .getAttribute("aria-current"),
+      ).toBe("page");
+      const collection = tab.getByRole("region", { name: "Cedar playlists" });
+      expect(await collection.getByRole("article").count()).toBe(6);
+      expect(
+        await collection
+          .getByRole("link", { name: "Beryl", exact: true })
+          .count(),
+      ).toBe(6);
+      const gridOpener = collection.getByRole("link", {
+        name: playlistTitles[0],
+      });
+      await gridOpener.click();
+      await preview.getByRole("heading", { name: playlistTitles[0] }).waitFor();
+      expect(
+        await preview
+          .getByRole("list", { name: "Play order" })
+          .getByRole("listitem")
+          .count(),
+      ).toBe(4);
+      await preview.getByRole("button", { name: "Close preview" }).click();
+      await preview.waitFor({ state: "detached" });
+      expect(
+        await gridOpener.evaluate((link) => document.activeElement === link),
+      ).toBe(true);
+      await tab.goBack();
+      await featured.waitFor();
+      expect(
+        await featured.evaluate((link) => link === document.activeElement),
+      ).toBe(true);
+      expect(await titles.allTextContents()).toEqual(playlistTitles);
       await tab.getByRole("link", { name: "Scenarios", exact: true }).click();
       await tab.getByRole("heading", { name: "Aster", exact: true }).waitFor();
       expect(await search.inputValue()).toBe("side lane");
@@ -541,7 +625,7 @@ describe("public player Library through real Next HTTP routes", () => {
       'a[href^="/library/playlists/"]',
     )!;
     const playlist = await visit(playlistLink.getAttribute("href")!);
-    expect(playlist.querySelector("h1")?.textContent).toBe(
+    expect(playlist.querySelector("dialog h1")?.textContent).toBe(
       playlistLink.textContent,
     );
     expect(
@@ -663,9 +747,21 @@ describe("public player Library through real Next HTTP routes", () => {
         ).toBe(scenarioPath);
       }
 
+      const stale = await api<ApiErrorResponse>(browser, "/api/sessions", {
+        requestId: randomUUID(),
+        target: { kind: "scenario", scenarioId: id },
+        expectedContentVersion: "before-publication",
+      });
+      expect(stale.response.status).toBe(409);
+      expect(stale.data.error.code).toBe("SCENARIO_CHANGED");
+      const publication = await api<LibraryScenarioPreview>(
+        null,
+        `/api/library/scenarios/${id}`,
+      );
       const start = await api<CreateSessionResponse>(browser, "/api/sessions", {
         requestId: randomUUID(),
         target: { kind: "scenario", scenarioId: id },
+        expectedContentVersion: publication.data.contentVersion,
       });
       expect(start.response.status).toBe(200);
       expect(start.data.created).toBe(true);
@@ -792,6 +888,32 @@ describe("public player Library through real Next HTTP routes", () => {
             "main",
           )?.textContent,
         ).toContain("Clear filter");
+        const playerPath = matches
+          .querySelector('a[href^="/library/players/"]')!
+          .getAttribute("href")!;
+        const playerPage = await page(returning, playerPath);
+        expect(playerPage.response.headers.get("cache-control")).toContain(
+          "no-store",
+        );
+        const playerCollection = parseHtml(playerPage.html);
+        expect(
+          playerCollection.querySelector(
+            'nav[aria-label="Progress"] [aria-current]',
+          )?.textContent,
+        ).toBe("Completed");
+        expect(
+          playerCollection.querySelector(
+            'nav[aria-label="Library views"] [aria-current]',
+          )?.textContent,
+        ).toBe("Scenarios (1)");
+        expect(playerCollection.querySelectorAll("main article")).toHaveLength(
+          1,
+        );
+        expect(
+          parseHtml(
+            (await page(emptyLearner, playerPath)).html,
+          ).querySelectorAll("main article"),
+        ).toHaveLength(0);
         const apiPath =
           "/api/library/players?rows=1&query=side%20lane&progress=completed";
         expect(

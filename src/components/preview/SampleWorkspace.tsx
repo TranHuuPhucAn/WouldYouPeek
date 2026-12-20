@@ -9,6 +9,7 @@ import { SessionHistory } from "@/components/sessions/SessionHistory";
 import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
 import { ExploreLibrary } from "@/components/library/ExploreLibrary";
+import { PlayerCollection } from "@/components/library/PlayerCollection";
 import { ScenarioLibrary } from "@/components/library/ScenarioLibrary";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import { HomePageView } from "@/components/home/HomePageView";
@@ -140,7 +141,10 @@ function SampleContent({
         />
       );
     default: {
-      const { entries, groups } = catalogue(state, query);
+      const { entries, groups } = catalogue(
+        state,
+        view === "player" ? "" : query,
+      );
       if (view === "library")
         return (
           <>
@@ -168,8 +172,13 @@ function SampleContent({
         const group = groups.find((g) => g.player.id === id);
         if (group)
           return (
-            <>
-              <h1>{group.player.displayName}</h1>
+            <PlayerCollection
+              player={group.player}
+              view="scenarios"
+              query={query}
+              counts={{ scenarioCount: group.scenarioCount, playlistCount: 0 }}
+              sample
+            >
               <ScenarioLibrary
                 playerId={id}
                 initial={{
@@ -177,7 +186,7 @@ function SampleContent({
                   nextCursor: null,
                 }}
               />
-            </>
+            </PlayerCollection>
           );
         break;
       }

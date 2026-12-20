@@ -4,7 +4,8 @@ import type { Progress } from "@/contracts/progress";
 import Link from "next/link";
 import type { LibraryListResponse } from "@/contracts/library";
 import { listLibraryScenarios } from "@/lib/client/library-api";
-import { ScenarioCard } from "./ScenarioCard";
+import styles from "./LibraryView.module.css";
+import { PortraitScenarioCard } from "./ScenarioCard";
 export function useScenarioPage(
   initial: LibraryListResponse,
   playerId?: string,
@@ -69,27 +70,45 @@ export function useScenarioPage(
 export function ScenarioLibrary({
   initial,
   playerId,
+  progress,
 }: {
   initial: LibraryListResponse;
   playerId?: string;
+  progress?: Progress;
 }) {
-  const { list, pending, error, loadMore } = useScenarioPage(initial, playerId);
+  const { list, pending, error, loadMore } = useScenarioPage(
+    initial,
+    playerId,
+    progress,
+  );
   return (
     <>
       {!list.scenarios.length && (
-        <section className="surface-card creator-empty">
-          <h2>No published scenarios for this player yet.</h2>
-          <p>Browse the other players while this collection grows.</p>
-          <Link href="/library" className="text-button">
-            Browse all players →
-          </Link>
+        <section className={styles.empty} role="status">
+          <h2>
+            {progress && progress !== "all"
+              ? "No matching scenarios."
+              : "No published scenarios for this player yet."}
+          </h2>
+          {!playerId && (
+            <>
+              <Link href="/library" className="text-button">
+                Browse all players →
+              </Link>
+            </>
+          )}
         </section>
       )}
-      <div className="library-grid">
+      <div className={styles.scenarioGrid}>
         {list.scenarios.map((item) => (
-          <ScenarioCard key={item.id} scenario={item} />
+          <PortraitScenarioCard key={item.id} scenario={item} />
         ))}
       </div>
+      <span role="status" className="sr-only">
+        {pending
+          ? "Loading scenarios…"
+          : `${list.scenarios.length} scenarios loaded`}
+      </span>
       {error && (
         <p role="alert" className="field-error">
           More scenarios couldn’t load. Try again.
@@ -97,7 +116,7 @@ export function ScenarioLibrary({
       )}
       {list.nextCursor && (
         <button
-          className="button button-secondary"
+          className="secondary-action"
           onClick={() => void loadMore()}
           disabled={pending}
         >
