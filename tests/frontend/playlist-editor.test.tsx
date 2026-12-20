@@ -132,6 +132,34 @@ describe("playlist editor interaction", () => {
     });
   });
 
+  it("keeps the version reminder until the save includes that selection", async () => {
+    const pending = Promise.withResolvers<void>();
+    const respond = save.getMockImplementation()!;
+    save.mockImplementationOnce(async (...args) => {
+      await pending.promise;
+      return respond(...args);
+    });
+    editor();
+    fireEvent.change(screen.getByLabelText("Playlist title"), {
+      target: { value: "New title" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update to latest" }));
+    const reminder =
+      "Selected creator-2 for position 1. Save the draft to keep this change.";
+    expect(screen.getByText(reminder)).toHaveAttribute("role", "status");
+
+    pending.resolve();
+    await screen.findByText("Unsaved changes");
+    expect(screen.getByText(reminder)).toHaveAttribute("role", "status");
+    expect(screen.getByText(/Selected version creator-2/)).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("All changes saved.");
+    expect(screen.queryByText(/Save the draft to keep this change/)).toBeNull();
+    expect(screen.getByText(/Selected version creator-2/)).toBeVisible();
+  });
+
   it("preserves order edits made during a save and a lost response until a separate save", async () => {
     let reject!: (error: Error) => void;
     save.mockImplementationOnce(

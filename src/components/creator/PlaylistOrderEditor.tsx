@@ -11,6 +11,7 @@ import styles from "./PlaylistEditor.module.css";
 import { Toast } from "@/components/Toast";
 export type PlaylistOrderItem = CreatorPlaylistItem & {
   previousTitle?: string;
+  savedVersion?: string;
 };
 
 function itemTitle(item: PlaylistOrderItem) {
@@ -28,9 +29,18 @@ export function PlaylistOrderEditor({
   onChange: (items: PlaylistSelection[]) => void;
   disabled?: boolean;
 }) {
-  const [notice, setNotice] = useState(""),
+  const [notice, setNotice] = useState<string | { updatedId: string }>(""),
     focusId = useRef<string | null>(null),
     rows = useRef(new Map<string, HTMLHeadingElement>());
+  function announcement() {
+    if (typeof notice === "string") return notice;
+    const row = items.find(
+      (item) => item.selection.scenarioId === notice.updatedId,
+    );
+    // An earlier save may finish while this selection is still unsaved.
+    if (!row || row.savedVersion === row.selection.scenarioVersion) return "";
+    return `Selected ${row.selection.scenarioVersion} for position ${row.position + 1}. Save the draft to keep this change.`;
+  }
   const selections = items.map((item) => item.selection);
   const [drag, setDrag] = useState<{
     pointer: number;
@@ -129,7 +139,7 @@ export function PlaylistOrderEditor({
         Playlist order <span className="quiet-note">{items.length}/20</span>
       </h2>
       <p className="sr-only" role="status" aria-live="polite">
-        {notice}
+        {announcement()}
       </p>
       {canUndo && (
         <Toast
@@ -290,9 +300,7 @@ export function PlaylistOrderEditor({
                           ...item.selection,
                           scenarioVersion: latest,
                         };
-                        setNotice(
-                          `Selected ${latest} for position ${index + 1}. Save the draft to keep this change.`,
-                        );
+                        setNotice({ updatedId: id });
                         onChange(selections);
                       }}
                     >
