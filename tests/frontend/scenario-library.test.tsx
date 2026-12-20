@@ -170,7 +170,7 @@ it.each([null, { ...viewer, emailVerified: false }])(
   (account) => {
     render(<ScenarioStart scenarioId={creatorId} viewer={account} />);
     const link = screen.getByRole("link", {
-      name: "Start Scenario",
+      name: account ? "Verify email to start" : "Sign in to start",
     });
     const url = new URL(link.getAttribute("href")!, "http://localhost");
     expect(url.pathname).toBe(account ? "/check-email" : "/sign-in");

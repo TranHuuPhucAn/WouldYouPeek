@@ -1,3 +1,4 @@
+import { PreviewCollection } from "@/components/library/PreviewCollection";
 import { libraryHref, type Progress } from "@/contracts/progress";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -22,29 +23,31 @@ export function LibraryView({
 }) {
   const action = view === "scenarios" ? "/library" : "/library/playlists";
   return (
-    <main className={`product ${styles.library}`}>
-      <PageHero
-        title="Library"
-        description="Find scenarios and playlists by player."
-        entranceKey="/library"
-      />
-      <LibraryToolbar
-        key={`toolbar-${query}`}
-        view={view}
-        query={query}
-        progress={progress}
-        action={action}
-      />
-      {saved.status === "fulfilled" ? (
-        saved.value && <ContinueSessionCard session={saved.value} />
-      ) : (
-        <p role="status" aria-label="Saved session">
-          Your saved session couldn’t load.{" "}
-          <Link href="/history">View history</Link> or{" "}
-          <a href={libraryHref(action, query, progress)}>try again</a>.
-        </p>
-      )}
-      {children}
-    </main>
+    <PreviewCollection>
+      <main className={`product ${styles.library}`}>
+        <PageHero
+          title="Library"
+          description="Find scenarios and playlists by player."
+          entranceKey="/library"
+        />
+        <LibraryToolbar
+          key={`toolbar-${query}`}
+          view={view}
+          query={query}
+          progress={progress}
+          action={action}
+        />
+        {saved.status === "fulfilled" ? (
+          saved.value && <ContinueSessionCard session={saved.value} />
+        ) : (
+          <p role="status" aria-label="Saved session">
+            Your saved session couldn’t load.{" "}
+            <Link href="/history">View history</Link> or{" "}
+            <a href={libraryHref(action, query, progress)}>try again</a>.
+          </p>
+        )}
+        {children}
+      </main>
+    </PreviewCollection>
   );
 }
