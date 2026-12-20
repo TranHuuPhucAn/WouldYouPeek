@@ -35,6 +35,8 @@ describe("creator recording library and source selection", () => {
       change = vi.fn();
     render(
       <SourceFields
+        roundText=""
+        onRound={vi.fn()}
         capabilities={{ sourceMode: "youtube-and-upload" }}
         source={content.source}
         onChange={change}
@@ -114,6 +116,8 @@ it.each(["youtube-only", "youtube-and-upload"] as const)(
     const replace = vi.fn(() => true);
     render(
       <SourceFields
+        roundText=""
+        onRound={vi.fn()}
         capabilities={{ sourceMode }}
         source={validContent().source}
         onChange={vi.fn()}
@@ -131,6 +135,8 @@ it("does not fetch an imported uploaded source and requires explicit YouTube rep
   const replace = vi.fn(() => false);
   render(
     <SourceFields
+      roundText=""
+      onRound={vi.fn()}
       capabilities={{ sourceMode: "youtube-only" }}
       source={createUploadedSource(VIDEO_ID)}
       onChange={vi.fn()}

@@ -400,7 +400,14 @@ function checkDraft(
 export function validatePublishContent(value: unknown): ValidationIssue[] {
   const issues = validateDraftContent(value);
   if (issues.length) return issues;
-  const content = value as CreatorDraftContent;
+  return reviewRequirements(value as CreatorDraftContent);
+}
+
+// The editor has a typed draft even while a field is over its save limit.
+export function reviewRequirements(
+  content: CreatorDraftContent,
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
   const required = (text: string | number | null, path: string) => {
     if (text === null || (typeof text === "string" && !text.trim()))
       issues.push({

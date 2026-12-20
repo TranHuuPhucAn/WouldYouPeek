@@ -1,7 +1,9 @@
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import Link from "next/link";
+import { PageHero } from "@/components/PageHero";
 import { getServerAppConfig } from "@/server/config";
 import { getPublicPageMetadata } from "@/server/metadata";
+import styles from "./privacy.module.css";
 
 export function generateMetadata() {
   return getPublicPageMetadata({
@@ -13,62 +15,138 @@ export function generateMetadata() {
 }
 
 export default function PrivacyPage() {
-  const { supportEmail, releaseEnvironment } = isSamplePreview()
-    ? { supportEmail: null, releaseEnvironment: "preview" }
+  const sample = isSamplePreview();
+  const { supportEmail, releaseEnvironment } = sample
+    ? { supportEmail: null, releaseEnvironment: "sample" }
     : getServerAppConfig();
+  const sections = {
+    practice: sample
+      ? "Sample workspace and practice"
+      : "Accounts and saved practice",
+    creators: "Creator content and reports",
+    services: "Connected services",
+    support: "Support and data requests",
+  };
   return (
-    <main className="page-shell information-page">
-      <div className="page-heading">
-        <span className="eyebrow">YOUR INFORMATION</span>
-        <h1>What the app keeps.</h1>
-        <p>
-          This page describes the information used by Would You Peek?’s current
-          features.
-        </p>
-      </div>
-      <section className="surface-card">
-        <h2>Accounts and saved practice</h2>
-        <p>
-          Your account includes an email address, verification status, role and
-          account identifiers. Supabase Auth handles passwords, verification and
-          password recovery. Account cookies keep you signed in.
-        </p>
-        <p>
-          Training sessions store the scenario versions you played, submitted
-          choices, progress and timestamps. Your saved sessions and answers are
-          available through your account; they are not displayed in the public
-          Library.
-        </p>
+    <main className={`product ${styles.privacy}`}>
+      <PageHero
+        title="Privacy"
+        description="What we store, what’s public and who can see it."
+      />
+      <nav aria-label="Privacy sections">
+        {Object.entries(sections).map(([id, title]) => (
+          <a key={id} href={`#${id}`}>
+            {title}
+          </a>
+        ))}
+      </nav>
+      <section>
+        <h2 id="practice" tabIndex={-1}>
+          {sections.practice}
+        </h2>
+        {sample ? (
+          <>
+            <p>
+              This sample workspace uses an example creator account. You don’t
+              need to supply an email address or password.
+            </p>
+            <p>
+              Your sessions, Scenario versions, choices, progress and timestamps
+              are saved only in this browser. Anyone using the same browser
+              profile can see your work. Clearing site data removes your
+              changes.
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              Your account includes an email address, verification status, role
+              and account identifiers. Supabase Auth handles passwords,
+              verification and password recovery. Account cookies keep you
+              signed in.
+            </p>
+            <p>
+              Practice sessions store the Scenario versions you played,
+              submitted choices, progress and timestamps. You can see your saved
+              sessions and answers in your account. They don’t appear in the
+              public Library.
+            </p>
+            <p>
+              Saved sessions keep their original content snapshots when a
+              creator changes or withdraws a publication. Saved Playlists keep
+              their original sequence, Scenario versions and creator credit.
+            </p>
+          </>
+        )}
       </section>
-      <section className="surface-card">
-        <h2>Creator content and reports</h2>
+      <section>
+        <h2 id="creators" tabIndex={-1}>
+          {sections.creators}
+        </h2>
         <p>
-          Creator drafts are private to their creator. Publishing makes the
-          scenario or playlist’s public preview, source attribution and creator
-          display name available to visitors. Your account email is not used as
-          your public creator credit. Published training content is available to
-          eligible learners.
+          Creator Studio saves one unfinished Scenario per creator in this
+          browser, including the recording link, entries and last step. Clearing
+          site data removes this recovery copy.
         </p>
-        <p>
-          Reports include the scenario version, reason, submitted text and the
-          reporting account’s identifier. The project operator can review them
-          and manage content visibility. Creators can see the operator’s
-          visibility reason, but are not shown the reporter’s identity or
-          private report text through the creator workspace.
-        </p>
-        <p>
-          Previously saved sessions retain their original content snapshots when
-          a creator changes or withdraws a publication.
-        </p>
+        {sample ? (
+          <>
+            <p>
+              Drafts and published Scenarios also stay in this browser.
+              Publishing adds a Scenario to your sample Library without sharing
+              it with other visitors. Saved sessions keep the version you
+              played.
+            </p>
+            <p>
+              Playlists are unavailable and you can’t send reports in the sample
+              workspace.
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              Choose “Create scenario” to save your work to your account.
+              Creator drafts are private to their creator and can be reopened on
+              another device.
+            </p>
+            <p>
+              Publishing makes the Scenario or Playlist preview, source
+              attribution and creator credit visible to visitors. Eligible
+              players can play published content. Your account email stays
+              private. A published Playlist keeps the public creator name you
+              chose at publication even if you later change it.
+            </p>
+            <p>
+              Reports include the Scenario version, reason, submitted text and
+              the reporting account’s identifier. The project operator can
+              review them and manage content visibility. Creators can see the
+              operator’s visibility reason, but are not shown the reporter’s
+              identity or private report text through Creator Studio.
+            </p>
+          </>
+        )}
       </section>
-      <section className="surface-card">
-        <h2>Services your browser connects to</h2>
+      <section>
+        <h2 id="services" tabIndex={-1}>
+          {sections.services}
+        </h2>
+        <p>
+          Upload controls are paused.{" "}
+          {releaseEnvironment === "local"
+            ? "New Scenarios use YouTube links. When enabled, existing uploaded recordings can still play in drafts, published Scenarios and saved practice for people with access."
+            : "Only YouTube recordings are supported here."}
+        </p>
         <p>
           When an embedded video loads, your browser connects to YouTube, which
           processes that interaction under its own policies. Source links also
           take you to the recording provider.
         </p>
-        {releaseEnvironment !== "local" ? (
+        {sample ? (
+          <p>
+            Vercel hosts this sample and processes connection information when
+            you visit. The workspace doesn’t connect to an account service or
+            database.
+          </p>
+        ) : releaseEnvironment !== "local" ? (
           <p>
             The hosted application uses Vercel for application hosting and
             Supabase for accounts and database storage. Cloudflare Turnstile
@@ -80,34 +158,47 @@ export default function PrivacyPage() {
         ) : (
           <p>
             This is a local installation. Its operator controls the configured
-            database and email services. The hosted release also uses an
-            authentication security check; local test accounts may use a local
-            email inbox.
+            database and email services. Local test accounts may use a local
+            email inbox. The hosted release also uses a security check on
+            supported account forms.
           </p>
         )}
         <p>
           The app does not include a learner advertising or behavioral analytics
-          feature. Hosting and account services may retain operational logs.
-          Application diagnostics are designed to omit passwords, tokens,
-          private report text and message bodies.
+          feature.{" "}
+          {sample ? "The hosting service" : "Hosting and account services"} may
+          retain operational logs. Application diagnostics are designed to omit
+          passwords, tokens, private report text and message bodies.
         </p>
       </section>
-      <section className="surface-card">
-        <h2>Support and data requests</h2>
-        <p>
-          There is currently no self-service account deletion feature. Contact
-          the operator about your account or data, and avoid sharing passwords,
-          reset links or verification links.
-        </p>
-        {supportEmail ? (
+      <section>
+        <h2 id="support" tabIndex={-1}>
+          {sections.support}
+        </h2>
+        {sample ? (
           <p>
-            Email <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
+            To remove sample work, clear this site’s data in your browser.
+            Contact the person who shared this workspace for help or data
+            requests. Keep passwords and verification or reset links private.
           </p>
         ) : (
-          <p>
-            No support email is configured for this local installation. Contact
-            the person running it.
-          </p>
+          <>
+            <p>
+              There is currently no self-service account deletion feature.
+              Contact the operator about your account or data, and avoid sharing
+              passwords, reset links or verification links.
+            </p>
+            {supportEmail ? (
+              <p>
+                <a href={`mailto:${supportEmail}`}>{supportEmail}</a>
+              </p>
+            ) : (
+              <p>
+                No support email is configured for this local installation.
+                Contact the person running it.
+              </p>
+            )}
+          </>
         )}
         <p>
           <Link href="/help">Get help using the app →</Link>

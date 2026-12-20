@@ -15,11 +15,15 @@ export function SourceFields({
   onChange,
   issues,
   onReplace,
+  roundText,
+  onRound,
   capabilities = { sourceMode: "youtube-only" },
 }: {
   source: CreatorDraftContent["source"];
   onChange: (source: CreatorDraftContent["source"]) => void;
   issues: ValidationIssue[];
+  roundText: string;
+  onRound: (raw: string) => void;
   onReplace: (url: string) => boolean;
   capabilities?: DeploymentCapabilities;
 }) {
@@ -45,10 +49,10 @@ export function SourceFields({
   }
   return (
     <fieldset className="creator-section">
-      <legend>01 · Source and round</legend>
+      <legend>Source and round</legend>
       <p>
         Use a player’s own information. Credit the recording and enter its
-        context; metadata is not fetched automatically.
+        context.
       </p>
       {uploaded ? (
         <>
@@ -91,7 +95,7 @@ export function SourceFields({
             maxLength={2048}
             issues={issues}
             placeholder="https://www.youtube.com/watch?v=…"
-            hint="YouTube watch or youtu.be link. Mark or enter timestamps below."
+            hint="YouTube watch or youtu.be link. Mark or enter timestamps in Timing."
           />
           {source.url.trim() && (
             <p className="quiet-note" role="status">
@@ -114,7 +118,7 @@ export function SourceFields({
             ["uploader", "Channel / uploader"],
             ["map", "Map"],
             ["agent", "Agent"],
-            ["score", "Score before the round"],
+            ["score", "Current Score"],
           ] as const
         ).map(([key, label]) => (
           <TextField
@@ -136,12 +140,10 @@ export function SourceFields({
         <TextField
           path="source.round"
           label="Round number"
-          value={source.round === null ? "" : String(source.round)}
-          onChange={(value) =>
-            updateSourceField("round", value === "" ? null : Number(value))
-          }
+          value={roundText}
+          onChange={onRound}
           maxLength={3}
-          type="number"
+          hint="Editing a complete score updates the round. You can also enter it manually."
           issues={issues}
         />
         <TextField
@@ -150,7 +152,8 @@ export function SourceFields({
           value={source.publishedDate}
           onChange={(value) => updateSourceField("publishedDate", value)}
           maxLength={10}
-          type="date"
+          placeholder="YYYY-MM-DD"
+          hint="Enter YYYY-MM-DD or leave blank."
           issues={issues}
         />
         <TextField

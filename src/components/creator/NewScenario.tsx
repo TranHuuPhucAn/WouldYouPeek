@@ -483,7 +483,7 @@ export function NewScenario({
             <SetupAndDecision
               selected={triedChoice}
               onSelect={setTriedChoice}
-              videoId={source.videoId}
+              recording={{ kind: "youtube", videoId: source.videoId }}
               content={draft}
               onChange={setDraft}
             />
@@ -515,7 +515,7 @@ export function NewScenario({
                 setDraft(value);
                 if (!conflict) setError("");
               }}
-              videoId={source.videoId}
+              recording={{ kind: "youtube", videoId: source.videoId }}
               player={details.player}
             />
             {error && (

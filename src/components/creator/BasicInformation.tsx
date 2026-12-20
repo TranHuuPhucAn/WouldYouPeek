@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { WritingWorkspace } from "./WritingWorkspace";
 import styles from "./writing.module.css";
-import type { CreatorDraftContent } from "@/contracts/creator";
+import type { CreatorDraftContent, ValidationIssue } from "@/contracts/creator";
 import { CREATOR_LIMITS } from "@/lib/creator/content";
 import { ScenarioCardPreview } from "../library/ScenarioCard";
 import { SelectField, TextField } from "./EditorFields";
@@ -17,23 +17,27 @@ export function BasicInformation({
   details,
   value,
   onChange,
+  issues,
 }: {
   details: RoundDetails;
   value: BasicInfo;
+  issues?: ValidationIssue[];
   onChange: (info: BasicInfo) => void;
 }) {
   return (
     <WritingWorkspace>
       <div>
         <TextField
+          issues={issues}
           path="title"
           label="Scenario title"
-          autoFocus
+          autoFocus={!issues}
           value={value.title}
           onChange={(title) => onChange({ ...value, title })}
           maxLength={CREATOR_LIMITS.title}
         />
         <TextField
+          issues={issues}
           path="topic"
           label="Training topic"
           value={value.topic}
@@ -41,6 +45,7 @@ export function BasicInformation({
           maxLength={CREATOR_LIMITS.topic}
         />
         <TextField
+          issues={issues}
           path="context"
           label="Player-visible context"
           multiline
@@ -49,6 +54,7 @@ export function BasicInformation({
           maxLength={CREATOR_LIMITS.longProse}
         />
         <SelectField
+          issues={issues}
           path="analysis.author"
           label="Analysis authorship"
           value={value.author}

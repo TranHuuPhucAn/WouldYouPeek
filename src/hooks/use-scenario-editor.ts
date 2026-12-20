@@ -142,6 +142,7 @@ export function useScenarioEditor(
     saveDraft,
     retrySave: () => state.command && execute(state.command),
     fetchLatest,
+    keepEdits: () => dispatch({ type: "KEEP_EDITS" }),
     acceptLatest: () => {
       if (!current.current.command) dispatch({ type: "ACCEPT_LATEST" });
     },

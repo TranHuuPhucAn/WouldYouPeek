@@ -1,3 +1,4 @@
+import type { Page } from "playwright-core";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ApiErrorResponse } from "@/contracts/challenge";
@@ -49,6 +50,20 @@ import { launchChrome, restrictToApp } from "./helpers/chrome";
 import { parseHtml } from "./helpers/html.mjs";
 
 import { expectLibraryResume } from "./helpers/library";
+
+async function markReviewed(tab: Page) {
+  const mark = tab.getByRole("button", { name: "Mark reviewed" });
+  await tab.getByText("0 of 4 checked").waitFor();
+  expect(await mark.isDisabled()).toBe(true);
+  const boxes = tab.getByRole("checkbox");
+  expect(await boxes.count()).toBe(4);
+  for (const box of await boxes.all()) await box.check();
+  await tab.getByText("4 of 4 checked").waitFor();
+  await mark.click();
+  await tab
+    .getByRole("button", { name: "This revision is reviewed" })
+    .waitFor();
+}
 
 it("preserves a public sequence and saved run through private reordering, retry and conflict", async () => {
   const owner = await createVerifiedCreator();
@@ -192,12 +207,65 @@ it("preserves a public sequence and saved run through private reordering, retry 
         scenarioVersion: challenge.contentVersion,
       })),
     ).toEqual(original);
-    await withdrawScenario(owner, second);
+    await tab.getByRole("link", { name: /Review saved/ }).click();
+    await markReviewed(tab);
+    const publish = tab.getByRole("button", { name: "Publish update" });
+    await saveProfile(owner, "Updated Coach", 1);
+    await publish.click();
+    await tab.getByRole("button", { name: "Reload latest review" }).click();
+    const card = tab.getByRole("article");
+    await card.getByText("By Updated Coach").waitFor();
+    await markReviewed(tab);
+    const publicPath = "/api/library/playlists/" + playlist.id;
+    const current = async () =>
+      (await api<PlaylistDetail>(null, publicPath)).data;
+    expect(await current()).toEqual(live.data);
+    await publish.click();
+    await tab.getByText(/Playlist published/).waitFor();
+    const updated = await current();
+    expect(updated.credit.displayName).toBe("Updated Coach");
+    expect(updated.items).toMatchObject([selected(second), selected(newer)]);
+    const reviewUrl = tab.url();
+    const editUrl = "/creator/playlists/" + playlist.id;
+    await tab.goto(editUrl);
+    const withdrawn = await withdrawScenario(owner, second);
     await tab.reload();
     await order.getByText(/This scenario is unavailable/).waitFor();
     expect(
       await tab.getByRole("button", { name: /Review saved/ }).isDisabled(),
     ).toBe(true);
+    await tab.goto(reviewUrl);
+    await tab
+      .getByRole("link", { name: /Position 1.*This scenario is unavailable/ })
+      .waitFor();
+    const restored = await republishScenario(owner, withdrawn);
+    expect((await api(null, publicPath)).response.status).toBe(404);
+    await tab.reload();
+    await tab.getByText("New starts are blocked").waitFor();
+    await markReviewed(tab);
+    expect((await api(null, publicPath)).response.status).toBe(404);
+    await tab.getByRole("button", { name: "Republish" }).click();
+    await tab.getByText(/Playlist published/).waitFor();
+    expect((await current()).items).toEqual(updated.items);
+    const unpublish = tab.getByRole("button", { name: "Unpublish playlist" });
+    await unpublish.click();
+    await tab.getByRole("button", { name: "Cancel" }).click();
+    expect((await current()).items).toEqual(updated.items);
+    await unpublish.click();
+    await tab.getByRole("button", { name: "Confirm unpublish" }).click();
+    await tab.getByText(/Playlist withdrawn/).waitFor();
+    expect((await api(null, publicPath)).response.status).toBe(404);
+    const retained = await api<SessionSnapshot>(
+      await loginBrowser(learner),
+      "/api/sessions/" + session.id,
+    );
+    expect(retained.data.items).toEqual(saved.data.items);
+    expect(retained.data.playlist?.credit.displayName).toBe(
+      "Playlist Test Creator",
+    );
+    await withdrawScenario(owner, restored);
+    await tab.goto(editUrl);
+    await order.getByText(/This scenario is unavailable/).waitFor();
     await order.getByRole("button", { name: "Remove Cross site" }).click();
     await save.click();
     await tab.getByText("All changes saved.", { exact: true }).waitFor();
@@ -341,6 +409,24 @@ it("recovers one private playlist and saves a mixed-player sequence from the pho
       expect(rows[i]).toContain(selected(source).scenarioVersion),
     );
     await desktop.getByRole("searchbox", { name: /title or player/ }).waitFor();
+    await tab.getByLabel("Playlist title").fill("Angle practice");
+    await tab.getByRole("button", { name: "Save draft" }).click();
+    await tab.getByRole("link", { name: /Review saved/ }).click();
+    await tab.getByRole("article").getByText("By Practice Coach").waitFor();
+    expect(await tab.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      320,
+    );
+    await markReviewed(tab);
+    await tab.getByRole("button", { name: "Publish playlist" }).click();
+    await tab.getByRole("link", { name: "View Library entry" }).click();
+    const panel = tab.getByRole("dialog", { name: "Playlist preview" });
+    await panel.waitFor();
+    expect(await panel.innerText()).toContain("Practice Coach");
+    const sequence = await panel.innerText();
+    expect(sequence).toContain(first.title);
+    expect(sequence.indexOf(second.title)).toBeGreaterThan(
+      sequence.indexOf(first.title),
+    );
     await desktop.goto("/account");
     await desktop.getByText("Practice Coach", { exact: true }).waitFor();
   } finally {
