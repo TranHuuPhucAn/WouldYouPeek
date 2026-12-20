@@ -2,6 +2,7 @@ import "server-only";
 import { requireCreator } from "@/server/auth/guards";
 import { ApiError } from "@/server/http";
 import { parsePlayerQuery } from "@/server/players/validation";
+import { parseTitleQuery } from "@/server/creator/validation";
 import { parsePlaylistCursor } from "@/server/playlists/cursors";
 import * as repository from "./repository";
 import * as validation from "./validation";
@@ -9,13 +10,20 @@ import * as projections from "./projections";
 export async function listOwnedPlaylists(
   cursor?: string | null,
   status?: string | null,
+  query?: string | null,
 ) {
-  await requireCreator();
+  const creator = await requireCreator();
   const filter = validation.parseCreatorFilter(status);
+  const title = parseTitleQuery(query);
   return projections.toCreatorPlaylistList(
     await repository.listOwnedPlaylists(
       filter,
-      parsePlaylistCursor(cursor, "creator-playlists", { status: filter }),
+      parsePlaylistCursor(cursor, "creator-playlists", {
+        status: filter,
+        query: title,
+        owner: creator.id,
+      }),
+      title,
     ),
   );
 }

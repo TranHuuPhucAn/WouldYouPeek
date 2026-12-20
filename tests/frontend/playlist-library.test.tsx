@@ -36,6 +36,69 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe("playlist discovery and owner dashboard", () => {
+  it("keeps a blocked publication and its incomplete replacement visible through a failed search", async () => {
+    const draft = playlistSnapshot(1);
+    const item = {
+      id: draft.id,
+      title: draft.draft.content.title,
+      createdAt: draft.draft.savedAt,
+      savedAt: draft.draft.savedAt,
+      updatedAt: "2026-12-01T00:00:00Z",
+      revision: 5,
+      draftRevision: 2,
+      canReview: false,
+      reviewed: false,
+      itemCount: 1,
+      publication: {
+        ...draft.publication,
+        state: "published" as const,
+        availability: "blocked" as const,
+        publishedAt: draft.draft.savedAt,
+        currentVersion: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        issues: [
+          {
+            path: "items.0",
+            code: "SCENARIO_UNAVAILABLE",
+            message: "Unavailable",
+          },
+        ],
+      },
+    };
+    const initial = { playlists: [item], nextCursor: "more" };
+    vi.mocked(ownerApi.listCreatorPlaylists)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ playlists: [], nextCursor: null })
+      .mockResolvedValueOnce(initial);
+    render(<PlaylistDashboard creatorId="owner" initial={initial} />);
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "Unknown" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Published" }));
+    await screen.findByRole("alert");
+    const table = screen.getByRole("table", { name: "Your playlists" });
+    for (const status of [
+      "Published",
+      "Incomplete",
+      "Unpublished changes",
+      "Needs attention",
+      "1 item",
+      "Draft 2",
+    ])
+      expect(table).toHaveTextContent(status);
+    expect(table.querySelector("time")).toHaveAttribute(
+      "datetime",
+      item.savedAt,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Retry loading" }));
+    await screen.findByText("No matching playlists.");
+    expect(screen.getByRole("searchbox")).toHaveValue("Unknown");
+    expect(
+      screen.getByRole("button", { name: "Published", pressed: true }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await screen.findByRole("link", { name: item.title })).toBeVisible();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+  });
   it("supports standalone and grouped Playlist headings", () => {
     const playlist = preview();
     const view = render(<PlaylistCard playlist={playlist} />);
@@ -191,7 +254,12 @@ describe("playlist discovery and owner dashboard", () => {
         replayed: true,
         publishedVersion: null,
       });
-    render(<PlaylistDashboard initial={{ playlists: [], nextCursor: null }} />);
+    render(
+      <PlaylistDashboard
+        creatorId="owner"
+        initial={{ playlists: [], nextCursor: null }}
+      />,
+    );
     expect(screen.getByRole("link", { name: "Videos" })).toHaveAttribute(
       "href",
       "/creator/videos",
