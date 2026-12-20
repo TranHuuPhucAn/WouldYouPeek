@@ -104,9 +104,11 @@ export function MarkAndReview({
     time: number | null;
   } | null>(null);
   const [warning, setWarning] = useState("");
-  const duration = player.getDuration?.() || null;
+  const [duration, setDuration] = useState(
+    () => player.getDuration?.() || null,
+  );
   const state = player.getPlayerState?.() ?? playback.state;
-  const ready = Number.isFinite(time) && time >= 0;
+  const ready = Number.isFinite(time) && time >= 0 && duration !== null;
   const seeking = !!seek || state === BUFFERING;
   function discard() {
     setProposal(null);
@@ -117,6 +119,10 @@ export function MarkAndReview({
       const position = player.getCurrentTime?.() ?? NaN;
       const current = player.getPlayerState?.() ?? playback.state;
       setTime(position);
+      const length = player.getDuration?.() ?? 0;
+      setDuration(Number.isFinite(length) && length > 0 ? length : null);
+      // Some embeds start playing again after seekTo, even from a paused frame.
+      if (seek && current === PLAYING) player.pauseVideo();
       if (
         seek &&
         current === PAUSED &&
@@ -159,7 +165,7 @@ export function MarkAndReview({
     setProposal({ field, time: null });
   }
   const transport = {
-    ready: ready && duration !== null,
+    ready,
     playing: state === PLAYING,
     seeking,
     time: seek?.to ?? (ready ? time : 0),
@@ -179,7 +185,10 @@ export function MarkAndReview({
     seek: (value: number) => {
       if (!duration) return;
       const from = readTime();
-      const to = Math.min(duration, Math.max(0, value));
+      const to = Math.min(
+        duration,
+        Math.max(0, Math.round(value * 1000) / 1000),
+      );
       if (from === to && !seek) return;
       setWarning("");
       setSeek({ before: playback, from, to });
@@ -214,7 +223,7 @@ export function MarkAndReview({
             {proposal.time !== null && !error && (
               <button
                 type="button"
-                className="button button-primary"
+                className="primary-action"
                 onClick={() => {
                   if (
                     pausedTime(player.getPlayerState(), readTime()) !==
@@ -231,7 +240,7 @@ export function MarkAndReview({
             <button
               type="button"
               autoFocus
-              className="button button-secondary"
+              className="secondary-action"
               onClick={() => setProposal(null)}
             >
               Cancel
@@ -248,6 +257,17 @@ export function MarkAndReview({
         {!replaying && (
           <>
             <RecordingControls player={transport} />
+            {!duration && (
+              <p role="status">
+                Waiting for the recording length before marking.
+              </p>
+            )}
+            {seeking && !warning && (
+              <p role="status">
+                Waiting for the recording to pause at the selected frame before
+                marking.
+              </p>
+            )}
             {warning && (
               <p role="alert" className="field-error">
                 {warning}
@@ -261,7 +281,7 @@ export function MarkAndReview({
                   </strong>
                   <button
                     type="button"
-                    className="button button-secondary"
+                    className="secondary-action"
                     autoFocus={returnFocus.current === field}
                     disabled={!ready || seeking || !canMark(state)}
                     onClick={() => propose(field)}
@@ -290,14 +310,14 @@ export function MarkAndReview({
             <div className="authoring-controls">
               <button
                 type="button"
-                className="button button-secondary"
+                className="secondary-action"
                 onClick={() => onReplay("setup")}
               >
                 Play full Setup
               </button>
               <button
                 type="button"
-                className="button button-secondary"
+                className="secondary-action"
                 onClick={() => onReplay("reveal")}
               >
                 Play full Continuation
