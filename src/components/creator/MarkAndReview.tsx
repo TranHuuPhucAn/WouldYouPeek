@@ -74,6 +74,7 @@ export function MarkAndReview({
   playback,
   marks,
   renderNavigation,
+  onTimingReady,
   onReplay,
   replaying,
   onConfirm,
@@ -82,6 +83,7 @@ export function MarkAndReview({
   marks: Marks;
   replaying: boolean;
   onReplay: (mode: "setup" | "reveal" | null) => void;
+  onTimingReady: (ready: boolean) => void;
   renderNavigation: (showNext: boolean) => React.ReactNode;
   onConfirm: (marks: Marks) => void;
 }) {
@@ -185,6 +187,11 @@ export function MarkAndReview({
     },
   };
   const { startSeconds, decisionSeconds, endSeconds } = marks;
+  const canAdvance = !proposal && hasConfirmedMarks(marks);
+  useEffect(() => {
+    onTimingReady(canAdvance);
+    return () => onTimingReady(false);
+  }, [canAdvance, onTimingReady]);
   if (proposal) {
     const next = { ...marks, [proposal.field]: proposal.time };
     const error =
@@ -308,7 +315,7 @@ export function MarkAndReview({
           </>
         )}
       </div>
-      {renderNavigation(hasConfirmedMarks(marks))}
+      {renderNavigation(canAdvance)}
     </>
   );
 }

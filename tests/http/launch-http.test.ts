@@ -128,6 +128,61 @@ describe("public launch HTTP surface", () => {
     }
   }, 60_000);
 
+  it("recovers an unfinished source after reload and confirms local discard on a phone", async () => {
+    const origin = appOrigin();
+    const creator = await createVerifiedCreator();
+    const browser = await launchChrome();
+    try {
+      const { jar } = await loginBrowser(creator);
+      const page = await browser.newPage({
+        baseURL: origin,
+        viewport: { width: 320, height: 740 },
+        reducedMotion: "reduce",
+      });
+      await restrictToApp(page.context(), origin);
+      await page
+        .context()
+        .addCookies(
+          [...jar].map(([name, value]) => ({ name, value, url: origin })),
+        );
+      await page.goto("/creator");
+      const main = page.getByRole("main");
+      const open = main.getByRole("button", { name: /New scenario/ });
+      await open.click();
+      await main.getByText("Step 1 of 5").waitFor();
+      const input = main.getByLabel("YouTube URL");
+      await input.fill("https://youtu.be/unfinished");
+      await main.getByText("Saved in this browser").waitFor();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(320);
+      await page.reload();
+      const discard = main.getByRole("button", { name: "Discard local work" });
+      await discard.click();
+      await page.keyboard.press("Escape");
+      const resume = main.getByRole("button", { name: "Continue editing" });
+      await resume.click();
+      expect(await input.inputValue()).toBe("https://youtu.be/unfinished");
+      await main
+        .getByRole("button", { name: /Back to Creator Studio/ })
+        .click();
+      await discard.click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Discard local work" })
+        .click();
+      await open.waitFor();
+      await page.reload();
+      await main
+        .getByRole("heading", { name: /Your first scenario/ })
+        .waitFor();
+      expect(await resume.count()).toBe(0);
+    } finally {
+      await browser.close();
+      await cleanupTestUsers([creator]);
+    }
+  }, 60_000);
+
   it("enforces YouTube-only UI and API admission before transport, then restores local uploads", async () => {
     const creator = await createVerifiedCreator();
     const browser = await loginBrowser(creator);
