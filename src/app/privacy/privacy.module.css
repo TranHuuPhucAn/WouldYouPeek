@@ -1,0 +1,72 @@
+.privacy {
+  max-width: 760px;
+  margin-inline: auto;
+  padding-bottom: 64px;
+}
+
+.privacy nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  column-gap: 24px;
+  padding-bottom: 24px;
+}
+
+.privacy a {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  color: var(--coral);
+  font-weight: var(--heading-weight);
+  text-underline-offset: 4px;
+  transition: color var(--control-time);
+  scroll-margin-block: 12px;
+}
+
+.privacy a:hover {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
+.privacy a:active {
+  color: var(--accent-pressed);
+}
+
+.privacy section {
+  border-top: 1px solid var(--line);
+  padding-block: 32px;
+}
+
+.privacy h2 {
+  font-size: 2.125rem;
+  font-weight: var(--heading-weight);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  /* Reserve room even before the sticky header has measured itself. */
+  scroll-margin-top: calc(
+    16px + var(--header-height, 80px) - var(--visible-header)
+  );
+}
+
+.privacy h2:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.privacy section p {
+  margin-top: 12px;
+  color: var(--muted);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+@media (max-width: 640px) {
+  .privacy section {
+    padding-block: 24px;
+  }
+  .privacy h2 {
+    font-size: 1.75rem;
+  }
+}

@@ -7,7 +7,7 @@ import { moderationSql } from "../integration/helpers/moderation";
 import { parseHtml } from "./helpers/html.mjs";
 
 describe("public launch HTTP surface", () => {
-  it("serves Inter locally and keeps navigation reachable with enlarged text on Home and Help", async () => {
+  it("serves Inter locally and keeps navigation reachable with enlarged text on Home, Privacy and Help", async () => {
     const origin = appOrigin();
     const browser = await launchChrome();
     try {
@@ -16,7 +16,7 @@ describe("public launch HTTP surface", () => {
         reducedMotion: "reduce",
       });
       await restrictToApp(page.context(), origin);
-      for (const path of ["/", "/help"]) {
+      for (const path of ["/", "/privacy", "/help"]) {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto(path);
         const heading = page.getByRole("heading", { level: 1 });
@@ -81,6 +81,60 @@ describe("public launch HTTP surface", () => {
           return true;
         }),
       ).toBe(true);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it("reaches Privacy from both footers and keeps a linked section readable on reload", async () => {
+    const origin = appOrigin();
+    const browser = await launchChrome();
+    try {
+      const page = await browser.newPage({
+        baseURL: origin,
+        viewport: { width: 320, height: 900 },
+        reducedMotion: "reduce",
+      });
+      await restrictToApp(page.context(), origin);
+      for (const path of ["/", "/help"]) {
+        await page.goto(path);
+        await page
+          .getByRole("contentinfo")
+          .getByRole("link", { name: "Privacy" })
+          .click();
+        await page
+          .getByRole("heading", { level: 1, name: "Privacy" })
+          .waitFor();
+      }
+      const name = "Connected services";
+      const link = page.getByRole("link", { name });
+      await link.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL("**/privacy#services");
+      const heading = page.getByRole("heading", { name });
+      expect(
+        await heading.evaluate((node) => document.activeElement === node),
+      ).toBe(true);
+      async function checkSection() {
+        await heading.waitFor();
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const header = await page.getByRole("banner").boundingBox();
+        const target = await heading.boundingBox();
+        expect(target!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+        expect(target!.y + target!.height).toBeLessThan(900);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBe(320);
+        expect(
+          await page.getByText(/existing uploaded recordings/i).isVisible(),
+        ).toBe(true);
+        expect(
+          await page.getByText(/original content snapshots/i).isVisible(),
+        ).toBe(true);
+      }
+      await checkSection();
+      await page.reload();
+      await checkSection();
     } finally {
       await browser.close();
     }
