@@ -266,22 +266,21 @@ async function interact({
 
   async function execute(args) {
     if (args[0] === "fixture") {
-      const { action, name, start, steps } = fixtureCommand(args);
+      const { action, name, start, steps, roles } = fixtureCommand(args);
       if (action === "list")
         return JSON.stringify(
           Object.fromEntries(
             Object.entries(fixtures).map(([name, entry]) => [
               name,
-              entry.start + " — " + entry.steps,
+              entry.roles.join(", ") + " — " + entry.start + " — " + entry.steps,
             ]),
           ),
         );
       if (action === "apply" && !matchesPage(pages, routes, start))
         throw Error(start + " is not permitted by this ticket.");
-      if (held.length || holdMayBeActive)
-        throw Error(
-          "Release held inputs and run network-reset before changing fixtures.",
-        );
+      if (held.length) throw Error("Release held inputs before changing fixtures.");
+      if (holdMayBeActive)
+        await runNetwork(networkProgram(["network-reset"], env.SUPABASE_TEST_APP_URL));
       // Drop all tabs, cached documents and isolated contexts before changing identity.
       await cli("close");
       await open();
@@ -293,7 +292,7 @@ async function interact({
         );
         if (action === "reset") return `Reset ${name}. Browser signed out.`;
         const { state, player, session, oldest, drafts } = JSON.parse(output);
-        const result = { name, player, start, steps, session, oldest };
+        const result = { name, player, roles, start, starts: [start], steps, session, oldest };
         if (name === "creator-preview") {
           for (const { path } of [drafts.upload, drafts.youtube]) {
             if (
@@ -303,6 +302,7 @@ async function interact({
               throw Error("Invalid review path.");
           }
           result.start = drafts.upload.path;
+          result.starts = [drafts.upload.path, drafts.youtube.path];
           result.drafts = { upload: drafts.upload, youtube: drafts.youtube };
         }
         const file = "/tmp/fixture.json";
@@ -388,7 +388,7 @@ async function interact({
         [...commands, "sign-in", "fixture", "done"].join(", "),
       );
       console.log(
-        "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Closes all tabs. Release inputs and reset holds first. Use goto with the reported start path. On failure reset or reapply.",
+        "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Cancels holds and closes all tabs. Release inputs first. Use goto with the reported start path. On failure reset or reapply.",
       );
       console.log(
         "requests starts/lists 256 local requests | hold start-scenario | hold scenario-row | hold playlist-row (with search query) | click ref then requests for pending ID | release ID | fail ID | network-reset. One hold per context, 120 s from arming. Resolve before switching tabs. Reset, expiry and shutdown cancel. Stale IDs rejected.",

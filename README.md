@@ -305,7 +305,7 @@ Ticket reviews run offline. Firefox loads a labelled simulated YouTube player wi
 
 **Database warning.** Review mode applies existing migrations and writes seed data, accounts and progress to the attempt’s disposable Supabase database. These fixtures require no schema migration.
 
-Run `fixture list`, then `fixture apply NAME` through the same attempt command. Use `goto` with the returned `start` path. Compare the player ID, session details and expected steps with the app. Only the names below are accepted. A ticket must permit the starting page and each subsequent destination.
+Run `fixture list` for roles and starting pages without creating accounts. Run `fixture apply NAME` through the same attempt command. Use `goto` with the returned `start` path or another path in `starts`. Compare the roles, player ID, session details and expected steps with the app. A ticket must permit the starting page and each subsequent destination.
 
 | Name | What to check |
 | --- | --- |
@@ -315,7 +315,9 @@ Run `fixture list`, then `fixture apply NAME` through the same attempt command. 
 | `conflict` | Resume that **Playlist** from History, select **Next scenario** on its first Debrief and choose **Resume** to open the saved standalone attempt. Reapply and repeat, choosing to restart in the Playlist. |
 | `capacity` | Start the untouched smoke Scenario. Compare the warning with `oldest` (UTC timestamp, title and saved choice count). Dismiss and open `/play/<oldest.id>` to verify the saved choice. History lists the answered Scenario under Completed while its final review still occupies a slot. The first preparation publishes 49 reusable Scenarios and can take longer. |
 
-Release held inputs and use `network-reset` for outstanding holds first. Apply and `fixture reset NAME` close all tabs and clear browser state. Reset deletes only that fixture’s tagged account and its progress, including preview drafts and their upload for `creator-preview`. Apply performs the same reset and signs in a fresh account. Retry either command after interrupted preparation. Published content stays available until teardown because other players can save progress against it. Use `sign-in other` to return to a separate account. After CI exits, start a fresh attempt.
+Release held inputs first. Apply and `fixture reset NAME` cancel outstanding holds, close all tabs and clear browser state. Reset removes the named fixture’s tagged account and unfinished uploads in this attempt. Reviewed Scenarios, publications, creator profiles and Playlists keep their owners and recordings until teardown. Apply performs the same reset and signs in a fresh account. Retry either command after interrupted preparation.
+
+For a ticket that also permits Library, play and History, publish the upload and use `sign-in other` to start it at `/library/<drafts.upload.id>`. Save a choice. Reapply `creator-preview` and expect two private drafts and no publications in the new creator’s Studio. Return with `sign-in other` to check the original recording and Debrief from History.
 
 
 `db:seed:generate` regenerates SQL from the canonical fixtures; `db:types` regenerates TypeScript from the local schema. Their `:check` counterparts detect drift. These scripts accept no extra remote-target arguments. Type checking generates Next.js route types and checks without the incremental cache. Builds use Webpack; development uses Turbopack.

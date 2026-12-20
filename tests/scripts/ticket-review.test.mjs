@@ -392,7 +392,9 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     "capacity",
     "creator-preview",
   ]);
-  assert.match(list.capacity, /50 Active Sessions/);
+  assert.match(list.capacity, /player.*50 Active Sessions/);
+  assert.match(list["creator-preview"], /creator.*two private drafts/);
+  assert.match(list.resume, /player.*\/history/);
   assert.match(list["creator-preview"], /simulated YouTube/);
   await assert.rejects(
     action("fixture", "apply", "creator-preview"),
@@ -429,6 +431,8 @@ test("both Creator Preview paths must be permitted before loading the sign-in", 
   const apply = () => action("fixture", "apply", "creator-preview");
   const result = JSON.parse(await apply());
   assert.equal(result.start, drafts.upload.path);
+  assert.deepEqual(result.roles, ["creator"]);
+  assert.deepEqual(result.starts, [drafts.upload.path, drafts.youtube.path]);
   assert.deepEqual(result.drafts, drafts);
   assert.doesNotMatch(JSON.stringify(result), /secret/);
   const scope = { ...policy, pages: [creatorReview] };
@@ -784,7 +788,7 @@ test("diagnostics retain only event categories and outcomes across navigation", 
 });
 
 async function networkReview(t) {
-  const review = await startReview(t);
+  const review = await startReview(t, () => "");
   const { EventEmitter } = await import("node:events");
   const context = new EventEmitter();
   review.page.context = () => context;
@@ -992,6 +996,17 @@ test("failure, reset, expiry and interruption abort without submitting or trappi
   }
   assert.equal(aborted.length, 4);
   assert.equal(sent.length, 3);
+});
+
+test("reset cancels a held start without forwarding and invalidates its ID", async (t) => {
+  const { read, action, send, sent, aborted } = await networkReview(t);
+  await read("hold", "start-scenario");
+  await send("scenario");
+  const { pending } = await read("requests");
+  await action("fixture", "reset", "resume");
+  assert.deepEqual(aborted, ["scenario"]);
+  assert.deepEqual(sent, []);
+  await assert.rejects(action("release", pending), /pending/);
 });
 
 test("tab changes resume immediately after a hold expires", async (t) => {

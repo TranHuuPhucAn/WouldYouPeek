@@ -89,6 +89,19 @@ async function prepare() {
   const owner = target.runId + "/" + name;
   const tag = { review_fixture: owner };
   const owners = `select id from auth.users where raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}`;
+  // Reviews are immutable, even before publication or after withdrawal.
+  // Retire the entire account before touching Storage so historical versions,
+  // recording bytes and creator credit stay together until attempt teardown.
+  fixtureSql(`update auth.users u
+    set raw_app_meta_data = (raw_app_meta_data - 'review_fixture') ||
+      jsonb_build_object('retired_review_fixture', raw_app_meta_data->'review_fixture')
+    where u.id in (${owners}) and (
+      exists (select from public.scenarios s where s.creator_id = u.id and
+        (s.first_published_at is not null or exists (
+          select from private.scenario_reviews r where r.scenario_id = s.id)))
+      or exists (select from public.playlists p where p.creator_id = u.id)
+      or exists (select from private.creator_profiles p where p.user_id = u.id)
+    )`);
   let user: TestUser;
   let state, details;
   if (name === "creator-preview") {
