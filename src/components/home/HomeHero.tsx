@@ -1,3 +1,4 @@
+import { PreviewLink } from "@/components/library/PreviewLink";
 import { analysisCredit } from "@/lib/analysis-credit";
 import Link from "next/link";
 import type { HomeScenarioCard, HomeSection } from "@/contracts/home";
@@ -55,24 +56,24 @@ export function HomeHero({
         </p>
         <h2 className={feature.title}>{moment.title}</h2>
         <p className={feature.metadata}>{momentMetadata(moment)}</p>
-        <Link
+        <PreviewLink
           href={href}
-          prefetch={false}
+
           className={feature.link}
           aria-label={`Explore moment: ${moment.title}`}
         >
           Explore moment
           <LinkArrow animated />
-        </Link>
+        </PreviewLink>
       </div>
-      <Link className={feature.card} href={href} prefetch={false}>
+      <PreviewLink className={feature.card} href={href}>
         <span className={feature.row}>
           <span className={feature.label}>{moment.topic}</span>
           <LinkArrow diagonal size={23} />
         </span>
         <strong>{moment.editorialPrompt ?? moment.title}</strong>
         <small>{analysisCredit(moment)}</small>
-      </Link>
+      </PreviewLink>
     </section>
   );
 }
@@ -86,22 +87,22 @@ export function HomeMomentCard({ moment }: { moment: HomeScenarioCard }) {
       </div>
       <div>
         <h3>
-          <Link href={`/library/${moment.id}`} prefetch={false}>
+          <PreviewLink href={`/library/${moment.id}`}>
             {moment.title}
-          </Link>
+          </PreviewLink>
         </h3>
         <p className={feature.metadata}>{momentMetadata(moment)}</p>
       </div>
       <div className={styles.momentFooter}>
         <small>{analysisCredit(moment)}</small>
-        <Link
+        <PreviewLink
           href={`/library/${moment.id}`}
-          prefetch={false}
+
           className={styles.link}
           aria-label={`Explore moment: ${moment.title}`}
         >
           Explore <LinkArrow animated />
-        </Link>
+        </PreviewLink>
       </div>
     </article>
   );

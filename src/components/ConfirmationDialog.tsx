@@ -3,18 +3,20 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import styles from "./ConfirmationDialog.module.css";
 
-const actions = "button:enabled, a[href]";
+const actions = ":is(input:not([type=hidden]), button):enabled, a[href]";
 
 /** Put the safe action first so opening the dialog never focuses deletion. */
 export function ConfirmationDialog({
   title,
   description,
+  body,
   children,
   onDismiss,
   returnFocus,
 }: {
   title: string;
   description: ReactNode;
+  body?: ReactNode;
   children: ReactNode;
   onDismiss: () => void;
   returnFocus?: Element | null;
@@ -64,6 +66,7 @@ export function ConfirmationDialog({
     >
       <h2 id={heading}>{title}</h2>
       <div id={details}>{description}</div>
+      {body}
       <div className={styles.actions}>{children}</div>
     </dialog>
   );

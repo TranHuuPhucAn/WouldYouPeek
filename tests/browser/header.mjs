@@ -4,7 +4,10 @@ import { setTimeout as delay } from "node:timers/promises";
 // Give unintended dismissal or motion a chance to surface before checking stability.
 const settle = () => delay(500);
 
-export async function checkHeader({ send, evaluate, until, key }, openPreview) {
+export async function checkHeader(
+  { send, evaluate, until, key },
+  openCollection,
+) {
   const box = 'document.querySelector("header").getBoundingClientRect()';
   function move(x, y) {
     return send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
@@ -34,10 +37,10 @@ export async function checkHeader({ send, evaluate, until, key }, openPreview) {
     [1440, false],
     [390, true],
   ]) {
-    await openPreview({ width, height: 400, reducedMotion: reduced });
+    await openCollection({ width, height: 400, reducedMotion: reduced });
     await until(
-      `document.readyState === 'complete' && findButton("Start Scenario")?.checkVisibility({opacityProperty: true, visibilityProperty: true})`,
-      "Preview ready",
+      `document.readyState === 'complete' && document.querySelector("main h1")?.checkVisibility()`,
+      "Collection ready",
     );
     const library = `document.querySelector('header nav a[href="/library"]')`;
     const menu = `document.querySelector('header button[aria-label="Menu"]')`;

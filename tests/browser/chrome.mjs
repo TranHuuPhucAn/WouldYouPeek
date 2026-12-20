@@ -15,10 +15,13 @@ if (location.pathname === "/playback-verification" && new URLSearchParams(locati
   const originalFetch = window.fetch;
   window.startRequests = 0;
   window.fetch = (input, init) => {
+    if (String(input).startsWith("/api/library/scenarios/")) {
+      const { publication } = JSON.parse(document.querySelector("#verification-data").textContent);
+      return Promise.resolve(Response.json(publication));
+    }
     if (input === "/api/sessions" && init?.method === "POST") {
       window.startRequests++;
       const { session } = JSON.parse(document.querySelector("#verification-data").textContent);
-      document.cookie = "wyp_playback_active=" + session.id + "; Path=/playback-verification; SameSite=Lax";
       return Promise.resolve(Response.json({ session, created: true, replayed: false }));
     }
     return originalFetch(input, init);

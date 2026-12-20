@@ -165,21 +165,33 @@ describe("server page authorization and safe load boundaries", () => {
     expect(screen.getByText(/saved draft changed while/)).toBeInTheDocument();
   });
   it("serves setup-only library detail and hides withdrawn/missing entries equally", async () => {
-    render(
+    const preview = render(
       await LibraryDetailPage({
         params: Promise.resolve({ scenarioId: creatorId }),
       }),
     );
-    expect(screen.getByRole("link", { name: "Start Scenario" })).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Sign in to start" }),
+    ).toBeVisible();
     expect(
       screen.queryByText(creatorSnapshot().draft.content.outcomeText),
     ).not.toBeInTheDocument();
     vi.mocked(library.getLibraryScenario).mockRejectedValue(
       new ApiError("SCENARIO_UNAVAILABLE", "Unavailable"),
     );
-    await expect(
-      LibraryDetailPage({ params: Promise.resolve({ scenarioId: creatorId }) }),
-    ).rejects.toThrow("NOT_FOUND");
+    preview.unmount();
+    render(
+      await LibraryDetailPage({
+        params: Promise.resolve({ scenarioId: creatorId }),
+      }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "This scenario isn’t available." }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Browse scenarios" }),
+    ).toHaveAttribute("href", "/library");
+    expect(screen.queryByRole("link", { name: "View history" })).toBeNull();
   });
 });
 

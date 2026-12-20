@@ -35,8 +35,15 @@ import {
   selected,
   withdrawScenario,
 } from "../integration/helpers/playlists";
-import { api, appOrigin, loginBrowser, type Browser } from "./helpers/browser";
+import {
+  api,
+  appOrigin,
+  loginBrowser,
+  page,
+  type Browser,
+} from "./helpers/browser";
 import { launchChrome, restrictToApp } from "./helpers/chrome";
+import { parseHtml } from "./helpers/html.mjs";
 
 import { expectLibraryResume } from "./helpers/library";
 
@@ -363,6 +370,49 @@ describe("playlist lifecycle through production Next HTTP routes and SSR cookies
     expect(
       (await api(other, `/api/sessions/${session.id}`)).response.status,
     ).toBe(404);
+  });
+
+  it("requires fresh review for changed credit and keeps the original credit on saved sessions", async () => {
+    const second = await loginBrowser(ownerUser);
+    const rename = (browser: Browser, displayName: string) =>
+      api<CreatorProfileMutationResponse>(
+        browser,
+        "/api/account/creator-profile",
+        {
+          displayName,
+          expectedRevision: profileRevision,
+          requestId: randomUUID(),
+        },
+        { method: "PUT" },
+      );
+    expect((await rename(learner, "Learner")).response.status).toBe(403);
+    const changed = await rename(second, "  New   Coach  ");
+    expect(changed.response.status).toBe(200);
+    expect((await rename(creator, "Stale Coach")).response.status).toBe(409);
+    profileRevision = changed.data.profile.revision;
+    const settings = parseHtml((await page(creator, "/account")).html);
+    expect(settings.querySelector("main")?.textContent).toContain("New Coach");
+    expect(settings.querySelector("main")?.textContent).toContain(
+      "Edit public name",
+    );
+    const review = parseHtml(
+      (await page(creator, `/creator/playlists/${playlist.id}/review`)).html,
+    ).querySelector("main")!;
+    expect(review.textContent).toContain("New Coach");
+    expect(
+      review.querySelectorAll('input[type="checkbox"]:enabled:not(:checked)'),
+    ).toHaveLength(4);
+    const publishedCredit = async () =>
+      (await api<PlaylistDetail>(null, `/api/library/playlists/${playlist.id}`))
+        .data.credit.displayName;
+    expect(await publishedCredit()).toBe("HTTP Public Coach");
+    await reviewAndPublish();
+    expect(await publishedCredit()).toBe("New Coach");
+    const saved = await api<SessionSnapshot>(
+      learner,
+      `/api/sessions/${session.id}`,
+    );
+    expect(saved.data.playlist?.credit.displayName).toBe("HTTP Public Coach");
   });
 
   it("hides withdrawn details but lets existing session cookies answer, reload, advance and finish", async () => {

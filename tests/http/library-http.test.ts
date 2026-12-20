@@ -344,6 +344,29 @@ describe("public player Library through real Next HTTP routes", () => {
           .getByRole("link", { name: "Aster scenario 2", exact: true })
           .evaluate((link) => link === document.activeElement),
       ).toBe(true);
+      const opener = row.getByRole("link", {
+        name: "Aster scenario 2",
+        exact: true,
+      });
+      const original = tab.url();
+      const href = await opener.getAttribute("href");
+      const position = () =>
+        opener.evaluate((link) => [scrollY, link.getBoundingClientRect().left]);
+      const before = await position();
+      await opener.press("Enter");
+      const preview = tab.getByRole("dialog", { name: "Scenario preview" });
+      await preview
+        .getByRole("heading", { name: "Aster scenario 2" })
+        .waitFor();
+      expect(new URL(tab.url()).pathname).toBe(href);
+      await tab.goBack();
+      await preview.waitFor({ state: "detached" });
+      expect(tab.url()).toBe(original);
+      expect(
+        await opener.evaluate((link) => link === document.activeElement),
+      ).toBe(true);
+      expect(await position()).toEqual(before);
+      expect(await cards.count()).toBe(8);
       await tab.getByRole("button", { name: "Load more players" }).click();
       const last = tab.getByRole("region", { name: "Merlin", exact: true });
       await last.getByRole("heading", { name: "Merlin" }).first().waitFor();
@@ -466,7 +489,7 @@ describe("public player Library through real Next HTTP routes", () => {
       );
       expect(link).toBeDefined();
       const destination = await visit(link!.getAttribute("href")!);
-      expect(destination.querySelector("h1")?.textContent).toBeTruthy();
+      expect(destination.querySelector("dialog h1")?.textContent).toBeTruthy();
       expect(
         destination.querySelector('[aria-label="The situation"]')?.textContent,
       ).toBeTruthy();
@@ -495,7 +518,7 @@ describe("public player Library through real Next HTTP routes", () => {
       emptyLearner,
       `/api/library/scenarios/${scenarioId}`,
     );
-    expect(shared.querySelector("h1")?.textContent).toBe(data.title);
+    expect(shared.querySelector("dialog h1")?.textContent).toBe(data.title);
     expect(
       shared.querySelector('[aria-label="The situation"]')?.textContent,
     ).toContain(data.context);
@@ -532,10 +555,19 @@ describe("public player Library through real Next HTTP routes", () => {
     for (const path of [
       `/library/players/${randomUUID()}`,
       "/library/players/not-a-player",
-      `/library/${randomUUID()}`,
-      "/library/missing-editorial-scenario",
     ])
       expectUnavailable(await page(null, path));
+    for (const path of [
+      `/library/${randomUUID()}`,
+      "/library/missing-editorial-scenario",
+    ]) {
+      const result = await page(null, path);
+      const preview = parseHtml(result.html).querySelector("dialog");
+      expect(preview?.textContent).toContain("This scenario isn’t available.");
+      expect(preview?.querySelector('a[href="/library"]')).toBeTruthy();
+      expect(preview?.querySelector('a[href="/history"]')).toBeNull();
+      expect(result.html).toContain("noindex");
+    }
   });
 
   it("keeps old entry routes as reads and never starts sessions on GET", async () => {
@@ -620,8 +652,8 @@ describe("public player Library through real Next HTTP routes", () => {
         const untouched = parseHtml(
           (await page(browser, exploreLink!.getAttribute("href")!)).html,
         );
-        expect(untouched.querySelector("h1")?.textContent).toBe(title);
-        expect(untouched.querySelector("main")!.textContent).toContain(
+        expect(untouched.querySelector("dialog h1")?.textContent).toBe(title);
+        expect(untouched.querySelector("dialog")!.textContent).toContain(
           "Start Scenario",
         );
         expect(
@@ -654,10 +686,14 @@ describe("public player Library through real Next HTTP routes", () => {
         "no-store",
       );
       const freshPlayer = parseHtml(freshPage.html);
-      expect(freshPlayer.querySelector("main")!.textContent).toContain(
+      expect(
+        freshPlayer.querySelector(`dialog a[href="${sessionPath}"]`)
+          ?.textContent,
+      ).toBe("Resume scenario");
+      expect(freshPlayer.querySelector("dialog")!.textContent).not.toContain(
         "Play setup",
       );
-      expect(freshPlayer.querySelector("main")!.textContent).not.toContain(
+      expect(freshPlayer.querySelector("dialog")!.textContent).not.toContain(
         "Start Scenario",
       );
       const visitor = await page(emptyLearner, scenarioPath);
@@ -695,7 +731,17 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(answered.response.status).toBe(200);
       expect(answered.data.session.phase).toBe("review");
       const returning = await loginBrowser(scenarioLearners[index]);
-      const debrief = parseHtml((await page(returning, scenarioPath)).html);
+      const decision = parseHtml((await page(returning, scenarioPath)).html);
+      expect(
+        decision.querySelector('[aria-label="Answer feedback"]'),
+      ).toBeNull();
+      const reviewLink = decision.querySelector(
+        `dialog a[href^="${sessionPath}?review="]`,
+      );
+      expect(reviewLink?.textContent).toBe("Review decision");
+      const debrief = parseHtml(
+        (await page(returning, reviewLink!.getAttribute("href")!)).html,
+      );
       expect(
         debrief.querySelector('[aria-label="Answer feedback"]')?.textContent,
       ).toContain(`YOUR CALL${item.challenge.options[0].label}`);
@@ -763,8 +809,11 @@ describe("public player Library through real Next HTTP routes", () => {
       expect(
         preview.querySelector('[aria-label="The situation"]')?.textContent,
       ).toContain(item.challenge.context);
-      expect(preview.querySelector("main")!.textContent).toContain(
-        "Start Scenario",
+      expect(preview.querySelector("dialog")!.textContent).toContain(
+        "Review decision",
+      );
+      expect(preview.querySelector("dialog")!.textContent).toContain(
+        "Replay scenario",
       );
       await expectLibraryResume(returning, null);
       const historyBeforeReplay = await api<SessionHistoryResponse>(
@@ -791,9 +840,11 @@ describe("public player Library through real Next HTTP routes", () => {
       const resumedReplay = parseHtml(
         (await page(returning, scenarioPath)).html,
       );
-      expect(resumedReplay.querySelector("main")!.textContent).toContain(
-        "Play setup",
-      );
+      expect(
+        resumedReplay.querySelector(
+          `dialog a[href="/play/${replay.data.session.id}"]`,
+        )?.textContent,
+      ).toBe("Resume scenario");
       const savedHistory = parseHtml((await page(returning, "/history")).html);
       expect(savedHistory.querySelector(`a[href="${sessionPath}"]`)).toBeNull();
       expect(

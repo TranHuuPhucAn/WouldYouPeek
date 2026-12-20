@@ -152,7 +152,7 @@ describe("email confirmation through the actual explicit form", () => {
         });
         expect(scenario.status).toBe(200);
         expect(
-          parseHtml(await scenario.text()).querySelector("main")?.textContent,
+          parseHtml(await scenario.text()).querySelector("dialog")?.textContent,
         ).toContain("Start Scenario");
       }
       // Reopening a used link stays read-only; explicit replay gets a useful error.
@@ -165,7 +165,7 @@ describe("email confirmation through the actual explicit form", () => {
     35_000,
   );
 
-  it("returns from the Scenario sign-in form to the account’s saved attempt", async () => {
+  it("returns to a passive preview with Resume after Scenario sign-in", async () => {
     const user = await createVerifiedTestUser();
     users.push(user);
     const scenarioId = "bind-clove-smoke-contest";
@@ -180,7 +180,7 @@ describe("email confirmation through the actual explicit form", () => {
 
     const guest = parseHtml((await page(null, path)).html);
     const start = [...guest.links].find(
-      (link) => link.textContent === "Start Scenario",
+      (link) => link.textContent === "Sign in to start",
     );
     const form = await renderedForm(
       new URL(start!.getAttribute("href")!, appOrigin()),
@@ -196,8 +196,11 @@ describe("email confirmation through the actual explicit form", () => {
       headers: { Cookie: cookieHeader(signedIn) },
     });
     expect(saved.status).toBe(200);
-    const player = parseHtml(await saved.text()).querySelector("main");
-    expect(player?.textContent).toContain("Play setup");
+    const player = parseHtml(await saved.text()).querySelector("dialog");
+    expect(
+      player?.querySelector(`a[href="/play/${data.session.id}"]`)?.textContent,
+    ).toBe("Resume scenario");
+    expect(player?.textContent).not.toContain("Play setup");
     expect(player?.textContent).not.toContain("Start Scenario");
   });
 
