@@ -362,24 +362,47 @@ describe("email confirmation through the actual explicit form", () => {
     expect(player?.textContent).not.toContain("Start Scenario");
   });
 
-  it("lets a fresh browser confirm recovery and change the password", async () => {
+  it("requests a neutral reset, confirms once and returns to Account settings", async () => {
     const user = await createVerifiedTestUser();
     users.push(user);
-    const reset = await user.client.auth.resetPasswordForEmail(user.email);
-    expect(reset.error).toBeNull();
+    const origin = appOrigin();
+    const signIn = parseHtml((await page(null, "/sign-in")).html, origin);
+    const forgot = [...signIn.links].find(
+      (link) => link.textContent === "Forgot password?",
+    );
+    expect(new URL(forgot!.href).pathname).toBe("/forgot-password");
+    for (const email of [newTestCredentials().email, user.email]) {
+      const request = await renderedForm(new URL(forgot!.href), "email");
+      request.data.set("email", email);
+      const response = await submit(request);
+      expect(response.status).toBe(200);
+      const requested = parseHtml(await response.text());
+      expect(requested.querySelector('main [role="status"]')?.textContent).toBe(
+        "If this email has an account, a password reset link is on its way.",
+      );
+    }
     const confirmation = await readEmailLink(
       user.email,
       "recovery",
       "/reset-password",
     );
-    const verified = await submit(
-      await renderedForm(await scanLink(confirmation), "token_hash"),
-    );
+    const landing = await scanLink(confirmation);
+    const firstRead = parseHtml(await (await fetch(landing)).text());
+    expect(
+      firstRead.querySelector('main button[type="submit"]')?.textContent,
+    ).toBe("Continue to reset password");
+    const verified = await submit(await renderedForm(landing, "token_hash"));
     expect(verified.status).toBe(303);
     expect(
       new URL(verified.headers.get("location")!, appOrigin()).pathname,
     ).toBe("/reset-password");
     const cookies = cookieHeader(verified);
+    const expired = await submit(await renderedForm(landing, "token_hash"));
+    expect(
+      parseHtml(await expired.text())
+        .querySelector("main a")
+        ?.getAttribute("href"),
+    ).toBe("/forgot-password");
     const form = await renderedForm(
       new URL("/reset-password", appOrigin()),
       "password",
@@ -388,11 +411,32 @@ describe("email confirmation through the actual explicit form", () => {
     const password = `Changed-${user.password}`;
     form.data.set("password", password);
     form.data.set("confirmPassword", password);
+    const ordinary = await loginBrowser(user);
+    const ordinaryCookies = [...ordinary.jar]
+      .map(([k, v]) => k + "=" + v)
+      .join("; ");
+    const denied = await submit(form, ordinaryCookies);
+    expect(denied.status).toBe(200);
+    expect(
+      parseHtml(await denied.text()).querySelector("main")?.textContent,
+    ).toContain("Send reset link");
     const changed = await submit(form, cookies);
     expect(changed.status).toBe(303);
+    const destination = new URL(changed.headers.get("location")!, origin);
+    expect(destination.pathname).toBe("/account");
+    const account = await fetch(destination, {
+      headers: { Cookie: cookieHeader(changed) || cookies },
+    });
     expect(
-      new URL(changed.headers.get("location")!, appOrigin()).pathname,
-    ).toBe("/account");
+      parseHtml(await account.text()).querySelector("main")?.textContent,
+    ).toContain("Your password has been updated.");
+    form.data.set("password", "Replayed123!");
+    form.data.set("confirmPassword", "Replayed123!");
+    const replay = await submit(form, cookies);
+    expect(replay.status).toBe(200);
+    expect(
+      parseHtml(await replay.text()).querySelector("main")?.textContent,
+    ).toContain("Send reset link");
     expect(
       (
         await createLocalTestClient().auth.signInWithPassword({
@@ -401,13 +445,13 @@ describe("email confirmation through the actual explicit form", () => {
         })
       ).error,
     ).toBeTruthy();
-    expect(
-      (
-        await createLocalTestClient().auth.signInWithPassword({
-          email: user.email,
-          password,
-        })
-      ).error,
-    ).toBeNull();
+    const login = await renderedForm(new URL("/sign-in", origin), "email");
+    login.data.set("email", user.email);
+    login.data.set("password", password);
+    const signedIn = await submit(login);
+    expect(signedIn.status).toBe(303);
+    expect(new URL(signedIn.headers.get("location")!, origin).pathname).toBe(
+      "/library",
+    );
   }, 35_000);
 });

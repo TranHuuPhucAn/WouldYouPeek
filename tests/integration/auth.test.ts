@@ -69,6 +69,9 @@ describe("real local authentication and captured email", () => {
     expect(verified.error).toBeNull();
     expect(verified.data.user?.email_confirmed_at).toBeTruthy();
     expect(
+      await client.rpc("password_recovery", { p_consume: true }),
+    ).toMatchObject({ data: false, error: null });
+    expect(
       (await client.auth.verifyOtp({ type: "signup", token_hash: token }))
         .error,
     ).not.toBeNull();
@@ -89,6 +92,21 @@ describe("real local authentication and captured email", () => {
       token_hash: recovery.searchParams.get("token_hash")!,
     });
     expect(recovered.error).toBeNull();
+    expect(
+      await client.rpc("password_recovery", { p_consume: true }),
+    ).toMatchObject({ data: false, error: null });
+    expect(
+      await recoveryClient.rpc("password_recovery", { p_consume: false }),
+    ).toMatchObject({ data: true, error: null });
+    const claims = await Promise.all(
+      [true, true].map((p_consume) =>
+        recoveryClient.rpc("password_recovery", { p_consume }),
+      ),
+    );
+    expect(claims.map(({ data }) => data).sort()).toEqual([false, true]);
+    expect(
+      await recoveryClient.rpc("password_recovery", { p_consume: true }),
+    ).toMatchObject({ data: false, error: null });
     const newPassword = "Reset12!";
     expect(
       (await recoveryClient.auth.updateUser({ password: newPassword })).error,
