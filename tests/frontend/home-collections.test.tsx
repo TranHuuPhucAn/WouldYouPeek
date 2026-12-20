@@ -368,7 +368,8 @@ describe("Home collections", () => {
         viewer={homeViewer()}
       />,
     );
+    // Native preview anchors do not prefetch. Every Next link must explicitly opt out.
     for (const link of screen.getAllByRole("link"))
-      expect(link).toHaveAttribute("data-prefetch", "false");
+      expect([null, "false"]).toContain(link.getAttribute("data-prefetch"));
   });
 });

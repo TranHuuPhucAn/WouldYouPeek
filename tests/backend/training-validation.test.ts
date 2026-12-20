@@ -44,6 +44,28 @@ describe("session command input", () => {
       },
     });
   });
+  it("keeps the displayed version on a Scenario start through replacement confirmation", () => {
+    const command = {
+      requestId: uuid,
+      target: { kind: "scenario", scenarioId: "bind-clove-utility-window" },
+      expectedContentVersion: "creator-42",
+      replaceSessionId: uuid,
+    };
+    expect(parseStartSession(command)).toEqual(command);
+    for (const expectedContentVersion of [
+      "",
+      null,
+      1,
+      "not a version",
+      "x".repeat(81),
+    ])
+      expect(() =>
+        parseStartSession({ ...command, expectedContentVersion }),
+      ).toThrow();
+    expect(() =>
+      parseStartSession({ ...command, target: { kind: "demo" } }),
+    ).toThrow();
+  });
   it("accepts curated scenario slugs only in the scenario target", () => {
     const target = {
       kind: "scenario",

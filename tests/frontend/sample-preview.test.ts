@@ -95,10 +95,19 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     (await listCreatorScenarios(null, "withdrawn", undefined, "after"))
       .scenarios,
   ).toEqual([]);
-  const { session } = await createOrResumeSession({
+  await expect(
+    createOrResumeSession({
+      requestId: requestId(),
+      target: { kind: "scenario", scenarioId: draftId },
+      expectedContentVersion: "stale",
+    }),
+  ).rejects.toMatchObject({ code: "SCENARIO_CHANGED" });
+  const { session, created } = await createOrResumeSession({
     requestId: requestId(),
+    expectedContentVersion: (await getLibraryScenario(draftId)).contentVersion,
     target: { kind: "scenario", scenarioId: draftId },
   });
+  expect(created).toBe(true);
   const item = session.items[0];
   const answered = await answerSessionItem(session.id, item.id, {
     requestId: requestId(),

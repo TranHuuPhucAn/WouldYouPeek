@@ -1,3 +1,4 @@
+import { PreviewLink } from "@/components/library/PreviewLink";
 import { useId } from "react";
 import { ProgressBadge } from "./ProgressBadge";
 import type { CardProgress } from "@/contracts/progress";
@@ -82,13 +83,12 @@ export function PlaylistCard({
         <span>{count}</span>
       </div>
       <Heading className={landscape.title}>
-        <Link
+        <PreviewLink
           aria-describedby={playlist.progress ? progressId : undefined}
           href={href}
-          prefetch={prefetch}
         >
           {playlist.title}
-        </Link>
+        </PreviewLink>
       </Heading>
       {playlist.description && (
         <p className={landscape.description}>{playlist.description}</p>
@@ -97,9 +97,7 @@ export function PlaylistCard({
       <PlaylistPlayers players={playlist.players} prefetch={prefetch} />
       <div className={landscape.footer}>
         <span>By {playlist.credit.displayName}</span>
-        <Link href={href} prefetch={prefetch}>
-          Open playlist →
-        </Link>
+        <PreviewLink href={href}>Open playlist →</PreviewLink>
       </div>
     </article>
   );

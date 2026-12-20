@@ -414,6 +414,25 @@ describe("public player Library through real Next HTTP routes", () => {
         .getByRole("link", { name: playlistTitles[5] })
         .waitFor({ state: "attached" });
       expect(await titles.allTextContents()).toEqual(playlistTitles);
+      const opener = row.getByRole("link", { name: playlistTitles[5] });
+      await opener.focus();
+      const original = tab.url();
+      await opener.press("Enter");
+      const preview = tab.getByRole("dialog", { name: "Playlist preview" });
+      await preview.getByRole("heading", { name: playlistTitles[5] }).waitFor();
+      expect(
+        await preview
+          .getByRole("list", { name: "Play order" })
+          .getByRole("listitem")
+          .count(),
+      ).toBe(2);
+      await tab.keyboard.press("Escape");
+      await preview.waitFor({ state: "detached" });
+      await tab.waitForURL(original);
+      expect(
+        await opener.evaluate((link) => document.activeElement === link),
+      ).toBe(true);
+      expect(await titles.allTextContents()).toEqual(playlistTitles);
       expect(await search.inputValue()).toBe("side lane");
       await tab.getByRole("link", { name: "Scenarios", exact: true }).click();
       await tab.getByRole("heading", { name: "Aster", exact: true }).waitFor();
@@ -541,7 +560,7 @@ describe("public player Library through real Next HTTP routes", () => {
       'a[href^="/library/playlists/"]',
     )!;
     const playlist = await visit(playlistLink.getAttribute("href")!);
-    expect(playlist.querySelector("h1")?.textContent).toBe(
+    expect(playlist.querySelector("dialog h1")?.textContent).toBe(
       playlistLink.textContent,
     );
     expect(
@@ -663,9 +682,21 @@ describe("public player Library through real Next HTTP routes", () => {
         ).toBe(scenarioPath);
       }
 
+      const stale = await api<ApiErrorResponse>(browser, "/api/sessions", {
+        requestId: randomUUID(),
+        target: { kind: "scenario", scenarioId: id },
+        expectedContentVersion: "before-publication",
+      });
+      expect(stale.response.status).toBe(409);
+      expect(stale.data.error.code).toBe("SCENARIO_CHANGED");
+      const publication = await api<LibraryScenarioPreview>(
+        null,
+        `/api/library/scenarios/${id}`,
+      );
       const start = await api<CreateSessionResponse>(browser, "/api/sessions", {
         requestId: randomUUID(),
         target: { kind: "scenario", scenarioId: id },
+        expectedContentVersion: publication.data.contentVersion,
       });
       expect(start.response.status).toBe(200);
       expect(start.data.created).toBe(true);

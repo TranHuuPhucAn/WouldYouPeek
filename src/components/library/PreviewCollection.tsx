@@ -39,8 +39,10 @@ function CollectionPreview({ path }: { path: string }) {
   useEffect(() => {
     let current = true;
     import("@/app/library/preview-action")
-      .then(({ loadScenarioPreview }) =>
-        loadScenarioPreview(path.slice("/library/".length)),
+      .then(({ loadScenarioPreview, loadPlaylistPreview }) =>
+        path.startsWith("/library/playlists/")
+          ? loadPlaylistPreview(path.slice("/library/playlists/".length))
+          : loadScenarioPreview(path.slice("/library/".length)),
       )
       .then((panel) => {
         if (current) setContent(panel);

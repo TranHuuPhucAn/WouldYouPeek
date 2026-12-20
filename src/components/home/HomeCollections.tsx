@@ -1,3 +1,4 @@
+import { PreviewLink } from "@/components/library/PreviewLink";
 import Link from "next/link";
 import type {
   HomePlayerCard as HomePlayerGroup,
@@ -144,21 +145,19 @@ function HomePlaylistCard({ playlist }: { playlist: PlaylistPreview }) {
             : "Creator playlist"}
         </p>
         <h3>
-          <Link href={href} prefetch={false}>
-            {playlist.title}
-          </Link>
+          <PreviewLink href={href}>{playlist.title}</PreviewLink>
         </h3>
         <p className={feature.metadata}>{playlist.description}</p>
       </div>
       <div className={styles.details}>
-        <Link
+        <PreviewLink
           className={styles.link}
           href={href}
-          prefetch={false}
+
           aria-label={`${count}: ${playlist.title}`}
         >
           {count} <LinkArrow animated />
-        </Link>
+        </PreviewLink>
         <small>By {playlist.credit.displayName}</small>
         <ul aria-label="Included players">
           {playlist.players.map((player) => (

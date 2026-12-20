@@ -20,6 +20,7 @@ const ERROR_STATUS: Record<ApiErrorCode, number> = {
   PLAYLIST_NOT_FOUND: 404,
   PLAYLIST_UNAVAILABLE: 404,
   PLAYLIST_CONFLICT: 409,
+  SCENARIO_CHANGED: 409,
   PLAYLIST_CHANGED: 409,
   CREATOR_PROFILE_CONFLICT: 409,
   INVALID_JSON: 400,
@@ -278,6 +279,8 @@ export function databaseError(error: {
     PLAYLIST_UNAVAILABLE: "This playlist is not available for a new session.",
     PLAYLIST_CONFLICT:
       "This playlist has changed. Load the latest saved draft.",
+    SCENARIO_CHANGED:
+      "This scenario was republished. Reload it before starting.",
     PLAYLIST_CHANGED:
       "This playlist was republished. Reload it before starting.",
     CREATOR_PROFILE_CONFLICT:

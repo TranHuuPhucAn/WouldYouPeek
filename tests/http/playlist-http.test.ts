@@ -314,6 +314,44 @@ describe("playlist lifecycle through production Next HTTP routes and SSR cookies
     expect(saved.data.playlist?.credit.displayName).toBe("HTTP Public Coach");
   });
 
+  it("shows only this player's saved count after the published sequence shrinks", async () => {
+    const shorter = await api<PlaylistMutationResponse>(
+      creator,
+      endpoint(),
+      {
+        requestId: randomUUID(),
+        expectedRevision: playlist.revision,
+        content: { ...playlist.draft.content, items: selections.slice(1) },
+      },
+      { method: "PUT" },
+    );
+    expect(shorter.response.status).toBe(200);
+    playlist = shorter.data.playlist;
+    await reviewAndPublish();
+    const path = `/library/playlists/${playlist.id}`;
+    const panel = parseHtml((await page(learner, path)).html).querySelector(
+      "dialog",
+    )!;
+    expect(panel.querySelectorAll("ol li")).toHaveLength(1);
+    expect(panel.textContent).toContain("0 of 2 scenarios completed");
+    expect(
+      panel.querySelector(`a[href="/play/${session.id}"]`)?.textContent,
+    ).toBe("Resume playlist");
+    for (const visitor of [null, other]) {
+      const guest = await page(visitor, path);
+      expect(guest.html).not.toContain(session.id);
+      expect(
+        parseHtml(guest.html).querySelector("dialog")?.textContent,
+      ).toContain(visitor ? "Start playlist" : "Sign in to start");
+    }
+    expect(
+      (await api<SessionSnapshot>(learner, `/api/sessions/${session.id}`)).data,
+    ).toEqual(session);
+    expect(
+      (await api<SessionHistoryResponse>(other, "/api/sessions")).data.sessions,
+    ).toHaveLength(0);
+  });
+
   it("hides withdrawn details but lets existing session cookies answer, reload, advance and finish", async () => {
     const withdrawn = await api<PlaylistMutationResponse>(
       creator,

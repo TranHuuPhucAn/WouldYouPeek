@@ -195,7 +195,7 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
 
     const starts = [
       ["/demo", "Start or resume demo"],
-      [`/library/playlists/${playlist.id}`, "Start playlist →"],
+      [`/library/playlists/${playlist.id}`, "Replay playlist"],
 
       ["/history", "Replay playlist · Last-slot playlist"],
     ] as const;
@@ -228,8 +228,18 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
           .waitFor();
       }
       await page.getByRole("button", { name: label, exact: true }).click();
-      await page.waitForURL("**/play/*");
-      const path = new URL(page.url()).pathname;
+      let path: string;
+      if (url.startsWith("/library/")) {
+        await page.getByRole("heading", { name: "Slot decision 49" }).waitFor();
+        expect(await page.getByRole("dialog").count()).toBe(0);
+        path = (await activeHistory(history)).find(
+          (href) => !original.includes(href),
+        )!;
+        expect(path).toMatch(/^\/play\//);
+      } else {
+        await page.waitForURL("**/play/*");
+        path = new URL(page.url()).pathname;
+      }
       expect(original).not.toContain(path);
       const atCapacity = [...original, path].sort();
       expect(await activeHistory(history)).toEqual(atCapacity);
