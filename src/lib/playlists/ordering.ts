@@ -29,13 +29,15 @@ export function removePlaylistItem(
 export function movePlaylistItem(
   items: PlaylistSelection[],
   scenarioId: string,
-  direction: -1 | 1,
+  offset: number,
 ): PlaylistSelection[] {
   const index = items.findIndex((item) => item.scenarioId === scenarioId),
-    next = index + direction;
-  if (index < 0 || next < 0 || next >= items.length) return items;
+    next = index + offset;
+  if (index < 0 || !Number.isInteger(next) || next < 0 || next >= items.length)
+    return items;
   const result = [...items];
-  [result[index], result[next]] = [result[next], result[index]];
+  result.splice(index, 1);
+  result.splice(next, 0, items[index]);
   return result;
 }
 export function replacePlaylistItemVersion(

@@ -19,6 +19,7 @@ import type {
 import {
   createVerifiedCreator,
   publishScenarioFixture,
+  saveDraftFixture,
   validContent,
 } from "../integration/helpers/creator-scenarios";
 import {
@@ -30,9 +31,11 @@ import {
   expectMetadataOnly,
   playlistChecklist,
   publishPlaylist,
+  republishScenario,
   savePlaylist,
   saveProfile,
   selected,
+  startPlaylist,
   withdrawScenario,
 } from "../integration/helpers/playlists";
 import {
@@ -46,6 +49,174 @@ import { launchChrome, restrictToApp } from "./helpers/chrome";
 import { parseHtml } from "./helpers/html.mjs";
 
 import { expectLibraryResume } from "./helpers/library";
+
+it("preserves a public sequence and saved run through private reordering, retry and conflict", async () => {
+  const owner = await createVerifiedCreator();
+  const learner = await createVerifiedTestUser();
+  await saveProfile(owner);
+  const first = await publishScenarioFixture(owner, {
+    ...validContent(),
+    title: "Hold mid",
+  });
+  const second = await publishScenarioFixture(owner, {
+    ...validContent(),
+    title: "Cross site",
+  });
+  const original = [selected(first), selected(second)];
+  const playlist = await publishPlaylist(owner, original);
+  const { session } = await startPlaylist(learner, playlist);
+  const newer = await republishScenario(
+    owner,
+    await saveDraftFixture(owner, first, {
+      ...first.draft.content,
+      title: "Hold mid again",
+    }),
+  );
+  const browser = await launchChrome();
+  const origin = appOrigin();
+  async function open(width: number) {
+    const { jar } = await loginBrowser(owner);
+    const tab = await browser.newPage({
+      baseURL: origin,
+      viewport: { width, height: width > 850 ? 1200 : 720 },
+      reducedMotion: width > 850 ? "no-preference" : "reduce",
+    });
+    await restrictToApp(tab.context(), origin);
+    await tab
+      .context()
+      .addCookies(
+        [...jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+    await tab.goto("/creator/playlists/" + playlist.id);
+    const order = tab.getByRole("list", { name: "Playlist order" });
+    await order
+      .getByRole("heading", { name: "Hold mid", exact: true })
+      .waitFor();
+    return {
+      tab,
+      order,
+      save: tab.getByRole("button", { name: "Save draft" }),
+    };
+  }
+  try {
+    const { tab, order, save } = await open(1440);
+    const mobile = await open(320);
+    const headings = order.getByRole("heading");
+    await order.evaluate((list) =>
+      list.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+    await order.getByTitle("Drag Hold mid to reorder").dragTo(headings.last());
+    await expect
+      .poll(() => headings.allTextContents())
+      .toEqual(["Cross site", "Hold mid"]);
+    await order.getByRole("button", { name: "Remove Cross site" }).click();
+    await tab.getByRole("button", { name: "Undo" }).click();
+    expect(await headings.allTextContents()).toEqual([
+      "Cross site",
+      "Hold mid",
+    ]);
+    await order.getByRole("button", { name: "Update to latest" }).click();
+    await order.getByRole("heading", { name: "Hold mid again" }).waitFor();
+    // The server commits the first request before the browser loses its response.
+    await tab.route(
+      "**/api/creator/playlists/" + playlist.id,
+      async (route) => {
+        await route.fetch();
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await save.click();
+    const retry = tab.getByRole("button", { name: "Retry the same save" });
+    await retry.waitFor();
+    const response = tab.waitForResponse(
+      (res) =>
+        res.request().method() === "PUT" &&
+        res.url().endsWith("/api/creator/playlists/" + playlist.id),
+    );
+    await retry.click();
+    expect((await (await response).json()).replayed).toBe(true);
+    await tab.getByText("All changes saved.", { exact: true }).waitFor();
+    await tab.reload();
+    await expect
+      .poll(() => headings.allTextContents())
+      .toEqual(["Cross site", "Hold mid again"]);
+    expect(await order.innerText()).toContain(selected(newer).scenarioVersion);
+
+    const up = mobile.order.getByRole("button", { name: "Move Cross site up" });
+    await up.focus();
+    await up.press("Enter");
+    await expect
+      .poll(() =>
+        mobile.order
+          .getByRole("heading")
+          .first()
+          .evaluate((el) => el === document.activeElement),
+      )
+      .toBe(true);
+    await mobile.save.click();
+    await mobile.tab
+      .getByRole("button", { name: "Compare latest saved draft" })
+      .click();
+    const mine = mobile.tab.getByRole("region", { name: "My edits" });
+    const latest = mobile.tab.getByRole("region", {
+      name: "Latest saved draft",
+    });
+    await mine.waitFor();
+    expect(await mine.innerText()).toContain(
+      "Hold mid · " + selected(first).scenarioVersion,
+    );
+    expect(await latest.innerText()).toContain(
+      "Hold mid again · " + selected(newer).scenarioVersion,
+    );
+    expect(
+      await mobile.tab.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(320);
+    await mobile.tab
+      .getByRole("button", { name: "Replace my edits with this saved draft" })
+      .click();
+    await mobile.tab.getByText("All changes saved.", { exact: true }).waitFor();
+
+    const live = await api<PlaylistDetail>(
+      null,
+      "/api/library/playlists/" + playlist.id,
+    );
+    expect(live.data.items).toMatchObject(original);
+    const saved = await api<SessionSnapshot>(
+      await loginBrowser(learner),
+      "/api/sessions/" + session.id,
+    );
+    expect(
+      saved.data.items.map(({ challenge }) => ({
+        scenarioId: challenge.id,
+        scenarioVersion: challenge.contentVersion,
+      })),
+    ).toEqual(original);
+    await withdrawScenario(owner, second);
+    await tab.reload();
+    await order.getByText(/This scenario is unavailable/).waitFor();
+    expect(
+      await tab.getByRole("button", { name: /Review saved/ }).isDisabled(),
+    ).toBe(true);
+    await order.getByRole("button", { name: "Remove Cross site" }).click();
+    await save.click();
+    await tab.getByText("All changes saved.", { exact: true }).waitFor();
+    await tab.reload();
+    await expect
+      .poll(() => headings.allTextContents())
+      .toEqual(["Hold mid again"]);
+    expect(
+      (
+        await api(
+          await loginBrowser(owner),
+          "/api/creator/scenarios/" + second.id,
+        )
+      ).response.ok,
+    ).toBe(true);
+  } finally {
+    await browser.close();
+  }
+}, 60_000);
 
 it("recovers one private playlist and saves a mixed-player sequence from the phone picker", async () => {
   const owner = await createVerifiedCreator();
