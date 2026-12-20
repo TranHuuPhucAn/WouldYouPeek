@@ -71,6 +71,34 @@ async function scanLink(confirmation: URL) {
 describe("email confirmation through the actual explicit form", () => {
   const users: { id: string }[] = [];
   afterAll(async () => cleanupTestUsers(users));
+  it("offers a neutral resend for an unknown address after a broken verification link", async () => {
+    const callback = new URL("/auth/confirm", appOrigin());
+    callback.searchParams.set("next", "/library/bind-clove-smoke-contest");
+    callback.searchParams.set("type", "signup");
+    callback.searchParams.set("token_hash", "broken");
+    callback.searchParams.set("error_description", "private-provider-detail");
+    const response = await fetch(callback);
+    const url = new URL(response.url);
+    expect(url.pathname).toBe("/auth/error");
+    expect(url.searchParams.has("token_hash")).toBe(false);
+    expect(url.searchParams.has("error_description")).toBe(false);
+    const page = parseHtml(await response.text(), response.url);
+    expect(page.querySelector("main")?.textContent).not.toContain(
+      "private-provider-detail",
+    );
+    const replacement = [...page.links].find(
+      (link) => link.textContent === "Resend verification email",
+    );
+    const form = await renderedForm(new URL(replacement!.href), "email");
+    expect(form.data.get("returnTo")).toBe("/library/bind-clove-smoke-contest");
+    form.data.set("email", newTestCredentials().email);
+    const result = await submit(form);
+    expect(result.status).toBe(200);
+    expect(
+      parseHtml(await result.text()).querySelector('main [role="status"]')
+        ?.textContent,
+    ).toContain("If this account needs verification");
+  });
   it.each([
     { resend: false, destination: "/library/bind-clove-smoke-contest" },
     { resend: true, destination: "/library/bind-clove-smoke-contest" },
@@ -107,16 +135,37 @@ describe("email confirmation through the actual explicit form", () => {
       users.push({ id });
       if (resend) {
         await readEmailLink(credentials.email, "signup", "/library");
+        const check = new URL("/check-email", origin);
+        check.searchParams.set("returnTo", destination);
+        const document = parseHtml(
+          await (await fetch(check)).text(),
+          check.href,
+        );
+        expect(document.querySelector("main")?.textContent).toMatch(
+          /inbox.*spam/i,
+        );
+        expect(document.querySelector('input[name="email"]')).toBeNull();
+        const button = document.querySelector<HTMLButtonElement>(
+          'main button[name="resend"]',
+        )!;
+        const request = new URL(button.form!.action);
+        request.searchParams.set(
+          "returnTo",
+          button.form!.querySelector<HTMLInputElement>(
+            'input[name="returnTo"]',
+          )!.value,
+        );
+        request.searchParams.set(button.name, button.value);
+        const resendForm = await renderedForm(request, "email");
+        expect(resendForm.data.get("returnTo")).toBe(destination);
+        resendForm.data.set("email", credentials.email);
         await new Promise((done) => setTimeout(done, 1100));
+        const result = await submit(resendForm);
+        expect(result.status).toBe(200);
         expect(
-          (
-            await client.auth.resend({
-              type: "signup",
-              email: credentials.email,
-              options: { emailRedirectTo: callback(destination) },
-            })
-          ).error,
-        ).toBeNull();
+          parseHtml(await result.text()).querySelector('main [role="status"]')
+            ?.textContent,
+        ).toContain("If this account needs verification");
       }
       const confirmation = await readEmailLink(
         credentials.email,
@@ -124,6 +173,10 @@ describe("email confirmation through the actual explicit form", () => {
         destination,
       );
       const landing = await scanLink(confirmation);
+      const firstRead = parseHtml(await (await fetch(landing)).text());
+      expect(
+        firstRead.querySelector('main button[type="submit"]')?.textContent,
+      ).toBe("Verify email");
       const form = await renderedForm(landing, "token_hash");
       const admin = createLocalTestClient("admin");
       expect(
@@ -146,21 +199,41 @@ describe("email confirmation through the actual explicit form", () => {
         emailVerified: true,
         role: "learner",
       });
-      if (destination === "/library/bind-clove-smoke-contest") {
-        const scenario = await fetch(new URL(destination, origin), {
+      if (destination.startsWith("/library/")) {
+        const returned = await fetch(new URL(destination, origin), {
           headers: { Cookie: cookies },
         });
-        expect(scenario.status).toBe(200);
-        expect(
-          parseHtml(await scenario.text()).querySelector("dialog")?.textContent,
-        ).toContain("Start Scenario");
+        expect(returned.status).toBe(200);
+        const panel = parseHtml(await returned.text()).querySelector("dialog")!;
+        if (destination.startsWith("/library/playlists/")) {
+          expect(panel.textContent).toContain("TenZ — Three decisions on Bind");
+          expect(panel.textContent).toContain("Start playlist");
+          expect(
+            panel.querySelectorAll('ol[aria-label="Play order"] li'),
+          ).toHaveLength(3);
+        } else {
+          expect(panel.textContent).toContain("Contest the smoke at 35 HP");
+          expect(panel.textContent).toContain("Start Scenario");
+        }
+        const history = await fetch(origin + "/api/sessions", {
+          headers: { Cookie: cookies },
+        });
+        expect(await history.json()).toMatchObject({ sessions: [] });
       }
       // Reopening a used link stays read-only; explicit replay gets a useful error.
       const replay = await submit(
         await renderedForm(await scanLink(confirmation), "token_hash"),
       );
       expect(replay.status).toBe(200);
-      expect((await replay.text()).includes("invalid or expired")).toBe(true);
+      const error = parseHtml(await replay.text());
+      expect(error.querySelector('[role="alert"]')?.textContent).toContain(
+        "invalid or expired",
+      );
+      expect(error.querySelector("main a")?.getAttribute("href")).toBe(
+        "/check-email?returnTo=" +
+          encodeURIComponent(destination) +
+          "&resend=1",
+      );
     },
     35_000,
   );
@@ -195,14 +268,26 @@ describe("email confirmation through the actual explicit form", () => {
     const inbox = new URL(submitted.headers.get("location")!, origin);
     expect(inbox.pathname).toBe("/check-email");
     expect(inbox.searchParams.get("returnTo")).toBe(destination);
+    const guidance = parseHtml(await (await fetch(inbox)).text());
+    expect(guidance.querySelector("main")?.textContent).toContain(
+      "TenZ — Three decisions on Bind",
+    );
+    expect(guidance.querySelector("input[type=email]")).toBeNull();
     const confirmation = await readEmailLink(
       credentials.email,
       "signup",
       destination,
     );
-    const verified = await submit(
-      await renderedForm(await scanLink(confirmation), "token_hash"),
-    );
+    const landing = await scanLink(confirmation);
+    const mismatched = await renderedForm(landing, "token_hash");
+    mismatched.data.set("type", "recovery");
+    const rejected = await submit(mismatched);
+    expect(rejected.status).toBe(200);
+    expect(
+      parseHtml(await rejected.text()).querySelector('[role="alert"]')
+        ?.textContent,
+    ).toContain("invalid or expired");
+    const verified = await submit(await renderedForm(landing, "token_hash"));
     expect(verified.status).toBe(303);
     const account = await fetch(origin + "/api/account", {
       headers: { Cookie: cookieHeader(verified) },

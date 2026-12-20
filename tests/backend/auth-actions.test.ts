@@ -124,6 +124,7 @@ describe("auth action adapters", () => {
     ).toMatchObject({
       status: "success",
       message: expect.stringContaining("If this account"),
+      retryAfter: 60,
     });
   });
   it("does not invent retry timing on throttling", async () => {
