@@ -21,6 +21,9 @@ import { validatePlaylistContinuity } from "@/lib/client/playlist-validation";
 import { ApiClientError } from "@/lib/client/api-response";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import { PlaylistItemList } from "./PlaylistItemList";
+import { LandscapePlaylistCard } from "@/components/library/PlaylistCard";
+import styles from "./Review.module.css";
+import { ReviewChecklist, UnpublishButton } from "./ReviewControls";
 import { PlaylistStatus } from "./PlaylistStatus";
 const labels: Record<keyof PlaylistReviewChecklist, string> = {
   orderChecked: "I checked the title, description and scenario order.",
@@ -38,6 +41,14 @@ type Command =
   | { kind: "review"; input: ReviewPlaylistRequest }
   | { kind: "publish"; input: PublishPlaylistRequest }
   | { kind: "unpublish"; input: PlaylistCommand };
+function issueTarget(path: string) {
+  if (path === "displayName") return "playlist-credit";
+  if (path === "items") return "playlist-order";
+  const position = path.match(/^items\.(\d+)/)?.[1];
+  if (position) return "playlist-item-" + position;
+  return path === "description" ? "playlist-description" : "playlist-title";
+}
+
 export function PlaylistReview({
   initial,
   initialPreview,
@@ -49,17 +60,23 @@ export function PlaylistReview({
   initialError?: string;
   viewerId: string;
 }) {
-  const [playlist, setPlaylist] = useState(initial),
+  const saved = initialPreview?.playlist ?? initial;
+  const [playlist, setPlaylist] = useState(saved),
     [preview, setPreview] = useState(initialPreview),
     [checklist, setChecklist] = useState<PlaylistReviewChecklist>(
-      initial.review?.checklist ?? emptyChecklist,
+      saved.review?.checklist ?? emptyChecklist,
     ),
-    [pending, setPending] = useState(false),
+    [action, setAction] = useState<Command["kind"] | "reload" | null>(null),
     [error, setError] = useState<string | null>(initialError ?? null),
     [unresolved, setUnresolved] = useState(false),
     [conflict, setConflict] = useState(!!initialError),
     [invalid, setInvalid] = useState(false),
     [notice, setNotice] = useState<string | null>(null);
+  const pending = action !== null;
+  const feedback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    feedback.current?.focus();
+  }, [notice, error]);
   const request = useRef<AbortController | null>(null),
     command = useRef<Command | null>(null),
     valid = useRef(true),
@@ -102,7 +119,7 @@ export function PlaylistReview({
     const controller = new AbortController();
     request.current = controller;
     command.current = next;
-    setPending(true);
+    setAction(next.kind);
     setError(null);
     setNotice(null);
     try {
@@ -126,15 +143,25 @@ export function PlaylistReview({
               );
       if (controller.signal.aborted || !valid.current) return;
       validatePlaylistContinuity(result.playlist, current.current);
-      const contentChanged =
-        result.playlist.draft.revision !== current.current.draft.revision;
-      setPlaylist(result.playlist);
-      if (contentChanged) {
+      // A retry returns the original receipt together with the *current* owner snapshot.
+      // Newer edits and changed source or credit can invalidate a successful command.
+      const latest = result.playlist;
+      const superseded =
+        latest.revision !== next.input.expectedRevision + 1 ||
+        latest.draft.revision !== current.current.draft.revision ||
+        (next.kind !== "unpublish" &&
+          (!latest.review ||
+            latest.review.profileRevision !== preview?.profileRevision)) ||
+        (next.kind === "publish" &&
+          (latest.publication.currentVersion !== result.publishedVersion ||
+            latest.publication.availability !== "available"));
+      setPlaylist(latest);
+      if (superseded) {
         setPreview(null);
         setChecklist(emptyChecklist());
         setConflict(true);
         setNotice(
-          "The draft changed after this command. Reload the latest saved preview before continuing.",
+          "The action was saved, but the playlist, credit or availability changed. Reload the latest review to continue.",
         );
       } else {
         // Review/publication changes the owner revision, while this preview's draft stays identical.
@@ -147,8 +174,8 @@ export function PlaylistReview({
           next.kind === "review"
             ? "Saved revision reviewed. You can publish it now."
             : next.kind === "publish"
-              ? "Playlist published. Learners can now open it in Library."
-              : "Playlist withdrawn. Existing learner sessions keep their saved content.",
+              ? "Playlist published. Players can now open it in the Library."
+              : "Playlist withdrawn. Players can still resume and review saved runs.",
         );
       }
       command.current = null;
@@ -160,13 +187,15 @@ export function PlaylistReview({
         error instanceof ApiClientError &&
         error.status >= 400 &&
         error.status < 500;
-      const stale = error instanceof ApiClientError && error.status === 409;
+      const stale =
+        error instanceof ApiClientError &&
+        (error.status === 409 || error.code === "DRAFT_NOT_READY");
       if (rejected) command.current = null;
       setUnresolved(!rejected);
       setConflict(stale);
       setError(
         stale
-          ? "This saved revision or review has changed. Reload and review the latest draft."
+          ? "The draft, credit or scenario availability changed. Reload and review the latest draft."
           : rejected
             ? error.message
             : "We couldn’t confirm this action. Retry the same action to safely recover its result.",
@@ -174,7 +203,7 @@ export function PlaylistReview({
     } finally {
       if (request.current === controller) {
         request.current = null;
-        setPending(false);
+        setAction(null);
       }
     }
   }
@@ -182,8 +211,9 @@ export function PlaylistReview({
     if (request.current || !valid.current || command.current) return;
     const controller = new AbortController();
     request.current = controller;
-    setPending(true);
+    setAction("reload");
     setError(null);
+    setNotice(null);
     try {
       const latest = await getCreatorPlaylist(initial.id, controller.signal);
       validatePlaylistContinuity(latest, current.current);
@@ -195,9 +225,11 @@ export function PlaylistReview({
           )
         : null;
       if (controller.signal.aborted || !valid.current) return;
-      setPlaylist(latest);
+      setPlaylist(nextPreview?.playlist ?? latest);
       setPreview(nextPreview);
-      setChecklist(latest.review?.checklist ?? emptyChecklist());
+      setChecklist(
+        (nextPreview?.playlist ?? latest).review?.checklist ?? emptyChecklist(),
+      );
       setConflict(false);
       setNotice(null);
     } catch (error) {
@@ -206,7 +238,7 @@ export function PlaylistReview({
     } finally {
       if (request.current === controller) {
         request.current = null;
-        setPending(false);
+        setAction(null);
       }
     }
   }
@@ -215,194 +247,234 @@ export function PlaylistReview({
     expectedRevision: playlist.revision,
   });
   const canReview = playlist.readiness.canReview && !!preview && !conflict;
+  const players = [
+    ...new Map(
+      preview?.items.map(({ player }) => [player.id, player]),
+    ).values(),
+  ];
+  const { publication } = playlist;
+  const visible =
+    publication.state === "published" &&
+    publication.availability === "available";
+  const publishLabel =
+    publication.state === "never_published"
+      ? "Publish playlist"
+      : visible
+        ? "Publish update"
+        : "Republish";
+  const locked = pending || unresolved || conflict;
   if (invalid)
     return (
       <p role="status">Your creator session has changed. Refreshing access…</p>
     );
   return (
-    <div className="creator-review">
-      <Link href={`/creator/playlists/${initial.id}`} className="text-button">
-        ← Edit playlist draft
-      </Link>
-      <div className="page-heading">
-        <span className="eyebrow">REVIEW THE SAVED COLLECTION</span>
+    <div className={styles.review}>
+      <header className={styles.header}>
+        <Link href={`/creator/playlists/${initial.id}`} prefetch={false}>
+          ← Edit playlist draft
+        </Link>
+        <p>Playlist review · Revision {playlist.draft.revision}</p>
         <h1>{playlist.draft.content.title || "Untitled playlist"}</h1>
-        <p className="playlist-description">
-          {playlist.draft.content.description}
-        </p>
-        <p>
-          Draft {playlist.draft.revision} ·{" "}
-          {playlist.draft.content.items.length} scenarios. This is your own
-          editorial review.
-        </p>
         <PlaylistStatus
           publication={playlist.publication}
           reviewed={!!playlist.review}
           canReview={playlist.readiness.canReview}
         />
-      </div>
-      {error && (
-        <div className="creator-alert" role="alert">
-          <p>{error}</p>
-          {unresolved ? (
-            <button
-              className="button button-secondary"
-              disabled={pending}
-              onClick={() => command.current && void execute(command.current)}
-            >
-              Retry the same action
-            </button>
-          ) : (
-            <button
-              className="button button-secondary"
-              disabled={pending}
-              onClick={() => void reloadReview()}
-            >
-              Reload latest review
-            </button>
-          )}
-        </div>
-      )}
-      {notice && (
-        <p role="status" className="creator-notice">
-          {notice}
-        </p>
-      )}
-      {conflict && !error && (
-        <button
-          className="button button-secondary"
-          disabled={pending}
-          onClick={() => void reloadReview()}
-        >
-          Reload latest review
-        </button>
-      )}
+      </header>
       {!playlist.readiness.canReview && (
-        <section className="creator-issues">
+        <section className={styles.warning}>
           <h2>Resolve these items before review</h2>
           <ul>
             {playlist.readiness.issues.map((issue, index) => (
-              <li key={index}>{issue.message}</li>
+              <li key={index}>
+                <Link
+                  prefetch={false}
+                  href={`/creator/playlists/${playlist.id}#${issueTarget(issue.path)}`}
+                >
+                  {issue.path.startsWith("items.") &&
+                    `Position ${Number(issue.path.split(".")[1]) + 1} · `}
+                  {issue.message}
+                </Link>
+              </li>
             ))}
           </ul>
-          <Link href="/account">Manage public creator name</Link>
         </section>
       )}
-      {playlist.publication.issues.length > 0 && (
-        <section className="creator-issues">
-          <h2>Publication needs attention</h2>
+      {playlist.publication.availability === "blocked" && (
+        <section className={styles.warning}>
+          <h2>New starts are blocked</h2>
           <ul>
             {playlist.publication.issues.map((issue, index) => (
-              <li key={index}>{issue.message}</li>
+              <li key={index}>
+                Published position {Number(issue.path.split(".")[1]) + 1} ·{" "}
+                {issue.message}
+              </li>
             ))}
           </ul>
           <p>
-            Restore or remove the affected scenarios, then review and publish a
-            new playlist version. Existing learner sessions remain available.
+            Restoring a scenario alone won’t reopen this playlist. Review and
+            republish the playlist once all selections are available. Operator
+            restrictions still apply.
           </p>
         </section>
       )}
       {preview && (
-        <section aria-label="Saved playlist preview">
-          <p>
-            Public credit: <strong>{preview.credit.displayName}</strong>
-          </p>
-          <PlaylistItemList items={preview.items} ownerReview />
+        <section aria-label="Saved playlist preview" className={styles.preview}>
+          <div className={styles.summary}>
+            <LandscapePlaylistCard
+              sequenceHref="#playlist-sequence"
+              playlist={{
+                title: playlist.draft.content.title,
+                description: playlist.draft.content.description,
+                itemCount: preview.items.length,
+                credit: preview.credit,
+                players,
+              }}
+            />
+            <dl>
+              <dt>Full description</dt>
+              <dd>{playlist.draft.content.description || "No description"}</dd>
+              <dt>Included players</dt>
+              <dd>{players.map((player) => player.displayName).join(", ")}</dd>
+              <dt>Public creator name</dt>
+              <dd>{preview.credit.displayName}</dd>
+            </dl>
+          </div>
+          <div className={styles.sequence}>
+            <h2>Playlist order</h2>
+            <PlaylistItemList preview={preview} />
+          </div>
         </section>
       )}
-      <section className="surface-card review-checklist">
-        <h2>Review this collection</h2>
+      <ReviewChecklist
+        keys={PLAYLIST_REVIEW_CHECKLIST_KEYS}
+        labels={labels}
+        checklist={checklist}
+        onChange={setChecklist}
+        reviewed={!!playlist.review}
+        pending={action === "review"}
+        disabled={locked || !canReview}
+        onReview={() => {
+          if (preview)
+            void execute({
+              kind: "review",
+              input: {
+                ...base(),
+                profileRevision: preview.profileRevision,
+                checklist: { ...checklist },
+              },
+            });
+        }}
+      >
+        Check the saved versions and public credit. Changing the draft or your
+        public creator name requires a fresh review.
+      </ReviewChecklist>
+      <section className={styles.panel}>
+        <h2>Publication</h2>
         <p>
-          Confirm the saved sequence and credit. Individual scenario reviews
-          remain attached to their selected versions.
+          {conflict || unresolved
+            ? "Confirm the latest state before continuing."
+            : visible && !publication.hasUnpublishedChanges
+              ? "The Library entry matches these details, versions and credit."
+              : "Publish the reviewed version for new players. Existing runs keep their saved order, scenario versions and credit."}
         </p>
-        <fieldset
-          disabled={pending || unresolved || !canReview || !!playlist.review}
-        >
-          <legend className="sr-only">Confirm your playlist review</legend>
-          {PLAYLIST_REVIEW_CHECKLIST_KEYS.map((key) => (
-            <label key={key}>
-              <input
-                type="checkbox"
-                checked={checklist[key]}
-                onChange={(event) =>
-                  setChecklist({ ...checklist, [key]: event.target.checked })
-                }
-              />
-              <span>{labels[key]}</span>
-            </label>
-          ))}
-        </fieldset>
-        <button
-          className="button button-primary"
-          disabled={
-            pending ||
-            unresolved ||
-            !canReview ||
-            !PLAYLIST_REVIEW_CHECKLIST_KEYS.every((key) => checklist[key]) ||
-            !!playlist.review
-          }
-          onClick={() => {
-            if (preview)
-              void execute({
-                kind: "review",
-                input: {
-                  ...base(),
-                  profileRevision: preview.profileRevision,
-                  checklist: { ...checklist },
-                },
-              });
-          }}
-        >
-          {pending
-            ? "Saving…"
-            : playlist.review
-              ? "This revision is reviewed"
-              : "Mark reviewed"}
-        </button>
-      </section>
-      <section className="surface-card publication-controls">
-        <h2>Publish your playlist</h2>
-        <p>
-          Publishing makes this exact reviewed collection available in Library.
-          Later edits stay private until you publish again.
-        </p>
-        <div className="creator-save-actions">
-          <button
-            className="button button-primary"
-            disabled={pending || unresolved || conflict || !playlist.review}
-            onClick={() => {
-              if (playlist.review)
-                void execute({
-                  kind: "publish",
-                  input: { ...base(), reviewId: playlist.review.id },
-                });
-            }}
+        {error && (
+          <div
+            className={styles.error}
+            tabIndex={-1}
+            ref={feedback}
+            role="alert"
           >
-            Publish playlist
+            <p>{error}</p>
+            {unresolved ? (
+              <button
+                className="secondary-action"
+                disabled={pending}
+                onClick={() => command.current && void execute(command.current)}
+              >
+                Retry the same action
+              </button>
+            ) : (
+              <button
+                className="secondary-action"
+                disabled={pending}
+                onClick={() => void reloadReview()}
+              >
+                Reload latest review
+              </button>
+            )}
+          </div>
+        )}
+        {notice && (
+          <div
+            role="status"
+            className={conflict ? styles.warning : styles.success}
+            tabIndex={-1}
+            ref={feedback}
+          >
+            {notice}
+          </div>
+        )}
+        {conflict && !error && (
+          <button
+            className="secondary-action"
+            disabled={pending}
+            onClick={() => void reloadReview()}
+          >
+            Reload latest review
           </button>
-          {playlist.publication.state === "published" && (
+        )}
+        <div className={styles.row}>
+          {(!visible || publication.hasUnpublishedChanges) && (
             <button
-              className="button button-secondary"
-              disabled={pending || unresolved || conflict}
-              onClick={() => void execute({ kind: "unpublish", input: base() })}
+              className="primary-action"
+              aria-busy={action === "publish"}
+              disabled={locked || !canReview || !playlist.review}
+              onClick={() => {
+                if (playlist.review)
+                  void execute({
+                    kind: "publish",
+                    input: { ...base(), reviewId: playlist.review.id },
+                  });
+              }}
             >
-              Unpublish playlist
+              {publishLabel}
             </button>
           )}
-          {playlist.publication.state === "published" &&
-            playlist.publication.availability === "available" && (
-              <Link
-                className="text-button"
-                href={`/library/playlists/${playlist.id}`}
-              >
-                View published playlist →
-              </Link>
-            )}
+          {visible && !conflict && !unresolved && (
+            <Link
+              className={
+                publication.hasUnpublishedChanges
+                  ? "secondary-action"
+                  : "primary-action"
+              }
+              prefetch={false}
+              href={`/library/playlists/${playlist.id}`}
+            >
+              View Library entry
+            </Link>
+          )}
+          <Link
+            className="secondary-action"
+            prefetch={false}
+            href="/creator/playlists"
+          >
+            Back to Studio
+          </Link>
+          {publication.state === "published" && (
+            <UnpublishButton
+              kind="playlist"
+              disabled={locked}
+              onConfirm={() =>
+                void execute({ kind: "unpublish", input: base() })
+              }
+            >
+              This removes the playlist from the Library and prevents new
+              starts. Players can still resume and review saved runs. You’ll
+              need to review it again before republishing.
+            </UnpublishButton>
+          )}
         </div>
-        <p className="quiet-note">
-          Unpublishing stops new sessions; saved sessions keep their content.
-        </p>
       </section>
     </div>
   );
