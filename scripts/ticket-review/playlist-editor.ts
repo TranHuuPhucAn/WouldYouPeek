@@ -6,6 +6,7 @@ import {
 import { fixture, uploadedContent, uploadReady } from "../../tests/integration/helpers/videos";
 import { advance, answer } from "./player";
 import type { TestUser } from "../../tests/integration/helpers/test-users";
+import { draftConflicts } from "./draft-conflicts";
 
 async function playlistVersions(owner: TestUser, returning: TestUser) {
   const first = await saveProfile(owner, "Anchor Coach");
@@ -71,6 +72,10 @@ export async function playlistEditor(creator: TestUser, publisher: TestUser, ret
   const original = [];
   for (let position = 1; position <= 19; position++) original.push(await publish(position));
   const remaining = await publish(21);
+  const conflicts = await draftConflicts(
+    creator, original[0].selection, original[1].selection, remaining.selection,
+  );
+  remaining.selection = conflicts.newer;
   const draft = await createPlaylist(creator, original.map(item => item.selection), "Crossfire practice");
   return {
     id: draft.id,
@@ -79,5 +84,6 @@ export async function playlistEditor(creator: TestUser, publisher: TestUser, ret
     selected: original,
     additions: [later, remaining],
     versions: await playlistVersions(publisher, returning),
+    conflicts,
   };
 }

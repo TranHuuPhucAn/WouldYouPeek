@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { CreatorPlaylistScenarioList, CreatorPlaylistSnapshot } from "@/contracts/playlist";
 import type { playlistEditor } from "../../scripts/ticket-review/playlist-editor";
-import { independentClient, rpc } from "./helpers/creator-scenarios";
+import { createVerifiedCreator, independentClient, rpc, saveDraftFixture } from "./helpers/creator-scenarios";
 import { savePlaylist, publishReviewed, reviewPlaylist, startArgs, startPlaylist, withdrawScenario, republishScenario } from "./helpers/playlists";
 import type { CreatorScenarioSnapshot } from "@/contracts/creator";
 import type { SessionSnapshot } from "@/contracts/session";
@@ -103,6 +103,65 @@ it("requires fresh publication after restoration and retains an independent play
   expect(await rpc(independent.client, "get_training_session", { p_session_id: session.id })).toEqual(session);
   expect((await recording()).assetId).toBe(before.assetId);
   expect((await bytes()).equals(original)).toBe(true);
+}, 60_000);
+
+it("protects device two's saved title and selected version from stale edits", async () => {
+  const { creator, editor } = await apply();
+  const { incomplete, scenario, sequence, newer } = editor.conflicts;
+  const second = { ...creator, client: await independentClient(creator) };
+  const playlist = (user: TestUser, id: string) =>
+    rpc<CreatorPlaylistSnapshot>(user.client, "get_creator_playlist", { p_playlist_id: id });
+  const readScenario = (user: TestUser) =>
+    rpc<CreatorScenarioSnapshot>(user.client, "get_creator_scenario", { p_scenario_id: scenario.id });
+  const unfinished = await playlist(second, incomplete.id);
+  expect(unfinished).toEqual(await playlist(creator, incomplete.id));
+  expect(unfinished.revision).toBe(incomplete.revision);
+  expect(unfinished.draft.content.title).toBe("");
+  expect(unfinished.draft.content.items).toEqual([editor.selected[1].selection, editor.selected[0].selection]);
+  expect(unfinished.readiness.canReview).toBe(false);
+
+  const local = await readScenario(creator);
+  expect(local.revision).toBe(scenario.revision);
+  const saved = await saveDraftFixture(second, await readScenario(second), {
+    ...local.draft.content, title: "South",
+  });
+  const stale = await creator.client.rpc("save_creator_scenario", {
+    p_scenario_id: scenario.id, p_request_id: randomUUID(),
+    p_expected_revision: local.revision, p_content: { ...local.draft.content, title: "North" },
+  });
+  expect(stale.error?.message).toBe("SCENARIO_CONFLICT");
+  expect(saved.revision).toBe(local.revision + 1);
+  expect(saved.draft.content.title).toBe("South");
+  expect(await readScenario(creator)).toEqual(saved);
+
+  const ordered = await playlist(creator, sequence.id);
+  expect(ordered.revision).toBe(sequence.revision);
+  const { content } = ordered.draft;
+  expect(content.items).toEqual(sequence.items);
+  expect(content.items[0].scenarioVersion).not.toBe(newer.scenarioVersion);
+  expect(ordered.items[0].currentVersion).toBe(newer.scenarioVersion);
+  const items = [newer, content.items[1]];
+  const updated = await savePlaylist(second, await playlist(second, sequence.id), { ...content, items });
+  const reorder = await creator.client.rpc("save_creator_playlist", {
+    p_playlist_id: sequence.id, p_request_id: randomUUID(),
+    p_expected_revision: ordered.revision, p_content: { ...content, items: [...content.items].reverse() },
+  });
+  expect(reorder.error?.message).toBe("PLAYLIST_CONFLICT");
+  expect(updated.revision).toBe(ordered.revision + 1);
+  expect(updated.draft.content.items).toEqual(items);
+  expect(await playlist(creator, sequence.id)).toEqual(updated);
+
+  const fresh = await apply();
+  const other = await createVerifiedCreator();
+  for (const key of ["incomplete", "sequence", "scenario"] as const) {
+    const replacement = fresh.editor.conflicts[key];
+    expect(replacement.revision).toBe(editor.conflicts[key].revision);
+    expect(replacement.id).not.toBe(editor.conflicts[key].id);
+    const denied = key === "scenario"
+      ? await other.client.rpc("get_creator_scenario", { p_scenario_id: replacement.id })
+      : await other.client.rpc("get_creator_playlist", { p_playlist_id: replacement.id });
+    expect(denied.error?.message).toBe(key === "scenario" ? "SCENARIO_NOT_FOUND" : "PLAYLIST_NOT_FOUND");
+  }
 }, 60_000);
 
 it("rejects duplicate and over-limit saves without a revision change and restores the private order", async () => {
