@@ -171,16 +171,84 @@ it("sends an unverified account to verification before saved practice or creatio
   expect(screen.queryByRole("link", { name: "Open History" })).toBeNull();
 });
 
-it("describes actual public/private data and support without promising deletion automation", () => {
+it("links directly to each visible Privacy section", () => {
   render(<PrivacyPage />);
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Privacy" }),
+  ).toBeVisible();
+  const contents = screen.getByRole("navigation", { name: "Privacy sections" });
+  for (const heading of screen.getAllByRole("heading", { level: 2 })) {
+    expect(heading).toBeVisible();
+    const link = within(contents).getByRole("link", {
+      name: heading.textContent!,
+    });
+    expect(link).toHaveAttribute("href", `#${heading.id}`);
+    expect(document.getElementById(heading.id)).toBe(heading);
+  }
+});
+
+it("describes actual public/private data and support without promising deletion automation", () => {
+  config.supportEmail = "privacy.requests.for.would.you.peek@example.test";
+  render(<PrivacyPage />);
+  expect(screen.getByText(/unfinished Scenario/i)).toHaveTextContent(
+    "this browser",
+  );
   expect(screen.getByText(/Creator drafts are private/)).toBeVisible();
+  expect(screen.getByText(/public creator name/i)).toHaveTextContent(/email/);
+  expect(screen.getByText(/original content snapshots/i)).toHaveTextContent(
+    /withdraws/,
+  );
+  expect(screen.getByText(/reporting account/)).toHaveTextContent(
+    /private report text/,
+  );
+  expect(screen.getByText(/upload controls/i)).toHaveTextContent(/YouTube/);
   expect(
     screen.getByText(/no self-service account deletion feature/),
   ).toBeVisible();
   expect(screen.getByText(/Cloudflare Turnstile/)).toBeVisible();
   expect(
+    screen.getByRole("link", { name: config.supportEmail }),
+  ).toHaveAttribute("href", `mailto:${config.supportEmail}`);
+  expect(
     screen.getByRole("link", { name: "Get help using the app →" }),
   ).toHaveAttribute("href", "/help");
+});
+
+it("explains existing local recordings and directs data requests to the operator", () => {
+  config.releaseEnvironment = "local";
+  config.supportEmail = null;
+  render(<PrivacyPage />);
+  expect(screen.getByText(/existing uploaded recordings/i)).toHaveTextContent(
+    /when enabled/i,
+  );
+  expect(screen.getByText(/local email inbox/i)).toBeVisible();
+  expect(screen.getByText(/no support email/i)).toHaveTextContent(
+    /person running it/i,
+  );
+  expect(screen.queryByText(/Turnstile|only YouTube recordings/i)).toBeNull();
+  expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+});
+
+it("explains sample storage, limits and support without claiming connected account services", () => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "sample");
+  render(<PrivacyPage />);
+  expect(screen.getByText(/saved only in this browser/i)).toHaveTextContent(
+    /clearing site data/i,
+  );
+  expect(screen.getByText(/publishing/i)).toHaveTextContent(/other visitors/i);
+  expect(screen.getByText(/can’t send reports/i)).toHaveTextContent(
+    /Playlists/i,
+  );
+  expect(screen.getByText(/when an embedded video loads/i)).toHaveTextContent(
+    "YouTube",
+  );
+  expect(screen.getByText(/person who shared/i)).toBeVisible();
+  expect(
+    screen.queryByText(
+      /Supabase|Turnstile|support@example|local installation|account cookies/i,
+    ),
+  ).toBeNull();
 });
 
 it("describes local recordings without inventing a support address", async () => {

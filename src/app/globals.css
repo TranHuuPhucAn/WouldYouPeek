@@ -3968,26 +3968,6 @@ select:focus-visible {
 .operator-media { margin-top: 1rem; }
 .creator-status.is-hidden { color: var(--amber); }
 
-.information-page a {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-.information-page {
-  max-width: 880px;
-}
-.information-page .surface-card {
-  margin-bottom: 1.25rem;
-}
-.information-page p {
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-.information-page p + p {
-  margin-top: 1rem;
-}
-.information-page h2 {
-  margin-bottom: 0.75rem;
-}
 .auth-challenge {
   min-width: 0;
   overflow-wrap: anywhere;
