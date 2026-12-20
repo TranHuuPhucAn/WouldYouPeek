@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { writeOperation, writes } from "./writes.mjs";
+import { listRule, matchesList } from "./reads.mjs";
 
 export function networkProgram([action, ...args], origin, holdMayBeActive, actionIds = {}) {
   if (
@@ -19,29 +20,37 @@ export function networkProgram([action, ...args], origin, holdMayBeActive, actio
     !["requests", "hold", "release", "fail", "network-reset"].includes(action)
   )
     return;
+  const list = action === "hold" && listRule(args, origin);
   if (
     action === "hold"
-      ? args.length !== 1 ||
-        !["start-scenario", "start-playlist", "scenario-row", "playlist-row", ...writes].includes(args[0])
+      ? !list &&
+        (args.length !== 1 ||
+          !["start-scenario", "start-playlist", "scenario-row", "playlist-row", ...writes].includes(args[0]))
       : ["release", "fail"].includes(action)
         ? args.length !== 1
         : args.length
   )
     throw Error(
-      "Use requests, hold start-scenario, hold start-playlist, hold scenario-row, hold playlist-row, hold " + writes.join(", hold ") + ", release ID, fail ID or network-reset.",
+      "Use requests, hold start-scenario, hold start-playlist, hold scenario-row, hold playlist-row, hold " + writes.join(", hold ") + ", a documented read hold, release ID, fail ID or network-reset.",
     );
   const options = {
     actionIds,
+    list,
     origin,
     action,
     hold: action === "hold" ? args[0] : undefined,
     id: action === "hold" ? randomUUID() : args[0],
   };
-  return `async page => (${network})(page.context(),${JSON.stringify(options)},${writeOperation})`;
+  return `async page => (${network})(page.context(),${JSON.stringify(options)},${matchesList},${writeOperation})`;
 }
 
 // Runs inside the Playwright CLI daemon. Keep only categorical metadata.
-async function network(context, { origin, action, hold, id, actionIds }, classifyWrite) {
+async function network(
+  context,
+  { origin, action, hold, id, list, actionIds },
+  matchesList,
+  classifyWrite,
+) {
   const endpoint = origin + "/api/sessions";
   const rowEndpoint = origin + "/api/library/scenarios?";
   const playlistEndpoint = origin + "/api/library/playlists?";
@@ -52,6 +61,7 @@ async function network(context, { origin, action, hold, id, actionIds }, classif
     function operation(request) {
       const write = classifyWrite(request, origin, actionIds);
       if (write) return write;
+      if (state.armed && matchesList(request, state.list)) return state.armed;
       if (
         request.method() === "GET" &&
         request.resourceType() === "fetch" &&
@@ -165,12 +175,15 @@ async function network(context, { origin, action, hold, id, actionIds }, classif
     if (state.pending || state.armed)
       return { error: "Resolve the existing hold first." };
     state.armed = hold;
-    state.matcher = {
-      "scenario-row": rowEndpoint + "*",
-      "playlist-row": playlistEndpoint + "*",
-      "start-scenario": endpoint,
-      "start-playlist": endpoint,
-    }[hold] ?? ((url) => url.origin === origin);
+    state.list = list;
+    state.matcher = list
+      ? list.endpoint + "*"
+      : {
+          "scenario-row": rowEndpoint + "*",
+          "playlist-row": playlistEndpoint + "*",
+          "start-scenario": endpoint,
+          "start-playlist": endpoint,
+        }[hold] ?? ((url) => url.origin === origin);
     state.nextId = id;
     state.matched = new Promise((resolve) => (state.notify = resolve));
     state.cancellation = null;

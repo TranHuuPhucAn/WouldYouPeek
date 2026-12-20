@@ -1,3 +1,4 @@
+import { initialRead } from "@/server/review-read";
 import { isProgress } from "@/contracts/progress";
 import { LibraryRetry } from "@/components/library/LibraryRetry";
 import { isSamplePreview } from "@/lib/sample-preview/mode";
@@ -32,7 +33,9 @@ export default async function LibraryPage({
   const [players, saved] = await Promise.allSettled([
     sample
       ? { players: [], nextCursor: null }
-      : getPlayers({ query, rows: true, progress }),
+      : initialRead("library-initial", () =>
+          getPlayers({ query, rows: true, progress }),
+        ),
     viewer?.emailVerified ? getActiveSessionSummary() : null,
   ]);
   return (

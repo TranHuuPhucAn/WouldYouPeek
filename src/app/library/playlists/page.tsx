@@ -1,3 +1,4 @@
+import { initialRead } from "@/server/review-read";
 import { isProgress } from "@/contracts/progress";
 import { LibraryRetry } from "@/components/library/LibraryRetry";
 import { getPublicPageMetadata } from "@/server/metadata";
@@ -31,7 +32,9 @@ export default async function LibraryPlaylistsPage({
   const catalogueKey = JSON.stringify([viewer?.id, query, progress]);
   const [catalogue, saved] = await Promise.allSettled([
     // Three complete landscape cards and a glimpse of the next.
-    listPublishedPlaylists({ query, limit: 4, progress }),
+    initialRead("library-playlists-initial", () =>
+      listPublishedPlaylists({ query, limit: 4, progress }),
+    ),
     viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
   ]);
   return (

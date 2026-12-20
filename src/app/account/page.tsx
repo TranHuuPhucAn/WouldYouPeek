@@ -1,3 +1,4 @@
+import { initialRead } from "@/server/review-read";
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { sampleCreator } from "@/lib/sample-preview/account";
 import { getPrivatePageMetadata } from "@/server/metadata";
@@ -26,7 +27,11 @@ export default async function AccountPage({
       ? getCreatorProfile().catch(() => null)
       : null,
     sample ? false : hasOperatorAccess().catch(() => null),
-    sample ? null : usesAutomaticReplacement(viewer.id).catch(() => null),
+    sample
+      ? null
+      : initialRead("preferences-initial", () =>
+          usesAutomaticReplacement(viewer.id),
+        ).catch(() => null),
   ]);
   return (
     <main className={`product ${styles.page}`}>

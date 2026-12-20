@@ -354,13 +354,13 @@ export function cleanupTestWorkspace(target, registryDirectory) {
 
 class AppPortConflict extends Error {}
 
-export async function startTestApp(target, env, { signal } = {}) {
+export async function startTestApp(target, env, { signal, reviewReads } = {}) {
   signal?.throwIfAborted();
   readDisposableWorkspace(target.workspace, target);
   assertDisposableTarget(env, target.workspace);
   const logPath = join(target.workspace, ".wyp-server.log"), fd = openSync(logPath, "w", 0o600);
   const app = spawnSupervised(process.execPath, [join(target.workspace, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(target.ports.app)],
-    { cwd: target.workspace, env: applicationEnvironment(env), stdio: ["ignore", fd, fd] });
+    { cwd: target.workspace, env: { ...applicationEnvironment(env), ...(reviewReads ? { WYP_REVIEW_READS: "1" } : {}) }, stdio: ["ignore", fd, fd] });
   closeSync(fd);
   let failed = false;
   app.once("error", () => { failed = true; });
@@ -474,7 +474,7 @@ export async function runVerificationPipeline(target, {
     }
     assertMediaWorkerRunning(worker);
     releaseApp?.();
-    app = await startApp(owned, env, { signal });
+    app = await startApp(owned, env, { signal, reviewReads: Boolean(review) });
     await run("npm", ["run", "test:http"], options);
     if (review) await review(owned, env, { signal, run });
     assertMediaWorkerRunning(worker);
