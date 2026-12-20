@@ -1,0 +1,162 @@
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.editor header > p {
+  color: var(--amber);
+  margin-top: 12px;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tabs button {
+  flex: 1 1 7.5rem;
+  color: var(--muted);
+  font-weight: 550;
+  padding: 10px;
+  background: var(--panel);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  transition: border-color var(--control-time);
+}
+.tabs button:is(:hover, [aria-selected="true"]) {
+  color: var(--text);
+  border-color: var(--coral);
+  background: var(--panel-raised);
+}
+.tabs small {
+  display: block;
+  font-weight: 450;
+  color: var(--amber);
+}
+.tabs small[data-complete="true"] {
+  color: var(--mint);
+}
+.blockers,
+.missing,
+.panel {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: var(--card-radius);
+  padding: clamp(12px, 2vw, 24px);
+}
+.missing {
+  padding-block: 0;
+}
+.missing summary {
+  padding-block: 10px;
+  color: var(--amber);
+  cursor: pointer;
+}
+.blockers h2 {
+  color: #ff9393;
+  font-weight: 550;
+}
+.blockers a,
+.missing a {
+  display: inline-block;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  padding-block: 10px;
+}
+.panel :global(.creator-section) {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.panel :global(.creator-section) > legend {
+  padding: 0;
+  color: var(--text);
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+.panel :global(.creator-field) :is(input, textarea, select) {
+  background-color: var(--bg);
+  border-radius: 10px;
+  border-color: #676f70;
+}
+.editor :focus {
+  outline: 3px solid var(--coral);
+  outline-offset: 3px;
+}
+.source {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.source > :last-child {
+  grid-row: 1;
+}
+@media (min-width: 851px) {
+  .panel {
+    --editor-offset: var(--save-height, 72px);
+  }
+  .source {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px;
+  }
+  .source > :last-child {
+    grid-column: 2;
+    position: sticky;
+    top: calc(var(--visible-header) + var(--editor-offset) + 12px);
+  }
+}
+
+.page {
+  max-width: 1400px;
+  margin: auto;
+  padding: 20px 0 80px;
+}
+.compare {
+  background: var(--panel);
+  padding: var(--panel-padding);
+  border-radius: var(--card-radius);
+}
+.compare h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.compare > div {
+  margin-block: 16px;
+  border-block-start: 1px solid var(--line);
+  padding-top: 12px;
+  display: grid;
+  gap: 6px 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+}
+.compare h3 {
+  grid-column: 1/-1;
+  color: var(--amber);
+  font-weight: 550;
+}
+.compare strong {
+  display: block;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+.compare p {
+  white-space: pre-wrap;
+}
+.compare button {
+  margin: 12px 8px 0 0;
+  max-width: 100%;
+}
+
+.panel :global(.authoring-viewport) {
+  width: 100%;
+  max-width: 100%;
+  min-height: 0;
+}
+.panel :global(.video-timing-editor) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.source > * {
+  min-width: 0;
+}

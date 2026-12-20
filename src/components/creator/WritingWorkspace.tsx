@@ -1,6 +1,16 @@
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import styles from "./writing.module.css";
 
+export type PreviewRecording =
+  | { kind: "youtube"; videoId: string }
+  | { kind: "uploaded-video"; assetId: string };
+
+export function previewAccess(recording: PreviewRecording) {
+  return recording.kind === "uploaded-video"
+    ? { kind: "creator-asset" as const, assetId: recording.assetId }
+    : undefined;
+}
+
 const phone = "(max-width: 50rem)";
 
 function subscribe(update: () => void) {
