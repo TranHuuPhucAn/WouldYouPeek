@@ -497,7 +497,9 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     "auth-verification",
     "auth-recovery",
     "operator-reports",
+    "creator-catalogue",
   ]);
+  assert.match(list["creator-catalogue"], /creator, empty, other.*\/creator.*Private drafts/);
   assert.match(list["operator-reports"], /player, creator, operator.*\/library.*Report a problem/);
   assert.match(list.capacity, /player.*50 Active Sessions/);
   assert.match(list["creator-preview"], /creator.*two private drafts/);
@@ -519,6 +521,18 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     action("fixture", "apply", "resume"),
     /history.*not permitted/,
   );
+});
+
+test("Studio guide exposes Scenario search examples and account handles", async (t) => {
+  const scenarios = { query: "Harbor", later: { id: "lantern" } };
+  const actors = { creator: { password: "secret" }, empty: {}, other: {} };
+  const { action } = await startReview(t, () =>
+    JSON.stringify({ scenarios, actors, state: {} }), "/creator");
+  const guide = JSON.parse(await action("fixture", "apply", "creator-catalogue"));
+  assert.equal(guide.start, "/creator");
+  assert.deepEqual(guide.scenarios, scenarios);
+  assert.deepEqual(Object.keys(guide.accounts), ["creator", "empty", "other"]);
+  assert.doesNotMatch(JSON.stringify(guide), /secret/);
 });
 
 test("operator guide starts at the fresh preview and keeps credentials private", async (t) => {

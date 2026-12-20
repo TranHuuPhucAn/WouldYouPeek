@@ -25,6 +25,7 @@ import {
 import { startPlaylist } from "../../tests/integration/helpers/playlists";
 import { createOperator } from "../../tests/integration/helpers/moderation";
 import { operatorReports } from "./operator-reports";
+import { scenarioCatalogue } from "./creator-catalogue";
 
 async function capacity(user: TestUser) {
   // The final review still occupies one slot. Leave the smoke preview untouched.
@@ -172,6 +173,21 @@ async function prepare() {
         player: credentials(user),
         creator: credentials(creator),
         operator: credentials(operator),
+      },
+    };
+  } else if (name === "creator-catalogue") {
+    fixtureSql(`delete from auth.users where id in (${owners})`);
+    if (action === "reset") return;
+    user = await createVerifiedCreator(tag);
+    const empty = await createVerifiedCreator(tag);
+    const other = await createVerifiedCreator(tag);
+    state = await browserState(user);
+    details = {
+      scenarios: await scenarioCatalogue(user, other),
+      actors: {
+        creator: credentials(user),
+        empty: credentials(empty),
+        other: credentials(other),
       },
     };
   } else if (name === "creator-preview") {

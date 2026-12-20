@@ -49,6 +49,11 @@ export const fixtures = {
     start: "/library/[scenarioId]",
     steps: "As player, choose Report a problem and save the reference. Switch to operator and open the queue via /account. Compare the open report with the updated publication and find the resolved report on the held Scenario. Reset expires access and removes fixture reports. Reapply for fresh references.",
   },
+  "creator-catalogue": {
+    roles: ["creator", "empty", "other"],
+    start: "/creator",
+    steps: "Search Scenarios for Lantern before loading more. Compare Harbor counts across filters. Under Private drafts with Harbor, load more and open Lantern. Compare the live title of the incomplete revision as a guest. Switch to empty for a first visit or other for one matching draft. Reset signs out and reapply creates fresh owners.",
+  },
 };
 
 export function fixtureCommand(args) {
