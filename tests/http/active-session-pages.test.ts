@@ -132,6 +132,7 @@ it("continues the most recently played Active Session at its saved position", as
     await page.getByRole("link", { name: "Home", exact: true }).click();
     expect(await resume.getAttribute("href")).toBe(`/play/${older.id}`);
     await page.goto("/library");
+    expect(await resume.getAttribute("href")).toBe(`/play/${older.id}`);
     expect(await page.getByRole("link", { name: /^Resume/ }).count()).toBe(1);
     expect(await page.getByRole("button", { name: /Replay/ }).count()).toBe(0);
     await resume.click();

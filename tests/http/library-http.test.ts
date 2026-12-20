@@ -1040,27 +1040,36 @@ describe("public player Library through real Next HTTP routes", () => {
         )
       ).response.status,
     ).toBe(200);
-    const scenarioCursor = cursor({
-      v: 1,
-      kind: "scenarios",
-      playerId: TENZ_PLAYER_ID,
-      at: "2099-01-01T00:00:00.000Z",
-      id: demos[0].id,
-    });
+    const { data: groups } = await api<PlayerListResponse>(
+      null,
+      `/api/library/players?${new URLSearchParams({ query: playerName, rows: "1" })}`,
+    );
+    const scenarioCursor = groups.players.find(
+      (group) => group.player.id === playerId,
+    )?.nextCursor;
+    expect(scenarioCursor).toBeTruthy();
+    const continuation = {
+      query: playerName,
+      playerId,
+      cursor: scenarioCursor!,
+    };
     const accepted = await api<LibraryListResponse>(
       null,
-      `/api/library/scenarios?${new URLSearchParams({ playerId: TENZ_PLAYER_ID, cursor: scenarioCursor })}`,
+      `/api/library/scenarios?${new URLSearchParams(continuation)}`,
     );
     expect(accepted.response.status).toBe(200);
+    expect(accepted.data.scenarios.map((item) => item.id)).toEqual(
+      publishedIds.slice(0, 2).reverse(),
+    );
     expect(
-      accepted.data.scenarios.every(
-        (item) => item.player.id === TENZ_PLAYER_ID,
-      ),
+      accepted.data.scenarios.every((item) => item.player.id === playerId),
     ).toBe(true);
     for (const path of [
       `/api/library/players?${new URLSearchParams({ query: playerName, cursor: playersCursor })}`,
-      `/api/library/scenarios?${new URLSearchParams({ playerId, cursor: scenarioCursor })}`,
-      `/api/library/scenarios?${new URLSearchParams({ cursor: scenarioCursor })}`,
+      `/api/library/scenarios?${new URLSearchParams({ ...continuation, playerId: TENZ_PLAYER_ID })}`,
+      `/api/library/scenarios?${new URLSearchParams({ ...continuation, query: "side lane" })}`,
+      `/api/library/scenarios?${new URLSearchParams({ playerId, cursor: scenarioCursor! })}`,
+      `/api/library/scenarios?${new URLSearchParams({ query: playerName, cursor: scenarioCursor! })}`,
     ]) {
       const rejected = await api<ApiErrorResponse>(null, path);
       expect(rejected.response.status).toBe(400);
