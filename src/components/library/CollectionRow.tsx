@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import styles from "./CollectionRow.module.css";
 
@@ -27,6 +28,7 @@ export function CollectionRow({
   count,
   kind,
   action,
+  scrollPosition,
   itemName: name,
   children,
   loadMore: requestPage,
@@ -38,6 +40,7 @@ export function CollectionRow({
   count?: string;
   kind: "scenario" | "playlist";
   action?: ReactNode;
+  scrollPosition?: RefObject<number>;
   itemName?: string;
   status: string;
   children: ReactNode;
@@ -54,6 +57,14 @@ export function CollectionRow({
   const itemName =
     name ?? (kind === "scenario" ? `${title} scenario` : "playlist");
   const loadMore = pending || error ? undefined : requestPage;
+
+  useLayoutEffect(() => {
+    if (scrollPosition?.current)
+      track.current?.scrollTo({
+        left: scrollPosition.current,
+        behavior: "instant",
+      });
+  }, [scrollPosition]);
 
   useLayoutEffect(() => {
     if (retryIndex === null || pending) return;
@@ -153,6 +164,8 @@ export function CollectionRow({
         data-more={!!requestPage || undefined}
         data-after={edges.after || undefined}
         onScroll={(event) => {
+          if (scrollPosition)
+            scrollPosition.current = event.currentTarget.scrollLeft;
           measure();
           if (!loadMore) return;
           const { remaining, step } = bounds(event.currentTarget);

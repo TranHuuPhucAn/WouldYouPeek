@@ -172,6 +172,11 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
       learner,
       (await startPlaylist(learner, playlist)).session,
     );
+    // Both Playlist decisions now offer Review and Replay in preview.
+    const untouched = await publishScenarioFixture(creator, {
+      ...validContent(),
+      title: "New decision at capacity",
+    });
     for (const scenario of scenarios.slice(0, 49))
       await startSingle(learner, scenario.id);
 
@@ -193,10 +198,55 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
     const original = await activeHistory(history);
     expect(original).toHaveLength(49);
 
+    await history.emulateMedia({ reducedMotion: "reduce" });
+    // Row controls appear once the app has hydrated and measured the track.
+    await history.getByRole("button", { name: "Next scenario" }).waitFor();
+    const search = history.getByRole("searchbox", { name: "Search History" });
+    await search.fill("decision 0");
+    await history.getByText("1 scenario", { exact: true }).waitFor();
+    const oldest = history.getByRole("link", {
+      name: /Resume scenario.*Slot decision 0$/,
+    });
+    const savedPath = await oldest.getAttribute("href");
+    expect(original).toContain(savedPath);
+    await search.fill("clove");
+    await history.getByText("49 scenarios", { exact: true }).waitFor();
+    const expand = history.getByRole("button", { name: "View all scenarios" });
+    await history.getByRole("button", { name: "Next scenario" }).click();
+    await history
+      .getByRole("button", { name: "Previous scenario", disabled: false })
+      .waitFor();
+    await expand.focus();
+    const first = history
+      .getByRole("link", { name: /Resume scenario/ })
+      .first();
+    const previousPlace = await first.boundingBox();
+    await history.keyboard.press("Enter");
+    const back = history.getByRole("button", { name: /Back to History/ });
+    await back.waitFor();
+    expect(
+      await back.evaluate((button) => button === document.activeElement),
+    ).toBe(true);
+    expect(await oldest.getAttribute("href")).toBe(savedPath);
+    await history.keyboard.press("Enter");
+    await expand.waitFor();
+    expect(
+      await expand.evaluate((button) => button === document.activeElement),
+    ).toBe(true);
+    expect(await search.inputValue()).toBe("clove");
+    expect(await first.boundingBox()).toEqual(previousPlace);
+
+    await history.getByRole("tab", { name: "Completed" }).click();
+    await history.getByText("2 scenarios", { exact: true }).waitFor();
+    await history.getByText("1 playlist", { exact: true }).waitFor();
+    await search.fill("decision 0");
+    await history.getByText("No matches in Completed.").waitFor();
+    await history.getByRole("button", { name: "Clear search" }).click();
+    await history.getByText("2 scenarios", { exact: true }).waitFor();
+
     const starts = [
       ["/demo", "Start or resume demo"],
       [`/library/playlists/${playlist.id}`, "Replay playlist"],
-
       ["/history", "Replay playlist · Last-slot playlist"],
     ] as const;
     for (const [url, label] of starts) {
@@ -253,7 +303,7 @@ it("starts the demo, a Playlist and a fresh Replay in the last slot and keeps ev
         await page.getByRole("heading", { name: "Slot decision 49" }).waitFor();
       }
 
-      await page.goto(`/library/${scenarios[50].id}`);
+      await page.goto(`/library/${untouched.id}`);
       await page.getByRole("button", { name: "Start Scenario" }).click();
       await page
         .getByRole("dialog", { name: "Replace your oldest run?" })

@@ -5,7 +5,7 @@
 .header,
 .label,
 .controls,
-.header a,
+.header > :is(a, button),
 .controls button {
   display: flex;
   align-items: center;
@@ -32,17 +32,17 @@
   color: var(--muted);
   font-size: 0.9375rem;
 }
-.header a {
+.header > :is(a, button) {
   color: var(--coral);
   min-height: 44px;
   font-weight: 550;
   gap: 6px;
   transition: color var(--control-time);
 }
-.header a:hover {
+.header > :is(a, button):hover {
   color: var(--accent-hover);
 }
-.header a:active {
+.header > :is(a, button):active {
   color: var(--accent-pressed);
 }
 .controls {

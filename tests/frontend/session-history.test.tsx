@@ -4,9 +4,89 @@ import { expect, it, vi } from "vitest";
 import { replayItem } from "@/app/library/replay-action";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
 import { sessionId, sessionSummary, viewer } from "./session-fixtures";
+import type { HistoryScenario } from "@/contracts/history";
 
 vi.mock("@/app/library/replay-action", () => ({ replayItem: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+const decisions: HistoryScenario[] = Array.from({ length: 9 }, (_, index) => ({
+  scenarioId: `smoke-${index}`,
+  sessionId: `session-${index}`,
+  title: `Smoke timing ${index}`,
+  topic: "Timing",
+  context: "A smoke fades.",
+  players: index < 7 ? "TenZ · Clove · Bind" : "aspas · Jett · Haven",
+  editorialOrigin: "curated",
+  provenance: "ai",
+  accessedAt: new Date(2026, 11, 10 - index).toISOString(),
+  completed: index === 8,
+  active: null,
+  replayAvailable: false,
+}));
+
+it("searches saved practice beyond the first cards within each status, including withdrawn decisions", async () => {
+  const user = userEvent.setup();
+  render(
+    <SessionHistory
+      viewerId={viewer.id}
+      hasSessions
+      runs={[]}
+      scenarios={decisions}
+    />,
+  );
+  const search = screen.getByRole("searchbox", { name: "Search History" });
+  for (const value of ["timing 7", " ASPAS ", "Jett", "haven"]) {
+    fireEvent.change(search, { target: { value } });
+    expect(screen.getByText("1 scenario")).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: /Resume scenario/ }),
+    ).toHaveAttribute("href", "/play/session-7");
+  }
+  await user.click(screen.getByRole("tab", { name: "Completed" }));
+  expect(
+    screen.getByRole("link", { name: /Review saved decision/ }),
+  ).toHaveAttribute("href", "/play/session-8?review=smoke-8");
+  expect(screen.getByText(/Replay unavailable/)).toBeVisible();
+  await user.type(search, "xyz");
+  expect(screen.getByText(/no matches/i)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Clear search" }));
+  expect(search).toHaveFocus();
+  expect(search).toHaveValue("");
+  expect(screen.getByText("Smoke timing 8")).toBeVisible();
+});
+
+it("returns by keyboard from an expanded collection to the filtered row", async () => {
+  const user = userEvent.setup();
+  render(
+    <SessionHistory
+      viewerId={viewer.id}
+      hasSessions
+      runs={[]}
+      scenarios={decisions}
+    />,
+  );
+  const search = screen.getByRole("searchbox", { name: "Search History" });
+  await user.type(search, "clove");
+  const expand = screen.getByRole("button", { name: /View all scenarios/i });
+  expand.focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("button", { name: /Back to History/ })).toHaveFocus();
+  expect(screen.getAllByRole("link", { name: /Resume scenario/ })).toHaveLength(
+    7,
+  );
+  expect(screen.getByRole("link", { name: /Smoke timing 6/ })).toHaveAttribute(
+    "href",
+    "/play/session-6",
+  );
+  await user.keyboard("{Enter}");
+  expect(
+    screen.getByRole("button", { name: /View all scenarios/i }),
+  ).toHaveFocus();
+  expect(search).toHaveValue("clove");
+  expect(screen.getByRole("tab", { selected: true })).toHaveTextContent(
+    "In progress",
+  );
+});
 
 it("opens In progress with a counted Scenario row and hides empty rows", () => {
   render(
@@ -393,7 +473,13 @@ it("explains Replay unavailability on a withdrawn Playlist without a failed star
     ...sessionSummary("completed"),
     accessedAt: "2026-12-12T00:00:01Z",
     target: { kind: "playlist", playlistId: "training-playlist" } as const,
-    title: "Bind rotations",
+    title: "Early rotations",
+    mapsAndAgents: ["Bind", "Clove"],
+    playlist: {
+      publicationVersion: "original",
+      players: [{ id: "tenz", displayName: "TenZ" }],
+      credit: { kind: "creator" as const, displayName: "Coach" },
+    },
     description: "Read the rotations.",
     replayAvailable: false,
   };
@@ -405,6 +491,11 @@ it("explains Replay unavailability on a withdrawn Playlist without a failed star
       viewerId={viewer.id}
     />,
   );
+  const search = screen.getByRole("searchbox", { name: "Search History" });
+  for (const value of ["rotations", "tenz", "bind", "Clove"]) {
+    fireEvent.change(search, { target: { value } });
+    expect(screen.getByText("1 playlist")).toBeVisible();
+  }
   expect(screen.queryByRole("button", { name: /Replay playlist/ })).toBeNull();
   expect(
     screen.getByText(/Replay unavailable.*no longer available/i),
