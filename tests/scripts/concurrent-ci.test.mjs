@@ -50,6 +50,15 @@ function launch(t, home, source, mode = "run", ...args) {
   };
 }
 
+function limitToOne(home) {
+  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+}
+
+async function crash(peer) {
+  peer.child.kill("SIGKILL");
+  assert.deepEqual(await peer.exit, [null, "SIGKILL"]);
+}
+
 async function finish(peer) {
   peer.child.send("finish");
   await peer.wait("stopping");
@@ -154,7 +163,7 @@ test("a teardown failure keeps capacity occupied until cleanup is safe", async t
   const target = await run.wait("ready");
   disposableDatabase(home, target);
   writeFileSync(join(home, "inspect"), "{}");
-  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  limitToOne(home);
   run.child.send("finish");
   await run.wait("stopping");
   run.child.send("unsafe");
@@ -255,7 +264,7 @@ async function retainAtCapacity(t, action) {
   const kept = launch(t, home, source, "keep");
   const target = await kept.wait("ready");
   disposableDatabase(home, target);
-  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  limitToOne(home);
   kept.child.send(action);
   assert.deepEqual(await kept.exit, [action === "fail" ? 1 : 0, null]);
   return { home, source, target };
@@ -303,8 +312,10 @@ test("explicit release can resume after the previous releaser exits during clean
 
 test("racing releases stop once and admit just one successor after removal", async t => {
   const { home, source, target } = await retainAtCapacity(t, "finish");
-  const first = launch(t, home, source), second = launch(t, home, source);
-  await Promise.all([first.wait("snapshot"), second.wait("snapshot")]);
+  const first = launch(t, home, source);
+  await first.position(1);
+  const second = launch(t, home, source);
+  await second.position(2);
   const pause = join(home, "pause");
   writeFileSync(pause, "");
   const attempts = [release(home, source, target.runId), release(home, source, target.runId)];
@@ -319,15 +330,14 @@ test("racing releases stop once and admit just one successor after removal", asy
     await results;
   }
   assert.equal((await results).filter(r => r.status === "fulfilled").length, 1);
-  const next = await Promise.race([first, second].map(async peer => { await peer.wait("ready"); return peer; }));
-  const last = next === first ? second : first;
+  await first.wait("ready");
   await assert.rejects(release(home, source, target.runId));
   await delay(250);
-  assert.ok(existsSync(next.workspace));
-  assert.deepEqual(last.messages.map(m => m.phase), ["snapshot"]);
-  await finish(next);
-  await last.wait("ready");
-  await finish(last);
+  assert.ok(existsSync(first.workspace));
+  assert.deepEqual(second.messages.map(m => m.phase), ["snapshot"]);
+  await finish(first);
+  await second.wait("ready");
+  await finish(second);
 });
 
 test("release refuses active, waiting and unknown IDs, and cancelling --keep cleans up", async t => {
@@ -335,7 +345,7 @@ test("release refuses active, waiting and unknown IDs, and cancelling --keep cle
   const active = launch(t, home, source, "keep");
   const target = await active.wait("ready");
   disposableDatabase(home, target);
-  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  limitToOne(home);
   const peer = launch(t, home, source);
   await peer.wait("snapshot");
   for (const id of [target.runId, basename(peer.workspace), "00000000-0000-4000-8000-000000000000"])
@@ -378,7 +388,7 @@ test("the existing manual cleanup of a kept workspace returns its slot", async t
   const home = fixtureProject(t), source = fixtureProject(t);
   const kept = launch(t, home, source, "keep");
   const target = await kept.wait("ready");
-  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  limitToOne(home);
   kept.child.send("finish");
   assert.deepEqual(await kept.exit, [0, null]);
   const peer = launch(t, home, source);
@@ -401,15 +411,14 @@ test("a killed waiter loses its snapshot and later requests advance in order", a
   const home = fixtureProject(t), source = fixtureProject(t);
   const active = launch(t, home, source);
   await active.wait("ready");
-  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  limitToOne(home);
   const dead = launch(t, home, source);
   await dead.position(1);
   const first = launch(t, home, source);
   await first.position(2);
   const last = launch(t, home, source);
   await last.position(3);
-  dead.child.kill("SIGKILL");
-  await dead.exit;
+  await crash(dead);
   await first.position(1);
   await last.position(2);
   assert.equal(existsSync(dead.workspace), false);
@@ -425,13 +434,12 @@ test("two waiters recover a dead partial launch once and only the oldest starts"
   const dead = launch(t, home, source, "partial");
   const target = await dead.wait("starting");
   disposableDatabase(home, target);
-  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  limitToOne(home);
   const first = launch(t, home, source);
   await first.position(1);
   const last = launch(t, home, source);
   await last.position(2);
-  dead.child.kill("SIGKILL");
-  await dead.exit;
+  await crash(dead);
   await first.wait("ready");
   assert.equal(existsSync(target.workspace), false);
   assert.equal(readFileSync(join(home, "stopped"), "utf8"), `stop --project-id ${target.projectId} --no-backup\n`);
@@ -448,13 +456,12 @@ test("interrupted teardown preserves conflicting resources and retries after ver
   disposableDatabase(home, target);
   const inspect = join(home, "inspect"), original = readFileSync(inspect, "utf8");
   writeFileSync(inspect, original.replace(target.workspace, source));
-  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  limitToOne(home);
   const peer = launch(t, home, source);
   await peer.position(1);
   dead.child.send("finish");
   await dead.wait("stopping");
-  dead.child.kill("SIGKILL");
-  await dead.exit;
+  await crash(dead);
   await peer.warning(target.runId);
   assert.ok(existsSync(target.workspace));
   assert.equal(existsSync(join(home, "stopped")), false);
@@ -469,20 +476,40 @@ test("a successor resumes when the process recovering a dead run also dies", asy
   const dead = launch(t, home, source);
   const target = await dead.wait("ready");
   disposableDatabase(home, target);
-  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  limitToOne(home);
   writeFileSync(join(home, "pause"), "");
   const rescuer = launch(t, home, source);
   await rescuer.position(1);
-  dead.child.kill("SIGKILL");
-  await dead.exit;
+  await crash(dead);
   for (let i = 0; i < 300 && !existsSync(join(home, "stopped")); i++) await delay(10);
   assert.ok(existsSync(join(home, "stopped")));
-  rescuer.child.kill("SIGKILL");
-  await rescuer.exit;
+  await crash(rescuer);
   unlinkSync(join(home, "pause"));
   const next = launch(t, home, source);
   await next.wait("ready");
   assert.equal(existsSync(target.workspace), false);
   assert.equal(existsSync(rescuer.workspace), false);
   await finish(next);
+});
+
+test("unverified review containers keep their workspace and slot until cleanup succeeds", async t => {
+  const home = fixtureProject(t), source = fixtureProject(t);
+  const ticket = join(source, "review.md");
+  writeFileSync(ticket, "**Pages for testing:** /");
+  const review = launch(t, home, source, "review", ticket);
+  const target = await review.wait("ready");
+  limitToOne(home);
+  const docker = join(home, "docker");
+  const original = readFileSync(docker, "utf8");
+  writeFileSync(docker, original + 'if [ "$1" = ps ]; then echo unknown; fi\n');
+  review.child.send("finish");
+  assert.deepEqual(await review.exit, [1, null]);
+  const peer = launch(t, home, source);
+  await peer.warning(target.runId);
+  assert.ok(existsSync(target.workspace));
+  await peer.position(1);
+  writeFileSync(docker, original);
+  await peer.wait("ready");
+  assert.equal(existsSync(target.workspace), false);
+  await finish(peer);
 });

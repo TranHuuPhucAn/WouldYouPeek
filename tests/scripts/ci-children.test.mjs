@@ -30,6 +30,17 @@ test("abrupt owner death stops its app, worker and running command", { timeout: 
   mkdirSync(app, { recursive: true });
   mkdirSync(join(target.workspace, "scripts"));
   const hold = "setTimeout(() => process.exit(), 10000);";
+  writeFileSync(join(target.workspace, "descendant.mjs"), `
+    process.on("SIGTERM", () => {});
+    console.log(process.pid);
+    ${hold}
+  `);
+  writeFileSync(join(target.workspace, "command.mjs"), `
+    import { spawn } from "node:child_process";
+    import { writeFileSync } from "node:fs";
+    writeFileSync("command.pid", String(process.pid));
+    spawn(process.execPath, ["descendant.mjs"], { stdio: "inherit" });
+  `);
   writeFileSync(join(app, "next"), `
     require("node:fs").writeFileSync("app.pid", String(process.pid));
     require("node:http").createServer((req, res) => res.end('{"challenges":[1,2,3]}'))
@@ -49,13 +60,13 @@ test("abrupt owner death stops its app, worker and running command", { timeout: 
     const target = ${JSON.stringify(target)}, env = ${JSON.stringify(fixtureEnvironment(target))};
     await startTestApp(target, env);
     await startTestMediaWorker(target, env);
-    await runTestCommand(process.execPath, ["-e", "console.log(process.pid); ${hold}"], { cwd: target.workspace });
+    await runTestCommand(process.execPath, ["command.mjs"], { cwd: target.workspace });
   `], { stdio: ["ignore", "pipe", "inherit"] });
   t.after(() => { if (owner.exitCode === null && owner.signalCode === null) owner.kill(); });
   const signal = AbortSignal.timeout(8000);
   let output;
   do { [output] = await once(owner.stdout, "data", { signal }); } while (!(Number(output) > 0));
-  const pids = ["app", "worker"].map(name => Number(readFileSync(join(target.workspace, name + ".pid"))));
+  const pids = ["app", "worker", "command"].map(name => Number(readFileSync(join(target.workspace, name + ".pid"))));
   pids.push(Number(output));
   assert.ok(owner.kill("SIGKILL"));
   await once(owner, "exit");

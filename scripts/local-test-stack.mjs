@@ -313,8 +313,7 @@ async function releaseRetainedRun(runId, { workspace, attempt }) {
     throw new Error("Docker daemon does not match the retained run.");
   await waitForChildren(workspace);
   await removeProject(target, daemon);
-  cleanupTestWorkspace(target);
-  console.log(`[verify] Released ${runId}.`);
+  readDisposableWorkspace(workspace, target);
 }
 
 async function recoverResources(target, daemon) {
@@ -529,14 +528,19 @@ export async function runFullVerification(source = sourceDefault, {
         if (error instanceof AppPortConflict) stagePendingMigrations(target);
         console.log("[verify] Port occupied. Retrying with a new assignment.");
         reservation?.close();
+        recordPhase(target, "reassigning", registryDirectory);
         target = nextAssignment(target);
-        recordPhase(target, "retry", registryDirectory);
+        recordPhase(target, "waiting", registryDirectory);
       }
     }
   } finally {
     const retain = keep && !signal?.aborted;
     try {
       await waitForChildren(target.workspace);
+      if (started && review && !retain) {
+        if (daemon !== dockerDaemon()) throw new Error("Docker daemon changed during review.");
+        await recoverReview(target, runTestCommand);
+      }
       if (started && !retain) await stopStack(target);
     } finally {
       reservation?.close();

@@ -93,9 +93,11 @@ async function removeSnapshot(db, row, cleanup) {
   if (workspace !== join(dirname(dirname(workspace)), ".wyp-test-work", id)
     || current !== row.identity || existsSync(join(workspace, ".wyp-kept")))
     throw new Error("Cannot verify workspace.");
-  if (!["copying", "waiting", "starting", "retry", "removing"].includes(phase)
+  if (!["copying", "waiting", "starting", "reassigning", "removing"].includes(phase)
     || (phase === "starting" && !row.daemon)) throw new Error("Unknown recovery phase.");
-  if (phase !== "copying" && phase !== "removing") {
+  // During copy and reassignment the config and marker may be half-written.
+  // Neither phase has live services. Verify the original directory itself.
+  if (phase === "waiting" || phase === "starting") {
     const target = readDisposableWorkspace(workspace);
     if (target.runId !== id || target.attempt !== row.attempt)
       throw new Error("CI assignment changed.");
@@ -246,7 +248,22 @@ export async function withRetainedRun(id, cleanup) {
     `).get(process.pid, id, previous ?? null);
     if (!run) throw new Error("Expected a retained CI run ID that is not already being released.");
     try {
-      await cleanup(run);
+      const journal = db.prepare("SELECT identity, phase FROM recovery WHERE id = ? AND workspace = ?")
+        .get(id, run.workspace);
+      const current = identity(run.workspace);
+      if (journal && current !== journal.identity && !(current === null && journal.phase === "released"))
+        throw new Error("Retained workspace ownership changed.");
+      if (journal?.phase !== "released") {
+        await cleanup(run);
+        db.prepare("UPDATE recovery SET phase = 'released' WHERE id = ?").run(id);
+      }
+      // Retry even if recursive removal already deleted the ownership marker.
+      if (current !== null) {
+        if (identity(run.workspace) !== current) throw new Error("Retained workspace replaced.");
+        rmSync(run.workspace, { recursive: true });
+      }
+      db.prepare("DELETE FROM runs WHERE id = ? AND workspace = ?").run(id, run.workspace);
+      console.log(`[verify] Released ${id}.`);
     } catch (error) {
       db.prepare("UPDATE retained SET releasing = NULL WHERE id = ? AND releasing = ?").run(id, process.pid);
       throw error;
