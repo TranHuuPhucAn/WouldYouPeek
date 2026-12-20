@@ -194,7 +194,14 @@ export function parseLibraryPlaylistResponse(
     value.playlists.length > 50
   )
     invalidResponse();
-  const playlists = value.playlists.map(parsePlaylistPreview);
+  const playlists = value.playlists.map((item) => {
+    if (!isRecord(item)) invalidResponse();
+    const { progress, ...data } = item;
+    if (progress === undefined) return parsePlaylistPreview(data);
+    if (progress !== "completed" && progress !== "in-progress")
+      invalidResponse();
+    return { ...parsePlaylistPreview(data), progress } as const;
+  });
   unique(playlists, (item) => item.id);
   return { playlists, nextCursor: cursor(value.nextCursor) };
 }

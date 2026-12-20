@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import "server-only";
 import { ApiError } from "@/server/http";
 import { parseUuid } from "@/server/training/validation";
@@ -33,6 +34,7 @@ export function parsePlayerCursor(
   value: unknown,
   query = "",
   untouched = false,
+  progress?: Progress,
 ) {
-  return parseCatalogueCursor(value, "players", query, untouched);
+  return parseCatalogueCursor(value, "players", query, untouched, progress);
 }

@@ -1,4 +1,5 @@
 "use client";
+import { libraryHref, type Progress } from "@/contracts/progress";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { PlayerListResponse } from "@/contracts/player";
@@ -8,9 +9,11 @@ import { PlayerSection } from "./PlayerSection";
 
 export function ExploreLibrary({
   initialPlayers,
+  progress,
   query = "",
 }: {
   initialPlayers: PlayerListResponse;
+  progress?: Progress;
   query?: string;
 }) {
   const [list, setList] = useState(initialPlayers);
@@ -26,7 +29,7 @@ export function ExploreLibrary({
     setError(false);
     try {
       const next = await listLibraryPlayers(
-        { query, cursor: list.nextCursor, rows: true },
+        { query, progress, cursor: list.nextCursor, rows: true },
         controller.signal,
       );
       if (!controller.signal.aborted)
@@ -52,23 +55,42 @@ export function ExploreLibrary({
   }
   return (
     <section className={styles.groups} aria-label="Explore">
-      {!list.players.length && (
-        <section className="surface-card creator-empty">
-          <h2>{query ? "No players found." : "No scenarios available yet."}</h2>
-          <p>
-            {query
-              ? "Try another player name or browse all players."
-              : "Published scenarios will appear here when they are ready."}
-          </p>
-          {query && (
-            <Link className="text-button" href="/library">
-              Browse all players →
+      {!list.players.length &&
+        (progress && progress !== "all" ? (
+          <section className="surface-card creator-empty" role="status">
+            <h2>No matching scenarios.</h2>
+            <Link
+              className="text-button"
+              href={libraryHref("/library", query)}
+              scroll={false}
+            >
+              Clear filter
             </Link>
-          )}
-        </section>
-      )}
+          </section>
+        ) : (
+          <section className="surface-card creator-empty">
+            <h2>
+              {query ? "No players found." : "No scenarios available yet."}
+            </h2>
+            <p>
+              {query
+                ? "Try another player name or browse all players."
+                : "Published scenarios will appear here when they are ready."}
+            </p>
+            {query && (
+              <Link className="text-button" href="/library">
+                Browse all players →
+              </Link>
+            )}
+          </section>
+        ))}
       {list.players.map((group) => (
-        <PlayerSection key={group.player.id} group={group} />
+        <PlayerSection
+          key={group.player.id}
+          group={group}
+          progress={progress}
+          query={query}
+        />
       ))}
       <span role="status" className="sr-only">
         {pending

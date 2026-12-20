@@ -240,6 +240,16 @@ describe("public player Library through real Next HTTP routes", () => {
 
   it("exposes only published counts and setup previews to guests and DB-unverified accounts", async () => {
     for (const browser of [null, unverified]) {
+      for (const path of ["/library", "/library/playlists"]) {
+        const catalogue = parseHtml(
+          (await page(browser, path + "?query=side%20lane&progress=completed"))
+            .html,
+        );
+        expect(
+          catalogue.querySelector('nav[aria-label="Progress"]'),
+        ).toBeNull();
+        expect(catalogue.querySelector("main article")).not.toBeNull();
+      }
       const groups = await api<PlayerListResponse>(
         browser,
         `/api/library/players?${new URLSearchParams({ query: playerName })}`,
@@ -714,7 +724,40 @@ describe("public player Library through real Next HTTP routes", () => {
           `article a[href="${scenarioPath}"]`,
         );
         expect(cards).toHaveLength(1);
-        expect(cards[0].textContent).toBe(exploreLink.textContent);
+        expect(cards[0].getAttribute("aria-label")).toBe(
+          exploreLink.getAttribute("aria-label"),
+        );
+        expect(cards[0].textContent).toContain("Completed");
+        const filtered = "/library?query=side%20lane&progress=completed";
+        const completedPage = await page(returning, filtered);
+        expect(completedPage.response.headers.get("cache-control")).toContain(
+          "no-store",
+        );
+        const matches = parseHtml(completedPage.html);
+        expect(matches.querySelector("main")?.textContent).toContain(
+          "1 scenario",
+        );
+        expect(
+          matches.querySelector(`article a[href="${scenarioPath}"]`)
+            ?.textContent,
+        ).toContain("Completed");
+        expect(
+          parseHtml((await page(emptyLearner, filtered)).html).querySelector(
+            "main",
+          )?.textContent,
+        ).toContain("Clear filter");
+        const apiPath =
+          "/api/library/players?rows=1&query=side%20lane&progress=completed";
+        expect(
+          (await api<PlayerListResponse>(returning, apiPath)).data.players,
+        ).toMatchObject([
+          { scenarioCount: 1, scenarios: [{ id, progress: "completed" }] },
+        ]);
+        expect(
+          (await api<PlayerListResponse>(emptyLearner, apiPath)).data.players,
+        ).toEqual([]);
+        expect((await api(null, apiPath)).response.status).toBe(401);
+        expect((await api(unverified, apiPath)).response.status).toBe(403);
       }
       const preview = parseHtml((await page(returning, scenarioPath)).html);
       expect(

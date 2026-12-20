@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import "server-only";
 import * as repository from "./repository";
 import { parsePlaylistId, parsePlaylistFilters } from "./validation";
@@ -8,21 +9,30 @@ export async function listPublishedPlaylists({
   playerId,
   cursor,
   untouched,
+  progress,
   limit,
 }: {
   query?: string | null;
   playerId?: string | null;
   cursor?: string | null;
   untouched?: boolean;
+  progress?: Progress;
   limit?: number;
 } = {}) {
-  const filters = parsePlaylistFilters(query, playerId, cursor, untouched);
+  const filters = parsePlaylistFilters(
+    query,
+    playerId,
+    cursor,
+    untouched,
+    progress,
+  );
   return toLibraryPlaylists(
     await repository.listPublishedPlaylists(
       filters.query,
       filters.playerId,
       filters.cursor,
       untouched,
+      progress,
       limit,
     ),
   );

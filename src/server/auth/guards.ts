@@ -45,7 +45,7 @@ export async function getCurrentAccount(): Promise<AccountUser | null> {
   if (error || !user || user.id !== claims.data.claims.sub) return null;
   const profile = await client
     .from("profiles")
-    .select("role,created_at")
+    .select("role,created_at,email_verified_at")
     .eq("user_id", user.id)
     .single();
   if (profile.error || !profile.data)
@@ -62,7 +62,9 @@ export async function getCurrentAccount(): Promise<AccountUser | null> {
   return {
     id: user.id,
     email: user.email ?? "",
-    emailVerified: Boolean(user.email_confirmed_at),
+    emailVerified: Boolean(
+      user.email_confirmed_at && profile.data.email_verified_at,
+    ),
     role,
     capabilities: role === "creator" ? ["learn", "create"] : ["learn"],
     createdAt: profile.data.created_at,

@@ -125,6 +125,7 @@ describe("playlist discovery and owner dashboard", () => {
       ...first,
       id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
       title: "Holding mid",
+      progress: "completed",
     };
     fetcher
       .mockRejectedValueOnce(new Error("offline"))
@@ -133,6 +134,7 @@ describe("playlist discovery and owner dashboard", () => {
       );
     render(
       <PlaylistLibrary
+        progress="completed"
         initial={{ playlists: [first], nextCursor: "second" }}
         query="TenZ"
       />,
@@ -148,6 +150,12 @@ describe("playlist discovery and owner dashboard", () => {
     expect(await screen.findByRole("link", { name: next.title })).toHaveFocus();
     expect(screen.getAllByRole("link", { name: first.title })).toHaveLength(1);
     expect(row).toHaveTextContent(next.title);
+    expect(
+      screen.getByRole("link", { name: next.title }),
+    ).toHaveAccessibleDescription("Completed");
+    const url = new URL(String(fetcher.mock.calls[1][0]), location.href);
+    expect(url.searchParams.get("progress")).toBe("completed");
+    expect(url.searchParams.get("query")).toBe("TenZ");
   });
   it("retains results after a failed page and aborts the retry on unmount", async () => {
     fetcher

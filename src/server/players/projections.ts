@@ -6,7 +6,7 @@ import {
   type PlayerListResponse,
 } from "@/contracts/player";
 import { ApiError } from "@/server/http";
-import { toLibraryPreview } from "@/server/library/projections";
+import { toListedScenario } from "@/server/library/projections";
 import { toPlayerSummary } from "./summary";
 export { toPlayerSummary } from "./summary";
 function invalid(): never {
@@ -32,7 +32,7 @@ export function toPlayerGroup(value: unknown): PlayerGroup {
     v.scenarios.length > Number(v.scenarioCount)
   )
     invalid();
-  const scenarios = v.scenarios.map(toLibraryPreview);
+  const scenarios = v.scenarios.map(toListedScenario);
   if (
     new Set(scenarios.map((s) => s.id)).size !== scenarios.length ||
     scenarios.some(

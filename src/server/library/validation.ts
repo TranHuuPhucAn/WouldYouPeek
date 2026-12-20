@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import "server-only";
 import { ApiError } from "@/server/http";
 import { isScenarioId, normalizeScenarioId } from "@/lib/scenario-id";
@@ -7,8 +8,15 @@ export function parseLibraryCursor(
   value?: unknown,
   playerId: string | null = null,
   untouched = false,
+  progress?: Progress,
 ) {
-  return parseCatalogueCursor(value, "scenarios", playerId, untouched);
+  return parseCatalogueCursor(
+    value,
+    "scenarios",
+    playerId,
+    untouched,
+    progress,
+  );
 }
 export function parseLibraryScenarioId(value: unknown) {
   if (!isScenarioId(value))
@@ -17,15 +25,21 @@ export function parseLibraryScenarioId(value: unknown) {
 }
 export function parseLibraryFilters({
   untouched,
+  progress,
   playerId: rawId,
   cursor: rawCursor,
-}: { untouched?: boolean; playerId?: unknown; cursor?: unknown } = {}) {
+}: {
+  untouched?: boolean;
+  progress?: Progress;
+  playerId?: unknown;
+  cursor?: unknown;
+} = {}) {
   const playerId =
     rawId === null || rawId === undefined
       ? null
       : parseUuid(rawId).toLowerCase();
   return {
     playerId,
-    cursor: parseLibraryCursor(rawCursor, playerId, untouched),
+    cursor: parseLibraryCursor(rawCursor, playerId, untouched, progress),
   };
 }
