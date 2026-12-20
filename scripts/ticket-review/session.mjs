@@ -399,7 +399,7 @@ async function interact({
           { cwd: target.workspace, env, signal, capture: true },
         );
         if (action === "reset") return `Reset ${name}. Browser signed out.`;
-        const { state, player, session, oldest, drafts, actors, moderation, scenarios, playlists } = JSON.parse(output);
+        const { state, player, session, oldest, drafts, actors, moderation, scenarios, playlists, editor } = JSON.parse(output);
         const result = { name, player, roles, start, starts: [start], steps, session, oldest };
         if (name === "creator-catalogue") Object.assign(result, { scenarios, playlists });
         if (name === "creator-preview") {
@@ -413,6 +413,14 @@ async function interact({
           result.start = drafts.upload.path;
           result.starts = [drafts.upload.path, drafts.youtube.path];
           result.drafts = { upload: drafts.upload, youtube: drafts.youtube };
+        }
+        if (name === "playlist-editor") {
+          const path = `/creator/playlists/${editor.id}`;
+          if (!/^\/creator\/playlists\/[\w-]+$/.test(path) || !matchesPage(pages, routes, path))
+            throw Error("Invalid Playlist path.");
+          result.start = path;
+          result.starts = [path];
+          result.editor = editor;
         }
         if (name === "operator-reports") {
           const path = `/library/${moderation.fresh.scenarioId}`;
