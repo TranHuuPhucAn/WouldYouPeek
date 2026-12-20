@@ -11,10 +11,10 @@ export default async function SavedSessionPage({
   searchParams,
 }: {
   params: Promise<{ sessionId: string }>;
-  searchParams: Promise<{ review?: string }>;
+  searchParams: Promise<{ review?: string; reviewRevision?: string }>;
 }) {
   const { sessionId } = await params;
-  const { review } = await searchParams;
+  const { review, reviewRevision } = await searchParams;
   const reviewScenarioId = typeof review === "string" ? review : undefined;
   if (isSamplePreview())
     return (
@@ -36,6 +36,22 @@ export default async function SavedSessionPage({
       notFound();
     throw error;
   }
+  // Only the visit timestamp belongs to the earlier revision. Playback
+  // always receives the saved session at its current checkpoint.
+  const revision =
+    typeof reviewRevision === "string" ? Number(reviewRevision) : NaN;
+  const reviewingDecision =
+    snapshot.target.kind === "playlist" &&
+    snapshot.items.some(
+      (item) => item.challenge.id === reviewScenarioId && item.answer,
+    );
+  const visitRevision =
+    reviewingDecision &&
+    Number.isSafeInteger(revision) &&
+    revision > 0 &&
+    revision <= snapshot.revision
+      ? revision
+      : snapshot.revision;
   return (
     <>
       <ChallengePlayer
@@ -45,9 +61,9 @@ export default async function SavedSessionPage({
         initialSession={snapshot}
       />
       <RecordSessionResume
-        key={snapshot.id}
+        key={`${snapshot.id}:${reviewScenarioId ?? ""}`}
         sessionId={snapshot.id}
-        revision={snapshot.revision}
+        revision={visitRevision}
       />
     </>
   );

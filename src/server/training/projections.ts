@@ -18,6 +18,7 @@ import {
 } from "@/lib/client/challenge-validation";
 import { readSessionMetadata } from "@/lib/session/read-session-metadata";
 import { ApiError } from "@/server/http";
+import { isOneOf } from "@/lib/validation";
 import { normalizeScenarioId } from "@/lib/scenario-id";
 import { UUID_PATTERN } from "./validation";
 
@@ -253,10 +254,16 @@ export function toScenarioHistory(
   if (!Array.isArray(input.scenarios) || !Array.isArray(input.runs)) invalid();
   return {
     hasSessions: boolean(input.hasSessions),
-    runs: input.runs.map((run: unknown) => ({
-      ...toSessionSummary(run),
-      accessedAt: date(record(run).accessedAt),
-    })),
+    runs: input.runs.map((run: unknown) => {
+      const row = record(run);
+      if (typeof row.description !== "string") invalid();
+      return {
+        ...toSessionSummary(row),
+        accessedAt: date(row.accessedAt),
+        description: row.description,
+        replayAvailable: boolean(row.replayAvailable),
+      };
+    }),
     scenarios: input.scenarios.map((value: unknown) => {
       const row = record(value);
       if (
@@ -264,7 +271,9 @@ export function toScenarioHistory(
         typeof row.title !== "string" ||
         typeof row.topic !== "string" ||
         typeof row.context !== "string" ||
-        typeof row.players !== "string"
+        typeof row.players !== "string" ||
+        !isOneOf(row.editorialOrigin, ["curated", "creator"]) ||
+        !isOneOf(row.provenance, ["ai", "ai-assisted", "creator"])
       )
         invalid();
       const active = row.active === null ? null : record(row.active);
@@ -274,9 +283,13 @@ export function toScenarioHistory(
         topic: row.topic,
         context: row.context,
         players: row.players,
+        editorialOrigin: row.editorialOrigin,
+        provenance: row.provenance,
         sessionId: id(row.sessionId),
         accessedAt: date(row.accessedAt),
         completed: boolean(row.completed),
+        reviewRevision:
+          row.reviewRevision === null ? undefined : integer(row.reviewRevision),
         active: active && {
           id: id(active.id),
           revision: integer(active.revision),

@@ -63,7 +63,7 @@ export function usePlaylistReplay(viewerId: string) {
       setPending(false);
     }
   }
-  function actionFor(playlistId: string, savedRunId?: string) {
+  function actionFor(playlistId: string) {
     const feedback =
       selected === playlistId &&
       (pending ? (
@@ -120,14 +120,7 @@ export function usePlaylistReplay(viewerId: string) {
             </div>
           </>
         ) : (
-          "error" in result && (
-            <div>
-              <p role="alert">{result.error}</p>
-              {savedRunId && (
-                <Link href={`/play/${savedRunId}`}>Review saved run</Link>
-              )}
-            </div>
-          )
+          "error" in result && <p role="alert">{result.error}</p>
         ))
       ));
     return {

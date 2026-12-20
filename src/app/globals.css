@@ -3944,31 +3944,6 @@ select:focus-visible {
   max-width: 100%;
 }
 
-.page-shell.history-shell {
-  max-width: 1472px;
-}
-.history-group {
-  margin-block: 36px;
-}
-.history-group > h2 {
-  font-size: clamp(32px, 5vw, 48px);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-}
-.history-group > h3 {
-  margin: 24px 0 12px;
-  font-size: 22px;
-  font-weight: 600;
-}
-.history-cards {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: min(248px, 86%);
-  gap: 16px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
 .decision-preview {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

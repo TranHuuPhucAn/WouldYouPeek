@@ -22,7 +22,7 @@
 .tabs {
   gap: 24px;
 }
-.tabs a {
+.tabs :is(a, button) {
   display: flex;
   align-items: center;
   align-self: stretch;
@@ -36,14 +36,15 @@
     color var(--control-time),
     border-color var(--control-time);
 }
-.tabs a[aria-current] {
+.tabs a[aria-current],
+.tabs button[aria-selected="true"] {
   border-color: var(--coral);
   color: var(--text);
 }
-.tabs a:hover {
+.tabs :is(a, button):hover {
   color: var(--accent-hover);
 }
-.tabs a:active {
+.tabs :is(a, button):active {
   color: var(--accent-pressed);
 }
 .search {
