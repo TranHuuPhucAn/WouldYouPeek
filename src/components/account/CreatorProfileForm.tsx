@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ConfirmationDialog } from "@/components/ConfirmationDialog";
 import type {
   CreatorProfile,
   SaveCreatorProfileRequest,
@@ -18,11 +19,16 @@ import styles from "./Account.module.css";
 export function CreatorProfileForm({
   initial,
   viewerId,
+  onProfileChange,
 }: {
   initial: CreatorProfile;
   viewerId: string;
+  onProfileChange?: (profile: CreatorProfile) => void;
 }) {
-  const [profile, setProfile] = useState(initial),
+  const form = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const [opener, setOpener] = useState<HTMLButtonElement | null>(null),
+    [profile, setProfile] = useState(initial),
     [name, setName] = useState(initial.displayName ?? ""),
     [pending, setPending] = useState(false),
     [error, setError] = useState<string | null>(null),
@@ -36,6 +42,18 @@ export function CreatorProfileForm({
     owner = useRef(viewerId),
     currentName = useRef(name);
   currentName.current = name;
+  const normalized = normalizeCreatorDisplayName(name);
+  const issue = validateCreatorDisplayName(name)[0];
+  const canSave = unresolved || (!issue && normalized !== profile.displayName);
+  function dismiss() {
+    if (request.current) return;
+    setOpener(null);
+    if (!command.current) {
+      setName(profile.displayName ?? "");
+      setConflict(false);
+      setError(null);
+    }
+  }
   useEffect(() => {
     valid.current = true;
     const invalidate = () => {
@@ -63,15 +81,12 @@ export function CreatorProfileForm({
   }
   async function saveName() {
     if (request.current || !valid.current || conflict) return;
+    if (!canSave) return;
     const input = command.current ?? {
       requestId: crypto.randomUUID(),
       expectedRevision: profile.revision,
-      displayName: normalizeCreatorDisplayName(name),
+      displayName: normalized,
     };
-    if (validateCreatorDisplayName(input.displayName).length) {
-      setError(validateCreatorDisplayName(input.displayName)[0].message);
-      return;
-    }
     command.current = input;
     const controller = new AbortController();
     request.current = controller;
@@ -84,9 +99,11 @@ export function CreatorProfileForm({
       if (result.profile.revision < profile.revision)
         throw new Error("Stale profile response");
       setProfile(result.profile);
+      onProfileChange?.(result.profile);
       command.current = null;
       setUnresolved(false);
       if (result.profile.displayName !== input.displayName) {
+        field.current?.focus();
         setConflict(true);
         setError(
           "Your public name has since changed. Load the current name before saving again.",
@@ -94,25 +111,31 @@ export function CreatorProfileForm({
       } else {
         if (
           normalizeCreatorDisplayName(currentName.current) === input.displayName
-        )
+        ) {
           setName(result.profile.displayName ?? "");
+          setOpener(null);
+        }
         setNotice(
           "Public name saved. Existing publications keep their original credit.",
         );
       }
     } catch (error) {
       if (controller.signal.aborted || !valid.current || auth(error)) return;
+      field.current?.focus();
       const rejected =
         error instanceof ApiClientError &&
         error.status >= 400 &&
         error.status < 500;
       if (rejected) command.current = null;
       setUnresolved(!rejected);
-      setConflict(error instanceof ApiClientError && error.status === 409);
+      const changed = error instanceof ApiClientError && error.status === 409;
+      setConflict(changed);
       setError(
-        rejected
-          ? error.message
-          : "We couldn’t confirm this name change. Retry the same save.",
+        changed
+          ? "Your public name changed elsewhere. Load the saved name to compare it with your entry before saving again."
+          : rejected
+            ? error.message
+            : `We couldn’t confirm the change to “${input.displayName}”. Retry the same save.`,
       );
     } finally {
       if (request.current === controller) {
@@ -130,7 +153,8 @@ export function CreatorProfileForm({
       const latest = await getCreatorProfile(controller.signal);
       if (!valid.current || controller.signal.aborted) return;
       setProfile(latest);
-      setName(latest.displayName ?? "");
+      onProfileChange?.(latest);
+      field.current?.focus();
       setConflict(false);
       setError(null);
     } catch (error) {
@@ -145,55 +169,132 @@ export function CreatorProfileForm({
   }
   if (invalid) return <p role="status">Your sign-in changed. Refreshing…</p>;
   return (
-    <section className={styles.credit}>
-      <h3>Public creator name</h3>
-      <p>
-        This name appears on playlists you publish. It can differ from the
-        players in your videos; your account email stays private.
-      </p>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void saveName();
-        }}
-      >
-        <label htmlFor="creator-display-name">
-          Public display name
-          <input
-            id="creator-display-name"
-            value={name}
-            maxLength={100}
-            autoComplete="nickname"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        <p className="quiet-note">
-          2–50 characters. Changing this name requires a fresh playlist review
-          before publishing.
-        </p>
-        <button className="secondary-action" disabled={pending || conflict}>
-          {pending
-            ? "Saving…"
-            : unresolved
-              ? "Retry the same name save"
-              : "Save public name"}
+    <section className={`product ${styles.credit}`}>
+      <div className={styles.row}>
+        <div>
+          <h3>Public creator name</h3>
+          <p>
+            {profile.displayName ?? "Set a name before reviewing a playlist."}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="secondary-action"
+          aria-haspopup="dialog"
+          onClick={(event) => {
+            setOpener(event.currentTarget);
+            setNotice(null);
+          }}
+        >
+          {profile.displayName ? "Edit public name" : "Set public name"}
         </button>
-      </form>
-      {error && (
-        <p role="alert" className={styles.error}>
+      </div>
+      {opener && (
+        <ConfirmationDialog
+          title="Public creator name"
+          returnFocus={opener}
+          onDismiss={dismiss}
+          description={
+            <>
+              <p>
+                Players see this name on playlists you publish from this
+                account. Your email stays private.
+              </p>
+              <p>
+                Changing your name requires a fresh playlist review before you
+                publish. Published playlists keep their original credit until
+                you publish an update.
+              </p>
+            </>
+          }
+          body={
+            <form
+              id={form}
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveName();
+              }}
+            >
+              <p role="status">
+                {conflict ? "Last known name" : "Current public name"} ·{" "}
+                {profile.displayName ?? "Not set"}
+              </p>
+              <label>
+                Public display name
+                <input
+                  ref={field}
+                  value={name}
+                  aria-invalid={!!issue}
+                  aria-describedby={`${form}-guidance`}
+                  autoComplete="nickname"
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </label>
+              <p
+                id={`${form}-guidance`}
+                aria-live="polite"
+                className={issue && name ? styles.error : undefined}
+              >
+                {issue && name
+                  ? issue.message
+                  : "2–50 characters. Extra spaces are removed."}
+              </p>
+              {notice && (
+                <p className={styles.success} role="status">
+                  {notice} Your later edits are still here.
+                </p>
+              )}
+              {error && (
+                <p role="alert" className={styles.error}>
+                  {error}
+                </p>
+              )}
+              {conflict && (
+                <button
+                  type="button"
+                  className="secondary-action"
+                  disabled={pending}
+                  aria-busy={pending}
+                  onClick={() => void reloadProfile()}
+                >
+                  {pending ? "Loading…" : "Load current public name"}
+                </button>
+              )}
+            </form>
+          }
+        >
+          <button
+            type="button"
+            className="secondary-action"
+            disabled={pending}
+            onClick={dismiss}
+          >
+            {unresolved ? "Close" : "Cancel"}
+          </button>
+          <button
+            form={form}
+            className="primary-action"
+            aria-busy={pending && !conflict}
+            disabled={pending || conflict || !canSave}
+          >
+            {pending && !conflict
+              ? "Saving…"
+              : unresolved
+                ? "Retry the same name save"
+                : "Save public name"}
+          </button>
+        </ConfirmationDialog>
+      )}
+      {!opener && notice && (
+        <p className={styles.success} role="status">
+          {notice}
+        </p>
+      )}
+      {!opener && unresolved && (
+        <p className={styles.error} role="alert">
           {error}
         </p>
       )}
-      {conflict && (
-        <button
-          className="secondary-action"
-          disabled={pending}
-          onClick={() => void reloadProfile()}
-        >
-          Load current public name
-        </button>
-      )}
-      {notice && <p role="status">{notice}</p>}
     </section>
   );
 }

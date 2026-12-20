@@ -49,7 +49,8 @@
   color: var(--mint);
 }
 
-.panel p.error {
+.panel p.error,
+.credit p.error {
   color: #ff9b98;
 }
 
@@ -115,6 +116,21 @@
 .credit {
   border-top: 1px solid var(--line);
   padding-top: 20px;
+  overflow-wrap: anywhere;
+}
+
+.credit h3 {
+  font-weight: var(--heading-weight);
+  margin-bottom: 4px;
+}
+
+.credit form {
+  margin-top: 20px;
+}
+
+.credit label {
+  color: var(--text);
+  font-weight: var(--heading-weight);
 }
 
 .credit,
@@ -129,12 +145,20 @@
   justify-self: start;
 }
 
-.credit input {
+.credit label input {
+  min-height: 48px;
+  min-width: 0;
   width: 100%;
   background: var(--bg);
   border: 1px solid var(--muted);
   border-radius: 10px;
   padding: 12px;
+  font-weight: 400;
+}
+
+.credit input:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
 }
 
 .row > button[aria-busy] {

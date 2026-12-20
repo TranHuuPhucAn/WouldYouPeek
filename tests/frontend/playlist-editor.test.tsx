@@ -40,8 +40,8 @@ beforeEach(() => {
     return { playlist: next, replayed: false, publishedVersion: null };
   });
 });
-function editor() {
-  const initial = playlistSnapshot();
+function editor(reviewed = false) {
+  const initial = playlistSnapshot(2, reviewed);
   initial.items[0].currentVersion = "creator-2";
   return render(
     <PlaylistEditor
@@ -56,6 +56,33 @@ function editor() {
   );
 }
 describe("playlist editor interaction", () => {
+  it("updates account-wide credit without losing a draft edit or showing a stale review", async () => {
+    editor(true);
+    expect(screen.getByText(/· Reviewed/)).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Playlist title"), {
+      target: { value: "In progress" },
+    });
+    const response = Response.json({
+      profile: { displayName: "New Coach", revision: 2 },
+      replayed: false,
+    });
+    const save = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(response);
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Edit public name" }));
+      fireEvent.change(screen.getByLabelText("Public display name"), {
+        target: { value: " New   Coach " },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save public name" }));
+      expect(await screen.findByText("New Coach")).toBeVisible();
+      expect(screen.getByText(/Ready for review/)).toBeVisible();
+      expect(screen.getByLabelText("Playlist title")).toHaveValue(
+        "In progress",
+      );
+      expect(screen.queryByRole("link", { name: /Review saved/ })).toBeNull();
+    } finally {
+      save.mockRestore();
+    }
+  });
   it("adds, reorders with keyboard focus, removes and saves explicit version updates", async () => {
     editor();
     expect(
