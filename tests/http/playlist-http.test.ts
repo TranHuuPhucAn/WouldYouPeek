@@ -1,4 +1,4 @@
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ApiErrorResponse } from "@/contracts/challenge";
@@ -286,6 +286,17 @@ it("preserves a public sequence and saved run through private reordering, retry 
   }
 }, 60_000);
 
+async function expectAdded(button: Locator) {
+  expect(await button.isDisabled()).toBe(true);
+  expect(
+    await button.evaluate((element) => {
+      const label = document.createRange();
+      label.selectNodeContents(element);
+      return label.getClientRects().length;
+    }),
+  ).toBe(1);
+}
+
 it("recovers one private playlist and saves a mixed-player sequence from the phone picker", async () => {
   const owner = await createVerifiedCreator();
   const first = validContent(),
@@ -364,11 +375,9 @@ it("recovers one private playlist and saves a mixed-player sequence from the pho
       expect((await result).ok()).toBe(true);
       await expect.poll(() => picker.getByRole("listitem").count()).toBe(1);
       await picker.getByRole("button", { name: "Add " + item.title }).click();
-      expect(
-        await picker
-          .getByRole("button", { name: "Added " + item.title })
-          .isDisabled(),
-      ).toBe(true);
+      await expectAdded(
+        picker.getByRole("button", { name: "Added " + item.title }),
+      );
     }
     await picker.getByRole("button", { name: "Done" }).click();
     expect(await tab.evaluate(() => window.scrollY)).toBeCloseTo(y, 0);
@@ -409,6 +418,10 @@ it("recovers one private playlist and saves a mixed-player sequence from the pho
       expect(rows[i]).toContain(selected(source).scenarioVersion),
     );
     await desktop.getByRole("searchbox", { name: /title or player/ }).waitFor();
+    for (const item of [first, second])
+      await expectAdded(
+        desktop.getByRole("button", { name: "Added " + item.title }),
+      );
     await tab.getByLabel("Playlist title").fill("Angle practice");
     await tab.getByRole("button", { name: "Save draft" }).click();
     await tab.getByRole("link", { name: /Review saved/ }).click();

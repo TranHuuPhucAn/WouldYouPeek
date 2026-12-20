@@ -303,6 +303,8 @@
   flex: none;
   padding: 10px 12px;
   min-width: 5rem;
+  width: max-content;
+  white-space: nowrap;
 }
 .candidates li button[data-added="true"]:disabled {
   background: transparent;
