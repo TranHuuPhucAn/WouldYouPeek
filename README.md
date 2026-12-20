@@ -214,6 +214,8 @@ For local investigation, `npm run test:ci -- --keep` stops the app and validator
 
 Run `npm run test:ci -- --release <run-id>` from any checkout using the same Docker environment, even at full capacity. Use the ID printed by CI or shown as retained by `--status`. Release verifies ownership before stopping the project and checks that services, volumes and networks are gone before removing the workspace and returning the slot. If verification fails, check the workspace and Docker environment before retrying.
 
+Runs kept by older checkouts appear as `legacy-kept`. They lack the ownership record needed by `--release`. Use the original checkout’s validated `stopTestStack()` and `cleanupTestWorkspace()` helpers for those runs.
+
 ### Review a ticket in the running CI app
 
 Ticket authors mark each criterion requiring browser observation with **Browser proof.** Describe the visible outcome and include one line listing the allowed app routes, for example:

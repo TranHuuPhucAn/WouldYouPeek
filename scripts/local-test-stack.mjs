@@ -289,6 +289,14 @@ export async function stopTestStack(target) {
   console.log("[verify] Removed only this run's disposable Supabase services and volumes.");
 }
 
+function dockerDaemon() {
+  const id = execFileSync("docker", ["info", "--format", "{{.ID}}"], {
+    encoding: "utf8", env: cleanChildEnvironment(),
+  }).trim();
+  if (!id || id === "<no value>") throw new Error("Cannot identify the Docker daemon.");
+  return id;
+}
+
 function projectResources(target) {
   const filter = "label=com.supabase.cli.project=" + target.projectId;
   function list(...args) {
@@ -305,10 +313,14 @@ function projectResources(target) {
 
 async function releaseRetainedRun(runId, { workspace, attempt }) {
   const target = readDisposableWorkspace(workspace);
+  const marker = join(workspace, ".wyp-kept");
   if (target.runId !== runId || target.workspace !== workspace || target.attempt !== attempt
-    || !lstatSync(join(workspace, ".wyp-kept")).isFile()) {
+    || !lstatSync(marker).isFile()) {
     throw new Error("Cannot verify retained workspace ownership.");
   }
+  const daemon = readFileSync(marker, "utf8");
+  if (daemon !== "no-start" && daemon !== dockerDaemon())
+    throw new Error("Docker daemon does not match the retained run.");
   const { containers, volumes, networks } = projectResources(target);
   const allowedVolumes = ["supabase_db_" + target.projectId, "supabase_storage_" + target.projectId];
   if (volumes.some(name => !allowedVolumes.includes(name))
@@ -316,7 +328,10 @@ async function releaseRetainedRun(runId, { workspace, attempt }) {
     throw new Error("Cannot verify retained Docker resource ownership.");
   }
   // Installation may have failed before Supabase was even installed.
-  if (containers.length || volumes.length || networks.length) await stopTestStack(target);
+  if (containers.length || volumes.length || networks.length) {
+    if (daemon === "no-start") throw new Error("Unexpected Docker resources for an unstarted run.");
+    await stopTestStack(target);
+  }
   cleanupTestWorkspace(target);
   console.log(`[verify] Released ${runId}.`);
 }
@@ -484,7 +499,7 @@ export async function runFullVerification(source = sourceDefault, {
     rmSync(request.workspace, { recursive: true, force: true });
     throw error;
   }
-  let reservation, started = false, succeeded = false;
+  let reservation, started = false, succeeded = false, daemon = "no-start";
   try {
     await install("npm", ["ci", "--prefer-offline"], { cwd: target.workspace, signal });
     for (;;) {
@@ -492,6 +507,7 @@ export async function runFullVerification(source = sourceDefault, {
       let stackReady = false;
       try {
         reservation = await reservePorts(target);
+        if (keep) daemon = dockerDaemon();
         reservation.releaseDocker();
         started = true; // A failed start may still have created owned resources.
         await startStack(target, { signal });
@@ -520,7 +536,7 @@ export async function runFullVerification(source = sourceDefault, {
       reservation?.close();
     }
     if (retain) {
-      writeFileSync(join(target.workspace, ".wyp-kept"), "", { flag: "wx" });
+      writeFileSync(join(target.workspace, ".wyp-kept"), daemon, { flag: "wx" });
       retainCapacity(target, registryDirectory);
       console.log(`[verify] Retained ${target.runId}. Release with npm run test:ci -- --release ${target.runId}`);
     } else {

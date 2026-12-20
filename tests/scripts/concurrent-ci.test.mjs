@@ -11,6 +11,8 @@ import { assertDisposableTarget } from "../../scripts/local-target.mjs";
 import { fixtureProject, fixtureEnvironment } from "./helpers.mjs";
 
 function launch(t, home, source, mode = "run", ...args) {
+  if (mode === "keep" && !existsSync(join(home, "docker")))
+    writeFileSync(join(home, "docker"), '#!/bin/sh\nif [ "$1" = info ]; then echo fixture; fi\n', { mode: 0o700 });
   const child = fork(new URL("./ci-child.mjs", import.meta.url), [source, mode, ...args], {
     env: { HOME: home, PATH: home + ":" + process.env.PATH }, silent: true,
   });
@@ -230,6 +232,7 @@ function disposableDatabase(home, target) {
     ports: { "5432/tcp": [{ HostIp: "127.0.0.1", HostPort: String(ports.db) }] },
   }));
   writeFileSync(join(home, "docker"), `#!/bin/sh
+if [ "$1" = info ]; then echo fixture; exit 0; fi
 if [ -f "$HOME/stopped" ]; then exit 0; fi
 case "$1" in
   ps) echo database ;;
@@ -244,14 +247,27 @@ while [ -f "$HOME/pause" ]; do sleep 0.05; done
 `, { mode: 0o700 });
 }
 
-test("another checkout releases a retained database at capacity", async t => {
-  const home = fixtureProject(t), source = fixtureProject(t), clone = fixtureProject(t);
+async function retainAtCapacity(t, action) {
+  const home = fixtureProject(t), source = fixtureProject(t);
   const kept = launch(t, home, source, "keep");
   const target = await kept.wait("ready");
   disposableDatabase(home, target);
   writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
-  kept.child.send("fail");
-  assert.deepEqual(await kept.exit, [1, null]);
+  kept.child.send(action);
+  assert.deepEqual(await kept.exit, [action === "fail" ? 1 : 0, null]);
+  return { home, source, target };
+}
+
+test("release on a different empty Docker daemon preserves the retained environment", async t => {
+  const { home, source, target } = await retainAtCapacity(t, "finish");
+  writeFileSync(join(home, "docker"), '#!/bin/sh\nif [ "$1" = info ]; then echo other; fi\n');
+  await assert.rejects(release(home, source, target.runId), /Docker/);
+  assert.ok(existsSync(target.workspace));
+});
+
+test("another checkout releases a retained database at capacity", async t => {
+  const { home, target } = await retainAtCapacity(t, "fail");
+  const clone = fixtureProject(t);
   const peer = launch(t, home, clone);
   await peer.wait("snapshot");
   await release(home, clone, target.runId);
@@ -261,14 +277,29 @@ test("another checkout releases a retained database at capacity", async t => {
   await finish(peer);
 });
 
+test("explicit release can resume after the previous releaser exits during cleanup", async t => {
+  const { home, source, target } = await retainAtCapacity(t, "finish");
+  const pause = join(home, "pause");
+  writeFileSync(pause, "");
+  const attempt = release(home, source, target.runId);
+  const interrupted = assert.rejects(attempt, { signal: "SIGKILL" });
+  try {
+    for (let i = 0; i < 200 && !existsSync(join(home, "stopped")); i++) await delay(10);
+    assert.ok(existsSync(join(home, "stopped")));
+    const exited = once(attempt.child, "exit");
+    attempt.child.kill("SIGKILL");
+    await exited;
+  } finally {
+    unlinkSync(pause);
+  }
+  await interrupted;
+  assert.ok(existsSync(target.workspace));
+  await release(home, source, target.runId);
+  assert.equal(existsSync(target.workspace), false);
+});
+
 test("racing releases stop once and admit just one successor after removal", async t => {
-  const home = fixtureProject(t), source = fixtureProject(t);
-  const kept = launch(t, home, source, "keep");
-  const target = await kept.wait("ready");
-  disposableDatabase(home, target);
-  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
-  kept.child.send("finish");
-  assert.deepEqual(await kept.exit, [0, null]);
+  const { home, source, target } = await retainAtCapacity(t, "finish");
   const first = launch(t, home, source), second = launch(t, home, source);
   await Promise.all([first.wait("snapshot"), second.wait("snapshot")]);
   const pause = join(home, "pause");

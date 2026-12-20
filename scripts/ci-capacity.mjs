@@ -97,7 +97,7 @@ export function printCapacityStatus() {
       // Registration fixes arrival order. The owner file appears only after all source reads.
       const state = position
         ? (existsSync(join(workspace, OWNER_FILE)) ? "waiting" : "preparing")
-        : (kept || existsSync(join(workspace, ".wyp-kept")) ? "retained" : "active");
+        : kept ? "retained" : existsSync(join(workspace, ".wyp-kept")) ? "legacy-kept" : "active";
       const checkout = dirname(dirname(workspace)).replace(/[\x00-\x1f\x7f]/g, "?");
       console.log([id, state, elapsed, position ?? "-", checkout].join("\t"));
     }
@@ -123,11 +123,21 @@ export async function withRetainedRun(id, cleanup) {
   const db = openRegistry();
   try {
     // Claim only this run. Never hold a registry transaction across Docker calls.
+    const previous = db.prepare("SELECT releasing FROM retained WHERE id = ?").get(id)?.releasing;
+    if (previous != null) {
+      try {
+        process.kill(previous, 0);
+        throw new Error("Another process is already releasing this retained CI run.");
+      } catch (error) {
+        if (error.code !== "ESRCH") throw error;
+      }
+    }
+    // If another releaser won the race after the liveness check, leave its claim alone.
     const run = db.prepare(`
-      UPDATE retained SET releasing = ? WHERE id = ? AND releasing IS NULL
+      UPDATE retained SET releasing = ? WHERE id = ? AND releasing IS ?
         AND EXISTS (SELECT 1 FROM runs WHERE runs.id = retained.id AND runs.workspace = retained.workspace)
       RETURNING workspace, attempt
-    `).get(process.pid, id);
+    `).get(process.pid, id, previous ?? null);
     if (!run) throw new Error("Expected a retained CI run ID that is not already being released.");
     try {
       await cleanup(run);
