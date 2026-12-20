@@ -71,6 +71,7 @@ export type CreatorPlaylistSummary = {
   reviewed: boolean;
   publication: PlaylistPublication;
   createdAt: string;
+  savedAt: string;
   updatedAt: string;
 };
 export type CreatorPlaylistListResponse = {

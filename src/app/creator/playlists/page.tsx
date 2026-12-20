@@ -7,7 +7,11 @@ export default async function CreatorPlaylistsPage() {
   const initial = await listOwnedPlaylists();
   return (
     <main className={`product ${styles.studio}`}>
-      <PlaylistDashboard key={viewer.id} initial={initial} />
+      <PlaylistDashboard
+        key={viewer.id}
+        creatorId={viewer.id}
+        initial={initial}
+      />
     </main>
   );
 }
