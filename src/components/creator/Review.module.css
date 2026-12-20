@@ -6,6 +6,22 @@
   padding-block: 20px 80px;
   gap: 24px;
 }
+.review > :global(.product) {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.header,
+.controls {
+  color: var(--text);
+}
+.review > :global(.creator-preview) {
+  margin-bottom: 0;
+}
 .header {
   display: grid;
   justify-items: start;

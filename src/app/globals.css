@@ -2238,8 +2238,7 @@ fieldset:disabled input {
 }
 .creator-intro > p,
 .creator-dashboard-intro p,
-.creator-section > p,
-.review-checklist > p {
+.creator-section > p {
   color: var(--muted);
   line-height: 1.65;
 }
@@ -2290,7 +2289,6 @@ fieldset:disabled input {
 }
 .creator-row-actions,
 .creator-save-actions,
-.publication-actions,
 .creator-option-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2467,7 +2465,6 @@ select:focus-visible {
   padding: 8px;
   min-width: 32px;
 }
-.creator-issues,
 .creator-alert,
 .creator-comparison {
   padding: 22px;
@@ -2476,25 +2473,14 @@ select:focus-visible {
   margin: 24px 0;
   background: #e8c98f07;
 }
-.creator-issues h2,
 .creator-comparison h2 {
   font-size: 20px;
   margin-bottom: 12px;
 }
-.creator-issues p,
 .creator-alert p,
 .creator-comparison p {
   line-height: 1.65;
   margin-bottom: 12px;
-}
-.creator-issues ul {
-  display: grid;
-  gap: 8px;
-  padding-left: 20px;
-}
-.creator-issues a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 .creator-alert button {
   margin: 8px 18px 0 0;
@@ -2528,9 +2514,6 @@ select:focus-visible {
   max-width: 1000px;
   margin: auto;
 }
-.creator-review > .page-heading {
-  margin-top: 28px;
-}
 .creator-preview {
   border: 1px solid var(--line);
   --preview-gutter: 26px;
@@ -2559,44 +2542,6 @@ select:focus-visible {
 .creator-preview .decision-panel,
 .creator-preview .feedback-panel {
   margin-top: 26px;
-}
-.review-checklist,
-.publication-controls {
-  margin-bottom: 26px;
-  display: grid;
-  gap: 18px;
-}
-.review-checklist fieldset {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 18px;
-}
-.review-checklist label {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  line-height: 1.6;
-  cursor: pointer;
-}
-.review-checklist input {
-  accent-color: var(--mint);
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
-  margin-top: 3px;
-}
-.review-checklist .button {
-  justify-self: start;
-}
-.creator-notice {
-  color: var(--mint);
-  padding: 18px;
-  border: 1px solid var(--mint);
-  border-radius: 6px;
-  margin-bottom: 24px;
-  line-height: 1.6;
 }
 .library-grid {
   display: grid;
