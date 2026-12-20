@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { CreatorPlaylistItem } from "@/contracts/playlist";
+import styles from "./PlaylistEditor.module.css";
 export function PlaylistOrderEditor({
   items,
   onMove,
@@ -21,7 +22,13 @@ export function PlaylistOrderEditor({
   useLayoutEffect(() => {
     if (focusId.current) {
       if (focusId.current === "picker")
-        document.getElementById("playlist-scenario-search")?.focus();
+        document
+          .getElementById(
+            window.matchMedia?.("(max-width: 850px)").matches
+              ? "open-picker"
+              : "playlist-scenario-search",
+          )
+          ?.focus();
       else rows.current.get(focusId.current)?.focus();
       focusId.current = null;
     }
@@ -35,16 +42,16 @@ export function PlaylistOrderEditor({
         {notice}
       </p>
       {!items.length && (
-        <p className="surface-card creator-empty">
+        <p className="creator-empty">
           Add published scenarios to begin your sequence.
         </p>
       )}
-      <ol className="playlist-order-list">
+      <ol aria-label="Playlist order" className="playlist-order-list">
         {items.map((item, index) => {
           const id = item.selection.scenarioId,
             title = item.preview?.title ?? "Scenario details load after saving";
           return (
-            <li className="surface-card playlist-item" key={id}>
+            <li className="playlist-item" key={id}>
               <span className="playlist-position">
                 {String(index + 1).padStart(2, "0")}
               </span>
@@ -122,7 +129,7 @@ export function PlaylistOrderEditor({
                   <button
                     type="button"
                     disabled={disabled}
-                    className="text-button"
+                    className={`text-button ${styles.remove}`}
                     aria-label={`Remove ${title}`}
                     onClick={() => {
                       focusId.current =

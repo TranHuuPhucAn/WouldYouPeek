@@ -47,6 +47,136 @@ import { parseHtml } from "./helpers/html.mjs";
 
 import { expectLibraryResume } from "./helpers/library";
 
+it("recovers one private playlist and saves a mixed-player sequence from the phone picker", async () => {
+  const owner = await createVerifiedCreator();
+  const first = validContent(),
+    second = validContent();
+  first.title = "Holding the short angle";
+  first.source.player = "Practice Alpha";
+  second.title = "Retaking the site";
+  second.source.player = "Practice Beta";
+  const sources = [
+    await publishScenarioFixture(owner, first),
+    await publishScenarioFixture(owner, second),
+  ];
+  const browser = await launchChrome();
+  const origin = appOrigin();
+  async function signedInPage(width: number) {
+    const { jar } = await loginBrowser(owner);
+    const tab = await browser.newPage({
+      baseURL: origin,
+      viewport: { width, height: 720 },
+      reducedMotion: "reduce",
+    });
+    await restrictToApp(tab.context(), origin);
+    await tab
+      .context()
+      .addCookies(
+        [...jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+    return tab;
+  }
+  try {
+    const tab = await signedInPage(320);
+    await tab.goto("/creator/playlists");
+    // Let the creation commit but lose its response before offering Retry.
+    await tab.route(
+      "**/api/creator/playlists",
+      async (route) => {
+        await route.fetch();
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await tab.getByRole("button", { name: /New playlist/ }).click();
+    await tab.getByRole("button", { name: "Retry creating draft" }).click();
+    await tab.waitForURL(/\/creator\/playlists\/[0-9a-f-]+$/);
+    const title = tab.getByLabel("Playlist title");
+    expect(await title.inputValue()).toBe("");
+    const description = tab.getByLabel("Description (optional)");
+    await description.fill("Two perspectives");
+    await tab.getByRole("button", { name: "Set public name" }).click();
+    await tab.getByLabel("Public display name").fill("Practice Coach");
+    await tab.getByRole("button", { name: "Save public name" }).click();
+    await tab.getByText("Practice Coach", { exact: true }).waitFor();
+    expect(await description.inputValue()).toBe("Two perspectives");
+
+    const open = tab.getByRole("button", { name: "Add scenarios" });
+    await open.scrollIntoViewIfNeeded();
+    const y = await tab.evaluate(() => window.scrollY);
+    await open.click();
+    const picker = tab.getByRole("dialog", { name: "Add scenarios" });
+    await picker.waitFor();
+    expect(await picker.boundingBox()).toMatchObject({
+      width: 320,
+      height: 720,
+    });
+    for (const [query, item] of [
+      ["short angle", first],
+      ["Practice Beta", second],
+    ] as const) {
+      await picker.getByRole("searchbox").fill(query);
+      const result = tab.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname ===
+          "/api/creator/playlist-scenarios",
+      );
+      await picker.getByRole("button", { name: "Search" }).click();
+      expect((await result).ok()).toBe(true);
+      await expect.poll(() => picker.getByRole("listitem").count()).toBe(1);
+      await picker.getByRole("button", { name: "Add " + item.title }).click();
+      expect(
+        await picker
+          .getByRole("button", { name: "Added " + item.title })
+          .isDisabled(),
+      ).toBe(true);
+    }
+    await picker.getByRole("button", { name: "Done" }).click();
+    expect(await tab.evaluate(() => window.scrollY)).toBeCloseTo(y, 0);
+    expect(await tab.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      320,
+    );
+    expect(
+      await tab.getByRole("button", { name: /Review saved/ }).isDisabled(),
+    ).toBe(true);
+    const warning = tab.waitForEvent("dialog").then(async (dialog) => {
+      await dialog.dismiss();
+      return dialog.message();
+    });
+    await tab
+      .getByRole("main")
+      .getByRole("link", { name: /Creator Studio/ })
+      .click();
+    expect(await warning).toMatch(/unsaved changes/);
+    await tab.getByRole("button", { name: "Save draft" }).click();
+    await tab.getByText("All changes saved.", { exact: true }).waitFor();
+
+    const desktop = await signedInPage(1440);
+    await desktop.goto("/creator/playlists");
+    await desktop.reload();
+    const entry = desktop.getByRole("link", { name: "Untitled playlist" });
+    expect(await entry.count()).toBe(1);
+    await entry.click();
+    expect(
+      await desktop.getByLabel("Description (optional)").inputValue(),
+    ).toBe("Two perspectives");
+    const order = desktop.getByRole("list", { name: "Playlist order" });
+    expect(await order.getByRole("heading").allTextContents()).toEqual([
+      first.title,
+      second.title,
+    ]);
+    const rows = await order.getByRole("listitem").allInnerTexts();
+    sources.forEach((source, i) =>
+      expect(rows[i]).toContain(selected(source).scenarioVersion),
+    );
+    await desktop.getByRole("searchbox", { name: /title or player/ }).waitFor();
+    await desktop.goto("/account");
+    await desktop.getByText("Practice Coach", { exact: true }).waitFor();
+  } finally {
+    await browser.close();
+  }
+}, 60_000);
+
 it("searches past page one in Studio and restores the filtered playlist table after review", async () => {
   const owner = await createVerifiedCreator();
   await saveProfile(owner);

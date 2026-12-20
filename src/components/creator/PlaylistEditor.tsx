@@ -18,7 +18,9 @@ import {
 } from "@/lib/playlists/ordering";
 import { PlaylistScenarioPicker } from "./PlaylistScenarioPicker";
 import { PlaylistOrderEditor } from "./PlaylistOrderEditor";
+import { SaveToolbar } from "./SaveToolbar";
 import { PlaylistStatus } from "./PlaylistStatus";
+import styles from "./PlaylistEditor.module.css";
 export function PlaylistEditor({
   initial,
   initialCandidates,
@@ -82,30 +84,49 @@ export function PlaylistEditor({
     editor.update({ ...content, items: addPlaylistItem(content.items, item) });
   }
   return (
-    <div className="playlist-editor">
-      <Link className="text-button" href="/creator/playlists">
-        ← Your playlists
-      </Link>
-      <div className="page-heading">
-        <span className="eyebrow">BUILD A TRAINING SEQUENCE</span>
-        <h1>{state.snapshot.draft.content.title || "Untitled playlist"}</h1>
-        <PlaylistStatus
-          publication={{
-            ...state.snapshot.publication,
-            hasUnpublishedChanges:
-              state.snapshot.publication.hasUnpublishedChanges ||
-              profile.displayName !== credit.displayName,
-          }}
-          canReview={
-            !!credit.displayName &&
-            state.snapshot.readiness.issues.every(
-              (issue) => issue.path === "displayName",
-            )
-          }
-          reviewed={state.snapshot.review?.profileRevision === credit.revision}
-        />
-      </div>
-      <section className="surface-card playlist-details">
+    <div className={styles.editor}>
+      <header>
+        <Link
+          className={styles.back}
+          href="/creator/playlists"
+          prefetch={false}
+        >
+          ← Creator Studio
+        </Link>
+        <div className={styles.heading}>
+          <h1>{state.snapshot.draft.content.title || "Untitled playlist"}</h1>
+          <PlaylistStatus
+            publication={{
+              ...state.snapshot.publication,
+              hasUnpublishedChanges:
+                state.snapshot.publication.hasUnpublishedChanges ||
+                profile.displayName !== credit.displayName,
+            }}
+            canReview={
+              !!credit.displayName &&
+              state.snapshot.readiness.issues.every(
+                (issue) => issue.path === "displayName",
+              )
+            }
+            reviewed={
+              state.snapshot.review?.profileRevision === credit.revision
+            }
+          />
+        </div>
+      </header>
+      <SaveToolbar
+        revision={state.snapshot.draft.revision}
+        savedAt={state.snapshot.draft.savedAt}
+        dirty={editor.dirty}
+        pending={state.pending}
+        conflict={state.conflict}
+        unconfirmed={!!state.command}
+        canSave={!issues.length}
+        onSave={() => void editor.saveDraft()}
+        reviewHref={`/creator/playlists/${initial.id}/review`}
+        kind="playlist"
+      />
+      <section className={styles.details} aria-label="Playlist details">
         <label htmlFor="playlist-title">
           Playlist title
           <input
@@ -118,7 +139,7 @@ export function PlaylistEditor({
           />
         </label>
         <label htmlFor="playlist-description">
-          Description <span className="quiet-note">(optional)</span>
+          <span>Description (optional)</span>
           <textarea
             id="playlist-description"
             value={content.description}
@@ -142,7 +163,7 @@ export function PlaylistEditor({
           ))}
         </ul>
       )}
-      <div className="playlist-workspace">
+      <div className={styles.workspace}>
         <PlaylistOrderEditor
           items={rows}
           disabled={locked}
@@ -176,80 +197,50 @@ export function PlaylistEditor({
           disabled={locked}
         />
       </div>
-      <section className="surface-card playlist-save">
-        <p role="status">
-          {state.pending
-            ? "Saving draft…"
-            : state.command
-              ? "Save confirmation pending."
-              : editor.dirty
-                ? "Unsaved changes. Save before leaving or reviewing."
-                : "All changes saved."}
-        </p>
-        {state.error && (
+      {state.error && (
+        <div className={styles.alert}>
           <p role="alert" className="field-error">
             {state.error}
           </p>
-        )}
-        <div className="creator-save-actions">
-          <button
-            type="button"
-            className="button button-primary"
-            disabled={state.pending || state.conflict || issues.length > 0}
-            onClick={() => void editor.saveDraft()}
-          >
-            {state.command ? "Retry the same save" : "Save draft"}
-          </button>
-          {!editor.dirty &&
-            !state.pending &&
-            !state.command &&
-            !state.conflict && (
-              <Link
-                className="button button-secondary"
-                href={`/creator/playlists/${initial.id}/review`}
-              >
-                Review saved playlist →
-              </Link>
-            )}
           {state.conflict && (
             <button
               type="button"
-              className="button button-secondary"
+              className="secondary-action"
               onClick={() => void editor.fetchLatest()}
             >
               Compare latest saved draft
             </button>
           )}
+          {state.latest && (
+            <div className="creator-alert">
+              <h2>Latest saved draft</h2>
+              <p>
+                {state.latest.draft.content.title || "Untitled playlist"} ·{" "}
+                {state.latest.draft.content.items.length} scenarios
+              </p>
+              <ol>
+                {state.latest.items.map((item) => (
+                  <li key={item.selection.scenarioId}>
+                    {item.preview?.title ?? item.selection.scenarioId} ·{" "}
+                    {item.selection.scenarioVersion}
+                  </li>
+                ))}
+              </ol>
+              <p>
+                Your local edits remain above. Loading this draft replaces them.
+              </p>
+              <button
+                type="button"
+                className="secondary-action"
+                disabled={state.pending || !!state.command}
+                onClick={editor.acceptLatest}
+              >
+                Replace my edits with this saved draft
+              </button>
+            </div>
+          )}
         </div>
-        {state.latest && (
-          <div className="creator-alert">
-            <h2>Latest saved draft</h2>
-            <p>
-              {state.latest.draft.content.title || "Untitled playlist"} ·{" "}
-              {state.latest.draft.content.items.length} scenarios
-            </p>
-            <ol>
-              {state.latest.items.map((item) => (
-                <li key={item.selection.scenarioId}>
-                  {item.preview?.title ?? item.selection.scenarioId} ·{" "}
-                  {item.selection.scenarioVersion}
-                </li>
-              ))}
-            </ol>
-            <p>
-              Your local edits remain above. Loading this draft replaces them.
-            </p>
-            <button
-              type="button"
-              className="button button-secondary"
-              disabled={state.pending || !!state.command}
-              onClick={editor.acceptLatest}
-            >
-              Replace my edits with this saved draft
-            </button>
-          </div>
-        )}
-      </section>
+      )}
     </div>
   );
 }
