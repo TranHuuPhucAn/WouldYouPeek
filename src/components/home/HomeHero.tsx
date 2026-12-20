@@ -1,4 +1,4 @@
-import { PreviewLink } from "@/components/library/PreviewCollection";
+import { PreviewLink } from "@/components/library/PreviewLink";
 import { analysisCredit } from "@/lib/analysis-credit";
 import Link from "next/link";
 import type { HomeScenarioCard, HomeSection } from "@/contracts/home";

@@ -1,49 +1,9 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { PreviewDismiss, PreviewPanel } from "./PreviewPanel";
 
-const Open = createContext<((href: string) => void) | null>(null);
-
-// Keep a real URL for copying, opening a new tab and pre-hydration clicks.
-export function PreviewLink({
-  href,
-  ...props
-}: ComponentProps<"a"> & { href: string }) {
-  const open = useContext(Open);
-  return (
-    <a
-      {...props}
-      href={href}
-      aria-haspopup="dialog"
-      onClick={(event) => {
-        if (
-          event.button ||
-          event.ctrlKey ||
-          event.metaKey ||
-          event.shiftKey ||
-          event.altKey
-        )
-          return;
-        if (props["aria-disabled"]) {
-          event.preventDefault();
-          return;
-        }
-        if (!open) return;
-        event.preventDefault();
-        event.currentTarget.focus({ preventScroll: true });
-        open(href);
-      }}
-    />
-  );
-}
+import { OpenPreview } from "./PreviewLink";
 
 // Native history preserves the mounted rows, their loaded pages and both scroll
 // axes. A hard navigation always goes through the public item page instead.
@@ -57,7 +17,7 @@ export function PreviewCollection({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("popstate", sync);
   }, []);
   return (
-    <Open.Provider
+    <OpenPreview.Provider
       value={(href) => {
         history.pushState({ collectionPreview: true }, "", href);
         setPath(href);
@@ -69,7 +29,7 @@ export function PreviewCollection({ children }: { children: ReactNode }) {
           <CollectionPreview key={path} path={path} />
         </PreviewDismiss.Provider>
       )}
-    </Open.Provider>
+    </OpenPreview.Provider>
   );
 }
 

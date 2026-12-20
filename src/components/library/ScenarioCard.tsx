@@ -1,6 +1,6 @@
 import { analysisCredit } from "@/lib/analysis-credit";
 import type { ReactNode, Ref } from "react";
-import { PreviewLink } from "./PreviewCollection";
+import { PreviewLink } from "./PreviewLink";
 import { useId } from "react";
 import { ProgressBadge } from "./ProgressBadge";
 import type { CardProgress } from "@/contracts/progress";
