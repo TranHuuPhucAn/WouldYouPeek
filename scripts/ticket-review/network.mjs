@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { writeOperation, writes } from "./writes.mjs";
 
-export function networkProgram([action, ...args], origin, holdMayBeActive) {
+export function networkProgram([action, ...args], origin, holdMayBeActive, actionIds = {}) {
   if (
     holdMayBeActive &&
     action === "click" &&
@@ -21,25 +22,26 @@ export function networkProgram([action, ...args], origin, holdMayBeActive) {
   if (
     action === "hold"
       ? args.length !== 1 ||
-        !["start-scenario", "scenario-row", "playlist-row"].includes(args[0])
+        !["start-scenario", "start-playlist", "scenario-row", "playlist-row", ...writes].includes(args[0])
       : ["release", "fail"].includes(action)
         ? args.length !== 1
         : args.length
   )
     throw Error(
-      "Use requests, hold start-scenario, hold scenario-row, hold playlist-row, release ID, fail ID or network-reset.",
+      "Use requests, hold start-scenario, hold start-playlist, hold scenario-row, hold playlist-row, hold " + writes.join(", hold ") + ", release ID, fail ID or network-reset.",
     );
   const options = {
+    actionIds,
     origin,
     action,
     hold: action === "hold" ? args[0] : undefined,
     id: action === "hold" ? randomUUID() : args[0],
   };
-  return `async page => (${network})(page.context(),${JSON.stringify(options)})`;
+  return `async page => (${network})(page.context(),${JSON.stringify(options)},${writeOperation})`;
 }
 
 // Runs inside the Playwright CLI daemon. Keep only categorical metadata.
-async function network(context, { origin, action, hold, id }) {
+async function network(context, { origin, action, hold, id, actionIds }, classifyWrite) {
   const endpoint = origin + "/api/sessions";
   const rowEndpoint = origin + "/api/library/scenarios?";
   const playlistEndpoint = origin + "/api/library/playlists?";
@@ -48,6 +50,8 @@ async function network(context, { origin, action, hold, id }) {
     const state = (context.reviewNetwork = { history: [], dropped: 0 });
     const entries = new WeakMap();
     function operation(request) {
+      const write = classifyWrite(request, origin, actionIds);
+      if (write) return write;
       if (
         request.method() === "GET" &&
         request.resourceType() === "fetch" &&
@@ -123,7 +127,9 @@ async function network(context, { origin, action, hold, id }) {
       if (entry && entry.finishedMs === undefined)
         Object.assign(entry, { outcome, finishedMs: Date.now() });
     }
-    context.on("requestfinished", (request) => finish(request, "completed"));
+    context.on("requestfinished", (request) =>
+      finish(request, entries.get(request)?.status >= 400 ? "server-rejected" : "completed"),
+    );
     context.on("requestfailed", (request) => finish(request, "failed"));
     state.clear = () => {
       clearTimeout(state.timer);
@@ -163,7 +169,8 @@ async function network(context, { origin, action, hold, id }) {
       "scenario-row": rowEndpoint + "*",
       "playlist-row": playlistEndpoint + "*",
       "start-scenario": endpoint,
-    }[hold];
+      "start-playlist": endpoint,
+    }[hold] ?? ((url) => url.origin === origin);
     state.nextId = id;
     state.matched = new Promise((resolve) => (state.notify = resolve));
     state.cancellation = null;
