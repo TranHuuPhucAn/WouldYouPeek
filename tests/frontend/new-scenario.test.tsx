@@ -705,7 +705,7 @@ it("previews the recorded perspective without saving or changing the video title
   expect(screen.getByLabelText("Video title")).toHaveValue("Match replay");
 });
 
-it("refreshes each card field on blur and keeps the writing through source corrections", async () => {
+it("updates the portrait Library card while typing and keeps the writing through source corrections", async () => {
   await confirmClips();
   click(/Next.*Basic information/);
   const card = screen.getByRole("article");
@@ -717,9 +717,11 @@ it("refreshes each card field on blur and keeps the writing through source corre
   ]) {
     fill(label, value);
     const displayed =
-      value === "ai-assisted" ? "Creator-reviewed · AI-assisted" : value;
-    expect(card).not.toHaveTextContent(displayed);
-    fireEvent.blur(screen.getByLabelText(label));
+      value === "ai-assisted"
+        ? "Creator-reviewed · AI-assisted analysis"
+        : value;
+    if (label === "Scenario title")
+      expect(screen.getByText("11/120 characters")).toBeVisible();
     expect(card).toHaveTextContent(displayed);
   }
   click(/Back.*Mark and review/);
@@ -733,14 +735,12 @@ it("refreshes each card field on blur and keeps the writing through source corre
     "Rotate now?",
     "Timing",
     "You hear footsteps near A.",
-    "Creator-reviewed · AI-assisted",
+    "Creator-reviewed · AI-assisted analysis",
   ])
     expect(refreshed).toHaveTextContent(text);
   fill("Analysis authorship", "creator");
-  expect(refreshed).toHaveTextContent("AI-assisted");
-  fireEvent.blur(screen.getByLabelText("Analysis authorship"));
   expect(refreshed).not.toHaveTextContent("AI-assisted");
-  expect(refreshed).toHaveTextContent("Creator-reviewed");
+  expect(refreshed).toHaveTextContent("Creator-authored analysis");
 });
 
 it("tabs through Basic information and back to the marks without opening a Scenario", async () => {
@@ -771,6 +771,65 @@ async function openDecision({ timed = false } = {}) {
   await act(async () => click(/Next.*Setup and Decision Point/));
   return source;
 }
+
+it("switches phone previews without leaving the step or resetting the writing", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  await confirmClips();
+  click(/Next.*Basic information/);
+  const context = "The site looks clear. ".repeat(10);
+  fill("Player-visible context", context);
+  expect(screen.queryByRole("article")).toBeNull();
+  click("Preview");
+  expect(screen.getByRole("article")).toHaveTextContent(context.trim());
+  expect(screen.getByText(/three lines of context/)).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  click("Edit");
+  expect(screen.getByLabelText("Player-visible context")).toHaveValue(context);
+  click(/Next.*Setup and Decision Point/);
+  fill("Choice 2 label", "Hold position");
+  await act(async () => click("Preview"));
+  fireEvent.click(screen.getByRole("radio", { name: "Hold position" }));
+  click("Edit");
+  expect(screen.getByLabelText("Choice 2 label")).toHaveValue("Hold position");
+  click(/Next.*Continuation and Result/);
+  fill("Learning takeaway", "Wait for a flash");
+  await act(async () => click("Preview"));
+  expect(screen.getByLabelText("Sample Locked Choice")).toHaveDisplayValue(
+    "Hold position",
+  );
+  click("Continue");
+  expect(screen.getByText("Wait for a flash")).toBeVisible();
+  click("Edit");
+  expect(screen.getByLabelText("Learning takeaway")).toHaveValue(
+    "Wait for a flash",
+  );
+});
+
+it("follows the tried choice into Results and back without saving an answer", async () => {
+  await openDecision();
+  vi.mocked(fetch).mockClear();
+  fill("Choice 1 label", "Stay");
+  fill("Choice 2 label", "Move");
+  fireEvent.click(screen.getByRole("radio", { name: "Move" }));
+  await act(async () => click(/Next.*Continuation and Result/));
+  const sample = screen.getByLabelText("Sample Locked Choice");
+  expect(sample).toHaveDisplayValue("Move");
+  const results = screen.getByRole("region", { name: "Results" });
+  expect(within(results).getAllByRole("listitem")[1]).toHaveTextContent("You");
+  await userEvent.setup().selectOptions(sample, "Stay");
+  await act(async () => click(/Back.*Setup and Decision Point/));
+  click("Move choice 1 down");
+  expect(screen.getByRole("radio", { name: "Stay" })).toBeChecked();
+  await act(async () => click(/Next.*Continuation and Result/));
+  expect(screen.getByLabelText("Sample Locked Choice")).toHaveDisplayValue(
+    "Stay",
+  );
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 it("previews the two descriptions, context and facts with optional unknowns", async () => {
   await openDecision();

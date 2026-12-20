@@ -1,3 +1,4 @@
+import { WritingWorkspace } from "./WritingWorkspace";
 import type { CreatorDraftContent } from "@/contracts/creator";
 import {
   CREATOR_LIMITS,
@@ -17,15 +18,21 @@ import { SelectField, TextField } from "./EditorFields";
 export function ContinuationAndResult({
   content,
   onChange,
+  selected,
+  onSelect,
   videoId,
   player,
 }: {
   content: CreatorDraftContent;
   onChange: (content: CreatorDraftContent) => void;
+  selected: string | null;
+  onSelect: (id: string) => void;
   videoId: string;
   player: string;
 }) {
-  const [sample, setSample] = useState(content.options[0].id);
+  const sample =
+    content.options.find((option) => option.id === selected)?.id ??
+    content.options[0]?.id;
   const [phase, setPhase] = useState<"results" | "playing" | "debrief">(
     "results",
   );
@@ -74,7 +81,11 @@ export function ContinuationAndResult({
     outcomeText: preview.outcomeText,
   };
   return (
-    <div className="creator-field-grid">
+    <WritingWorkspace
+      stopReplay={() => {
+        if (playing) setPhase("results");
+      }}
+    >
       <div className="continuation-fields">
         <TextField
           autoFocus
@@ -101,7 +112,7 @@ export function ContinuationAndResult({
           label="Sample Locked Choice"
           choices={options.map(({ id, label }) => ({ value: id, label }))}
           value={sample}
-          onChange={setSample}
+          onChange={onSelect}
         />
         <div hidden={debrief}>
           <ScenarioStage
@@ -195,6 +206,6 @@ export function ContinuationAndResult({
           </>
         )}
       </section>
-    </div>
+    </WritingWorkspace>
   );
 }

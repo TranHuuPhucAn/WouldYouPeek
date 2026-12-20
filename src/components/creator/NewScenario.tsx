@@ -147,6 +147,7 @@ export function NewScenario({
     setFurthest((previous) => Math.max(previous, steps.indexOf(next)));
   }
   const [draft, setDraft] = useState(initial.draft);
+  const [triedChoice, setTriedChoice] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState("Saves in this browser");
   const [saveFailed, setSaveFailed] = useState(false);
   useEffect(() => {
@@ -415,6 +416,8 @@ export function NewScenario({
         {section === "decision" && source && (
           <>
             <SetupAndDecision
+              selected={triedChoice}
+              onSelect={setTriedChoice}
               videoId={source.videoId}
               content={draft}
               onChange={setDraft}
@@ -440,6 +443,8 @@ export function NewScenario({
         {section === "result" && source && (
           <>
             <ContinuationAndResult
+              selected={triedChoice}
+              onSelect={setTriedChoice}
               content={draft}
               onChange={(value) => {
                 setDraft(value);
