@@ -4017,19 +4017,6 @@ select:focus-visible {
   min-height: 44px;
   font-size: 13px;
 }
-@media (max-width: 650px) {
-  .creator-field-grid:has(> .decision-preview) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (min-width: 651px) {
-  .decision-preview {
-    position: sticky;
-    top: calc(var(--visible-header) + 16px);
-    align-self: start;
-    max-height: calc(100dvh - var(--visible-header) - 32px);
-    overflow-y: auto;
-  }
 }
 .decision-preview .recorded-stage:not(:fullscreen) {
   margin-inline: 0;

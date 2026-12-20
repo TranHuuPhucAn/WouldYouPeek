@@ -183,7 +183,7 @@ describe("public launch HTTP surface", () => {
     }
   }, 60_000);
 
-  it("keeps the recording beside match fields on desktop, stacks on phones and recovers confirmed frames", async () => {
+  it("recovers confirmed frames, previews writing across screen sizes and leaves History empty", async () => {
     const origin = appOrigin();
     const creator = await createVerifiedCreator();
     const browser = await launchChrome();
@@ -266,6 +266,84 @@ describe("public launch HTTP surface", () => {
       await main.getByText("Continuation complete.").waitFor();
       await click("Return to marking");
       await main.getByText("Decision Point · 0:02.1").waitFor();
+
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await click(/Next.*Basic information/);
+      const card = main.getByRole("article", { name: "Scenario Card preview" });
+      const scenarioTitle = main.getByLabel("Scenario title");
+      await scenarioTitle.fill("A private rehearsal");
+      await card
+        .getByRole("heading", { name: "A private rehearsal" })
+        .waitFor();
+      expect((await scenarioTitle.boundingBox())!.x).toBeLessThan(
+        (await card.boundingBox())!.x,
+      );
+      await main.getByLabel("Training topic").fill("Crossfire");
+      await main.getByLabel("Analysis authorship").selectOption("ai-assisted");
+      await card.getByText("Creator-reviewed · AI-assisted analysis").waitFor();
+      const context = "One player remains near the entrance. ".repeat(8).trim();
+      await main.getByLabel("Player-visible context").fill(context);
+      await main.getByText(`${context.length}/4000 characters`).waitFor();
+      await main.getByText(/Only the first three lines/).waitFor();
+      const lines = await card
+        .getByText(context)
+        .evaluate(
+          (text) =>
+            text.clientHeight / parseFloat(getComputedStyle(text).lineHeight),
+        );
+      expect(lines).toBeCloseTo(3, 1);
+      await page.setViewportSize({ width: 320, height: 740 });
+      await click(/^Preview$/);
+      await card.waitFor();
+      await click(/^Edit$/);
+      expect(await main.getByLabel("Player-visible context").inputValue()).toBe(
+        context,
+      );
+
+      await click(/Next.*Setup and Decision Point/);
+      await main.getByLabel("Known facts").fill("No utility left");
+      await main.getByLabel("Decision question").fill("What now?");
+      await main.getByLabel("Choice 1 label").fill("Wait");
+      await main.getByLabel("Choice 2 label").fill("Move");
+      await click("Move choice 2 up");
+      await click(/^Preview$/);
+      await main.getByText("No utility left").waitFor();
+      await main.getByRole("region", { name: "Decision paused" }).waitFor();
+      const tried = main.getByRole("radio", { name: "Wait" });
+      await tried.check();
+      await click(/Replay setup/);
+      await tried.waitFor();
+      expect(await tried.isChecked()).toBe(true);
+      await click(/^Edit$/);
+      expect(await main.getByLabel("Choice 1 label").inputValue()).toBe("Move");
+      await click(/Next.*Continuation and Result/);
+      await main.getByLabel("Choice 2 assessment").selectOption("risky");
+      await main.getByLabel("Learning takeaway").fill("Stay in cover");
+      await click(/^Preview$/);
+      await main
+        .getByRole("region", { name: "Results", exact: true })
+        .getByRole("listitem")
+        .filter({ hasText: "Wait" })
+        .getByText("You")
+        .waitFor();
+      await click(/^Continue/);
+      await main
+        .getByRole("region", { name: "Answer feedback" })
+        .getByText("Stay in cover")
+        .waitFor();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(320);
+      await click(/^Edit$/);
+      expect(await main.getByLabel("Learning takeaway").inputValue()).toBe(
+        "Stay in cover",
+      );
+      await click(/Back to Creator Studio/);
+      await main
+        .getByRole("heading", { name: /No private drafts yet/ })
+        .waitFor();
+      await page.goto("/history");
+      await page.getByRole("heading", { name: /Your first session/ }).waitFor();
     } finally {
       await browser.close();
       await cleanupTestUsers([creator]);

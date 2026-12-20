@@ -41,16 +41,7 @@ export function PortraitScenarioCard({
         aria-label={item.title}
         aria-describedby={item.progress ? progressId : undefined}
       >
-        <PortraitScenarioDetails
-          item={item}
-          players={[
-            item.player.displayName,
-            item.source?.agent,
-            item.source?.map,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        />
+        <PortraitScenarioDetails item={item} players={playerLine(item)} />
         <ProgressBadge id={progressId} progress={item.progress} />
         <div className={portrait.footer}>
           <span>{analysisCredit(item)}</span>
@@ -116,11 +107,30 @@ export function ScenarioCardButton({
   );
 }
 
-export function ScenarioCardPreview({ scenario }: { scenario: CardDetails }) {
+function playerLine(item: CardDetails) {
+  return [item.player.displayName, item.source?.agent, item.source?.map]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function ScenarioCardPreview({
+  scenario,
+  contextRef,
+}: {
+  scenario: CardDetails;
+  contextRef: Ref<HTMLParagraphElement>;
+}) {
   return (
-    <article className={styles.container} aria-label="Scenario Card preview">
-      <div className={styles.card}>
-        <CardContents item={scenario} sharedCard preview />
+    <article className={portrait.card} aria-label="Scenario Card preview">
+      <div className={portrait.preview}>
+        <PortraitScenarioDetails
+          item={scenario}
+          players={playerLine(scenario)}
+          contextRef={contextRef}
+        />
+        <div className={portrait.footer}>
+          <span>{analysisCredit(scenario)}</span>
+        </div>
       </div>
     </article>
   );
@@ -129,11 +139,9 @@ export function ScenarioCardPreview({ scenario }: { scenario: CardDetails }) {
 function CardContents({
   item,
   sharedCard,
-  preview = false,
 }: {
   item: CardDetails;
   sharedCard: boolean;
-  preview?: boolean;
 }) {
   return (
     <>
@@ -159,11 +167,9 @@ function CardContents({
         <span className={sharedCard ? styles.credit : "library-analysis-label"}>
           {analysisLabel(item)}
         </span>
-        {!preview && (
-          <span className={sharedCard ? styles.action : "text-button"}>
-            {sharedCard ? "Open scenario →" : "Explore scenario →"}
-          </span>
-        )}
+        <span className={sharedCard ? styles.action : "text-button"}>
+          {sharedCard ? "Open scenario →" : "Explore scenario →"}
+        </span>
       </div>
     </>
   );
@@ -172,16 +178,20 @@ function CardContents({
 export function PortraitScenarioDetails({
   item,
   players,
+  contextRef,
 }: {
   item: Pick<CardDetails, "topic" | "title" | "context">;
   players: string;
+  contextRef?: Ref<HTMLParagraphElement>;
 }) {
   return (
     <>
       <span className={portrait.topic}>{item.topic}</span>
       <h3>{item.title}</h3>
       <p>{players}</p>
-      <p className={portrait.context}>{item.context}</p>
+      <p className={portrait.context} ref={contextRef}>
+        {item.context}
+      </p>
     </>
   );
 }
