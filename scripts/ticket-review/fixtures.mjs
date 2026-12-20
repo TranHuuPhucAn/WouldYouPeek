@@ -48,7 +48,7 @@ export const fixtures = {
   "operator-reports": {
     roles: ["player", "creator", "operator"],
     start: "/library/[scenarioId]",
-    steps: "As player, choose Report a problem and save the reference. Switch to operator and open the queue via /account. Compare the open report with the updated publication and find the resolved report on the held Scenario. Reset expires access and removes fixture reports. Reapply for fresh references.",
+    steps: "As player, choose Report a problem and save the reference. Switch to operator and open the queue via /account. Compare the open report with the updated publication. As creator compare the resolved report's hold reason in Studio with the withdrawn example, which requires fresh review to Republish. As operator hide the open report's Scenario. As player check Library and preview are unavailable for that Scenario, then open History for the original Locked Choice and Debrief. Restore as operator and expect the revised publication back in Library with the report still open. Reset expires access and removes fixture reports. Reapply for fresh references.",
   },
 };
 

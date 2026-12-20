@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
+  finishSession,
   publishScenarioFixture,
   rpc,
   saveDraftFixture,
+  startSingle,
   validContent,
 } from "../../tests/integration/helpers/creator-scenarios";
-import { republishScenario } from "../../tests/integration/helpers/playlists";
+import { republishScenario, withdrawScenario } from "../../tests/integration/helpers/playlists";
 import {
   publicationTarget,
   setVisibility,
@@ -22,11 +24,14 @@ export async function operatorReports(player: TestUser, creator: TestUser, opera
   const original = await publish("Original smoke timing");
   const older = await publicationTarget(original.id);
   const open = await submitReport(player, older);
+  const saved = await finishSession(player, await startSingle(player, original.id));
   const updated = await republishScenario(creator, await saveDraftFixture(creator, original, {
     ...original.draft.content,
     title: "Revised smoke timing " + suffix,
     question: "How should you react as the smoke clears?",
   }));
+
+  await saveDraftFixture(creator, updated, { ...updated.draft.content, question: "" });
 
   const held = await publish("Source under review");
   const target = await publicationTarget(held.id);
@@ -38,10 +43,16 @@ export async function operatorReports(player: TestUser, creator: TestUser, opera
     p_resolution: "addressed",
     p_operator_note: "Checked the recording against the round context.",
   });
-  await setVisibility(operator, held.id, 0);
+  const hold = await setVisibility(operator, held.id, 0);
+  const withdrawn = await withdrawScenario(creator, await publish("Recheck before republishing"));
 
   const fresh = await publish("Report this smoke contest");
   return {
+    withdrawn: {
+      scenarioId: withdrawn.id,
+      title: withdrawn.draft.content.title,
+      readiness: "Ready for review",
+    },
     fresh: {
       scenarioId: fresh.id,
       title: fresh.draft.content.title,
@@ -54,6 +65,11 @@ export async function operatorReports(player: TestUser, creator: TestUser, opera
       scenarioId: original.id,
       reportedTitle: original.draft.content.title,
       reportedVersion: older.contentVersion,
+      saved: {
+        sessionId: saved.id,
+        choice: saved.items[0].challenge.options[0],
+      },
+      privateRevision: "Incomplete (missing question)",
       currentTitle: updated.draft.content.title,
       currentVersion: updated.publication.currentVersion,
     },
@@ -65,6 +81,7 @@ export async function operatorReports(player: TestUser, creator: TestUser, opera
       reportedVersion: target.contentVersion,
       currentVersion: held.publication.currentVersion,
       hidden: true,
+      reason: hold.visibility.reason,
     },
   };
 }

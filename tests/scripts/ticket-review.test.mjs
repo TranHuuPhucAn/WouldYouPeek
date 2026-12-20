@@ -525,6 +525,7 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     "operator-reports",
   ]);
   assert.match(list["operator-reports"], /player, creator, operator.*\/library.*Report a problem/);
+  assert.match(list["operator-reports"], /withdrawn.*Republish.*History.*Debrief.*Restore/);
   assert.match(list.capacity, /player.*50 Active Sessions/);
   assert.match(list["creator-preview"], /creator.*two private drafts/);
   assert.match(list.resume, /player.*\/history/);
