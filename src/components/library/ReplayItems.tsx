@@ -33,6 +33,7 @@ export function ReplayItems({
                     key={item.active.revision}
                     sessionId={item.active.id}
                     scenarioId={item.scenario.id}
+                    title={item.scenario.title}
                     viewerId={viewerId}
                     revision={item.active.revision}
                     disabled={pending}

@@ -301,7 +301,12 @@ function SessionStartState({
       {oldest && (
         <ReplacementDialog
           session={oldest}
-          onDismiss={() => setOldest(undefined)}
+          returnFocus={startButton.current}
+          onDismiss={() => {
+            command.current = null;
+            requestId.current = null;
+            setOldest(undefined);
+          }}
           onContinue={(remember) => {
             if (!command.current) return;
             command.current = {

@@ -20,7 +20,6 @@ import { analysisCredit } from "@/lib/analysis-credit";
 import portrait from "@/components/library/PortraitScenarioCard.module.css";
 import landscape from "@/components/library/LandscapePlaylistCard.module.css";
 import styles from "./SessionHistory.module.css";
-import { ReplacementDialog } from "./ReplacementDialog";
 
 const clock = new Intl.DateTimeFormat("en-GB", { timeStyle: "short" });
 const dayMonth = new Intl.DateTimeFormat("en-GB", {
@@ -116,9 +115,10 @@ function HistoryCard({
   item: HistoryScenario;
   viewerId: string;
 }) {
-  const { replay, pending, error, oldest, dismiss } = useScenarioReplay(
+  const { replay, pending, error, dialog } = useScenarioReplay(
     viewerId,
     item.scenarioId,
+    item.title,
     item.active ?? undefined,
   );
   const sessionPath = `/play/${item.sessionId}`;
@@ -146,18 +146,7 @@ function HistoryCard({
         </div>
         {pending && <p role="status">Opening Setup…</p>}
         {error && <p role="alert">{error}</p>}
-        {oldest && (
-          <ReplacementDialog
-            session={oldest}
-            onDismiss={dismiss}
-            onContinue={(remember) =>
-              void replay({
-                replaceSessionId: oldest.id,
-                rememberReplacement: remember,
-              })
-            }
-          />
-        )}
+        {dialog}
       </div>
     </article>
   );
@@ -324,7 +313,14 @@ export function SessionHistory({
         <HistoryRow label="Scenario" count={items.length}>
           {items.map((item) => (
             <HistoryCard
-              key={item.scenarioId}
+              key={JSON.stringify([
+                viewerId,
+                item.scenarioId,
+                item.sessionId,
+                item.active?.id,
+                item.active?.revision,
+                item.replayAvailable,
+              ])}
               item={item}
               viewerId={viewerId}
             />

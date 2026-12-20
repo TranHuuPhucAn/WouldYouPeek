@@ -13,6 +13,7 @@ export function usePlaylistReplay(viewerId: string) {
   const [result, setResult] = useState<ReplayResult>();
   const [pending, setPending] = useState(false);
   const running = useRef(false);
+  const opener = useRef<Element | null>(null);
   const command = useRef<{
     playlistId: string;
     replacement?: ReplacementConfirmation;
@@ -73,6 +74,7 @@ export function usePlaylistReplay(viewerId: string) {
         ("oldest" in result ? (
           <ReplacementDialog
             session={result.oldest}
+            returnFocus={opener.current}
             onDismiss={() => {
               command.current = null;
               setResult(undefined);
@@ -126,7 +128,10 @@ export function usePlaylistReplay(viewerId: string) {
     return {
       kind: "replay" as const,
       pending,
-      onReplay: () => void startPlaylist(playlistId),
+      onReplay: () => {
+        opener.current = document.activeElement;
+        void startPlaylist(playlistId);
+      },
       feedback,
     };
   }
