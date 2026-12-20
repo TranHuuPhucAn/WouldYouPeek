@@ -157,3 +157,54 @@
   font-weight: 550;
   margin-block: 8px;
 }
+
+.player {
+  padding-block: 32px 24px;
+}
+.player a {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  color: var(--coral);
+  font-weight: 550;
+}
+.player a:hover {
+  color: var(--accent-hover);
+}
+.player h1 {
+  margin-block: 16px 0;
+  font-size: clamp(2.25rem, 4vw, 3rem);
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+}
+.results,
+.scenarioGrid,
+.playlistGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.library > .results {
+  margin-top: 24px;
+}
+.results > button {
+  justify-self: center;
+}
+.scenarioGrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 212px), 1fr));
+}
+.playlistGrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+.empty {
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  background: var(--panel);
+  padding: var(--panel-padding);
+}
+.empty h2 {
+  font-size: 1.375rem;
+  font-weight: var(--heading-weight);
+}

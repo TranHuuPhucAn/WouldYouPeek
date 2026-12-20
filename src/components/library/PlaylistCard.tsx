@@ -1,3 +1,4 @@
+import { PlaylistPlayerLink } from "./PlayerNavigation";
 import { useId } from "react";
 import { ProgressBadge } from "./ProgressBadge";
 import type { CardProgress } from "@/contracts/progress";
@@ -117,12 +118,9 @@ export function PlaylistPlayers({
     <ul className={landscape.players} aria-label="Included players">
       {players.slice(0, 3).map((player) => (
         <li key={player.id}>
-          <Link
-            href={`/library/players/${player.id}?view=playlists`}
-            prefetch={prefetch}
-          >
+          <PlaylistPlayerLink id={player.id}>
             {player.displayName}
-          </Link>
+          </PlaylistPlayerLink>
         </li>
       ))}
       {remaining > 0 && <li>+{remaining} more</li>}

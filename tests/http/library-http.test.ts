@@ -372,6 +372,32 @@ describe("public player Library through real Next HTTP routes", () => {
       await last.getByRole("heading", { name: "Merlin" }).first().waitFor();
       expect(await last.getByRole("article").count()).toBe(6);
       expect(await cards.count()).toBe(8);
+      const all = last.getByRole("link", { name: /View all Merlin/ });
+      await all.focus();
+      const libraryPosition = await position();
+      await all.press("Enter");
+      await tab.getByRole("heading", { level: 1, name: "Merlin" }).waitFor();
+      await tab.getByRole("link", { name: "Scenarios (6)" }).waitFor();
+      const grid = tab.getByRole("region", { name: "Merlin scenarios" });
+      const cardTops = await grid
+        .getByRole("article")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect().top),
+        );
+      expect(cardTops).toHaveLength(6);
+      expect(cardTops[5]).toBeGreaterThan(cardTops[0]);
+      await tab.getByRole("link", { name: "Playlists (0)" }).click();
+      await tab
+        .getByText("No published playlists for this player yet.")
+        .waitFor();
+      await tab.getByRole("link", { name: "Back to Library" }).click();
+      await all.waitFor();
+      expect(tab.url()).toBe(original);
+      expect(
+        await all.evaluate((link) => link === document.activeElement),
+      ).toBe(true);
+      expect(await position()).toEqual(libraryPosition);
+      expect(await cards.count()).toBe(8);
     } finally {
       await browser.close();
     }
@@ -415,6 +441,29 @@ describe("public player Library through real Next HTTP routes", () => {
         .waitFor({ state: "attached" });
       expect(await titles.allTextContents()).toEqual(playlistTitles);
       expect(await search.inputValue()).toBe("side lane");
+      const featured = row
+        .getByRole("link", { name: "Cedar", exact: true })
+        .first();
+      await featured.click();
+      await tab.getByRole("heading", { level: 1, name: "Cedar" }).waitFor();
+      expect(
+        await tab
+          .getByRole("link", { name: "Playlists (6)" })
+          .getAttribute("aria-current"),
+      ).toBe("page");
+      const collection = tab.getByRole("region", { name: "Cedar playlists" });
+      expect(await collection.getByRole("article").count()).toBe(6);
+      expect(
+        await collection
+          .getByRole("link", { name: "Beryl", exact: true })
+          .count(),
+      ).toBe(6);
+      await tab.goBack();
+      await featured.waitFor();
+      expect(
+        await featured.evaluate((link) => link === document.activeElement),
+      ).toBe(true);
+      expect(await titles.allTextContents()).toEqual(playlistTitles);
       await tab.getByRole("link", { name: "Scenarios", exact: true }).click();
       await tab.getByRole("heading", { name: "Aster", exact: true }).waitFor();
       expect(await search.inputValue()).toBe("side lane");
@@ -792,6 +841,32 @@ describe("public player Library through real Next HTTP routes", () => {
             "main",
           )?.textContent,
         ).toContain("Clear filter");
+        const playerPath = matches
+          .querySelector('a[href^="/library/players/"]')!
+          .getAttribute("href")!;
+        const playerPage = await page(returning, playerPath);
+        expect(playerPage.response.headers.get("cache-control")).toContain(
+          "no-store",
+        );
+        const playerCollection = parseHtml(playerPage.html);
+        expect(
+          playerCollection.querySelector(
+            'nav[aria-label="Progress"] [aria-current]',
+          )?.textContent,
+        ).toBe("Completed");
+        expect(
+          playerCollection.querySelector(
+            'nav[aria-label="Library views"] [aria-current]',
+          )?.textContent,
+        ).toBe("Scenarios (1)");
+        expect(playerCollection.querySelectorAll("main article")).toHaveLength(
+          1,
+        );
+        expect(
+          parseHtml(
+            (await page(emptyLearner, playerPath)).html,
+          ).querySelectorAll("main article"),
+        ).toHaveLength(0);
         const apiPath =
           "/api/library/players?rows=1&query=side%20lane&progress=completed";
         expect(

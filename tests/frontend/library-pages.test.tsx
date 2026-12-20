@@ -19,7 +19,11 @@ import SignInPage from "@/app/(auth)/sign-in/page";
 import SignUpPage from "@/app/(auth)/sign-up/page";
 import CheckEmailPage from "@/app/(auth)/check-email/page";
 import { getCurrentAccount } from "@/server/auth/guards";
-import { getPlayers, getPlayer } from "@/server/players/service";
+import {
+  getPlayers,
+  getPlayer,
+  getPlayerCounts,
+} from "@/server/players/service";
 import { preview as playlistPreview } from "./playlist-fixtures";
 import { listPublishedPlaylists } from "@/server/playlists/service";
 import { replayItem } from "@/app/library/replay-action";
@@ -52,6 +56,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/server/auth/guards", () => ({ getCurrentAccount: vi.fn() }));
 vi.mock("@/server/players/service", () => ({
   getPlayers: vi.fn(),
+  getPlayerCounts: vi.fn(),
   getPlayer: vi.fn(),
 }));
 vi.mock("@/server/playlists/service", async (importOriginal) => ({
@@ -94,6 +99,10 @@ beforeEach(() => {
       ],
       nextCursor: null,
     });
+  vi.mocked(getPlayerCounts).mockResolvedValue({
+    scenarioCount: 1,
+    playlistCount: 1,
+  });
   vi.mocked(getPlayer).mockReset().mockResolvedValue(libraryEntry().player);
   vi.mocked(listPublishedPlaylists)
     .mockReset()
@@ -485,6 +494,69 @@ describe("public Library and compatibility pages", () => {
     expect(
       screen.queryByRole("link", { name: libraryEntry().title }),
     ).not.toBeInTheDocument();
+  });
+  it("shows both complete player counts and the selected progress on a filtered grid", async () => {
+    vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+    vi.mocked(getPlayerCounts).mockResolvedValue({
+      scenarioCount: 22,
+      playlistCount: 2,
+    });
+    render(
+      await PlayerPage({
+        params: Promise.resolve({ playerId: TENZ_PLAYER_ID }),
+        searchParams: Promise.resolve({ progress: "completed", query: "ten" }),
+      }),
+    );
+    expect(
+      screen.getByRole("link", { name: "Scenarios (22)" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Playlists (2)" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("progress=completed"),
+    );
+    expect(screen.getByRole("link", { name: "Completed" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(
+      screen.getByRole("link", { name: "Back to Library" }),
+    ).toHaveAttribute("href", "/library?query=ten&progress=completed");
+    expect(
+      screen.getByRole("link", { name: libraryEntry().title }),
+    ).toHaveAttribute("aria-haspopup", "dialog");
+  });
+  it("returns from player tabs to the exact filtered Library row and opener", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    window.history.replaceState(
+      null,
+      "",
+      "/library?query=ten&progress=unplayed",
+    );
+    vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
+    render(
+      await LibraryPage({
+        searchParams: Promise.resolve({ query: "ten", progress: "unplayed" }),
+      }),
+    );
+    const opener = screen.getByRole("link", { name: /View all TenZ/ });
+    expect(opener).toHaveAttribute(
+      "href",
+      `/library/players/${TENZ_PLAYER_ID}?query=ten&progress=unplayed`,
+    );
+    await user.click(opener);
+    await user.click(
+      await screen.findByRole("link", { name: "Playlists (1)" }),
+    );
+    await screen.findByRole("link", { name: playlistPreview().title });
+    expect(screen.getByRole("link", { name: "aspas" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("progress=unplayed&view=playlists"),
+    );
+    await user.click(screen.getByRole("link", { name: "Back to Library" }));
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(screen.getByRole("searchbox")).toHaveValue("ten");
+    expect(location.search).toBe("?query=ten&progress=unplayed");
   });
   it("filters a canonical player's page and safely handles missing identities", async () => {
     render(

@@ -13,11 +13,13 @@ import {
   independentClient,
   publishScenarioFixture,
   rpc,
+  saveDraftFixture,
   startSingle,
   validContent,
 } from "./helpers/creator-scenarios";
 import {
   publishPlaylist,
+  republishScenario,
   saveProfile,
   selected,
   startPlaylist,
@@ -320,6 +322,80 @@ it("keeps a Playlist in progress through final review while its saved decision i
       p_request_id: randomUUID(),
     });
     expect(await list("completed")).toMatchObject([{ id: playlist.id }]);
+  } finally {
+    await cleanupTestUsers([learner]);
+  }
+});
+
+it("counts a pinned mixed Playlist once per player even after a player leaves the standalone catalogue", async () => {
+  const creator = await createVerifiedCreator();
+  await saveProfile(creator);
+  const content = validContent();
+  const name = "Pinned " + randomUUID();
+  content.source.player = name;
+  const original = await publishScenarioFixture(creator, content);
+  const guest = createLocalTestClient();
+  const {
+    players: [{ player }],
+  } = await rpc<PlayerListResponse>(guest, "list_library_players", {
+    p_query: name,
+  });
+  content.source.player = "Another " + randomUUID();
+  const another = await publishScenarioFixture(creator, content);
+  const selections = [selected(original), selected(another)];
+  const first = await publishPlaylist(creator, selections);
+  const second = await publishPlaylist(creator, selections);
+  const counts = (client = guest, progress?: string, id = player.id) =>
+    rpc(client, "get_library_player_counts", {
+      p_player_id: id,
+      p_progress: progress,
+    });
+  expect(await counts()).toEqual({ scenarioCount: 1, playlistCount: 2 });
+  expect(await counts(guest, undefined, randomUUID())).toBeNull();
+  await republishScenario(
+    creator,
+    await saveDraftFixture(creator, original, content),
+  );
+  expect(await counts()).toEqual({ scenarioCount: 0, playlistCount: 2 });
+  const page = await rpc<LibraryPlaylistResponse>(
+    guest,
+    "list_library_playlists",
+    { p_player_id: player.id, p_limit: 1 },
+  );
+  expect(page.playlists).toMatchObject([
+    {
+      id: second.id,
+      players: [player, { displayName: content.source.player }],
+    },
+  ]);
+  expect(page.nextCursor).toBeTruthy();
+  const learner = await createVerifiedTestUser();
+  try {
+    await startPlaylist(learner, first);
+    expect(await counts(learner.client, "in-progress")).toEqual({
+      scenarioCount: 0,
+      playlistCount: 1,
+    });
+    expect(await counts(learner.client, "unplayed")).toEqual({
+      scenarioCount: 0,
+      playlistCount: 1,
+    });
+    expect(await counts(creator.client, "in-progress")).toEqual({
+      scenarioCount: 0,
+      playlistCount: 0,
+    });
+    expect(await counts(creator.client, "unplayed")).toEqual({
+      scenarioCount: 0,
+      playlistCount: 2,
+    });
+    expect(
+      (
+        await guest.rpc("get_library_player_counts", {
+          p_player_id: player.id,
+          p_progress: "completed",
+        })
+      ).error?.message,
+    ).toBe("AUTH_REQUIRED");
   } finally {
     await cleanupTestUsers([learner]);
   }
