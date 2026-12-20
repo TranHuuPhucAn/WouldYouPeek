@@ -320,10 +320,18 @@ Run `fixture list` for roles and starting pages without creating accounts. Run `
 | `operator-reports` | Start as player on the fresh Scenario and submit Report a problem (Video unavailable). Save the reference. Use `fixture sign-in` with `accounts.operator`, then follow the queue link from `/account`. Compare the receipt with `moderation.fresh.currentVersion`. Find `moderation.open.id` on the earlier publication and `moderation.resolved.id` on the separately hidden Scenario. Check denied access with `accounts.creator` and `accounts.player`. Reset removes fixture reports and operator access. Reapply for fresh references and titles. Earlier publications remain for other players until teardown. |
 | `creator-preview` | Open `drafts.upload.path` (also `start`) and `drafts.youtube.path` under one sign-in. Compare cards, choices, assessments, observed action and Debrief with each draft’s `expected` content. YouTube is simulated. Only `/creator/scenarios/[id]/review` is needed. |
 | `unverified` | Start **Contest the smoke at 35 HP** and check the email verification destination. |
+| `auth-recovery` | Start signed out on `/sign-in` with a verified player. Reapply for an independent account. Reset discards the handle and replay link. |
 | `auth-verification` | Start signed out. Use `destinations.scenario` for **Contest the smoke at 35 HP** or `destinations.playlist` for **TenZ — Three decisions on Bind**. Follow Sign in to registration. |
 | `resume` | In History resume **TenZ — Three decisions on Bind** at the second Scenario with one saved choice. |
 | `conflict` | Resume that **Playlist** from History, select **Next scenario** on its first Debrief and choose **Resume** to open the saved standalone attempt. Reapply and repeat, choosing to restart in the Playlist. |
 | `capacity` | Start the untouched smoke Scenario. Compare the warning with `oldest` (UTC timestamp, title and saved choice count). Dismiss and open `/play/<oldest.id>` to verify the saved choice. History lists the answered Scenario under Completed while its final review still occupies a slot. The first preparation publishes 49 reusable Scenarios and can take longer. |
+
+Use the recovery fixture’s `accounts.player` handle for each step. Submit each form yourself.
+
+1. Run `auth-fill HANDLE` on Sign in. Check the account and sign out.
+2. On `/forgot-password` use `auth-fill HANDLE request`. After submission run `mail-open HANDLE`, reload and select **Continue to reset password**.
+3. Use `auth-fill HANDLE mismatch` to check both visibility controls, the checklist and confirmation error. Use `auth-fill HANDLE reset` for matching values. Expect success in Account settings.
+4. Sign out and use `auth-fill HANDLE new` on Sign in. Sign out again. Run `mail-open HANDLE replay` to reopen the last delivery and confirm that submitting it again grants no access.
 
 For `auth-verification`, run `auth-fill HANDLE` with the matching `accounts.scenario` or `accounts.playlist` handle on registration. Submit the form yourself. Check the named destination on Check your email. Run `mail-open HANDLE` with that same handle. This opens the current local signup link without confirming it. Reload, select **Verify email** once and check that the preview reopens with playback idle and History empty. Reapply for another signed-out case. For resend, open `destinations.resend`, use `auth-fill HANDLE` with `accounts.resend` and submit. Expect neutral feedback and a retry countdown. Reset invalidates all three handles. New addresses cannot read earlier deliveries.
 

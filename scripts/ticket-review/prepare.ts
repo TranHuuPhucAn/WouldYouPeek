@@ -13,6 +13,7 @@ import {
 } from "../../tests/integration/helpers/database";
 import {
   createVerifiedTestUser,
+  newTestCredentials,
   type TestUser,
 } from "../../tests/integration/helpers/test-users";
 import {
@@ -90,17 +91,21 @@ async function prepare() {
   const target = assertDisposableTarget();
   if (process.argv[2] === "mail") {
     const { email, destination } = JSON.parse(readFileSync(0, "utf8"));
-    const owner = target.runId + "/auth-verification";
+    const recovery = process.argv[3] === "auth-recovery";
+    const owner = target.runId + (recovery ? "/auth-recovery" : "/auth-verification");
     // A resend rotates Auth's token. Never fall back to an older delivery,
     // even when the email address and destination are identical.
-    const token = fixtureSql(`select confirmation_token from auth.users
+    const token = recovery ? fixtureSql(`select recovery_token from auth.users
+      where email = ${sqlLiteral(email)} and email_confirmed_at is not null
+      and raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}`)
+      : fixtureSql(`select confirmation_token from auth.users
       where email = ${sqlLiteral(email)} and email_confirmed_at is null
       and exists (select from auth.users u
         where u.raw_app_meta_data->>'review_fixture' = ${sqlLiteral(owner)}
         and (u.email = ${sqlLiteral(email)}
           or u.raw_app_meta_data->'registrations' ? ${sqlLiteral(email)}))`);
-    if (!token) throw Error("No pending verification.");
-    process.stdout.write((await readEmailLink(email, "signup", destination, token)).href);
+    if (!token) throw Error("No pending email.");
+    process.stdout.write((await readEmailLink(email, recovery ? "recovery" : "signup", destination, token)).href);
     return;
   }
   if (process.argv[2] === "sign-in") {
@@ -189,6 +194,11 @@ async function prepare() {
       return;
     }
     user = await createVerifiedTestUser({}, tag);
+    if (name === "auth-recovery") {
+      const player = { ...credentials(user), replacement: newTestCredentials().password };
+      process.stdout.write(JSON.stringify({ player: user.id, actors: { player } }));
+      return;
+    }
     // Sign in before the unverified fixture revokes confirmation.
     state = await browserState(user);
     details = {

@@ -8,6 +8,54 @@ import {
 
 const pages = ["/library", "/library/[scenarioId]"];
 const creatorReview = "/creator/scenarios/[id]/review";
+test("recovery fills real password fields without loading a session or exposing credentials", async t => {
+  const { action, events, page } = await startReview(t, () => JSON.stringify({
+    actors: { player: { email: "private@example.test", password: "original", replacement: "changed" } },
+  }), "/sign-in, /forgot-password, /reset-password");
+  const guide = await action("fixture", "apply", "auth-recovery");
+  assert.doesNotMatch(guide, /private|original|changed/);
+  assert.ok(!events.some(([name]) => name === "state-load"));
+  const { player } = JSON.parse(guide).accounts;
+  const values = [];
+  page.locator = () => ({ fill: async value => values.push(value) });
+  async function check(path, mode, expected) {
+    page.url = () => policy.appOrigin + path;
+    assert.doesNotMatch(await action("auth-fill", player, ...mode), /private|original|changed/);
+    assert.deepEqual(values.splice(0), expected);
+  }
+  await check("/sign-in", [], ["private@example.test", "original"]);
+  await check("/forgot-password", ["request"], ["private@example.test"]);
+  await check("/reset-password", ["mismatch"], ["changed", "original"]);
+  await check("/reset-password", ["reset"], ["changed", "changed"]);
+  page.locator = () => ({ count: async () => 1 });
+  await assert.rejects(action("screenshot"), /Hide passwords/);
+  page.locator = () => ({ fill: async value => values.push(value) });
+  await check("/sign-in", ["new"], ["private@example.test", "changed"]);
+  assert.doesNotMatch(await action("find", "private@example.test original changed"), /private|original|changed/);
+  await action("fixture", "apply", "auth-recovery");
+  await assert.rejects(action("auth-fill", player), /current/);
+});
+test("only scoped recovery mail can be opened and replayed by its current handle", async t => {
+  const link = policy.appOrigin + "/auth/confirm?type=recovery&next=/reset-password&token_hash=private-recovery-token";
+  let delivery = link.replace("recovery", "signup");
+  const worker = operation => operation === "mail" ? delivery : JSON.stringify({
+    actors: { player: { email: "private@example.test" } },
+  });
+  const { action, page } = await startReview(t, worker, "/sign-in, /auth/confirm, /auth/confirm-email, /reset-password");
+  const { player } = JSON.parse(await action("fixture", "apply", "auth-recovery")).accounts;
+  const visits = [];
+  page.goto = async url => { visits.push(url); };
+  await assert.rejects(action("mail-open", player), /No matching recovery/);
+  await assert.rejects(action("mail-open", player, "replay"), /No matching recovery/);
+  delivery = link;
+  assert.doesNotMatch(await action("mail-open", player), /private/);
+  delivery = "";
+  await assert.rejects(action("mail-open", player), /No matching recovery/);
+  assert.doesNotMatch(await action("mail-open", player, "replay"), /private/);
+  assert.deepEqual(visits, [link, link]);
+  await action("fixture", "reset", "auth-recovery");
+  await assert.rejects(action("mail-open", player, "replay"), /current/);
+});
 test("mail-open permits only the intended scoped signup and never submits it", async t => {
   const path = "/library/bind-clove-smoke-contest";
   const token = "private-signup-token-value";
@@ -447,6 +495,7 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
     "capacity",
     "creator-preview",
     "auth-verification",
+    "auth-recovery",
     "operator-reports",
   ]);
   assert.match(list["operator-reports"], /player, creator, operator.*\/library.*Report a problem/);

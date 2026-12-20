@@ -39,6 +39,11 @@ export const fixtures = {
     start: preview,
     steps: "Signed out. From Contest the smoke at 35 HP or TenZ — Three decisions on Bind follow Sign in to registration. Use auth-fill HANDLE for the matching role, submit, then mail-open HANDLE. Reload before Verify email. Expect the preview, idle playback and empty History. Playlist order: Utility before the next fight, Contest the smoke at 35 HP, Reassess after gaining the advantage. For resend, visit the resend start and use auth-fill with its handle before submitting. Expect neutral feedback and a countdown. Reapply for fresh addresses.",
   },
+  "auth-recovery": {
+    roles: ["player"],
+    start: "/sign-in",
+    steps: "Signed out. Use auth-fill HANDLE then submit Sign in. Expect the verified player. Sign out. On /forgot-password use auth-fill HANDLE request and submit. Use mail-open HANDLE, reload and choose Continue to reset password. On /reset-password use auth-fill HANDLE mismatch then submit for confirmation feedback. Use auth-fill HANDLE reset and submit for the Account settings success notice. Sign out and use auth-fill HANDLE new on /sign-in. Use mail-open HANDLE replay to retry the used link. Reapply for a fresh verified account.",
+  },
   "operator-reports": {
     roles: ["player", "creator", "operator"],
     start: "/library/[scenarioId]",

@@ -278,43 +278,55 @@ async function interact({
   async function execute(args) {
     if (["auth-fill", "mail-open"].includes(args[0])) {
       const account = prepared.get(args[1]);
-      if (args.length !== 2 || account?.name !== "auth-verification")
-        throw Error("Use a current verification handle.");
-      const destination = verificationStarts[account.role === "resend" ? "scenario" : account.role];
+      const recovery = account?.name === "auth-recovery";
+      if ((!recovery && account?.name !== "auth-verification") ||
+          args.length > (recovery ? 3 : 2))
+        throw Error("Use a current authentication handle.");
+      const destination = recovery ? "/reset-password" :
+        verificationStarts[account.role === "resend" ? "scenario" : account.role];
       const origin = env.SUPABASE_TEST_APP_URL;
       const resend = account.role === "resend";
-      const form = resend ? "/check-email" : "/sign-up";
-      const required = args[0] === "auth-fill"
-        ? [destination, form]
-        : [destination, "/auth/confirm", "/auth/confirm-email"];
-      if (!required.every(path => matchesPage(pages, routes, path)))
-        throw Error("Verification outside ticket scope.");
       if (args[0] === "auth-fill") {
-        const { email, password } = account.actor;
+        const { email, password, replacement } = account.actor;
+        const forms = {
+          login: ["/sign-in", { email, password }],
+          new: ["/sign-in", { email, password: replacement }],
+          request: ["/forgot-password", { email }],
+          reset: ["/reset-password", { password: replacement, confirmPassword: replacement }],
+          mismatch: ["/reset-password", { password: replacement, confirmPassword: password }],
+        };
+        const mode = args[2] ?? "login";
+        if (!Object.hasOwn(forms, mode)) throw Error("Unknown form.");
+        const [form, fields] = recovery ? forms[mode] : resend
+          ? ["/check-email", { email }]
+          : ["/sign-up", { email, password, confirmPassword: password }];
+        if (!matchesPage(pages, routes, form) || (!recovery && !matchesPage(pages, routes, destination)))
+          throw Error("Form outside ticket scope.");
         try {
           const filled = await cli("--raw", "run-code", `async page => {
             if (page.url().split(/[?#]/)[0] !== ${JSON.stringify(origin + form)}) return false;
-            await page.locator('input[name="email"]').fill(${JSON.stringify(email)});
-            if (!${resend}) {
-              await page.locator('input[name="password"]').fill(${JSON.stringify(password)});
-              await page.locator('input[name="confirmPassword"]').fill(${JSON.stringify(password)});
-            }
+            for (const [name, value] of Object.entries(${JSON.stringify(fields)}))
+              await page.locator('input[name="' + name + '"]').fill(value);
             return true;
           }`);
           if (JSON.parse(filled) !== true) throw Error();
-          return "Filled verification form. Submit explicitly.";
+          return "Filled form. Submit explicitly.";
         } catch {
-          throw Error("Open the verification form on " + form + " first.");
+          throw Error("Open the form on " + form + " first.");
         }
       }
+      if (![destination, "/auth/confirm", "/auth/confirm-email"].every(path => matchesPage(pages, routes, path)))
+        throw Error("Mail outside ticket scope.");
+      const kind = recovery ? "recovery" : "signup";
+      if (args.length === 3 && args[2] !== "replay") throw Error("Unknown mail option.");
       try {
-        const link = await run(
+        const link = args[2] === "replay" ? account.lastLink : await run(
           process.execPath,
           ["--import", "tsx", "scripts/ticket-review/prepare.ts", "mail", account.name],
           { cwd: target.workspace, env, signal, capture: true,
             input: JSON.stringify({ email: account.actor.email, destination }) },
         );
-        const url = confirmationLink(link, origin, "signup", destination);
+        const url = confirmationLink(link, origin, kind, destination);
         if (!url) throw Error();
         secrets.add(url.searchParams.get("token_hash"));
         const opened = await cli("--raw", "run-code", `async page => {
@@ -322,9 +334,10 @@ async function interact({
           return true;
         }`);
         if (JSON.parse(opened) !== true) throw Error();
-        return "Opened local signup mail. Verify email still requires explicit submission.";
+        if (recovery) account.lastLink = url.href;
+        return "Opened local " + kind + " mail. Confirm explicitly.";
       } catch {
-        throw Error("No matching signup delivery.");
+        throw Error("No matching " + kind + " delivery.");
       }
     }
     const read = await reads.handle(args, holdMayBeActive);
@@ -407,7 +420,7 @@ async function interact({
               matchesPage(pages, routes, path.split("?")[0])),
           );
           result.starts = Object.values(result.destinations);
-        } else {
+        } else if (name !== "auth-recovery") {
           const file = "/tmp/fixture.json";
           await saveState(file, JSON.stringify(state));
           await cli("state-load", file);
@@ -416,9 +429,10 @@ async function interact({
         for (const role of roles) {
           const actor = actors?.[role];
           if (!actor) continue;
-          if (name === "auth-verification") {
+          if (name === "auth-verification" || name === "auth-recovery") {
             secrets.add(actor.email);
             secrets.add(actor.password);
+            if (actor.replacement) secrets.add(actor.replacement);
           }
           const handle = "fixture." + crypto.randomUUID();
           prepared.set(handle, { name, role, actor });
@@ -476,6 +490,11 @@ async function interact({
     }
     const browserArgs = cliArguments(args, origin);
     if (browserArgs[0] === "screenshot") {
+      if (secrets.size) {
+        const exposed = await cli("--raw", "run-code", `async page =>
+          page.locator('input[name="password"][type="text"]:visible, input[name="confirmPassword"][type="text"]:visible').count()`);
+        if (JSON.parse(exposed) !== 0) throw Error("Hide passwords before taking a screenshot.");
+      }
       await cli(...browserArgs, "--filename=/tmp/review.png");
       const folder = join(
         target.sourceRoot,
@@ -519,6 +538,9 @@ async function interact({
       );
       console.log(
         "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Cancels holds and closes all tabs. Release inputs first. Use goto with the reported start path. On failure reset or reapply.",
+      );
+      console.log(
+        "auth-fill HANDLE [request|mismatch|reset|new] fills only. Submit explicitly. Hide passwords before screenshots. mail-open HANDLE opens current local mail. Add replay for the last opened recovery link.",
       );
       console.log(
         "fixture sign-in HANDLE uses accounts from apply. For a separate device run tab-new --isolated-context=device2 first. Use tab-select to return. Reset or reapply expires that fixture's handles.",
