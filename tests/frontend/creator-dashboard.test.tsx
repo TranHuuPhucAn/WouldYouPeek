@@ -1,3 +1,4 @@
+import { endpoint } from "./http-boundary";
 import {
   act,
   fireEvent,
@@ -8,21 +9,13 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CreatorDashboard } from "@/components/creator/CreatorDashboard";
 import { CreatorStatus } from "@/components/creator/CreatorStatus";
-import * as api from "@/lib/client/creator-api";
+import type * as api from "@/lib/client/creator-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { creatorSummary, commandId, when } from "./creator-fixtures";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("@/lib/client/creator-api", () => ({
-  listCreatorScenarios: vi.fn(),
-}));
-vi.mock("@/components/auth/AuthStateSync", () => ({
-  invalidateAccountView: () =>
-    window.dispatchEvent(new Event("wyp:identity-invalidated")),
-}));
+const list = endpoint("GET", "/api/creator/scenarios");
 beforeEach(() => {
-  vi.mocked(api.listCreatorScenarios)
-    .mockReset()
-    .mockResolvedValue({ scenarios: [], nextCursor: null });
+  list.mockReset().mockResolvedValue({ scenarios: [], nextCursor: null });
 });
 describe("creator dashboard", () => {
   it("starts with only the YouTube field and can return to the dashboard", () => {
@@ -46,7 +39,7 @@ describe("creator dashboard", () => {
     let oldResolve!: (
       v: Awaited<ReturnType<typeof api.listCreatorScenarios>>,
     ) => void;
-    vi.mocked(api.listCreatorScenarios)
+    list
       .mockImplementationOnce(() => new Promise((r) => (oldResolve = r)))
       .mockResolvedValueOnce({ scenarios: [], nextCursor: null });
     render(
@@ -65,31 +58,20 @@ describe("creator dashboard", () => {
       oldResolve({ scenarios: [creatorSummary()], nextCursor: "stale" }),
     );
     expect(screen.queryByText(creatorSummary().title)).not.toBeInTheDocument();
-    expect(
-      vi
-        .mocked(api.listCreatorScenarios)
-        .mock.calls.map((call) => call.slice(0, 2)),
-    ).toEqual([
-      [null, "published"],
-      [null, "withdrawn"],
+    expect(list.mock.calls.map(([, params]) => params.toString())).toEqual([
+      "status=published",
+      "status=withdrawn",
     ]);
-    expect(vi.mocked(api.listCreatorScenarios).mock.calls[0][2]?.aborted).toBe(
-      true,
-    );
+    expect(list.mock.calls[0][2]?.aborted).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Private drafts" }));
     await waitFor(() =>
-      expect(api.listCreatorScenarios).toHaveBeenLastCalledWith(
-        null,
-        "unpublished",
-        expect.any(AbortSignal),
-        "",
-      ),
+      expect(list.mock.lastCall?.[1].toString()).toBe("status=unpublished"),
     );
   });
   it("keeps loaded rows on a failed title search and retries the first page in the same view", async () => {
     const old = creatorSummary();
     const found = { ...old, id: commandId, title: "Retake from B" };
-    vi.mocked(api.listCreatorScenarios)
+    list
       .mockResolvedValueOnce({ scenarios: [old], nextCursor: "more" })
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ scenarios: [found], nextCursor: null });
@@ -123,8 +105,8 @@ describe("creator dashboard", () => {
       scenarios: [{ ...creatorSummary(), title: "Opening B", id: commandId }],
       nextCursor: null,
     };
-    vi.mocked(api.listCreatorScenarios).mockImplementation(async (cursor) =>
-      cursor ? second : first,
+    list.mockImplementation(async (_, params) =>
+      params.has("cursor") ? second : first,
     );
     const dashboard = <CreatorDashboard creatorId="author" initial={initial} />;
     const { unmount } = render(dashboard);
@@ -170,7 +152,7 @@ describe("creator dashboard", () => {
       id: commandId,
       title: "Another moment",
     };
-    vi.mocked(api.listCreatorScenarios).mockResolvedValue({
+    list.mockResolvedValue({
       scenarios: [creatorSummary(), next],
       nextCursor: null,
     });
@@ -186,15 +168,10 @@ describe("creator dashboard", () => {
     expect(
       screen.getAllByRole("link", { name: creatorSummary().title }),
     ).toHaveLength(1);
-    expect(api.listCreatorScenarios).toHaveBeenCalledWith(
-      "next",
-      "all",
-      expect.any(AbortSignal),
-      "",
-    );
+    expect(list.mock.lastCall?.[1].get("cursor")).toBe("next");
   });
   it("removes owner rows when role access expires", async () => {
-    vi.mocked(api.listCreatorScenarios).mockRejectedValue(
+    list.mockRejectedValue(
       new ApiClientError("CREATOR_REQUIRED", "Expired", 403),
     );
     render(

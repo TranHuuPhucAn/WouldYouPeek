@@ -1,3 +1,5 @@
+import type { SaveDraftRequest } from "@/contracts/creator";
+import { endpoint } from "./http-boundary";
 import {
   act,
   fireEvent,
@@ -12,41 +14,25 @@ import { DecisionFields } from "@/components/creator/DecisionFields";
 import { AnalysisFields } from "@/components/creator/AnalysisFields";
 import { useState } from "react";
 import { ApiClientError } from "@/lib/client/api-response";
-import * as api from "@/lib/client/creator-api";
-import { creatorSnapshot, validContent } from "./creator-fixtures";
+
+import { creatorId, creatorSnapshot, validContent } from "./creator-fixtures";
 import { createUploadedSource } from "@/lib/creator/content";
-import { listCreatorVideos } from "@/lib/client/video-api";
+
 import { VIDEO_ID } from "./video-fixtures";
-vi.mock("@/lib/client/video-api", () => ({ listCreatorVideos: vi.fn() }));
-vi.mock("@/hooks/use-authoring-video", () => ({
-  useAuthoringVideo: () => ({
-    hasSource: false,
-    ready: false,
-    seeking: false,
-    time: 0,
-    duration: null,
-  }),
-}));
-vi.mock("@/lib/client/creator-api", () => ({
-  saveCreatorScenario: vi.fn(),
-  getCreatorScenario: vi.fn(),
-}));
-vi.mock("@/components/auth/AuthStateSync", () => ({
-  invalidateAccountView: () =>
-    window.dispatchEvent(new Event("wyp:identity-invalidated")),
-}));
+const listCreatorVideos = endpoint("GET", "/api/creator/videos");
+const path = `/api/creator/scenarios/${creatorId}`;
+const save = endpoint<SaveDraftRequest>("PUT", path);
+const readDraft = endpoint("GET", path);
 beforeEach(() => {
   vi.mocked(listCreatorVideos).mockReset();
-  vi.mocked(api.saveCreatorScenario)
-    .mockReset()
-    .mockImplementation(async (_id, input) => {
-      const s = creatorSnapshot();
-      s.draft.content = input.content;
-      s.revision = 2;
-      s.draft.revision = 2;
-      return { scenario: s, replayed: false, publishedVersion: null };
-    });
-  vi.mocked(api.getCreatorScenario).mockReset();
+  save.mockReset().mockImplementation(async (input) => {
+    const s = creatorSnapshot();
+    s.draft.content = input.content;
+    s.revision = 2;
+    s.draft.revision = 2;
+    return { scenario: s, replayed: false, publishedVersion: null };
+  });
+  readDraft.mockReset();
 });
 function openSection(name: string) {
   const tab = screen.getByRole("tab", { name: new RegExp("^" + name) });
@@ -124,7 +110,7 @@ describe("complete explicit-save creator editor", () => {
         viewerId="owner"
       />,
     );
-    expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
     openSection("Details");
     fireEvent.change(screen.getByLabelText("Scenario title"), {
       target: { value: "Unfinished moment" },
@@ -134,12 +120,8 @@ describe("complete explicit-save creator editor", () => {
       screen.queryByRole("link", { name: /Review saved/ }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
-    await waitFor(() =>
-      expect(api.saveCreatorScenario).toHaveBeenCalledTimes(1),
-    );
-    expect(
-      vi.mocked(api.saveCreatorScenario).mock.calls[0][1].content.title,
-    ).toBe("Unfinished moment");
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0][0].content.title).toBe("Unfinished moment");
     expect(screen.getByText(/Missing for review/)).toBeInTheDocument();
     expect(await screen.findByText("Draft saved.")).toHaveAttribute(
       "role",
@@ -171,7 +153,7 @@ describe("complete explicit-save creator editor", () => {
     const input = screen.getByLabelText("Decision pause");
     fireEvent.change(input, { target: { value: "not a time" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
-    expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
     const focused = screen.getByLabelText("Decision pause");
     expect(focused).toHaveValue("not a time");
     expect(focused).toHaveAttribute("aria-invalid", "true");
@@ -243,7 +225,7 @@ describe("complete explicit-save creator editor", () => {
     const field = screen.getByLabelText("Known facts");
     expect(field).toHaveAttribute("aria-invalid", "true");
     expect(field).toHaveFocus();
-    expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 });
 describe("stable choice identities", () => {
@@ -360,7 +342,7 @@ it("cancels source replacement in-page without changing any saved marks or descr
   expect(original).toHaveValue(originalUrl);
   expect(mediaFieldValues()).toEqual(originalMedia);
   expect(screen.getByText("All changes saved.")).toBeInTheDocument();
-  expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
 });
 
 it("confirms a source change, clears only timing and media descriptions, and keeps latest authored text", () => {
@@ -403,7 +385,7 @@ it("confirms a source change, clears only timing and media descriptions, and kee
     initial.draft.content.options[0].explanation,
   );
   expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
-  expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
 });
 
 it("keeps the saved recording and timings when editing credit without a recording picker", async () => {
@@ -429,7 +411,7 @@ it("keeps the saved recording and timings when editing credit without a recordin
   );
   fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
   await screen.findByRole("link", { name: /Review saved/ });
-  const saved = vi.mocked(api.saveCreatorScenario).mock.calls[0][1].content;
+  const saved = save.mock.calls[0][0].content;
   expect(saved.source).toEqual({
     ...initial.draft.content.source,
     creditUrl: "https://example.com/credit",
@@ -509,7 +491,7 @@ it("preserves an unsupported uploaded draft without loading media and restores f
   expect(
     screen.getByRole("button", { name: "Replace with YouTube link" }),
   ).toHaveFocus();
-  expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
   openSection("Details");
   expect(screen.getByLabelText("Scenario title")).toHaveValue(
     initial.draft.content.title,
@@ -560,10 +542,10 @@ it.each([true, false])(
     latest.revision = latest.draft.revision = 2;
     latest.draft.content.title = "Server title";
     latest.draft.content.options[0].label = "Server choice";
-    vi.mocked(api.saveCreatorScenario).mockRejectedValueOnce(
+    save.mockRejectedValueOnce(
       new ApiClientError("SCENARIO_CONFLICT", "Changed", 409),
     );
-    vi.mocked(api.getCreatorScenario).mockResolvedValueOnce(latest);
+    readDraft.mockResolvedValueOnce(latest);
     render(<ScenarioEditor initial={creatorSnapshot()} viewerId="owner" />);
     openSection("Details");
     fireEvent.change(screen.getByLabelText("Scenario title"), {
@@ -598,9 +580,7 @@ it.each([true, false])(
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
       });
-      expect(
-        vi.mocked(api.saveCreatorScenario).mock.calls[1][1].expectedRevision,
-      ).toEqual(2);
+      expect(save.mock.calls[1][0].expectedRevision).toEqual(2);
     } else
       expect(
         screen.getByRole("link", { name: "Review saved scenario" }),
@@ -622,7 +602,7 @@ it("leaves existing score and round untouched until the score changes, retaining
   openSection("Source");
   expect(screen.getByLabelText("Round number")).toHaveValue("??");
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-  expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
   expect(screen.getByLabelText("Round number")).toHaveFocus();
   fireEvent.change(screen.getByLabelText("Current Score"), {
     target: { value: "8-6" },

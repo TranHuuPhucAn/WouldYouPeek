@@ -1,11 +1,6 @@
 "use client";
-import {
-  createContext,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, type ReactNode } from "react";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { useRouter } from "next/navigation";
 import styles from "./PreviewPanel.module.css";
 
@@ -24,22 +19,10 @@ export function PreviewPanel({
   actions?: ReactNode;
   details?: ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useModalDialog("button");
   const router = useRouter();
   const back = useContext(PreviewDismiss);
   const dismiss = back ?? (() => router.replace(fallback));
-  useLayoutEffect(() => {
-    const element = dialog.current!;
-    const opener = document.activeElement;
-    if (element.showModal) element.showModal();
-    else element.setAttribute("open", "");
-    element.querySelector("button")?.focus({ preventScroll: true });
-    return () => {
-      element.close?.();
-      if (opener instanceof HTMLElement && opener.isConnected)
-        opener.focus({ preventScroll: true });
-    };
-  }, []);
   return (
     <dialog
       ref={dialog}

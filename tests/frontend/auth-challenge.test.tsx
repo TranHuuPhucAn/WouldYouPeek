@@ -1,3 +1,4 @@
+import { resend } from "../supabase-boundary";
 import {
   act,
   fireEvent,
@@ -12,13 +13,6 @@ import { ResendVerificationForm } from "@/components/auth/ResendVerificationForm
 import { loadTurnstile, type TurnstileOptions } from "@/lib/auth/turnstile";
 
 vi.mock("@/lib/auth/turnstile", () => ({ loadTurnstile: vi.fn() }));
-vi.mock("@/app/(auth)/actions", () => ({
-  resendVerificationAction: async () => ({
-    status: "error",
-    message: "Too many requests. Please try again later.",
-    retryAfter: 30,
-  }),
-}));
 let options: TurnstileOptions;
 const provider = {
   render: vi.fn((_node: HTMLElement, value: TurnstileOptions) => {
@@ -119,6 +113,9 @@ it("captures a solved token in the request, prevents duplicate submission, then 
 });
 
 it("waits to load the resend challenge until requested and keeps the address after throttling", async () => {
+  resend
+    .mockResolvedValueOnce({ error: { status: 429 } })
+    .mockResolvedValueOnce({ error: null });
   render(
     <ResendVerificationForm
       challenge={{ kind: "turnstile", siteKey: "public-key" }}
@@ -141,8 +138,11 @@ it("waits to load the resend challenge until requested and keeps the address aft
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Too many requests",
   );
+  await waitFor(() => expect(provider.render).toHaveBeenCalledTimes(2));
+  act(() => options.callback("second-token"));
+  fireEvent.click(submit);
   expect(
-    await screen.findByRole("button", { name: "Try again in 30s" }),
+    await screen.findByRole("button", { name: "Try again in 60s" }),
   ).toBeDisabled();
   expect(screen.getByLabelText("Email")).toHaveValue("learner@example.test");
 });

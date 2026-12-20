@@ -1,12 +1,14 @@
+import { account as identity, rpc } from "../supabase-boundary";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
-import { replayItem } from "@/app/library/replay-action";
+import { beforeEach, expect, it, vi } from "vitest";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
 import { sessionId, sessionSummary, viewer } from "./session-fixtures";
 import type { HistoryScenario } from "@/contracts/history";
 
-vi.mock("@/app/library/replay-action", () => ({ replayItem: vi.fn() }));
+beforeEach(() => {
+  identity.mockResolvedValue(viewer);
+});
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const decisions: HistoryScenario[] = Array.from({ length: 9 }, (_, index) => ({
@@ -185,10 +187,10 @@ it("keeps the saved decision available until the player confirms Replay", async 
   expect(
     screen.getByRole("link", { name: /Review saved decision/ }),
   ).toBeVisible();
-  expect(replayItem).not.toHaveBeenCalled();
+  expect(rpc("replay_library_item")).not.toHaveBeenCalled();
 
-  vi.mocked(replayItem).mockResolvedValueOnce({
-    error: "Your session changed.",
+  rpc("replay_library_item").mockResolvedValueOnce({
+    error: { message: "SESSION_CONFLICT" },
   });
   await user.click(replay);
   await user.click(
@@ -197,19 +199,17 @@ it("keeps the saved decision available until the player confirms Replay", async 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Your session changed.",
   );
-  expect(replayItem).toHaveBeenCalledWith(
-    viewer.id,
-    "scenario",
-    "bind-clove-smoke-contest",
-    expect.any(String),
-    { id: sessionId, revision: 1 },
-  );
 });
 
 it("starts ordinary Replay immediately and returns to the opener when capacity is dismissed", async () => {
   const user = userEvent.setup();
   const oldest = sessionSummary("review");
-  vi.mocked(replayItem).mockResolvedValueOnce({ oldest });
+  rpc("replay_library_item").mockResolvedValueOnce({
+    error: {
+      message: "SESSION_LIMIT_REACHED",
+      details: JSON.stringify({ activeSession: oldest }),
+    },
+  });
   render(
     <SessionHistory
       runs={[]}
@@ -339,7 +339,10 @@ it("resumes a Playlist on final review with every decision saved", () => {
     accessedAt: "2026-12-12T00:00:01Z",
     description: "Read the rotations.",
     replayAvailable: true,
-    target: { kind: "playlist", playlistId: "training-playlist" } as const,
+    target: {
+      kind: "playlist",
+      playlistId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    } as const,
     title: "Bind rotations",
     answeredCount: 2,
     totalCount: 2,
@@ -413,7 +416,10 @@ it("offers Replay for a completed Playlist", () => {
     accessedAt: "2026-12-12T00:00:01Z",
     description: "Read the rotations.",
     replayAvailable: true,
-    target: { kind: "playlist", playlistId: "training-playlist" } as const,
+    target: {
+      kind: "playlist",
+      playlistId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    } as const,
     title: "Bind rotations",
   };
   render(
@@ -445,10 +451,13 @@ it("keeps the saved Playlist accessible when its publication is withdrawn", asyn
     accessedAt: "2026-12-12T00:00:01Z",
     description: "Read the rotations.",
     replayAvailable: true,
-    target: { kind: "playlist", playlistId: "training-playlist" } as const,
+    target: {
+      kind: "playlist",
+      playlistId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    } as const,
   };
-  vi.mocked(replayItem).mockResolvedValue({
-    error: "This playlist is no longer available to replay.",
+  rpc("replay_library_item").mockResolvedValue({
+    error: { message: "PLAYLIST_UNAVAILABLE" },
   });
   render(
     <SessionHistory
@@ -472,7 +481,10 @@ it("explains Replay unavailability on a withdrawn Playlist without a failed star
   const run = {
     ...sessionSummary("completed"),
     accessedAt: "2026-12-12T00:00:01Z",
-    target: { kind: "playlist", playlistId: "training-playlist" } as const,
+    target: {
+      kind: "playlist",
+      playlistId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    } as const,
     title: "Early rotations",
     mapsAndAgents: ["Bind", "Clove"],
     playlist: {

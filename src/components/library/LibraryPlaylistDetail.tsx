@@ -1,4 +1,5 @@
 "use client";
+import { PreviewPlayerLink } from "./PlayerNavigation";
 import { useState } from "react";
 import type { SessionSnapshot } from "@/contracts/session";
 import { PreviewPlayback } from "./PreviewPlayback";
@@ -115,12 +116,13 @@ export function LibraryPlaylistDetail({
       <ul aria-label="Included players" className={styles.players}>
         {playlist.players.map((player) => (
           <li key={player.id}>
-            <Link
+            <PreviewPlayerLink
               className={styles.link}
-              href={`/library/players/${player.id}?view=playlists`}
+              view="playlists"
+              id={player.id}
             >
               {player.displayName}
-            </Link>
+            </PreviewPlayerLink>
           </li>
         ))}
       </ul>

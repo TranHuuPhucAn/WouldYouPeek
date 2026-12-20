@@ -149,11 +149,21 @@ describe("public player catalogue through real Auth and Data API", () => {
       expect(row.scenarioCount).toBe(8);
       expect(row.scenarios.map((item) => item.id)).toEqual(ids.slice(0, 6));
       expect(row.nextCursor).toEqual(expect.any(String));
+      expect(
+        (
+          await client.rpc("list_library_previews", {
+            p_player_id: row.player.id,
+            p_query: "another search",
+            p_cursor: row.nextCursor,
+          })
+        ).error?.message,
+      ).toBe("INVALID_REQUEST");
       const rest = await rpc<LibraryListResponse>(
         client,
         "list_library_previews",
         {
           p_player_id: row.player.id,
+          p_query: name,
           p_cursor: row.nextCursor,
         },
       );

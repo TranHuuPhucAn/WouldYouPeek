@@ -43,7 +43,9 @@ export function catalogueCursorBody(
       "INVALID_REQUEST",
       "The page cursor is invalid for this view.",
     );
-  return untouched ? value.slice(prefix.length) : value;
+  // Supabase compares the scope to the requested row and normalized search.
+  const body = untouched ? value.slice(prefix.length) : value;
+  return body.replace(/^scope_[a-f0-9]{32}_/, "");
 }
 
 export function parseCatalogueCursor(

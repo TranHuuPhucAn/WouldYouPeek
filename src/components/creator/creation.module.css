@@ -351,8 +351,4 @@
   .source :global(.creator-field-grid) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .timing :global(.creation-navigation) > button {
-    width: 100%;
-    text-align: center;
-  }
 }

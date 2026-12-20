@@ -1,3 +1,4 @@
+import { endpoint } from "./http-boundary";
 import {
   act,
   fireEvent,
@@ -8,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { PlaylistReview } from "@/components/creator/PlaylistReview";
-import * as api from "@/lib/client/creator-playlist-api";
+
 import { ApiClientError } from "@/lib/client/api-response";
 import {
   playlistSnapshot,
@@ -19,17 +20,6 @@ import {
   publicationId,
   when,
 } from "./playlist-fixtures";
-vi.mock("@/lib/client/creator-playlist-api", () => ({
-  getCreatorPlaylistReview: vi.fn(),
-  getCreatorPlaylist: vi.fn(),
-  publishCreatorPlaylist: vi.fn(),
-  reviewCreatorPlaylist: vi.fn(),
-  unpublishCreatorPlaylist: vi.fn(),
-}));
-vi.mock("@/components/auth/AuthStateSync", () => ({
-  invalidateAccountView: () =>
-    window.dispatchEvent(new Event("wyp:identity-invalidated")),
-}));
 function published() {
   const value = playlistSnapshot(2, true);
   value.revision = 3;
@@ -43,14 +33,20 @@ function published() {
   };
   return value;
 }
+const path = `/api/creator/playlists/${playlistId}`;
+const readDraft = endpoint("GET", path);
+const review = endpoint<{ profileRevision: number }>("POST", path + "/review");
+const publish = endpoint("POST", path + "/publish");
+const withdraw = endpoint("POST", path + "/unpublish");
+const previewRequest = endpoint("GET", path + "/review");
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(api.reviewCreatorPlaylist).mockResolvedValue({
+  review.mockResolvedValue({
     playlist: playlistSnapshot(2, true),
     replayed: false,
     publishedVersion: null,
   });
-  vi.mocked(api.publishCreatorPlaylist).mockResolvedValue({
+  publish.mockResolvedValue({
     playlist: published(),
     replayed: false,
     publishedVersion: publicationId,
@@ -58,14 +54,15 @@ beforeEach(() => {
   const withdrawn = published();
   withdrawn.revision = 4;
   withdrawn.publication.state = "withdrawn";
+  withdrawn.publication.availability = null;
   withdrawn.review = null;
-  vi.mocked(api.unpublishCreatorPlaylist).mockResolvedValue({
+  withdraw.mockResolvedValue({
     playlist: withdrawn,
     replayed: false,
     publishedVersion: null,
   });
-  vi.mocked(api.getCreatorPlaylist).mockResolvedValue(playlistSnapshot());
-  vi.mocked(api.getCreatorPlaylistReview).mockResolvedValue(reviewPreview());
+  readDraft.mockResolvedValue(playlistSnapshot());
+  previewRequest.mockResolvedValue(reviewPreview());
 });
 function setup() {
   render(
@@ -168,23 +165,19 @@ describe("playlist review and publication", () => {
     expect(screen.getByText("4 of 4 checked")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }));
     await screen.findByRole("button", { name: "This revision is reviewed" });
-    expect(api.reviewCreatorPlaylist).toHaveBeenCalledWith(
-      playlistId,
-      {
-        requestId: expect.any(String),
-        expectedRevision: 1,
-        profileRevision: 1,
-        checklist: checklist(),
-      },
-      expect.any(AbortSignal),
-    );
+    expect(review.mock.lastCall?.[0]).toEqual({
+      requestId: expect.any(String),
+      expectedRevision: 1,
+      profileRevision: 1,
+      checklist: checklist(),
+    });
     fireEvent.click(screen.getByRole("button", { name: "Publish playlist" }));
     await screen.findByText(/Playlist published/);
-    expect(api.publishCreatorPlaylist).toHaveBeenCalledWith(
-      playlistId,
-      { requestId: expect.any(String), expectedRevision: 2, reviewId },
-      expect.any(AbortSignal),
-    );
+    expect(publish.mock.lastCall?.[0]).toEqual({
+      requestId: expect.any(String),
+      expectedRevision: 2,
+      reviewId,
+    });
     expect(
       screen.queryByText(publicationId, { exact: false }),
     ).not.toBeInTheDocument();
@@ -209,9 +202,7 @@ describe("playlist review and publication", () => {
     ).not.toBeInTheDocument();
   });
   it("recovers an unknown publish outcome with exactly the same command", async () => {
-    vi.mocked(api.publishCreatorPlaylist).mockRejectedValueOnce(
-      new Error("Offline"),
-    );
+    publish.mockRejectedValueOnce(new Error("Offline"));
     render(
       <PlaylistReview
         initial={playlistSnapshot(2, true)}
@@ -228,9 +219,7 @@ describe("playlist review and publication", () => {
     ).toBeDisabled();
     fireEvent.click(retry);
     await screen.findByText(/Playlist published/);
-    expect(vi.mocked(api.publishCreatorPlaylist).mock.calls[1][1]).toEqual(
-      vi.mocked(api.publishCreatorPlaylist).mock.calls[0][1],
-    );
+    expect(publish.mock.calls[1][0]).toEqual(publish.mock.calls[0][0]);
   });
   it("avoids promising public access when a retried update is already blocked", async () => {
     const draft = published();
@@ -238,8 +227,15 @@ describe("playlist review and publication", () => {
     const latest = published();
     latest.revision = draft.revision + 1;
     latest.publication.availability = "blocked";
+    latest.publication.issues = [
+      {
+        path: "items.0",
+        code: "SCENARIO_UNAVAILABLE",
+        message: "Scenario unavailable.",
+      },
+    ];
     latest.review = null;
-    vi.mocked(api.publishCreatorPlaylist).mockResolvedValueOnce({
+    publish.mockResolvedValueOnce({
       playlist: latest,
       replayed: true,
       publishedVersion: publicationId,
@@ -263,7 +259,7 @@ describe("playlist review and publication", () => {
   });
   it("requires reloading the blockers if a selection becomes unavailable after review", async () => {
     const draft = playlistSnapshot(2, true);
-    vi.mocked(api.publishCreatorPlaylist).mockRejectedValueOnce(
+    publish.mockRejectedValueOnce(
       new ApiClientError("DRAFT_NOT_READY", "Review blocked", 422),
     );
     render(
@@ -273,19 +269,21 @@ describe("playlist review and publication", () => {
         viewerId="owner"
       />,
     );
-    const publish = screen.getByRole("button", { name: "Publish playlist" });
-    fireEvent.click(publish);
+    const publishButton = screen.getByRole("button", {
+      name: "Publish playlist",
+    });
+    fireEvent.click(publishButton);
     await screen.findByRole("alert");
-    expect(publish).toBeDisabled();
+    expect(publishButton).toBeDisabled();
   });
   it("requires reload on profile/revision conflict and does not replace visible metadata silently", async () => {
-    vi.mocked(api.reviewCreatorPlaylist).mockRejectedValueOnce(
+    review.mockRejectedValueOnce(
       new ApiClientError("PLAYLIST_CONFLICT", "Changed", 409),
     );
     const next = reviewPreview();
     next.profileRevision = 2;
     next.credit = { kind: "creator", displayName: "New name" };
-    vi.mocked(api.getCreatorPlaylistReview).mockResolvedValue(next);
+    previewRequest.mockResolvedValue(next);
     setup();
     checks();
     fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }));
@@ -298,12 +296,8 @@ describe("playlist review and publication", () => {
     ).toBeDisabled();
     checks();
     fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }));
-    await waitFor(() =>
-      expect(api.reviewCreatorPlaylist).toHaveBeenCalledTimes(2),
-    );
-    expect(
-      vi.mocked(api.reviewCreatorPlaylist).mock.calls[1][1].profileRevision,
-    ).toBe(2);
+    await waitFor(() => expect(review).toHaveBeenCalledTimes(2));
+    expect(review.mock.calls[1][0].profileRevision).toBe(2);
     act(() => window.dispatchEvent(new Event("wyp:identity-invalidated")));
     expect(screen.queryByText("New name")).not.toBeInTheDocument();
   });

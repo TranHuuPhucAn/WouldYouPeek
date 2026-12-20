@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import type {
   CreatorCommand,
@@ -18,8 +18,7 @@ import {
   unpublishCreatorScenario,
 } from "@/lib/client/creator-api";
 import { validateCreatorContinuity } from "@/lib/client/creator-validation";
-import { ApiClientError } from "@/lib/client/api-response";
-import { invalidateAccountView } from "@/components/auth/AuthStateSync";
+import { useReviewCommand } from "./use-review-command";
 import { ScenarioPreview } from "./ScenarioPreview";
 import { PublicationControls } from "./PublicationControls";
 import { CreatorStatus } from "./CreatorStatus";
@@ -69,89 +68,36 @@ export function CreatorReview({
     [preview, setPreview] = useState(initialPreview),
     [checklist, setChecklist] = useState<ReviewChecklist>(
       saved.review?.checklist ?? emptyChecklist,
-    ),
-    [action, setAction] = useState<Command["kind"] | "reload" | null>(null),
-    [error, setError] = useState<string | null>(initialError ?? null),
-    [unresolved, setUnresolved] = useState(false),
-    [conflict, setConflict] = useState(!!initialError),
-    [invalid, setInvalid] = useState(false),
-    [notice, setNotice] = useState<string | null>(null);
-  const pending = action !== null;
-  const feedback = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    feedback.current?.focus();
-  }, [error, notice]);
-  const request = useRef<AbortController | null>(null),
-    command = useRef<Command | null>(null),
-    valid = useRef(true),
-    current = useRef(scenario),
-    owner = useRef(viewerId);
-  current.current = scenario;
-  useEffect(() => {
-    valid.current = true;
-    const invalidate = () => {
-      valid.current = false;
-      request.current?.abort();
-      command.current = null;
-      setPreview(null);
-      setInvalid(true);
-    };
-    window.addEventListener("wyp:identity-invalidated", invalidate);
-    return () => {
-      valid.current = false;
-      request.current?.abort();
-      window.removeEventListener("wyp:identity-invalidated", invalidate);
-    };
-  }, []);
-  useEffect(() => {
-    if (owner.current !== viewerId) {
-      valid.current = false;
-      request.current?.abort();
-      setInvalid(true);
-      setPreview(null);
-    }
-  }, [viewerId]);
-  function authFailure(error: unknown) {
-    if (error instanceof ApiClientError && [401, 403].includes(error.status)) {
-      invalidateAccountView();
-      return true;
-    }
-    return false;
-  }
-  async function execute(next: Command) {
-    if (request.current || !valid.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    command.current = next;
-    setAction(next.kind);
-    setError(null);
-    setNotice(null);
-    try {
+    );
+  const {
+    action,
+    pending,
+    invalid,
+    feedback,
+    error,
+    notice,
+    setNotice,
+    conflict,
+    setConflict,
+    retry,
+    run,
+  } = useReviewCommand<Command>(viewerId, "scenario", initialError);
+  const unresolved = !!retry;
+  function execute(next: Command) {
+    return run(next, async (signal) => {
       const result =
         next.kind === "review"
-          ? await reviewCreatorScenario(
-              initial.id,
-              next.input,
-              controller.signal,
-            )
+          ? await reviewCreatorScenario(initial.id, next.input, signal)
           : next.kind === "publish"
-            ? await publishCreatorScenario(
-                initial.id,
-                next.input,
-                controller.signal,
-              )
-            : await unpublishCreatorScenario(
-                initial.id,
-                next.input,
-                controller.signal,
-              );
-      if (controller.signal.aborted || !valid.current) return;
-      validateCreatorContinuity(result.scenario, current.current);
+            ? await publishCreatorScenario(initial.id, next.input, signal)
+            : await unpublishCreatorScenario(initial.id, next.input, signal);
+      if (signal.aborted) return;
+      validateCreatorContinuity(result.scenario, scenario);
       // A retry returns the original receipt with the latest owner snapshot.
       // Publication and withdrawal can supersede it without editing the draft.
       const superseded =
         result.scenario.revision !== next.input.expectedRevision + 1 ||
-        result.scenario.draft.revision !== current.current.draft.revision ||
+        result.scenario.draft.revision !== scenario.draft.revision ||
         (next.kind === "publish" &&
           (result.scenario.publication.state !== "published" ||
             result.scenario.publication.currentVersion !==
@@ -181,68 +127,25 @@ export function CreatorReview({
               : "Scenario withdrawn. Players can still resume and review saved practice.",
         );
       }
-      command.current = null;
-      setUnresolved(false);
-    } catch (error) {
-      if (controller.signal.aborted || !valid.current || authFailure(error))
-        return;
-      const rejected =
-        error instanceof ApiClientError &&
-        error.status >= 400 &&
-        error.status < 500;
-      const stale = error instanceof ApiClientError && error.status === 409;
-      if (rejected) command.current = null;
-      setUnresolved(!rejected);
-      setConflict(stale);
-      setError(
-        stale
-          ? "This saved revision or review has changed. Reload and review the latest draft."
-          : rejected
-            ? error.message
-            : "We couldn’t confirm this action. Retry the same action to safely recover its result.",
-      );
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setAction(null);
-      }
-    }
+    });
   }
-  async function reloadReview() {
-    if (request.current || !valid.current || command.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setAction("reload");
-    setNotice(null);
-    setError(null);
-    try {
-      const latest = await getCreatorScenario(initial.id, controller.signal);
-      validateCreatorContinuity(latest, current.current);
+  function reloadReview() {
+    return run(null, async (signal) => {
+      const latest = await getCreatorScenario(initial.id, signal);
+      validateCreatorContinuity(latest, scenario);
       const nextPreview =
         latest.readiness.canReview &&
         !(youtubeOnly && latest.draft.content.source.kind === "uploaded")
-          ? await getCreatorReview(
-              initial.id,
-              latest.revision,
-              controller.signal,
-            )
+          ? await getCreatorReview(initial.id, latest.revision, signal)
           : null;
-      if (controller.signal.aborted || !valid.current) return;
+      if (signal.aborted) return;
       const saved = nextPreview?.scenario ?? latest;
       setScenario(saved);
       setPreview(nextPreview);
       setChecklist(saved.review?.checklist ?? emptyChecklist());
       setConflict(false);
       setNotice(null);
-    } catch (error) {
-      if (!controller.signal.aborted && valid.current && !authFailure(error))
-        setError("The latest review couldn’t load. Try again.");
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setAction(null);
-      }
-    }
+    });
   }
   const base = () => ({
     requestId: crypto.randomUUID(),
@@ -355,8 +258,7 @@ export function CreatorReview({
                   disabled={pending}
                   aria-busy={pending}
                   onClick={() => {
-                    if (unresolved && command.current)
-                      void execute(command.current);
+                    if (retry) void execute(retry);
                     else void reloadReview();
                   }}
                 >

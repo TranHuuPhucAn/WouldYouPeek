@@ -1,5 +1,7 @@
 "use client";
 
+import { SampleView } from "@/components/preview/SampleView";
+import { usesSampleData } from "@/lib/client/sample-request";
 import Link from "next/link";
 import { Recovery } from "@/components/Recovery";
 import { CollectionLoading } from "./CollectionLoading";
@@ -16,10 +18,8 @@ import {
 import { playerHref, type Progress } from "@/contracts/progress";
 import styles from "./LibraryView.module.css";
 
-export const PlayerFilters = createContext<{
-  query?: string;
-  progress?: Progress;
-}>({});
+import { PlayerFilters } from "./PreviewLink";
+
 const Navigation = createContext<{
   open: (href: string, opener: HTMLAnchorElement) => void;
   origin: string;
@@ -54,6 +54,25 @@ export function PlayerLink({
         else nav.open(href, event.currentTarget);
       }}
     />
+  );
+}
+
+export function PreviewPlayerLink({
+  id,
+  view,
+  children,
+  className,
+}: {
+  id: string;
+  view: "scenarios" | "playlists";
+  children: ReactNode;
+  className: string;
+}) {
+  const { query, progress } = useContext(PlayerFilters);
+  return (
+    <Link className={className} href={playerHref(id, view, query, progress)}>
+      {children}
+    </Link>
   );
 }
 
@@ -149,12 +168,20 @@ function OpenedPlayer({ path }: { path: string }) {
   useEffect(() => {
     let active = true;
     const url = new URL(path, location.href);
+    const id = url.pathname.split("/").at(-1)!;
+    if (usesSampleData()) {
+      setContent(
+        <SampleView
+          view="player"
+          id={id}
+          query={url.searchParams.get("query") ?? ""}
+        />,
+      );
+      return;
+    }
     import("@/app/library/player-action")
       .then(({ loadPlayerCollection }) =>
-        loadPlayerCollection(
-          url.pathname.split("/").at(-1)!,
-          Object.fromEntries(url.searchParams),
-        ),
+        loadPlayerCollection(id, Object.fromEntries(url.searchParams)),
       )
       .then((result) => {
         if (active) setContent(result);

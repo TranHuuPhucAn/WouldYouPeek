@@ -1,33 +1,58 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { PreviewDismiss, PreviewPanel } from "./PreviewPanel";
 import { PreviewLoading } from "./CollectionLoading";
 
-import { OpenPreview } from "./PreviewLink";
+import { SampleView } from "@/components/preview/SampleView";
+import { usesSampleData } from "@/lib/client/sample-request";
+import { PlayerFilters, type Filters, OpenPreview } from "./PreviewLink";
 
 // Native history preserves the mounted rows, their loaded pages and both scroll
 // axes. A hard navigation always goes through the public item page instead.
 export function PreviewCollection({ children }: { children: ReactNode }) {
-  const [path, setPath] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{
+    path: string;
+    filters: Filters;
+  } | null>(null);
+  // The loading dialog can be replaced by a server-rendered panel. Keep
+  // the original opener across that handoff and the browser's Back event.
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!preview && opener.current?.isConnected)
+      opener.current.focus({ preventScroll: true });
+  }, [preview]);
   useEffect(() => {
     function sync() {
-      setPath(history.state?.collectionPreview ? location.pathname : null);
+      setPreview(history.state?.collectionPreview ?? null);
     }
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
   return (
     <OpenPreview.Provider
-      value={(href) => {
-        history.pushState({ collectionPreview: true }, "", href);
-        setPath(href);
+      value={(path, filters) => {
+        opener.current =
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null;
+        const entry = { path, filters };
+        history.pushState({ collectionPreview: entry }, "", path);
+        setPreview(entry);
       }}
     >
       {children}
-      {path && (
+      {preview && (
         <PreviewDismiss.Provider value={() => history.back()}>
-          <CollectionPreview key={path} path={path} />
+          <PlayerFilters.Provider value={preview.filters}>
+            <CollectionPreview key={preview.path} path={preview.path} />
+          </PlayerFilters.Provider>
         </PreviewDismiss.Provider>
       )}
     </OpenPreview.Provider>
@@ -39,6 +64,12 @@ function CollectionPreview({ path }: { path: string }) {
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     let current = true;
+    if (usesSampleData()) {
+      setContent(
+        <SampleView view="scenario" id={path.slice("/library/".length)} />,
+      );
+      return;
+    }
     import("@/app/library/preview-action")
       .then(({ loadScenarioPreview, loadPlaylistPreview }) =>
         path.startsWith("/library/playlists/")
