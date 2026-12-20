@@ -1,4 +1,5 @@
 import { networkProgram } from "./network.mjs";
+import { initialReads } from "./initial-reads.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveBrowserActions } from "./control.mjs";
@@ -264,7 +265,14 @@ async function interact({
     );
   }
 
+  const reads = initialReads(
+    target.workspace,
+    program => cli("--raw", "run-code", program),
+    args => cliArguments(args, env.SUPABASE_TEST_APP_URL),
+  );
   async function execute(args) {
+    const read = await reads.handle(args, holdMayBeActive);
+    if (read) return read;
     if (args[0] === "fixture") {
       const { action, name, start, steps } = fixtureCommand(args);
       if (action === "list")
@@ -394,6 +402,9 @@ async function interact({
         "requests starts/lists 256 local requests | hold start-scenario | hold scenario-row | hold playlist-row (with search query) | click ref then requests for pending ID | release ID | fail ID | network-reset. One hold per context, 120 s from arming. Resolve before switching tabs. Reset, expiry and shutdown cancel. Stale IDs rejected.",
       );
       console.log(
+        "hold library-initial | library-playlists-initial | creator-initial | creator-playlists-initial | preferences-initial, then goto the corresponding page. requests shows a pending ID only at the server read. hold <list>-refresh or <list>-continuation [filtered|unfiltered] for library-players, library-scenarios, library-playlists, creator-scenarios, creator-playlists. Same release, fail and reset commands and 120 s limit.",
+      );
+      console.log(
         "measure | observe-start with 1–6 refs (e2 e3:media or e3:media2). observe-summary | observe-stop. Up to 30 s, 3600 frames, 256 events. Check gaps and lost targets. focus | wait-for ref visible|hidden|stable [1–5000 ms].",
       );
       console.log(
@@ -407,6 +418,7 @@ async function interact({
       );
     });
   } finally {
+    reads.close();
     try {
       if (holdMayBeActive) {
         const reset = networkProgram(

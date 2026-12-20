@@ -795,7 +795,16 @@ async function networkReview(t) {
   const playlists = policy.appOrigin + "/api/library/playlists?";
   let intercept, match;
   context.route = (url, handler) => {
-    assert.ok([sessions, scenarios + "*", playlists + "*"].includes(url));
+    assert.ok(
+      [
+        sessions,
+        scenarios + "*",
+        playlists + "*",
+        policy.appOrigin + "/api/library/players*",
+        policy.appOrigin + "/api/creator/scenarios*",
+        policy.appOrigin + "/api/creator/playlists*",
+      ].includes(url),
+    );
     match =
       url === sessions
         ? (value) => value === sessions
@@ -842,6 +851,116 @@ async function networkReview(t) {
   const read = async (...args) => JSON.parse(await review.action(...args));
   return { ...review, read, sent, aborted, send };
 }
+
+test("initial Library hold returns before navigation finishes and matches only its own server read", async (t) => {
+  const { request } = await import("node:http");
+  const { page, action, target, controller, review } = await startReview(t);
+  const { relative, join } = await import("node:path");
+  const command = async (...args) => JSON.parse(await action(...args));
+  let route, finished;
+  page.route = (url, handler) => {
+    route = handler;
+  };
+  page.goto = async (url) => {
+    await route({
+      request: () => ({ headers: () => ({}), resourceType: () => "document" }),
+      continue: ({ headers }) => {
+        finished = new Promise((resolve, reject) => {
+          request(
+            {
+              socketPath: relative(
+                process.cwd(),
+                join(target.workspace, "reads.sock"),
+              ),
+              path: "/library-initial/" + headers["x-review-read"],
+            },
+            (res) => {
+              res.resume();
+              resolve(res.statusCode);
+            },
+          )
+            .on("error", reject)
+            .end();
+        });
+      },
+    });
+    return finished;
+  };
+  await command("hold", "library-initial");
+  await command("goto", "/library?query=secret");
+  const result = await command("requests");
+  assert.ok(result.pending);
+  assert.doesNotMatch(JSON.stringify(result), /secret/);
+  const other = await startReview(t);
+  await other.action("hold", "library-initial");
+  await assert.rejects(other.action("release", result.pending), /pending/);
+  await other.action("network-reset");
+  await command("release", result.pending);
+  assert.equal(await finished, 204);
+  await command("hold", "library-initial");
+  await command("goto", "/library");
+  await command("network-reset");
+  assert.equal(await finished, 503);
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  await command("hold", "library-initial");
+  const expired = await command("goto", "/library");
+  t.mock.timers.tick(120001);
+  assert.equal(await finished, 503);
+  assert.equal((await command("requests")).outcome, "expired");
+  await command("hold", "library-initial");
+  await command("goto", "/library");
+  await assert.rejects(action("release", expired.pending), /pending/);
+  controller.abort();
+  await assert.rejects(review);
+  assert.equal(await finished, 503);
+});
+
+test("Studio refresh skips continuations, malformed filters, writes and peer tabs' contexts", async (t) => {
+  const { read, send, sent, aborted } = await networkReview(t);
+  const peer = await networkReview(t);
+  for (const list of ["scenarios", "playlists"]) {
+    const path =
+      policy.appOrigin +
+      "/api/creator/" +
+      list +
+      "?status=published&query=secret";
+    await read("hold", "creator-" + list + "-refresh");
+    await send("page", path + "&cursor=abc", "GET");
+    await send("malformed", path + "&status=all", "GET");
+    await send("write", path);
+    await peer.send("peer", path, "GET");
+    await send("refresh", path, "GET");
+    const result = await read("requests");
+    assert.ok(result.pending);
+    await read("fail", result.pending);
+    await send("retry", path, "GET");
+    assert.deepEqual(sent.splice(0), ["page", "malformed", "write", "retry"]);
+    assert.deepEqual(peer.sent.splice(0), ["peer"]);
+    assert.deepEqual(aborted.splice(0), ["refresh"]);
+  }
+});
+
+test("filtered Library continuation leaves other reads usable and retry goes through", async (t) => {
+  const { read, send, sent, aborted } = await networkReview(t);
+  const path =
+    policy.appOrigin +
+    "/api/library/players?progress=completed&rows=1&query=secret";
+  await read("hold", "library-players-continuation", "filtered");
+  await send("refresh", path, "GET");
+  await send(
+    "other",
+    policy.appOrigin + "/api/library/players?rows=1&cursor=abc",
+    "GET",
+  );
+  await send("page", path + "&cursor=abc", "GET");
+  const result = await read("requests");
+  assert.ok(result.pending);
+  assert.doesNotMatch(JSON.stringify(result), /secret|cursor/);
+  await read("fail", result.pending);
+  await send("retry", path + "&cursor=abc", "GET");
+  assert.deepEqual(sent, ["refresh", "other", "retry"]);
+  assert.deepEqual(aborted, ["page"]);
+});
 
 test("requests distinguishes local starts from supporting traffic without disclosing payloads", async (t) => {
   const { read, send } = await networkReview(t);

@@ -1,3 +1,4 @@
+import { initialRead } from "@/server/review-read";
 import { isSamplePreview } from "@/lib/sample-preview/mode";
 import { SampleView } from "@/components/preview/SampleView";
 import Link from "next/link";
@@ -11,7 +12,9 @@ export default async function CreatorPage() {
   const sample = isSamplePreview();
   const viewer = sample ? null : await requirePageAccount("/creator");
   const initial =
-    viewer?.role === "creator" ? await listOwnedScenarios() : null;
+    viewer?.role === "creator"
+      ? await initialRead("creator-initial", () => listOwnedScenarios())
+      : null;
   return (
     <main className={`product ${styles.studio}`}>
       {sample ? (
