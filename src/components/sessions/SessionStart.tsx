@@ -11,7 +11,7 @@ import type {
 } from "@/contracts/session";
 import { createOrResumeSession, getSession } from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
-import { rememberVerificationScenario } from "@/lib/auth/verification-scenario";
+import { rememberVerificationPreview } from "@/lib/auth/verification-preview";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import { ReplacementDialog } from "./ReplacementDialog";
 import { ActiveSessionEndControl } from "./ActiveSessionEndControl";
@@ -257,8 +257,7 @@ function SessionStartState({
       }
       href={`${viewer ? "/check-email" : "/sign-in"}?returnTo=${encodeURIComponent(returnTo)}`}
       onClick={() => {
-        if (viewer && target.kind === "scenario")
-          rememberVerificationScenario(viewer.id, target.scenarioId);
+        if (viewer) rememberVerificationPreview(viewer.id, returnTo);
       }}
     >
       {viewer ? "Verify email to start" : "Sign in to start"}

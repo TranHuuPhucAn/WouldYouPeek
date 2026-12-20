@@ -106,6 +106,8 @@ export async function resendVerificationAction(
       status: "success",
       message:
         "If this account needs verification, a fresh link is on its way.",
+      // Apply the same UI cooldown whether or not the address is registered.
+      retryAfter: 60,
     };
   } catch (error) {
     return failure(error);

@@ -43,9 +43,17 @@ export function ConfirmEmailForm({
             "This link could not be confirmed. Request a fresh link to continue."}
         </div>
       )}
+      {pending && (
+        <span className="sr-only" role="status">
+          Please wait…
+        </span>
+      )}
       <button
-        className="button button-primary"
+        className={
+          state.status === "error" ? "secondary-action" : "primary-action"
+        }
         type="submit"
+        aria-busy={pending}
         disabled={pending}
       >
         {pending
@@ -56,11 +64,11 @@ export function ConfirmEmailForm({
       </button>
       {state.status === "error" && (
         <Link
-          className="text-button"
+          className="primary-action"
           href={
             recovery
               ? "/forgot-password"
-              : `/check-email?returnTo=${encodeURIComponent(returnTo)}`
+              : `/check-email?returnTo=${encodeURIComponent(returnTo)}&resend=1`
           }
         >
           {recovery
@@ -68,12 +76,11 @@ export function ConfirmEmailForm({
             : "Request a new verification link"}
         </Link>
       )}
-      <Link
-        className="text-button"
-        href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}
-      >
-        Back to sign in
-      </Link>
+      <p className="auth-switch">
+        <Link href={`/sign-in?returnTo=${encodeURIComponent(returnTo)}`}>
+          Back to sign in
+        </Link>
+      </p>
     </form>
   );
 }
