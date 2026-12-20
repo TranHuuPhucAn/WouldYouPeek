@@ -50,6 +50,11 @@ export const fixtures = {
     start: "/library/[scenarioId]",
     steps: "As player, choose Report a problem and save the reference. Switch to operator and open the queue via /account. Compare the open report with the updated publication. As creator compare the resolved report's hold reason in Studio with the withdrawn example, which requires fresh review to Republish. As operator hide the open report's Scenario. As player check Library and preview are unavailable for that Scenario, then open History for the original Locked Choice and Debrief. Restore as operator and expect the revised publication back in Library with the report still open. Reset expires access and removes fixture reports. Reapply for fresh references.",
   },
+  "dated-history": {
+    roles: ["player"],
+    start: "/history",
+    steps: "Use this tab with simulated Melbourne time. Compare Today and Yesterday and the older dates in each collection, newest first. Review Morning opener, resume Morning practice at Morning follow-up. Resume Evening practice and Finish to move it to Completed. Reapply for original progress and dates. Reset closes the simulated tab.",
+  },
   "playlist-editor": {
     roles: ["creator"],
     start: "/creator/playlists/[id]",
@@ -60,6 +65,11 @@ export const fixtures = {
     start: "/creator",
     steps: "Search Scenarios for Lantern and Playlists for Beacon before loading more. Compare Harbor (Scenarios) and Coast (Playlists) counts across filters. Under Private drafts load more and open the later match in Review. Glacier matches neither. Compare the revised Opening round (Unpublished changes, zero draft items, one live) with Late flank (Needs attention, withdrawn Scenario). Where permitted compare the live previews as a guest. Switch to empty for a first visit or other for one matching draft per dashboard. Reset signs out and reapply creates fresh owners.",
   },
+};
+
+export const historyClock = {
+  reference: "2024-01-02T14:00:00.000Z",
+  timeZone: "Australia/Melbourne",
 };
 
 export function fixtureCommand(args) {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { datedHistory } from "../../scripts/ticket-review/dated-history";
 import type { Browser, Page } from "playwright-core";
 import { fixtureSql, sqlLiteral } from "../integration/helpers/database";
 import { expect, it } from "vitest";
@@ -28,14 +29,51 @@ async function signedInContext(
   browser: Browser,
   learner: TestUser,
   origin: string,
+  timezoneId?: string,
 ) {
-  const context = await browser.newContext({ baseURL: origin });
+  const context = await browser.newContext({ baseURL: origin, timezoneId });
   const { jar } = await loginBrowser(learner);
   await context.addCookies(
     [...jar].map(([name, value]) => ({ name, value, url: origin })),
   );
   return context;
 }
+
+it("orders History by activity and localizes precise saved times across Melbourne midnight and New Year", async () => {
+  const origin = appOrigin();
+  const learner = await createVerifiedTestUser();
+  const browser = await launchChrome();
+  try {
+    const guide = await datedHistory(learner, await createVerifiedCreator());
+    const context = await signedInContext(browser, learner, origin, guide.timeZone);
+    await restrictToApp(context, origin);
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date(guide.reference));
+    await page.goto("/history");
+    await page.getByText("Today · 00:07").first().waitFor();
+    for (const [name, expected] of [
+      ["In progress", guide.inProgress],
+      ["Completed", guide.completed],
+    ] as const) {
+      await page.getByRole("tab", { name }).click();
+      const rows = page.getByRole("article");
+      const entries = [...expected.scenarios, ...expected.playlists];
+      expect(await rows.count()).toBe(entries.length);
+      for (const [index, entry] of entries.entries()) {
+        const row = rows.nth(index);
+        expect(await row.innerText()).toContain(entry.title);
+        const time = row.locator("time");
+        expect(await time.innerText()).toBe(entry.local);
+        const exact = await time.getAttribute("aria-label");
+        expect(exact).toBe(await time.getAttribute("datetime"));
+        expect(new Date(exact!).toISOString()).toBe(entry.instant);
+      }
+    }
+  } finally {
+    await browser.close();
+    await cleanupTestUsers([learner]);
+  }
+}, 60_000);
 
 async function activeHistory(page: Page) {
   await page.goto("/history");

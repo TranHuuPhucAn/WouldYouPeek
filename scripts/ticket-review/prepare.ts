@@ -26,6 +26,7 @@ import { startPlaylist } from "../../tests/integration/helpers/playlists";
 import { createOperator } from "../../tests/integration/helpers/moderation";
 import { operatorReports } from "./operator-reports";
 import { creatorCatalogue } from "./creator-catalogue";
+import { datedHistory } from "./dated-history";
 import { playlistEditor } from "./playlist-editor";
 
 async function capacity(user: TestUser) {
@@ -229,7 +230,9 @@ async function prepare() {
     // Sign in before the unverified fixture revokes confirmation.
     state = await browserState(user);
     details = {
-      ...await progress(user, name),
+      ...(name === "dated-history"
+        ? { history: await datedHistory(user, await createVerifiedCreator(tag)) }
+        : await progress(user, name)),
       actors: name === "unverified" ? {} : { player: credentials(user) },
     };
   }
