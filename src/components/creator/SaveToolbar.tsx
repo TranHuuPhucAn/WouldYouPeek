@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import styles from "./SaveToolbar.module.css";
+import { Toast } from "@/components/Toast";
 
 function useLeaveWarning(active: boolean) {
   useEffect(() => {
@@ -93,6 +94,11 @@ export function SaveToolbar({
   const blocked = pending || unconfirmed || dirty || conflict;
   useLeaveWarning(blocked);
   const toolbar = useRef<HTMLElement>(null);
+  const [submitted, setSubmitted] = useState<number>();
+  useEffect(() => {
+    if (conflict || (submitted !== undefined && revision > submitted && dirty))
+      setSubmitted(undefined);
+  }, [conflict, dirty, revision, submitted]);
   const [time, setTime] = useState<Intl.DateTimeFormat>();
   useEffect(() => {
     setTime(
@@ -121,62 +127,75 @@ export function SaveToolbar({
     </span>
   );
   return (
-    <section
-      ref={toolbar}
-      className={styles.toolbar}
-      aria-label="Draft actions"
-    >
-      <div className={styles.info} role="status">
-        <strong data-attention={blocked}>
-          {pending
-            ? "Saving draft…"
-            : conflict
-              ? "Save conflict"
-              : unconfirmed
-                ? "Save confirmation pending."
-                : dirty
-                  ? "Unsaved changes"
-                  : "All changes saved."}
-        </strong>
-        <span>
-          Revision {revision} ·{" "}
-          <time dateTime={savedAt} title={date.toISOString()}>
-            {time?.format(date) ?? date.toUTCString()}
-          </time>
-        </span>
-      </div>
-      <div className={styles.actions}>
-        {reviewHref && !blocked ? (
-          <Link
-            className="secondary-action"
-            prefetch={false}
-            aria-label={reviewLabel}
-            href={reviewHref}
-          >
-            {review}
-          </Link>
-        ) : (
+    <>
+      <section
+        ref={toolbar}
+        tabIndex={-1}
+        className={styles.toolbar}
+        aria-label="Draft actions"
+      >
+        <div className={styles.info} role="status">
+          <strong data-attention={blocked}>
+            {pending
+              ? "Saving draft…"
+              : conflict
+                ? "Save conflict"
+                : unconfirmed
+                  ? "Save confirmation pending."
+                  : dirty
+                    ? "Unsaved changes"
+                    : "All changes saved."}
+          </strong>
+          <span>
+            Revision {revision} ·{" "}
+            <time dateTime={savedAt} title={date.toISOString()}>
+              {time?.format(date) ?? date.toUTCString()}
+            </time>
+          </span>
+        </div>
+        <div className={styles.actions}>
+          {reviewHref && !blocked ? (
+            <Link
+              className="secondary-action"
+              prefetch={false}
+              aria-label={reviewLabel}
+              href={reviewHref}
+            >
+              {review}
+            </Link>
+          ) : (
+            <button
+              className="secondary-action"
+              type="button"
+              aria-label={reviewLabel}
+              disabled
+            >
+              {review}
+            </button>
+          )}
           <button
-            className="secondary-action"
             type="button"
-            aria-label={reviewLabel}
-            disabled
+            className="primary-action"
+            aria-busy={pending}
+            disabled={
+              pending || conflict || (!unconfirmed && (!dirty || !canSave))
+            }
+            onClick={() => {
+              setSubmitted(revision);
+              onSave();
+            }}
           >
-            {review}
+            {unconfirmed && !pending ? "Retry the same save" : "Save draft"}
           </button>
-        )}
-        <button
-          type="button"
-          className="primary-action"
-          aria-busy={pending}
-          disabled={
-            pending || conflict || (!unconfirmed && (!dirty || !canSave))
-          }
-          onClick={onSave}
-        >
-          {unconfirmed && !pending ? "Retry the same save" : "Save draft"}
-        </button>
-      </div>
-    </section>
+        </div>
+      </section>
+      {submitted !== undefined && revision > submitted && !blocked && (
+        <Toast
+          key={revision}
+          message="Draft saved."
+          returnFocus={() => toolbar.current?.focus()}
+        />
+      )}
+    </>
   );
 }

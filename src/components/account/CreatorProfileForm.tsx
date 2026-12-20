@@ -1,4 +1,5 @@
 "use client";
+import { Toast } from "@/components/Toast";
 import { useEffect, useId, useRef, useState } from "react";
 import { ConfirmationDialog } from "@/components/ConfirmationDialog";
 import type {
@@ -167,6 +168,7 @@ export function CreatorProfileForm({
       }
     }
   }
+  const edit = useRef<HTMLButtonElement>(null);
   if (invalid) return <p role="status">Your sign-in changed. Refreshing…</p>;
   return (
     <section
@@ -185,6 +187,7 @@ export function CreatorProfileForm({
           type="button"
           className="secondary-action"
           aria-haspopup="dialog"
+          ref={edit}
           onClick={(event) => {
             setOpener(event.currentTarget);
             setNotice(null);
@@ -290,9 +293,7 @@ export function CreatorProfileForm({
         </ConfirmationDialog>
       )}
       {!opener && notice && (
-        <p className={styles.success} role="status">
-          {notice}
-        </p>
+        <Toast message={notice} returnFocus={() => edit.current?.focus()} />
       )}
       {!opener && unresolved && (
         <p className={styles.error} role="alert">

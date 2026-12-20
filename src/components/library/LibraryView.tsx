@@ -7,6 +7,7 @@ import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
 import type { SessionSummary } from "@/contracts/session";
 import { PlayerNavigation } from "./PlayerNavigation";
 import { LibraryToolbar } from "./LibrarySectionNav";
+import { RetrySavedSession } from "./LibraryRetry";
 import styles from "./LibraryView.module.css";
 
 export function LibraryView({
@@ -48,8 +49,7 @@ export function LibraryView({
           ) : (
             <p role="status" aria-label="Saved session">
               Your saved session couldn’t load.{" "}
-              <Link href="/history">View history</Link> or{" "}
-              <a href={libraryHref(action, query, progress)}>try again</a>.
+              <Link href="/history">View history</Link> <RetrySavedSession />
             </p>
           )}
           {children}

@@ -141,6 +141,15 @@ describe("complete explicit-save creator editor", () => {
       vi.mocked(api.saveCreatorScenario).mock.calls[0][1].content.title,
     ).toBe("Unfinished moment");
     expect(screen.getByText(/Missing for review/)).toBeInTheDocument();
+    expect(await screen.findByText("Draft saved.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss notification" }),
+    );
+    expect(screen.queryByText("Draft saved.")).toBeNull();
+    expect(screen.getByText("All changes saved.")).toBeVisible();
     await waitFor(() =>
       expect(
         screen.getByRole("link", { name: /Review saved/ }),
@@ -215,6 +224,10 @@ describe("complete explicit-save creator editor", () => {
         name: "Your creator session has changed.",
       }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/sign-in?returnTo=" + encodeURIComponent(`/creator/scenarios/${s.id}`),
+    );
   });
   it("labels list-item validation at the actual list field", () => {
     const s = creatorSnapshot();

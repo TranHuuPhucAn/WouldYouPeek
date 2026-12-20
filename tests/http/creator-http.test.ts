@@ -204,6 +204,15 @@ it("saves incomplete edits across sections and resolves a stale draft without ch
     expect(await title.inputValue()).toBe("Later edit");
     await save.click();
     await tab.getByText("All changes saved.", { exact: true }).waitFor();
+    const notice = tab.getByRole("status").filter({ hasText: "Draft saved." });
+    await notice.waitFor();
+    await tab
+      .getByRole("button", { name: "Dismiss notification" })
+      .press("Enter");
+    await notice.waitFor({ state: "hidden" });
+    expect(
+      await tab.getByText("All changes saved.", { exact: true }).isVisible(),
+    ).toBe(true);
     await tab.reload();
     await section("Timing");
     expect(await pause.inputValue()).toBe("");

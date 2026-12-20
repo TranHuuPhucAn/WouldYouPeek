@@ -105,7 +105,11 @@ describe("server page authorization and safe load boundaries", () => {
     render(await CreatorPage());
     expect(
       screen.getByRole("link", { name: "Account settings →" }),
-    ).toBeInTheDocument();
+    ).toHaveAttribute("href", "/account");
+    expect(screen.getByRole("link", { name: "Get help" })).toHaveAttribute(
+      "href",
+      "/help",
+    );
     expect(creator.listOwnedScenarios).not.toHaveBeenCalled();
     await expect(
       EditorPage({ params: Promise.resolve({ id: creatorId }) }),

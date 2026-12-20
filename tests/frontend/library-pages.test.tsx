@@ -11,8 +11,11 @@ import { listLibraryScenarios } from "@/lib/client/library-api";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
 import LibraryPlaylistsPage from "@/app/library/playlists/page";
 import LibraryPage from "@/app/library/page";
+import LoadingLibrary from "@/app/library/loading";
+import LoadingPlaylists from "@/app/library/playlists/loading";
 import ScenarioPage from "@/app/library/[scenarioId]/page";
 import PlayerPage from "@/app/library/players/[playerId]/page";
+import PlayerUnavailable from "@/app/library/players/[playerId]/not-found";
 import DemoPage from "@/app/demo/page";
 import PlayPage from "@/app/play/page";
 import SignInPage from "@/app/(auth)/sign-in/page";
@@ -84,6 +87,17 @@ vi.mock("@/components/auth/ResendVerificationForm", () => ({
     <p>{returnTo}</p>
   ),
 }));
+it("puts a keyboard route back to Library first for an unavailable player", async () => {
+  const user = userEvent.setup();
+  render(<PlayerUnavailable />);
+  expect(screen.getByRole("heading")).toHaveTextContent("Player unavailable");
+  await user.tab();
+  expect(screen.getByRole("link", { name: "Back to Library" })).toHaveFocus();
+  expect(screen.getByRole("link", { name: "Back to Library" })).toHaveAttribute(
+    "href",
+    "/library",
+  );
+});
 const page = (query?: string) =>
   LibraryPage({ searchParams: Promise.resolve({ query }) });
 beforeEach(() => {
@@ -472,9 +486,19 @@ describe("public Library and compatibility pages", () => {
     expect(screen.getByText(/saved session couldn’t load/)).toHaveTextContent(
       "saved session couldn’t load",
     );
+    expect(
+      screen.getByRole("button", { name: "Retry saved session" }),
+    ).toBeEnabled();
+  });
+  it("announces which collection is loading without offering placeholder actions", () => {
+    const view = render(<LoadingLibrary />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading scenarios");
+    view.rerender(<LoadingPlaylists />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading playlists");
+    expect(screen.queryByRole("button")).toBeNull();
   });
   it("keeps search and Playlists reachable if Scenarios fail", async () => {
-    vi.mocked(getPlayers).mockRejectedValue(new Error("Storage offline"));
+    vi.mocked(getPlayers).mockRejectedValueOnce(new Error("Storage offline"));
     render(await page("TenZ"));
     expect(screen.getByRole("searchbox")).toHaveValue("TenZ");
     expect(screen.getByRole("link", { name: "Playlists" })).toBeVisible();
@@ -482,6 +506,36 @@ describe("public Library and compatibility pages", () => {
       "href",
       "/library?query=TenZ",
     );
+    const retry = screen.getByRole("link", { name: "Retry library" });
+    const request = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", () => request.promise);
+    try {
+      fireEvent.click(retry);
+      expect(retry).toHaveAttribute("aria-busy", "true");
+      fireEvent.change(screen.getByRole("searchbox"), {
+        target: { value: "new player" },
+      });
+      request.resolve(
+        Response.json({
+          players: [
+            {
+              player: libraryEntry().player,
+              scenarioCount: 1,
+              scenarios: [libraryEntry()],
+              nextCursor: null,
+            },
+          ],
+          nextCursor: null,
+        }),
+      );
+      expect(
+        await screen.findByRole("link", { name: libraryEntry().title }),
+      ).toBeVisible();
+      expect(screen.getByRole("searchbox")).toHaveValue("new player");
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it("shows a real catalogue load failure without substituting demo data", async () => {
     vi.mocked(getPlayers).mockRejectedValue(new Error("Storage offline"));

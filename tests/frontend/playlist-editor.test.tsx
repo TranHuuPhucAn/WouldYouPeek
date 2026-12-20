@@ -248,6 +248,18 @@ describe("playlist editor interaction", () => {
     );
   });
 
+  it("dismisses Undo without restoring the removed scenario", () => {
+    editor();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Decision 1" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss notification" }),
+    );
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Remove Decision 1" }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled();
+  });
   it("announces Undo and restores the original position and pin without losing later work", () => {
     editor();
     const order = within(screen.getByRole("list", { name: "Playlist order" }));

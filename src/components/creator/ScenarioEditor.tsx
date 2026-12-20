@@ -37,6 +37,8 @@ import {
 } from "./scenario-sections";
 import creation from "./creation.module.css";
 import styles from "./ScenarioEditor.module.css";
+import { Recovery } from "@/components/Recovery";
+import { safeReturnTo } from "@/lib/auth/return-to";
 
 export function ScenarioEditor({
   initial,
@@ -50,13 +52,18 @@ export function ScenarioEditor({
   const editor = useScenarioEditor(initial, viewerId);
   if (editor.state.invalid)
     return (
-      <section className="status-panel">
-        <h2>Your creator session has changed.</h2>
-        <p>Sign in again to return to your saved draft.</p>
-        <Link href="/sign-in" className="button button-primary">
+      <Recovery
+        inline
+        title="Your creator session has changed."
+        description="Sign in again to return to your saved draft."
+      >
+        <Link
+          href={`/sign-in?returnTo=${encodeURIComponent(safeReturnTo("/creator/scenarios/" + initial.id))}`}
+          className="primary-action"
+        >
           Sign in
         </Link>
-      </section>
+      </Recovery>
     );
   return (
     <Draft

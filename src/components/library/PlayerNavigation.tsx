@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { Recovery } from "@/components/Recovery";
+import { CollectionLoading } from "./CollectionLoading";
 import {
   createContext,
   useContext,
@@ -126,6 +128,19 @@ export function PlayerNavigation({
   );
 }
 
+export function PlayerUnavailable() {
+  return (
+    <Recovery
+      title="Player unavailable"
+      description="We can’t show this collection. Try searching for another player in the Library."
+    >
+      <PlayerLink href="/library" back className="primary-action">
+        Back to Library
+      </PlayerLink>
+    </Recovery>
+  );
+}
+
 function OpenedPlayer({ path }: { path: string }) {
   const [content, setContent] = useState<ReactNode>();
   const [failed, setFailed] = useState(false);
@@ -156,34 +171,41 @@ function OpenedPlayer({ path }: { path: string }) {
   }, [content, failed]);
   return (
     <div ref={root}>
-      {content ?? (
-        <main className={`product ${styles.library}`}>
-          <header className={styles.player}>
-            <PlayerLink href="/library" back>
-              Back to Library
-            </PlayerLink>
-            {failed ? (
-              <>
-                <h1 tabIndex={-1} role="alert">
-                  The player collection couldn’t load.
-                </h1>
-                <button
-                  className="secondary-action"
-                  onClick={() => {
-                    setFailed(false);
-                    setAttempt(attempt + 1);
-                  }}
-                >
-                  Retry
-                </button>
-              </>
-            ) : content === null ? (
-              <h1 tabIndex={-1}>Player unavailable</h1>
-            ) : (
-              <p role="status">Loading player…</p>
-            )}
-          </header>
-        </main>
+      {failed ? (
+        <Recovery
+          failed
+          title="The player collection couldn’t load."
+          description="Check your connection and try again."
+        >
+          <button
+            className="primary-action"
+            onClick={() => {
+              setFailed(false);
+              setAttempt(attempt + 1);
+            }}
+          >
+            Retry
+          </button>
+          <PlayerLink href="/library" back className="secondary-action">
+            Back to Library
+          </PlayerLink>
+        </Recovery>
+      ) : content === null ? (
+        <PlayerUnavailable />
+      ) : (
+        (content ?? (
+          <main className={`product ${styles.library}`}>
+            <header className={styles.player}>
+              <PlayerLink href="/library" back>
+                Back to Library
+              </PlayerLink>
+              <CollectionLoading
+                label="Loading player…"
+                kind={path.includes("view=playlists") ? "playlist" : "scenario"}
+              />
+            </header>
+          </main>
+        ))
       )}
     </div>
   );

@@ -67,7 +67,8 @@ function expectRedirect(result: PageResult, destination: string) {
 
 function expectUnavailable(result: PageResult) {
   expect([200, 404]).toContain(result.response.status);
-  expect(result.html).toContain("This page isn’t available.");
+  expect(result.html).toContain("Player unavailable");
+  expect(result.html).toContain("Back to Library");
   // Streamed notFound responses use 200 plus noindex rather than an HTTP 404.
   if (result.response.status === 200)
     expect(result.html).toMatch(
@@ -295,6 +296,37 @@ describe("public player Library through real Next HTTP routes", () => {
     ).toBe(401);
   });
 
+  it("recovers from a missing page and an unavailable player by keyboard at phone width", async () => {
+    const origin = appOrigin();
+    const browser = await launchChrome();
+    try {
+      const context = await browser.newContext({
+        baseURL: origin,
+        viewport: { width: 320, height: 720 },
+        reducedMotion: "reduce",
+      });
+      await restrictToApp(context, origin);
+      const tab = await context.newPage();
+      const main = tab.getByRole("main");
+      await tab.goto("/missing-page");
+      await main.getByRole("link", { name: "Back to home" }).press("Enter");
+      await tab.waitForURL(origin + "/");
+      await tab.goto("/library/players/" + randomUUID());
+      await main.getByRole("heading", { name: "Player unavailable" }).waitFor();
+      expect(
+        await tab.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(320);
+      await main.getByRole("link", { name: "Back to Library" }).press("Enter");
+      await tab.getByRole("searchbox").waitFor();
+      expect(new URL(tab.url()).pathname).toBe("/library");
+      await tab.goto("/history");
+      await tab.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+      expect(new URL(tab.url()).searchParams.get("returnTo")).toBe("/history");
+    } finally {
+      await browser.close();
+    }
+  });
+
   it("searches aliases and retries one row without replacing its neighbours", async () => {
     const origin = appOrigin();
     const browser = await launchChrome();
@@ -327,6 +359,7 @@ describe("public player Library through real Next HTTP routes", () => {
       });
       await row.getByRole("button", { name: /Next/ }).click();
       await row.getByRole("alert").waitFor();
+      expect(await tab.getByRole("searchbox").inputValue()).toBe("side lane");
       expect(await cards.count()).toBe(6);
       await tab
         .getByRole("region", { name: "Beryl", exact: true })
@@ -339,6 +372,8 @@ describe("public player Library through real Next HTTP routes", () => {
         .getByRole("link", { name: "Aster scenario 1", exact: true })
         .waitFor({ state: "attached" });
       expect(await cards.count()).toBe(8);
+      expect(await row.getByRole("alert").count()).toBe(0);
+      expect(await tab.getByRole("searchbox").inputValue()).toBe("side lane");
       expect(
         await row
           .getByRole("link", { name: "Aster scenario 2", exact: true })

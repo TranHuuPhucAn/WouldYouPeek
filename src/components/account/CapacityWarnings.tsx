@@ -2,6 +2,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { restoreWarnings, retryWarnings } from "@/app/account/restore-warnings";
 import styles from "./Account.module.css";
+import { Toast } from "@/components/Toast";
 
 export function CapacityWarnings({
   automatic,
@@ -31,7 +32,9 @@ export function CapacityWarnings({
 
   return (
     <section className={styles.panel} aria-labelledby="practice-preferences">
-      <h2 id="practice-preferences">Practice preferences</h2>
+      <h2 id="practice-preferences" tabIndex={-1}>
+        Practice preferences
+      </h2>
       <div className={styles.row}>
         <h3>Session limit warnings</h3>
         {replacement !== null && (
@@ -78,9 +81,14 @@ export function CapacityWarnings({
           {message.error}
         </p>
       )}
-      <div role="status" className={styles.success}>
-        {message?.success}
-      </div>
+      {message?.success && (
+        <Toast
+          message={message.success}
+          returnFocus={() =>
+            document.getElementById("practice-preferences")?.focus()
+          }
+        />
+      )}
     </section>
   );
 }
