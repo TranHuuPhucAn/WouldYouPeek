@@ -166,7 +166,7 @@ async function startReview(t, prepare, allowedPages, options = {}) {
       async run(command, args, { signal, input, cwd, env }) {
         if (command === process.execPath && prepare) {
           assert.equal(cwd, target.workspace);
-          return prepare(...args.slice(3));
+          return prepare(...args.slice(3), input);
         }
         assert.equal(command, "docker");
         assert.equal(env?.SUPABASE_TEST_SERVICE_ROLE_KEY, undefined);
@@ -443,7 +443,7 @@ test("both Creator Preview paths must be permitted before loading the sign-in", 
   const apply = () => action("fixture", "apply", "creator-preview");
   const result = JSON.parse(await apply());
   assert.equal(result.start, drafts.upload.path);
-  assert.deepEqual(result.roles, ["creator"]);
+  assert.deepEqual(result.roles, ["creator", "player"]);
   assert.deepEqual(result.starts, [drafts.upload.path, drafts.youtube.path]);
   assert.deepEqual(result.drafts, drafts);
   assert.doesNotMatch(JSON.stringify(result), /secret/);
@@ -459,6 +459,51 @@ test("both Creator Preview paths must be permitted before loading the sign-in", 
     draft.path = path;
   }
   assert.equal(events.filter(([kind]) => kind === "state-load").length, 1);
+});
+
+test("prepared sign-ins are scoped to the application and attempt", async (t) => {
+  let login = 0;
+  const worker = (operation, name, input) => {
+    if (operation === "sign-in") {
+      const actor = JSON.parse(input);
+      if (actor.id === "bad") throw Error("private password");
+      return JSON.stringify({ cookies: [actor.id + "-private-" + ++login] });
+    }
+    return JSON.stringify({
+      drafts: {
+        upload: { path: "/creator/scenarios/a/review" },
+        youtube: { path: "/creator/scenarios/b/review" },
+      },
+      state: { cookies: ["private"] },
+      actors: {
+        creator: { id: "owner", password: "private" },
+        player: { id: "bad", password: "private" },
+      },
+    });
+  };
+  const { action, events } = await startReview(t, worker, creatorReview);
+  const peer = await startReview(t, worker, creatorReview);
+  const apply = async () => {
+    const guide = await action("fixture", "apply", "creator-preview");
+    assert.doesNotMatch(guide, /private"|password|cookies/);
+    return JSON.parse(guide).accounts;
+  };
+  const { creator, player } = await apply();
+  const select = handle => action("fixture", "sign-in", handle);
+  await assert.rejects(peer.action("fixture", "sign-in", creator), /Unknown/);
+  await assert.rejects(select("creator"), /Unknown/);
+  await action("tab-new", "--isolated-context=device2");
+  assert.match(await select(creator), /^Signed in as creator\./);
+  await select(creator);
+  await assert.rejects(select(player), /^Error: Fixture sign-in failed\.$/);
+  assert.deepEqual(events.filter(([op]) => op === "state").map(([, s]) => s.cookies[0]),
+    ["private", "owner-private-1", "owner-private-2"]);
+  assert.equal(events.filter(([op]) => op === "close").length, 1);
+  await assert.rejects(action("tab-new", "https://example.org"), /local app/);
+  const next = await apply();
+  await assert.rejects(select(creator), /Unknown/);
+  await action("fixture", "reset", "creator-preview");
+  await assert.rejects(select(next.creator), /Unknown/);
 });
 
 test("fixture changes discard stale browser state and never return private worker output", async (t) => {

@@ -224,6 +224,7 @@ async function interact({
     cli("open", "--browser=firefox", "--config=/review/cli.config.json");
   await open();
   const accounts = new Set();
+  const prepared = new Map();
   let screenshot = 0;
   let held = [];
   let holdMayBeActive = false;
@@ -276,6 +277,28 @@ async function interact({
     const read = await reads.handle(args, holdMayBeActive);
     if (read) return read;
     if (args[0] === "fixture") {
+      if (args[1] === "sign-in") {
+        const account = prepared.get(args[2]);
+        if (!account || args.length !== 3)
+          throw Error("Unknown fixture account. Use a current accounts handle.");
+        if (held.length || holdMayBeActive)
+          throw Error("Release inputs and network holds before switching accounts.");
+        try {
+          const state = await run(
+            process.execPath,
+            ["--import", "tsx", "scripts/ticket-review/prepare.ts", "sign-in", account.name],
+            {
+              cwd: target.workspace, env, signal, capture: true,
+              input: JSON.stringify(account.actor),
+            },
+          );
+          await saveState("/tmp/fixture.json", state);
+          await cli("state-load", "/tmp/fixture.json");
+          return `Signed in as ${account.role}. Open or reload a ticket page.`;
+        } catch {
+          throw Error("Fixture sign-in failed.");
+        }
+      }
       const { action, name, start, steps, roles } = fixtureCommand(args);
       if (action === "list")
         return JSON.stringify(
@@ -291,6 +314,8 @@ async function interact({
       if (held.length) throw Error("Release held inputs before changing fixtures.");
       if (holdMayBeActive)
         await runNetwork(networkProgram(["network-reset"], env.SUPABASE_TEST_APP_URL));
+      for (const [handle, account] of prepared)
+        if (account.name === name) prepared.delete(handle);
       // Drop all tabs, cached documents and isolated contexts before changing identity.
       await cli("close");
       await open();
@@ -301,7 +326,7 @@ async function interact({
           { cwd: target.workspace, env, signal, capture: true },
         );
         if (action === "reset") return `Reset ${name}. Browser signed out.`;
-        const { state, player, session, oldest, drafts } = JSON.parse(output);
+        const { state, player, session, oldest, drafts, actors } = JSON.parse(output);
         const result = { name, player, roles, start, starts: [start], steps, session, oldest };
         if (name === "creator-preview") {
           for (const { path } of [drafts.upload, drafts.youtube]) {
@@ -318,6 +343,14 @@ async function interact({
         const file = "/tmp/fixture.json";
         await saveState(file, JSON.stringify(state));
         await cli("state-load", file);
+        result.accounts = {};
+        for (const role of roles) {
+          const actor = actors?.[role];
+          if (!actor) continue;
+          const handle = "fixture." + crypto.randomUUID();
+          prepared.set(handle, { name, role, actor });
+          result.accounts[role] = handle;
+        }
         return JSON.stringify(result);
       } catch {
         throw Error(
@@ -399,6 +432,9 @@ async function interact({
       );
       console.log(
         "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Cancels holds and closes all tabs. Release inputs first. Use goto with the reported start path. On failure reset or reapply.",
+      );
+      console.log(
+        "fixture sign-in HANDLE uses accounts from apply. For a separate device run tab-new --isolated-context=device2 first. Use tab-select to return. Reset or reapply expires that fixture's handles.",
       );
       console.log(
         "One-shot submission controls: hold start-playlist | hold " + writes.join(" | hold ") + ". Use hydrated forms. A failed hold aborts before dispatch. Check requests for HTTP server-rejected and inspect the page for form errors.",
