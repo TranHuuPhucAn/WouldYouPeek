@@ -1,4 +1,4 @@
-import { acquireCapacity, printCapacityStatus, releaseCapacity } from "./ci-capacity.mjs";
+import { acquireCapacity, printCapacityStatus, releaseCapacity, retainCapacity, withRetainedRun } from "./ci-capacity.mjs";
 import { ticketReview } from "./ticket-review/session.mjs";
 import { spawn, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -289,18 +289,45 @@ export async function stopTestStack(target) {
   console.log("[verify] Removed only this run's disposable Supabase services and volumes.");
 }
 
+function projectResources(target) {
+  const filter = "label=com.supabase.cli.project=" + target.projectId;
+  function list(...args) {
+    return execFileSync("docker", [...args, "--filter", filter], {
+      encoding: "utf8", env: cleanChildEnvironment(),
+    }).trim().split(/\s+/).filter(Boolean);
+  }
+  return {
+    containers: list("ps", "-aq"),
+    volumes: list("volume", "ls", "-q"),
+    networks: list("network", "ls", "--format", "{{.Name}}"),
+  };
+}
+
+async function releaseRetainedRun(runId, { workspace, attempt }) {
+  const target = readDisposableWorkspace(workspace);
+  if (target.runId !== runId || target.workspace !== workspace || target.attempt !== attempt
+    || !lstatSync(join(workspace, ".wyp-kept")).isFile()) {
+    throw new Error("Cannot verify retained workspace ownership.");
+  }
+  const { containers, volumes, networks } = projectResources(target);
+  const allowedVolumes = ["supabase_db_" + target.projectId, "supabase_storage_" + target.projectId];
+  if (volumes.some(name => !allowedVolumes.includes(name))
+    || networks.some(name => name !== "supabase_network_" + target.projectId)) {
+    throw new Error("Cannot verify retained Docker resource ownership.");
+  }
+  // Installation may have failed before Supabase was even installed.
+  if (containers.length || volumes.length || networks.length) await stopTestStack(target);
+  cleanupTestWorkspace(target);
+  console.log(`[verify] Released ${runId}.`);
+}
+
 export function cleanupTestWorkspace(target, registryDirectory) {
   const owned = readDisposableWorkspace(target.workspace, target);
   const kept = existsSync(join(owned.workspace, ".wyp-kept"));
   if (kept) {
     // Manual cleanup can be called independently of stopTestStack.
-    const filter = "label=com.supabase.cli.project=" + owned.projectId;
-    for (const args of [["ps", "-aq"], ["volume", "ls", "-q"], ["network", "ls", "-q"]]) {
-      const remaining = execFileSync("docker", [...args, "--filter", filter], {
-        encoding: "utf8", env: cleanChildEnvironment(),
-      });
-      if (remaining.trim()) throw new Error("Stop the kept Supabase project before removing its workspace.");
-    }
+    if (Object.values(projectResources(owned)).some(resources => resources.length))
+      throw new Error("Stop the kept Supabase project before removing its workspace.");
   }
   rmSync(owned.workspace, { recursive: true, force: false });
   if (kept) releaseCapacity(owned, registryDirectory);
@@ -494,6 +521,8 @@ export async function runFullVerification(source = sourceDefault, {
     }
     if (retain) {
       writeFileSync(join(target.workspace, ".wyp-kept"), "", { flag: "wx" });
+      retainCapacity(target, registryDirectory);
+      console.log(`[verify] Retained ${target.runId}. Release with npm run test:ci -- --release ${target.runId}`);
     } else {
       if (!succeeded) {
         for (const name of [".wyp-server.log", ".wyp-media-worker.log"]) {
@@ -534,12 +563,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const args = process.argv.slice(2);
     if (args.length === 1 && args[0] === "--status") {
       printCapacityStatus();
+    } else if (args.length === 2 && args[0] === "--release") {
+      await withRetainedRun(args[1], run => releaseRetainedRun(args[1], run));
     } else {
       let ticket;
       if (args.length === 2 && args[0] === "--review") {
         ticket = args[1];
       } else if (args.length && !(args.length === 1 && args[0] === "--keep")) {
-        throw new Error("Use npm run test:ci, optionally with -- --keep, -- --status or -- --review <ticket.md>.");
+        throw new Error("Use npm run test:ci, optionally with -- --keep, -- --status, -- --release <run-id> or -- --review <ticket.md>.");
       }
       await withVerificationSignals((signal) => runFullVerification(sourceDefault, { signal, ticket, keep: args[0] === "--keep" }));
     }

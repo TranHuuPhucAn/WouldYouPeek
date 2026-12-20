@@ -210,7 +210,9 @@ The runner first verifies additive upgrades from milestone three to four, four t
 
 `npm test` runs fast backend/frontend tests; `test:backend` and `test:frontend` select a suite. `npm run test:scripts` checks isolation, cleanup and pipeline failure handling without Docker. Database, integration and HTTP suites refuse the normal development project and hosted targets; run them through `test:ci` so publication fixtures remain isolated. Test administrator credentials are never passed to the web app. Administrative public-table fixtures use the ownership-validated disposable PostgreSQL connection; ordinary browser/API assertions retain their scoped clients. The recovery rehearsal uses real `pg_dump`, PostgreSQL COPY and age encryption, checks every restored table plus password hashes, history and permissions, and refuses a target populated during preparation. It models remote transport and provider schema comparison; actual hosted login and provider recovery remain separate release acceptance checks.
 
-For local investigation, `npm run test:ci -- --keep` retains its owned disposable database/workspace after the run; the app and validator still stop. Record the printed workspace and clean it up with the validated `stopTestStack()` and `cleanupTestWorkspace()` helpers after investigation. Never substitute the normal project identity. CI uses the default automatic cleanup.
+For local investigation, `npm run test:ci -- --keep` stops the app and validator after success or test failure and keeps the disposable database and workspace. Cancellation still requests cleanup. The command prints the run ID and release command. Each retained run occupies one slot until cleanup finishes.
+
+Run `npm run test:ci -- --release <run-id>` from any checkout using the same Docker environment, even at full capacity. Use the ID printed by CI or shown as retained by `--status`. Release verifies ownership before stopping the project and checks that services, volumes and networks are gone before removing the workspace and returning the slot. If verification fails, check the workspace and Docker environment before retrying.
 
 ### Review a ticket in the running CI app
 

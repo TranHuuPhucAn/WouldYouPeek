@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync, fork } from "node:child_process";
+import { execFile, execFileSync, fork } from "node:child_process";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
@@ -35,6 +36,7 @@ function launch(t, home, source, mode = "run", ...args) {
   }
   return {
     child, exit, messages,
+    get output() { return output; },
     get workspace() { return /Isolated workspace: (.+)/.exec(output)[1]; },
     position(number) {
       return until(`position ${number}`, () => output.includes(`queue position ${number}\n`));
@@ -199,6 +201,143 @@ test("status from another checkout reports full capacity without joining the que
   await finish(active);
   await peer.wait("ready");
   await finish(peer);
+});
+
+test("--keep prints a usable release command after success and suite failure", async t => {
+  const home = fixtureProject(t), source = fixtureProject(t);
+  for (const action of ["finish", "fail"]) {
+    const kept = launch(t, home, source, "keep");
+    const target = await kept.wait("ready");
+    kept.child.send(action);
+    assert.deepEqual(await kept.exit, [action === "fail" ? 1 : 0, null]);
+    assert.ok(kept.output.includes("npm run test:ci -- --release " + target.runId), kept.output);
+    assert.ok(existsSync(target.workspace));
+  }
+});
+
+function release(home, cwd, id) {
+  const runner = fileURLToPath(new URL("../../scripts/local-test-stack.mjs", import.meta.url));
+  return promisify(execFile)(process.execPath, [runner, "--release", id], {
+    cwd, timeout: 5000, env: { HOME: home, PATH: home + ":" + process.env.PATH },
+  });
+}
+
+function disposableDatabase(home, target) {
+  const { workspace, projectId, ports } = target;
+  writeFileSync(join(home, "inspect"), JSON.stringify({
+    name: "/supabase_db_" + projectId,
+    labels: { "com.supabase.cli.project": projectId, "com.supabase.cli.workdir": workspace },
+    ports: { "5432/tcp": [{ HostIp: "127.0.0.1", HostPort: String(ports.db) }] },
+  }));
+  writeFileSync(join(home, "docker"), `#!/bin/sh
+if [ -f "$HOME/stopped" ]; then exit 0; fi
+case "$1" in
+  ps) echo database ;;
+  inspect) cat "$HOME/inspect" ;;
+esac
+`, { mode: 0o700 });
+  const bin = join(workspace, "node_modules/.bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "supabase"), `#!/bin/sh
+echo "$*" >> "$HOME/stopped"
+while [ -f "$HOME/pause" ]; do sleep 0.05; done
+`, { mode: 0o700 });
+}
+
+test("another checkout releases a retained database at capacity", async t => {
+  const home = fixtureProject(t), source = fixtureProject(t), clone = fixtureProject(t);
+  const kept = launch(t, home, source, "keep");
+  const target = await kept.wait("ready");
+  disposableDatabase(home, target);
+  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  kept.child.send("fail");
+  assert.deepEqual(await kept.exit, [1, null]);
+  const peer = launch(t, home, clone);
+  await peer.wait("snapshot");
+  await release(home, clone, target.runId);
+  assert.equal(readFileSync(join(home, "stopped"), "utf8"), `stop --project-id ${target.projectId} --no-backup\n`);
+  assert.equal(existsSync(target.workspace), false);
+  await peer.wait("ready");
+  await finish(peer);
+});
+
+test("racing releases stop once and admit just one successor after removal", async t => {
+  const home = fixtureProject(t), source = fixtureProject(t);
+  const kept = launch(t, home, source, "keep");
+  const target = await kept.wait("ready");
+  disposableDatabase(home, target);
+  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  kept.child.send("finish");
+  assert.deepEqual(await kept.exit, [0, null]);
+  const first = launch(t, home, source), second = launch(t, home, source);
+  await Promise.all([first.wait("snapshot"), second.wait("snapshot")]);
+  const pause = join(home, "pause");
+  writeFileSync(pause, "");
+  const attempts = [release(home, source, target.runId), release(home, source, target.runId)];
+  const results = Promise.allSettled(attempts);
+  try {
+    for (let i = 0; i < 100 && !existsSync(join(home, "stopped")); i++) await delay(10);
+    await delay(300);
+    assert.equal(readFileSync(join(home, "stopped"), "utf8").trim().split("\n").length, 1);
+    for (const peer of [first, second]) assert.deepEqual(peer.messages.map(m => m.phase), ["snapshot"]);
+  } finally {
+    unlinkSync(pause);
+    await results;
+  }
+  assert.equal((await results).filter(r => r.status === "fulfilled").length, 1);
+  const next = await Promise.race([first, second].map(async peer => { await peer.wait("ready"); return peer; }));
+  const last = next === first ? second : first;
+  await assert.rejects(release(home, source, target.runId));
+  await delay(250);
+  assert.ok(existsSync(next.workspace));
+  assert.deepEqual(last.messages.map(m => m.phase), ["snapshot"]);
+  await finish(next);
+  await last.wait("ready");
+  await finish(last);
+});
+
+test("release refuses active, waiting and unknown IDs, and cancelling --keep cleans up", async t => {
+  const home = fixtureProject(t), source = fixtureProject(t);
+  const active = launch(t, home, source, "keep");
+  const target = await active.wait("ready");
+  disposableDatabase(home, target);
+  writeFileSync(join(home, ".would-you-peek/ci/limit"), "1");
+  const peer = launch(t, home, source);
+  await peer.wait("snapshot");
+  for (const id of [target.runId, basename(peer.workspace), "00000000-0000-4000-8000-000000000000"])
+    await assert.rejects(release(home, source, id), /retained CI run/);
+  assert.equal(existsSync(join(home, "stopped")), false);
+  assert.deepEqual(peer.messages.map(m => m.phase), ["snapshot"]);
+  active.child.kill("SIGINT");
+  await active.wait("stopping");
+  active.child.send("remove");
+  assert.deepEqual(await active.exit, [1, null]);
+  assert.equal(existsSync(target.workspace), false);
+  await peer.wait("ready");
+  await finish(peer);
+});
+
+test("unverified resources prevent release before stop and a corrected target can be retried", async t => {
+  const home = fixtureProject(t), source = fixtureProject(t);
+  const kept = launch(t, home, source, "keep");
+  const target = await kept.wait("ready");
+  kept.child.send("finish");
+  assert.deepEqual(await kept.exit, [0, null]);
+  disposableDatabase(home, target);
+  const inspect = join(home, "inspect");
+  const original = readFileSync(inspect, "utf8");
+  writeFileSync(inspect, original.replace(target.workspace, source));
+  await assert.rejects(release(home, source, target.runId), /ownership/);
+  writeFileSync(inspect, original);
+  const docker = join(home, "docker");
+  const script = readFileSync(docker, "utf8");
+  writeFileSync(docker, script.replace("case", 'if [ "$1" = volume ]; then echo unrelated; exit 0; fi\ncase'));
+  await assert.rejects(release(home, source, target.runId));
+  assert.equal(existsSync(join(home, "stopped")), false);
+  assert.ok(existsSync(target.workspace));
+  writeFileSync(docker, script);
+  await release(home, source, target.runId);
+  assert.equal(existsSync(target.workspace), false);
 });
 
 test("the existing manual cleanup of a kept workspace returns its slot", async t => {

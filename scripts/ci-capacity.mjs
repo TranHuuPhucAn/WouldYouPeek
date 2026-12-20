@@ -30,6 +30,11 @@ function openRegistry(directory = defaultDirectory) {
   db.exec(`
     PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, workspace TEXT NOT NULL, pid INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS retained (
+      id TEXT PRIMARY KEY, workspace TEXT NOT NULL, attempt INTEGER NOT NULL, releasing INTEGER
+    );
+    CREATE TRIGGER IF NOT EXISTS forget_retention AFTER DELETE ON runs
+      BEGIN DELETE FROM retained WHERE id = OLD.id; END;
     CREATE TABLE IF NOT EXISTS requests (
       sequence INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, workspace TEXT NOT NULL,
       pid INTEGER NOT NULL, created INTEGER NOT NULL
@@ -78,23 +83,57 @@ export function printCapacityStatus() {
   const db = openRegistry();
   try {
     const rows = db.prepare(`
-      SELECT runs.id, runs.workspace, created, NULL AS position
-      FROM runs LEFT JOIN requests USING (id)
+      SELECT runs.id, runs.workspace, created, NULL AS position, retained.id AS kept
+      FROM runs LEFT JOIN requests USING (id) LEFT JOIN retained USING (id)
       UNION ALL
-      SELECT id, workspace, created, position FROM waiting JOIN requests USING (id)
+      SELECT id, workspace, created, position, NULL FROM waiting JOIN requests USING (id)
       ORDER BY position, created
     `).all();
     console.log("Run ID\tState\tElapsed\tPosition\tCheckout");
-    for (const { id, workspace, position, created } of rows) {
+    for (const { id, workspace, position, created, kept } of rows) {
       // Runs started by older checkouts have no request timestamp.
       const start = created ?? statSync(workspace, { throwIfNoEntry: false })?.birthtimeMs;
       const elapsed = start ? Math.max(0, Math.floor((Date.now() - start) / 1000)) + "s" : "-";
       // Registration fixes arrival order. The owner file appears only after all source reads.
       const state = position
         ? (existsSync(join(workspace, OWNER_FILE)) ? "waiting" : "preparing")
-        : (existsSync(join(workspace, ".wyp-kept")) ? "retained" : "active");
+        : (kept || existsSync(join(workspace, ".wyp-kept")) ? "retained" : "active");
       const checkout = dirname(dirname(workspace)).replace(/[\x00-\x1f\x7f]/g, "?");
       console.log([id, state, elapsed, position ?? "-", checkout].join("\t"));
+    }
+  } finally {
+    db.close();
+  }
+}
+
+export function retainCapacity(target, directory) {
+  const db = openRegistry(directory);
+  try {
+    const result = db.prepare(`
+      INSERT INTO retained (id, workspace, attempt)
+      SELECT id, workspace, ? FROM runs WHERE id = ? AND workspace = ? AND pid = ?
+    `).run(target.attempt, target.runId, target.workspace, process.pid);
+    if (!result.changes) throw new Error("Cannot retain an unowned CI run.");
+  } finally {
+    db.close();
+  }
+}
+
+export async function withRetainedRun(id, cleanup) {
+  const db = openRegistry();
+  try {
+    // Claim only this run. Never hold a registry transaction across Docker calls.
+    const run = db.prepare(`
+      UPDATE retained SET releasing = ? WHERE id = ? AND releasing IS NULL
+        AND EXISTS (SELECT 1 FROM runs WHERE runs.id = retained.id AND runs.workspace = retained.workspace)
+      RETURNING workspace, attempt
+    `).get(process.pid, id);
+    if (!run) throw new Error("Expected a retained CI run ID that is not already being released.");
+    try {
+      await cleanup(run);
+    } catch (error) {
+      db.prepare("UPDATE retained SET releasing = NULL WHERE id = ? AND releasing = ?").run(id, process.pid);
+      throw error;
     }
   } finally {
     db.close();
