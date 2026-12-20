@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import type { ValidationIssue } from "@/contracts/creator";
 import { isUuid } from "@/lib/validation";
 import { ApiClientError } from "@/lib/client/api-response";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { ConfirmationDialog } from "@/components/ConfirmationDialog";
 import {
   createEmptyDraft,
   validatePublishContent,
@@ -121,9 +122,16 @@ export function NewScenario({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [url, setUrl] = useState(initial.url);
+  const [acceptedUrl, setAcceptedUrl] = useState(
+    initial.credit ? initial.url : "",
+  );
+  const [replacement, setReplacement] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  const urlInput = useRef<HTMLInputElement>(null);
   const [details, setDetails] = useState(initial.details);
   const [score, setScore] = useState(initial.score);
   const [verifiedCredit, setVerifiedCredit] = useState(initial.credit);
+  const [playable, setPlayable] = useState(false);
   const [lookup, setLookup] = useState<Partial<VideoCredit>>({});
   const [edits, setEdits] = useState<Partial<VideoCredit>>(
     initial.credit ?? {},
@@ -149,9 +157,11 @@ export function NewScenario({
   const [draft, setDraft] = useState(initial.draft);
   const [saveStatus, setSaveStatus] = useState("Saves in this browser");
   const [saveFailed, setSaveFailed] = useState(false);
+  // A link being checked must never inherit the saved recording’s marks.
+  const savedUrl = acceptedUrl || url;
   useEffect(() => {
     if (createdScenarioId) return;
-    if (!started.current && !url) return;
+    if (!started.current && !savedUrl) return;
     started.current = true;
     try {
       const work: ScenarioCreationState = {
@@ -159,7 +169,7 @@ export function NewScenario({
         section,
         furthest: steps[furthest],
         draft,
-        url,
+        url: savedUrl,
         details,
         score,
         credit,
@@ -183,16 +193,70 @@ export function NewScenario({
     section,
     furthest,
     draft,
-    url,
+    savedUrl,
     details,
     score,
     credit,
   ]);
-  const [source, setSource] = useState<
-    ReturnType<typeof parseYouTubeSource> | undefined
-  >(() => (initial.credit ? parseYouTubeSource(initial.url) : undefined));
+  const [source, setSource] = useState(() => parseYouTubeSource(acceptedUrl));
   const [attempt, setAttempt] = useState(0);
-  const verifiedId = verifiedCredit && source?.videoId;
+  const verifiedId = playable && parseYouTubeSource(acceptedUrl)?.videoId;
+  const editingSource = !!credit && url !== acceptedUrl;
+  const showingSource = !!source && (!editingSource || !playable);
+  function checkSource() {
+    const candidate = parseYouTubeSource(url);
+    if (!candidate) return setInvalid(true);
+    const {
+      startSeconds,
+      decisionSeconds,
+      endSeconds,
+      setupAlt,
+      decisionAlt,
+      revealAlt,
+    } = draft.media;
+    if (
+      !replacement &&
+      draft.source.kind !== "uploaded" &&
+      candidate.url !== draft.source.url &&
+      (startSeconds !== null ||
+        decisionSeconds !== null ||
+        endSeconds !== null ||
+        setupAlt ||
+        decisionAlt ||
+        revealAlt)
+    ) {
+      setReplacement(true);
+      return;
+    }
+    setReplacement(false);
+    setSource(candidate);
+    setPlayable(false);
+    setAttempt((n) => n + 1);
+  }
+  function restoreSource() {
+    setReplacement(false);
+    setInvalid(false);
+    setUrl(acceptedUrl);
+    setSource(parseYouTubeSource(acceptedUrl));
+    if (!playable) setAttempt((n) => n + 1);
+    urlInput.current?.focus();
+  }
+  function acceptSource(metadata: Partial<VideoCredit>) {
+    if (!source || draft.source.kind === "uploaded") return;
+    if (source.videoId !== parseYouTubeSource(acceptedUrl)?.videoId) {
+      setLookup({});
+      setEdits({});
+    }
+    if (draft.source.url !== source.url) {
+      setDraft({
+        ...draft,
+        source: { ...draft.source, url: source.url },
+        media: createEmptyDraft().media,
+      });
+    }
+    setAcceptedUrl(url);
+    setVerifiedCredit(metadata);
+  }
   useEffect(() => {
     if (!verifiedId) return;
     const controller = new AbortController();
@@ -267,8 +331,9 @@ export function NewScenario({
   }
 
   const marking = section === "marks";
-  const invalid = source === null;
   const sameRecording =
+    !editingSource &&
+    (playable || position > 1) &&
     !!credit &&
     !!source &&
     draft.source.kind !== "uploaded" &&
@@ -469,18 +534,18 @@ export function NewScenario({
         )}
         {section === "source" && (
           <form
+            className={styles.link}
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
-              if (credit) return;
-              setSource(parseYouTubeSource(url));
-              setAttempt((n) => n + 1);
+              if (!credit || editingSource) checkSource();
             }}
           >
             <div className="creator-field">
               <label htmlFor="scenario-url">YouTube URL</label>
               <input
                 id="scenario-url"
+                ref={urlInput}
                 type="url"
                 placeholder="https://youtu.be/…"
                 autoFocus
@@ -489,10 +554,13 @@ export function NewScenario({
                 aria-describedby={invalid ? "url-error" : undefined}
                 onChange={(event) => {
                   setUrl(event.target.value);
-                  setEdits({});
-                  setLookup({});
-                  setVerifiedCredit(null);
-                  setSource(undefined);
+                  setInvalid(false);
+                  if (!playable)
+                    setSource(
+                      event.target.value === acceptedUrl
+                        ? parseYouTubeSource(acceptedUrl)
+                        : null,
+                    );
                 }}
               />
               {invalid && (
@@ -501,65 +569,92 @@ export function NewScenario({
                 </span>
               )}
             </div>
-            {!credit && (
+            {(!credit || editingSource) && (
               <button type="submit" className="primary-action">
                 Use this video
               </button>
             )}
+            {editingSource && (
+              <button
+                type="button"
+                className={styles.back}
+                onClick={restoreSource}
+              >
+                Keep current recording
+              </button>
+            )}
+            {replacement && (
+              <ConfirmationDialog
+                title="Replace the recording?"
+                description="Once the new video plays, it replaces the current recording and its credit. This clears all three timing marks and the Setup, Decision Point and Continuation descriptions. Your match details and other answers stay."
+                onDismiss={restoreSource}
+                returnFocus={urlInput.current}
+              >
+                <button
+                  type="button"
+                  className="secondary-action"
+                  onClick={restoreSource}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className={styles.confirm}
+                  onClick={checkSource}
+                >
+                  Replace recording
+                </button>
+              </ConfirmationDialog>
+            )}
           </form>
         )}
-        {source && (
-          <div hidden={!marking && section !== "source"}>
-            <PlaybackCheck
-              previouslyVerified={!!initial.credit && attempt === 0}
-              marks={draft.media}
-              onConfirm={(marks) =>
-                setDraft({ ...draft, media: { ...draft.media, ...marks } })
-              }
-              onBack={() => visit("source")}
-              onNext={() => visit("basic")}
-              key={attempt}
-              marking={marking}
-              active={marking || section === "source"}
-              onTimingReady={setTimingReady}
-              videoId={source.videoId}
-              onReady={setVerifiedCredit}
-            />
-          </div>
-        )}
-        {section === "source" && source && credit && (
-          <SourceAndRound
-            details={details}
-            setDetails={setDetails}
-            credit={credit}
-            onEdit={(change) => setEdits({ ...edits, ...change })}
-            score={score}
-            setScore={setScore}
-            onNext={() => {
-              if (
-                draft.source.kind !== "uploaded" &&
-                draft.source.url !== source.url
-              ) {
-                const media = draft.media;
-                if (
-                  (media.startSeconds !== null ||
-                    media.decisionSeconds !== null ||
-                    media.endSeconds !== null) &&
-                  !window.confirm(
-                    "Replace the recording? This clears its timing marks and media descriptions.",
-                  )
-                )
-                  return;
-                setDraft({
-                  ...draft,
-                  source: { ...draft.source, url: source.url },
-                  media: createEmptyDraft().media,
-                });
-              }
-              visit("marks");
-            }}
-          />
-        )}
+        <div
+          className={
+            section === "source" && playable && !editingSource
+              ? styles.source
+              : marking
+                ? styles.timing
+                : undefined
+          }
+        >
+          {source && (
+            <div hidden={!marking && (section !== "source" || !showingSource)}>
+              <PlaybackCheck
+                previouslyVerified={!!credit && !editingSource}
+                marks={draft.media}
+                onConfirm={(marks) =>
+                  setDraft({ ...draft, media: { ...draft.media, ...marks } })
+                }
+                onBack={() => visit("source")}
+                onNext={() => visit("basic")}
+                key={attempt}
+                marking={marking}
+                active={marking || (section === "source" && showingSource)}
+                onTimingReady={setTimingReady}
+                videoId={source.videoId}
+                onReady={acceptSource}
+                onPlayable={setPlayable}
+              />
+            </div>
+          )}
+          {section === "source" &&
+            !editingSource &&
+            playable &&
+            source &&
+            credit && (
+              <div>
+                <SourceAndRound
+                  details={details}
+                  setDetails={setDetails}
+                  credit={credit}
+                  onEdit={(change) => setEdits({ ...edits, ...change })}
+                  score={score}
+                  setScore={setScore}
+                  onNext={() => visit("marks")}
+                />
+              </div>
+            )}
+        </div>
       </fieldset>
     </>
   );
@@ -588,6 +683,7 @@ function PlaybackCheck({
   onTimingReady,
   videoId,
   onReady,
+  onPlayable,
 }: {
   previouslyVerified: boolean;
   marks: Marks;
@@ -599,6 +695,7 @@ function PlaybackCheck({
   onTimingReady: (ready: boolean) => void;
   videoId: string;
   onReady: (credit: Partial<VideoCredit>) => void;
+  onPlayable: (playable: boolean) => void;
 }) {
   const [replay, setReplay] = useState<{
     mode: "setup" | "reveal";
@@ -622,6 +719,7 @@ function PlaybackCheck({
   const [accepted, setAccepted] = useState(previouslyVerified);
   const failed = feedback.kind === "error";
   const [retry, setRetry] = useState(0);
+  const ready = useEffectEvent(onReady);
 
   useEffect(() => {
     if (failed) return;
@@ -659,13 +757,15 @@ function PlaybackCheck({
               clearTimeout(timeout);
               verified = true;
               setAccepted(true);
+              onPlayable(true);
               target.pauseVideo();
               setFeedback({ kind: "status", message: "Video ready" });
-              onReady(playerCredit(target, videoId));
+              ready(playerCredit(target, videoId));
             },
             onError({ data }) {
               if (!disposed) {
                 setPlayback(undefined);
+                onPlayable(false);
                 setFeedback({
                   kind: "error",
                   message: describeYouTubeError(data),
@@ -695,7 +795,7 @@ function PlaybackCheck({
       clearTimeout(timeout);
       player?.destroy();
     };
-  }, [videoId, failed, onReady, retry]);
+  }, [videoId, failed, onPlayable, retry]);
 
   function navigation(showNext: boolean) {
     return (
