@@ -1,60 +1,59 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useId, useRef } from "react";
 import type { SessionSummary } from "@/contracts/session";
+import { ConfirmationDialog } from "@/components/ConfirmationDialog";
 
 export function ReplacementDialog({
   session,
   onContinue,
   onDismiss,
+  returnFocus,
 }: {
   session: SessionSummary;
   onContinue: (remember: boolean) => void;
   onDismiss: () => void;
+  returnFocus?: Element | null;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const heading = useId();
-  useEffect(() => {
-    const element = dialog.current!;
-    if (typeof element.showModal === "function") element.showModal();
-    else element.setAttribute("open", "");
-    return () => element.close?.();
-  }, []);
   return (
-    <dialog
-      ref={dialog}
-      className="session-dialog"
-      aria-labelledby={heading}
-      onCancel={onDismiss}
+    <ConfirmationDialog
+      title="Replace your oldest run?"
+      description={
+        <>
+          <p>
+            You have 50 unfinished runs. Continuing{" "}
+            <strong>permanently deletes</strong> “{session.title}”, started{" "}
+            <time dateTime={session.createdAt}>
+              {new Date(session.createdAt).toLocaleString()}
+            </time>
+            , and its {session.answeredCount} saved{" "}
+            {session.answeredCount === 1 ? "choice" : "choices"}.
+          </p>
+          <p>
+            Turning off this warning allows automatic replacement at the limit
+            across your account. Restore warnings in Account settings.
+          </p>
+        </>
+      }
+      returnFocus={returnFocus}
+      onDismiss={onDismiss}
     >
-      <h2 id={heading}>Replace your oldest run?</h2>
-      <p>
-        You have 50 unfinished runs. Continuing permanently deletes{" "}
-        {session.title}, started {new Date(session.createdAt).toLocaleString()},
-        and its {session.answeredCount} saved{" "}
-        {session.answeredCount === 1 ? "choice" : "choices"}.
-      </p>
-      <div className="card-actions">
-        <Link
-          onNavigate={onDismiss}
-          href="/history"
-          className="button button-secondary"
-        >
-          To History
-        </Link>
-        <button
-          className="button button-primary"
-          onClick={() => onContinue(false)}
-        >
-          Continue
-        </button>
-        <button
-          className="button button-secondary"
-          onClick={() => onContinue(true)}
-        >
-          Continue and do not warn me again
-        </button>
-      </div>
-    </dialog>
+      <Link onNavigate={onDismiss} href="/history" className="secondary-action">
+        To History
+      </Link>
+      <button
+        type="button"
+        className="primary-action"
+        onClick={() => onContinue(false)}
+      >
+        Continue
+      </button>
+      <button
+        type="button"
+        className="secondary-action"
+        onClick={() => onContinue(true)}
+      >
+        Continue and do not warn me again
+      </button>
+    </ConfirmationDialog>
   );
 }

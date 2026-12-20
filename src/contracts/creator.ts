@@ -101,6 +101,7 @@ export type CreatorScenarioSummary = {
   reviewed: boolean;
   publication: CreatorPublication;
   createdAt: string;
+  savedAt: string;
   updatedAt: string;
 };
 export type CreatorListResponse = {

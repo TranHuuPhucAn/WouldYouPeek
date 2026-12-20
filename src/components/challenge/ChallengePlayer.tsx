@@ -244,6 +244,7 @@ export function ChallengePlayer({
           viewerId={viewer.id}
           sessionId={state.snapshot.id}
           scenarioId={challenge.id}
+          title={challenge.title}
           revision={state.snapshot.revision}
           disabled={decisionPending || endOpen || report.open}
         />
@@ -278,6 +279,7 @@ export function ChallengePlayer({
       {session.oldest && (
         <ReplacementDialog
           session={session.oldest}
+          returnFocus={session.startOpener}
           onContinue={session.confirmReplacement}
           onDismiss={session.dismissReplacement}
         />
@@ -333,7 +335,15 @@ export function ChallengePlayer({
               </Link>
             </div>
           ) : !historical && state.snapshot.scenarioOwner !== undefined ? (
-            <ScenarioCollision snapshot={state.snapshot} viewerId={viewer.id} />
+            <ScenarioCollision
+              key={JSON.stringify([
+                state.snapshot.id,
+                state.snapshot.revision,
+                state.snapshot.scenarioOwner,
+              ])}
+              snapshot={state.snapshot}
+              viewerId={viewer.id}
+            />
           ) : challenge && item ? (
             <>
               <ScenarioHeader

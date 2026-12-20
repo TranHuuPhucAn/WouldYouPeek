@@ -50,8 +50,10 @@ export async function listCreatorScenarios(
   cursor: string | null = null,
   status: CreatorFilter = "all",
   signal?: AbortSignal,
+  title = "",
 ) {
   const query = new URLSearchParams({ status });
+  if (title.trim()) query.set("query", title.trim());
   if (cursor) query.set("cursor", cursor);
   return parseCreatorList(
     await request(`/api/creator/scenarios?${query}`, signal),

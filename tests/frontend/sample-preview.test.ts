@@ -7,6 +7,7 @@ import {
 } from "@/contracts/creator";
 import {
   getCreatorScenario,
+  listCreatorScenarios,
   createCreatorScenario,
   saveCreatorScenario,
   getCreatorReview,
@@ -81,6 +82,19 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     reviewId: reviewed.scenario.review!.id,
   });
   expect((await getLibraryScenario(draftId)).title).toBe(content.title);
+  expect(
+    await listCreatorScenarios(null, "published", undefined, "AFTER"),
+  ).toMatchObject({
+    scenarios: [{ id: draftId, savedAt: saved.scenario.draft.savedAt }],
+  });
+  expect(
+    (await listCreatorScenarios(null, "published", undefined, "Missing"))
+      .scenarios,
+  ).toEqual([]);
+  expect(
+    (await listCreatorScenarios(null, "withdrawn", undefined, "after"))
+      .scenarios,
+  ).toEqual([]);
   const { session } = await createOrResumeSession({
     requestId: requestId(),
     target: { kind: "scenario", scenarioId: draftId },

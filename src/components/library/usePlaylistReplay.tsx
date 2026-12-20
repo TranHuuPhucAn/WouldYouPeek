@@ -13,6 +13,7 @@ export function usePlaylistReplay(viewerId: string) {
   const [result, setResult] = useState<ReplayResult>();
   const [pending, setPending] = useState(false);
   const running = useRef(false);
+  const opener = useRef<Element | null>(null);
   const command = useRef<{
     playlistId: string;
     replacement?: ReplacementConfirmation;
@@ -63,7 +64,7 @@ export function usePlaylistReplay(viewerId: string) {
       setPending(false);
     }
   }
-  function actionFor(playlistId: string, savedRunId?: string) {
+  function actionFor(playlistId: string) {
     const feedback =
       selected === playlistId &&
       (pending ? (
@@ -73,6 +74,7 @@ export function usePlaylistReplay(viewerId: string) {
         ("oldest" in result ? (
           <ReplacementDialog
             session={result.oldest}
+            returnFocus={opener.current}
             onDismiss={() => {
               command.current = null;
               setResult(undefined);
@@ -120,20 +122,16 @@ export function usePlaylistReplay(viewerId: string) {
             </div>
           </>
         ) : (
-          "error" in result && (
-            <div>
-              <p role="alert">{result.error}</p>
-              {savedRunId && (
-                <Link href={`/play/${savedRunId}`}>Review saved run</Link>
-              )}
-            </div>
-          )
+          "error" in result && <p role="alert">{result.error}</p>
         ))
       ));
     return {
       kind: "replay" as const,
       pending,
-      onReplay: () => void startPlaylist(playlistId),
+      onReplay: () => {
+        opener.current = document.activeElement;
+        void startPlaylist(playlistId);
+      },
       feedback,
     };
   }

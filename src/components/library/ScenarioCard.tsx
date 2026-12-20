@@ -42,14 +42,16 @@ export function PortraitScenarioCard({
         aria-describedby={item.progress ? progressId : undefined}
         prefetch={false}
       >
-        <span className={portrait.topic}>{item.topic}</span>
-        <h3>{item.title}</h3>
-        <p>
-          {[item.player.displayName, item.source?.agent, item.source?.map]
+        <PortraitScenarioDetails
+          item={item}
+          players={[
+            item.player.displayName,
+            item.source?.agent,
+            item.source?.map,
+          ]
             .filter(Boolean)
             .join(" · ")}
-        </p>
-        <p className={portrait.context}>{item.context}</p>
+        />
         <ProgressBadge id={progressId} progress={item.progress} />
         <div className={portrait.footer}>
           <span>{analysisCredit(item)}</span>
@@ -167,6 +169,23 @@ function CardContents({
           </span>
         )}
       </div>
+    </>
+  );
+}
+
+export function PortraitScenarioDetails({
+  item,
+  players,
+}: {
+  item: Pick<CardDetails, "topic" | "title" | "context">;
+  players: string;
+}) {
+  return (
+    <>
+      <span className={portrait.topic}>{item.topic}</span>
+      <h3>{item.title}</h3>
+      <p>{players}</p>
+      <p className={portrait.context}>{item.context}</p>
     </>
   );
 }

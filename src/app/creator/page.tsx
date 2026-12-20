@@ -24,14 +24,14 @@ export default async function CreatorPage() {
       ) : (
         <>
           <StudioHeader />
-          <section className="surface-card">
+          <section className={styles.placeholder}>
             <h2>Enable creator access to get started.</h2>
             <p>
               Use a YouTube link, write your analysis, then review and publish
               your scenario. Creator access also keeps all learner features.
             </p>
-            <Link className="button button-primary" href="/account">
-              Manage creator access →
+            <Link className="primary-action" href="/account">
+              Account settings →
             </Link>
           </section>
         </>

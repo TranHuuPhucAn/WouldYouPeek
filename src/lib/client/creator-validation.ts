@@ -165,6 +165,7 @@ export function parseCreatorList(value: unknown): CreatorListResponse {
         "reviewed",
         "publication",
         "createdAt",
+        "savedAt",
         "updatedAt",
       ]) ||
       !isUuid(item.id) ||
@@ -177,6 +178,7 @@ export function parseCreatorList(value: unknown): CreatorListResponse {
       typeof item.reviewed !== "boolean" ||
       (item.reviewed && !item.canReview) ||
       !isSessionDate(item.createdAt) ||
+      !isSessionDate(item.savedAt) ||
       !isSessionDate(item.updatedAt)
     )
       invalidResponse();

@@ -1,4 +1,7 @@
-export type HistoryScenario = {
+export type HistoryScenario = Pick<
+  import("./library").LibraryScenarioPreview,
+  "editorialOrigin" | "provenance"
+> & {
   scenarioId: string;
   sessionId: string;
   title: string;
@@ -7,10 +10,13 @@ export type HistoryScenario = {
   players: string;
   accessedAt: string;
   completed: boolean;
+  reviewRevision?: number;
   active: import("./library").ReplayConfirmation | null;
   replayAvailable: boolean;
 };
 export type HistoryRun = import("./session").SessionSummary & {
+  replayAvailable: boolean;
+  description: string;
   accessedAt: string;
 };
 export type ScenarioHistory = {

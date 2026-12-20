@@ -27,6 +27,7 @@ export function CollectionRow({
   count,
   kind,
   action,
+  itemName: name,
   children,
   loadMore: requestPage,
   pending,
@@ -37,6 +38,7 @@ export function CollectionRow({
   count?: string;
   kind: "scenario" | "playlist";
   action?: ReactNode;
+  itemName?: string;
   status: string;
   children: ReactNode;
   pending: boolean;
@@ -49,7 +51,8 @@ export function CollectionRow({
   const [edges, setEdges] = useState({ before: false, after: false });
   const [retryIndex, setRetryIndex] = useState<number | null>(null);
   const retry = useRef<HTMLButtonElement>(null);
-  const itemName = kind === "scenario" ? `${title} scenario` : "playlist";
+  const itemName =
+    name ?? (kind === "scenario" ? `${title} scenario` : "playlist");
   const loadMore = pending || error ? undefined : requestPage;
 
   useLayoutEffect(() => {

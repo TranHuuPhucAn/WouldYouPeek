@@ -92,15 +92,27 @@ describe("creator command boundaries", () => {
   it("binds pagination to valid stable tuples and the selected filter", () => {
     const cursor = Buffer.from(
       JSON.stringify({
-        createdAt: "2026-11-18T00:00:00Z",
+        v: 1,
+        kind: "creator-scenarios",
+        at: "2026-11-18T00:00:00Z",
         id: creatorScenarioId,
-        status: "published",
+        filter: { status: "published", query: "Retake", owner: requestId },
       }),
     ).toString("base64url");
-    expect(v.parseCreatorCursor(cursor, "published")).toBe(cursor);
-    expect(() => v.parseCreatorCursor(cursor, "withdrawn")).toThrow();
-    expect(() => v.parseCreatorCursor("a".repeat(1025))).toThrow();
-    expect(() => v.parseCreatorCursor("%not-json")).toThrow();
+    const parse = (
+      value: string,
+      status: "published" | "withdrawn" = "published",
+      query = "Retake",
+      owner = requestId,
+    ) => v.parseCreatorCursor(value, status, query, owner);
+    expect(parse(cursor)).toBe(cursor);
+    expect(() => parse(cursor, "withdrawn")).toThrow();
+    expect(() => parse(cursor, "published", "New title")).toThrow();
+    expect(() =>
+      parse(cursor, "published", "Retake", creatorScenarioId),
+    ).toThrow();
+    expect(() => parse("a".repeat(1025))).toThrow();
+    expect(() => parse("%not-json")).toThrow();
     expect(v.parseCreatorFilter(null)).toBe("all");
     expect(() => v.parseCreatorFilter(["all"])).toThrow();
   });

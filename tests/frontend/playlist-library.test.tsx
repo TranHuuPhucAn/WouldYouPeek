@@ -231,6 +231,8 @@ describe("playlist discovery and owner dashboard", () => {
             createdAt: saved.createdAt,
             updatedAt: saved.updatedAt,
             accessedAt: saved.updatedAt,
+            description: "Practice",
+            replayAvailable: true,
             completedAt: null,
             endedAt: null,
             playlist: saved.playlist,

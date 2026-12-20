@@ -232,7 +232,7 @@ describe("end session experience", () => {
       screen.queryByRole("link", { name: /Resume/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: /Browse scenarios/ }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: /Browse scenarios/ }),
+    ).toHaveAttribute("href", "/library");
   });
 });

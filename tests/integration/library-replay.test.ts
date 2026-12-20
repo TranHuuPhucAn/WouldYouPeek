@@ -89,8 +89,18 @@ it("replays only locked choices across visits, preserving playlist and standalon
         sessionId: run.id,
         completed: false,
       },
-      { scenarioId: second, sessionId: run.id, completed: true },
-      { scenarioId: first, sessionId: run.id, completed: true },
+      {
+        scenarioId: second,
+        sessionId: run.id,
+        completed: true,
+        reviewRevision: 3,
+      },
+      {
+        scenarioId: first,
+        sessionId: run.id,
+        completed: true,
+        reviewRevision: 1,
+      },
     ]);
     const beforeDelayedVisit = await history();
     // The first tab opened the first item's review before the other tab advanced.
