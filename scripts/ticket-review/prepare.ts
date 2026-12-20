@@ -181,9 +181,16 @@ async function prepare() {
     if (action === "reset") return;
     user = await createVerifiedCreator(tag);
     state = await browserState(user);
+    const publisher = await createVerifiedCreator(tag);
+    const returning = await createVerifiedTestUser({}, tag);
     details = {
-      editor: await playlistEditor(user),
-      actors: { creator: credentials(user) },
+      editor: await playlistEditor(user, publisher, returning),
+      actors: {
+        creator: credentials(user),
+        publisher: credentials(publisher),
+        returning: credentials(returning),
+        visitor: credentials(await createVerifiedTestUser({}, tag)),
+      },
     };
   } else if (name === "creator-catalogue") {
     fixtureSql(`delete from auth.users where id in (${owners})`);

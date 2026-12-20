@@ -4,12 +4,18 @@ import { expect, it } from "vitest";
 import type { CreatorPlaylistScenarioList, CreatorPlaylistSnapshot } from "@/contracts/playlist";
 import type { playlistEditor } from "../../scripts/ticket-review/playlist-editor";
 import { independentClient, rpc } from "./helpers/creator-scenarios";
-import { savePlaylist } from "./helpers/playlists";
+import { savePlaylist, publishReviewed, reviewPlaylist, startArgs, startPlaylist, withdrawScenario, republishScenario } from "./helpers/playlists";
+import type { CreatorScenarioSnapshot } from "@/contracts/creator";
+import type { SessionSnapshot } from "@/contracts/session";
+import { answer } from "../../scripts/ticket-review/player";
+import { createVerifiedTestUser } from "./helpers/test-users";
+import { createLocalTestClient } from "./helpers/local-supabase";
+import { objectPath } from "./helpers/videos";
 import type { TestUser } from "./helpers/test-users";
 
 async function apply() {
   const { actors, editor }: {
-    actors: { creator: TestUser };
+    actors: Record<"creator" | "publisher" | "returning" | "visitor", TestUser>;
     editor: Awaited<ReturnType<typeof playlistEditor>>;
   } = JSON.parse(execFileSync(process.execPath, [
     "--import", "tsx", "scripts/ticket-review/prepare.ts", "apply", "playlist-editor",
@@ -41,8 +47,63 @@ async function apply() {
   expect(all).toMatchObject([expected[20], ...expected.slice(0, 19).reverse(), expected[19]]);
   for (const p_query of ["Crossfire 20", "Scout20"])
     expect((await picker({ p_query })).scenarios).toMatchObject([expected[19]]);
-  return { editor, creator: { ...actors.creator, client }, draft, read };
+  return { actors, editor, creator: { ...actors.creator, client }, draft, read };
 }
+
+it("requires fresh publication after restoration and retains an independent player's recording and choice across reset", async () => {
+  const { actors, editor: { versions } } = await apply();
+  const owner = { ...actors.publisher, client: await independentClient(actors.publisher) };
+  const visitor = { ...actors.visitor, client: await independentClient(actors.visitor) };
+  const saved = await rpc<SessionSnapshot>(await independentClient(actors.returning), "get_training_session", {
+    p_session_id: versions.saved.session,
+  });
+  expect(saved.currentIndex).toBe(1);
+  expect(saved.items.filter(item => item.answer)).toHaveLength(1);
+  expect(saved.items.map(({ challenge }) => [challenge.id, challenge.contentVersion]))
+    .toEqual(versions.saved.items.map(item => [item.scenarioId, item.scenarioVersion]));
+  expect(saved.playlist?.credit.displayName).toBe("Anchor Coach");
+  const read = () => rpc<CreatorPlaylistSnapshot>(owner.client, "get_creator_playlist", {
+    p_playlist_id: versions.id,
+  });
+  const draft = await read();
+  expect(await rpc(visitor.client, "get_library_playlist", { p_playlist_id: versions.id })).toMatchObject({
+    publicationVersion: versions.current.version,
+    credit: { displayName: "Flank Coach" },
+    items: versions.current.items,
+  });
+  expect(draft.draft.content.items).toEqual(versions.draft.items);
+  expect(draft.items[2].currentVersion).toBe(versions.latest.scenarioVersion);
+  expect(draft.draft.content.items[2].scenarioVersion).not.toBe(versions.latest.scenarioVersion);
+  const source = await rpc<CreatorScenarioSnapshot>(owner.client, "get_creator_scenario", {
+    p_scenario_id: versions.withdraw,
+  });
+  await republishScenario(owner, await withdrawScenario(owner, source));
+  const blocked = await read();
+  const failed = await visitor.client.rpc("start_playlist_training_session", startArgs(blocked));
+  expect(failed.error?.message).toBe("PLAYLIST_UNAVAILABLE");
+  expect(await rpc(visitor.client, "list_training_sessions")).toMatchObject({ sessions: [] });
+  const live = await publishReviewed(owner, await reviewPlaylist(owner, blocked));
+  expect((await startPlaylist(visitor, live)).created).toBe(true);
+  const independent = await createVerifiedTestUser();
+  const session = await answer(independent, (await startPlaylist(independent, live)).session);
+  expect(session.playlist?.credit.displayName).toBe("Rotation Coach");
+  const recording = () => rpc<{ assetId: string }>(independent.client, "authorize_video_playback", {
+    p_context: { kind: "session-item", sessionId: session.id, itemId: session.items[0].id, phase: "reveal" },
+  });
+  const before = await recording();
+  expect(before.assetId).toBeTruthy();
+  const bytes = async () => {
+    const { data, error } = await createLocalTestClient("admin").storage.from("creator-vods")
+      .download(objectPath(owner, before.assetId));
+    if (error) throw error;
+    return Buffer.from(await data.arrayBuffer());
+  };
+  const original = await bytes();
+  execFileSync(process.execPath, ["--import", "tsx", "scripts/ticket-review/prepare.ts", "reset", "playlist-editor"]);
+  expect(await rpc(independent.client, "get_training_session", { p_session_id: session.id })).toEqual(session);
+  expect((await recording()).assetId).toBe(before.assetId);
+  expect((await bytes()).equals(original)).toBe(true);
+}, 60_000);
 
 it("rejects duplicate and over-limit saves without a revision change and restores the private order", async () => {
   const { editor, creator, draft, read } = await apply();

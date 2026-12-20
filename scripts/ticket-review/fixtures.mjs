@@ -51,9 +51,9 @@ export const fixtures = {
     steps: "As player, choose Report a problem and save the reference. Switch to operator and open the queue via /account. Compare the open report with the updated publication. As creator compare the resolved report's hold reason in Studio with the withdrawn example, which requires fresh review to Republish. As operator hide the open report's Scenario. As player check Library and preview are unavailable for that Scenario, then open History for the original Locked Choice and Debrief. Restore as operator and expect the revised publication back in Library with the report still open. Reset expires access and removes fixture reports. Reapply for fresh references.",
   },
   "playlist-editor": {
-    roles: ["creator"],
+    roles: ["creator", "publisher", "returning", "visitor"],
     start: "/creator/playlists/[id]",
-    steps: "Compare the 19 saved items with editor.selected. Load page two or search Scout20 to add Crossfire 20. Search Scout21 and expect the 20-item limit. Remove one, add Scout21 and save. Reset signs out. Reapply to restore the original order with fresh IDs.",
+    steps: "Compare the 19 saved items with editor.selected. Load page two or search Scout20 to add Crossfire 20. Search Scout21 and expect the 20-item limit. Remove one, add Scout21 and save. Separately, as publisher open /creator/playlists/{editor.versions.id}. Expand Flank, update to latest, save and reload. Compare /library/playlists/{same id} before and after review and publication as visitor. As returning expect 1 of 2 and resume Flank from History. As publisher withdraw Anchor in Studio then review and restore it. Visitor starts remain blocked until you review and republish the Playlist. Reset signs out and preserves independent runs. Reapply for fresh IDs.",
   },
   "creator-catalogue": {
     roles: ["creator", "empty", "other"],
