@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import styles from "./writing.module.css";
 
 const phone = "(max-width: 50rem)";
@@ -22,24 +22,28 @@ export function WritingWorkspace({
     () => false,
   );
   const [previewing, setPreviewing] = useState(false);
+  const workspace = useRef<HTMLDivElement>(null);
+  function switchView(next: boolean) {
+    if (next === previewing) return;
+    if (!next) stopReplay?.();
+    setPreviewing(next);
+    workspace.current?.scrollIntoView?.({ block: "start" });
+  }
   return (
-    <div className={styles.workspace} data-narrow={narrow}>
+    <div ref={workspace} className={styles.workspace} data-narrow={narrow}>
       {narrow && (
         <div className={styles.switcher} role="group" aria-label="Writing view">
           <button
             type="button"
             aria-pressed={!previewing}
-            onClick={() => {
-              stopReplay?.();
-              setPreviewing(false);
-            }}
+            onClick={() => switchView(false)}
           >
             Edit
           </button>
           <button
             type="button"
             aria-pressed={previewing}
-            onClick={() => setPreviewing(true)}
+            onClick={() => switchView(true)}
           >
             Preview
           </button>
