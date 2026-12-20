@@ -53,7 +53,7 @@ export const fixtures = {
   "creator-catalogue": {
     roles: ["creator", "empty", "other"],
     start: "/creator",
-    steps: "Search Scenarios for Lantern before loading more. Compare Harbor counts across filters. Under Private drafts with Harbor, load more and open Lantern. Compare the live title of the incomplete revision as a guest. Switch to empty for a first visit or other for one matching draft. Reset signs out and reapply creates fresh owners.",
+    steps: "Search Scenarios for Lantern and Playlists for Beacon before loading more. Compare Harbor (Scenarios) and Coast (Playlists) counts across filters. Under Private drafts load more and open the later match in Review. Glacier matches neither. Compare the revised Opening round (Unpublished changes, zero draft items, one live) with Late flank (Needs attention, withdrawn Scenario). Where permitted compare the live previews as a guest. Switch to empty for a first visit or other for one matching draft per dashboard. Reset signs out and reapply creates fresh owners.",
   },
 };
 

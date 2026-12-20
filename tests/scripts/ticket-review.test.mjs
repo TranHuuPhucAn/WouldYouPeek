@@ -550,14 +550,16 @@ test("fixture catalogue accepts only named cases and permitted starting pages", 
   );
 });
 
-test("Studio guide exposes Scenario search examples and account handles", async (t) => {
+test("Studio guide exposes Scenario and Playlist search examples and account handles", async (t) => {
   const scenarios = { query: "Harbor", later: { id: "lantern" } };
+  const playlists = { query: "Coast", later: { id: "beacon" } };
   const actors = { creator: { password: "secret" }, empty: {}, other: {} };
   const { action } = await startReview(t, () =>
-    JSON.stringify({ scenarios, actors, state: {} }), "/creator");
+    JSON.stringify({ scenarios, playlists, actors, state: {} }), "/creator");
   const guide = JSON.parse(await action("fixture", "apply", "creator-catalogue"));
   assert.equal(guide.start, "/creator");
   assert.deepEqual(guide.scenarios, scenarios);
+  assert.deepEqual(guide.playlists, playlists);
   assert.deepEqual(Object.keys(guide.accounts), ["creator", "empty", "other"]);
   assert.doesNotMatch(JSON.stringify(guide), /secret/);
 });

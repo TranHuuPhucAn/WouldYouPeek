@@ -25,7 +25,7 @@ import {
 import { startPlaylist } from "../../tests/integration/helpers/playlists";
 import { createOperator } from "../../tests/integration/helpers/moderation";
 import { operatorReports } from "./operator-reports";
-import { scenarioCatalogue } from "./creator-catalogue";
+import { creatorCatalogue } from "./creator-catalogue";
 
 async function capacity(user: TestUser) {
   // The final review still occupies one slot. Leave the smoke preview untouched.
@@ -183,7 +183,7 @@ async function prepare() {
     const other = await createVerifiedCreator(tag);
     state = await browserState(user);
     details = {
-      scenarios: await scenarioCatalogue(user, other),
+      ...await creatorCatalogue(user, other),
       actors: {
         creator: credentials(user),
         empty: credentials(empty),

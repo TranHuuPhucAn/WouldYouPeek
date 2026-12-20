@@ -399,9 +399,9 @@ async function interact({
           { cwd: target.workspace, env, signal, capture: true },
         );
         if (action === "reset") return `Reset ${name}. Browser signed out.`;
-        const { state, player, session, oldest, drafts, actors, moderation, scenarios } = JSON.parse(output);
+        const { state, player, session, oldest, drafts, actors, moderation, scenarios, playlists } = JSON.parse(output);
         const result = { name, player, roles, start, starts: [start], steps, session, oldest };
-        if (name === "creator-catalogue") result.scenarios = scenarios;
+        if (name === "creator-catalogue") Object.assign(result, { scenarios, playlists });
         if (name === "creator-preview") {
           for (const { path } of [drafts.upload, drafts.youtube]) {
             if (
