@@ -988,7 +988,11 @@ async function observationReview(t) {
   const review = await startReview(t);
   const { window } = new JSDOM(
     '<header></header><main><iframe></iframe></main><input type=password value="credential">',
-    { pretendToBeVisual: true, runScripts: "outside-only" },
+    {
+      pretendToBeVisual: true,
+      runScripts: "outside-only",
+      url: "http://localhost/history",
+    },
   );
   t.after(() => window.close());
   const { document } = window;
@@ -1041,6 +1045,77 @@ test("measure shares one viewport sample and scopes embedded media to a snapshot
   const preview = await read("measure", "f1e1:media");
   assert.equal(preview.targets["f1e1:media"].width, 1152);
   await assert.rejects(action("measure", "e1:body"), /target/);
+});
+
+test("preview observation records late appearance, blur, settling and detachment", async (t) => {
+  const { window, page, read } = await observationReview(t);
+  page.exposeBinding = async (name, fn) => {
+    window[name] = (data) => fn({ page }, data);
+  };
+  const next = () =>
+    new Promise((resolve) => window.requestAnimationFrame(resolve));
+  const initial = await read("observe-start", "preview", "e1");
+  assert.equal(initial.targets.preview.state, "waiting");
+  assert.equal((await read("observe-summary")).settled, undefined);
+  const panel = window.document.createElement("dialog");
+  panel.innerHTML = '<button aria-label="Close preview"></button>';
+  panel.open = true;
+  let x = 400;
+  panel.getBoundingClientRect = () => ({ x, y: 0, width: 300, height: 500 });
+  const style = window.getComputedStyle;
+  window.getComputedStyle = (node, pseudo) =>
+    pseudo === "::backdrop" ? { backdropFilter: "blur(2px)" } : style(node);
+  window.document.body.append(panel);
+  await next();
+  x = 100;
+  await next();
+  await next();
+  const report = await read("observe-summary");
+  assert.equal(report.appearance.targets.preview.x, 400);
+  assert.equal(report.settled.targets.preview.x, 100);
+  assert.equal(report.settled.targets.preview.backdropFilter, "blur(2px)");
+  panel.remove();
+  assert.equal(
+    (await read("observe-stop")).final.targets.preview.state,
+    "detached",
+  );
+});
+
+test("History date measurement reports only the selected entry's accessible timestamp", async (t) => {
+  const { nodes, read } = await observationReview(t);
+  nodes[1].innerHTML =
+    '<article><time aria-label="2026-12-12T00:00:01Z">Today · 11:00</time><a>Review</a></article><article><time aria-label="private">other</time></article>';
+  nodes.push(nodes[1].querySelector("a"));
+  const sample = await read("measure", "e3:date", "e1:date");
+  assert.deepEqual(sample.targets["e3:date"], {
+    local: "Today · 11:00",
+    accessible: "2026-12-12T00:00:01Z",
+  });
+  assert.equal(sample.targets["e1:date"].state, "unavailable");
+  nodes[1].querySelector("time").setAttribute("aria-label", "private");
+  assert.equal(
+    (await read("measure", "e3:date")).targets["e3:date"].state,
+    "unavailable",
+  );
+});
+
+test("text zoom doubles fixed-size controls without page scaling and restores defaults", async (t) => {
+  const { nodes, window, read, action } = await observationReview(t);
+  window.innerWidth = 320;
+  window.visualViewport = { scale: 1 };
+  window.document.documentElement.style.fontSize = "16px";
+  nodes[2].style.fontSize = "13px";
+  const zoom = await read("text-zoom", "200");
+  assert.equal(zoom.width, 320);
+  assert.equal(zoom.pageScale, 1);
+  assert.equal(zoom.effectivePercent, 200);
+  assert.equal((await read("measure", "e2")).targets.e2.fontSize, "26px");
+  nodes[1].innerHTML = '<button style="font-size:14px">Confirm</button>';
+  await new Promise((resolve) => window.requestAnimationFrame(resolve));
+  assert.equal(window.getComputedStyle(nodes[1].firstChild).fontSize, "28px");
+  assert.equal((await read("text-zoom", "100")).effectivePercent, 100);
+  assert.equal(window.getComputedStyle(nodes[2]).fontSize, "13px");
+  await assert.rejects(action("text-zoom", "150"), /unsupported/i);
 });
 
 test("recording retains intermediate positions and lost nodes across navigation", async (t) => {

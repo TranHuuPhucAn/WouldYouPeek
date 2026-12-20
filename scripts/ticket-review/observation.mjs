@@ -1,4 +1,9 @@
 export function observationProgram([action, ...args]) {
+  if (action === "text-zoom") {
+    if (args.length > 1 || (args.length && !["100", "200"].includes(args[0])))
+      throw Error("Unsupported text zoom. Use 100 or 200");
+    return `async page => page.evaluate(${textZoom}, ${Number(args[0] ?? 0)})`;
+  }
   if (/^(console|trace)-(start|stop)$/.test(action)) {
     if (args.length)
       throw Error(
@@ -32,10 +37,82 @@ export function observationProgram([action, ...args]) {
   }
   if (
     (targets ? !args.length || args.length > 6 : args.length) ||
-    args.some((x) => !/^(?:f\d{1,9})?e\d{1,9}(?::media(?:[1-9]\d?)?)?$/.test(x))
+    args.some(
+      (x) =>
+        !(action === "observe-start" && x === "preview") &&
+        !(action === "measure" && /^(?:f\d{1,9})?e\d{1,9}:date$/.test(x)) &&
+        !/^(?:f\d{1,9})?e\d{1,9}(?::media(?:[1-9]\d?)?)?$/.test(x),
+    )
   )
     throw Error("Expected 1-6 snapshot targets like e3 or e3:media");
   return `async page => (${run})(page,${JSON.stringify({ action, refs: args, condition, timeout: Number(timeout) })},${inspect})`;
+}
+
+// Measure all sizes before changing any. This doubles fixed px text too,
+// without multiplying inherited sizes or changing the viewport.
+function textZoom(request) {
+  const root = document.documentElement;
+  const size = (el) => parseFloat(getComputedStyle(el).fontSize);
+  if (request) window.__reviewZoom?.restore();
+  if (request === 200) {
+    const original = new Map();
+    function reset() {
+      for (const [el, [value, priority]] of original)
+        el.style.setProperty("font-size", value, priority);
+      original.clear();
+    }
+    const observer = new MutationObserver(refresh);
+    const zoom = (window.__reviewZoom = {
+      restore() {
+        observer.disconnect();
+        window.removeEventListener("resize", refresh);
+        reset();
+        delete window.__reviewZoom;
+      },
+    });
+    function refresh() {
+      observer.disconnect();
+      reset();
+      zoom.base = size(root);
+      const sizes = [
+        root,
+        document.body,
+        ...document.body.querySelectorAll("*"),
+      ]
+        .filter((el) => el instanceof HTMLElement)
+        .map((el) => [el, size(el)]);
+      for (const [el, px] of sizes) {
+        if (!Number.isFinite(px)) continue;
+        original.set(el, [
+          el.style.fontSize,
+          el.style.getPropertyPriority("font-size"),
+        ]);
+        el.style.setProperty("font-size", px * 2 + "px", "important");
+      }
+      observer.observe(root, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["class"],
+      });
+    }
+    refresh();
+    window.addEventListener("resize", refresh);
+  }
+  const rootPx = size(root);
+  const requestedPercent = window.__reviewZoom ? 200 : 100;
+  const effectivePercent = Math.round(
+    (100 * rootPx) / (window.__reviewZoom?.base ?? rootPx),
+  );
+  return {
+    requestedPercent,
+    effectivePercent,
+    rootPx,
+    width: innerWidth,
+    height: innerHeight,
+    pageScale: window.visualViewport?.scale ?? "unsupported",
+    status: effectivePercent === requestedPercent ? "active" : "unsupported",
+  };
 }
 
 async function run(page, options, inspect) {
@@ -89,6 +166,19 @@ async function run(page, options, inspect) {
         e.maxX = Math.max(e.maxX, x);
       }
     }
+    const appearance = samples.find(
+      (s) => s.targets.preview?.state === "visible",
+    );
+    const last = samples.at(-1);
+    const panel = last?.targets.preview;
+    const settled =
+      panel?.state === "visible" &&
+      !panel.animating &&
+      JSON.stringify(panel) ===
+        JSON.stringify(samples.at(-2)?.targets.preview) &&
+      last.timestampMs - samples.at(-2).timestampMs <= 34
+        ? last
+        : undefined;
     if (stop) delete page.reviewMotion;
     return {
       reason: reason || "recording",
@@ -98,16 +188,20 @@ async function run(page, options, inspect) {
       extremes,
       count: samples.length,
       baseline: samples[0],
+      appearance,
+      settled,
       final: samples.at(-1),
       samples: stop ? samples : undefined,
     };
   }
   const nodes = await Promise.all(
     options.refs.map((ref) =>
-      page
-        .locator("aria-ref=" + ref.split(":")[0])
-        .elementHandle({ timeout: 500 })
-        .catch(() => null),
+      ref === "preview"
+        ? null
+        : page
+            .locator("aria-ref=" + ref.split(":")[0])
+            .elementHandle({ timeout: 500 })
+            .catch(() => null),
     ),
   );
   try {
@@ -133,7 +227,7 @@ function inspect({ nodes, refs, action, condition, timeout, id }) {
   }
   const targets = nodes.map((node, i) => {
     const [, media] = refs[i].split(":");
-    return media && node
+    return media && media !== "date" && node
       ? node.querySelectorAll("img,video,iframe,canvas,.scenario-backdrop")[
           Number(media.slice(5) || 1) - 1
         ]
@@ -156,7 +250,43 @@ function inspect({ nodes, refs, action, condition, timeout, id }) {
       width,
       height,
       opacity: Number(style.opacity || 1),
+      fontSize: style.fontSize,
       focused: document.activeElement === node,
+    };
+  }
+  function historyDate(node) {
+    const times =
+      location.pathname === "/history" &&
+      node?.closest("article")?.querySelectorAll("time");
+    const time = times?.length === 1 && times[0];
+    const accessible = time && time.getAttribute("aria-label");
+    const local = time && time.textContent.trim();
+    if (
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(
+        accessible,
+      ) ||
+      !/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?) · \d\d:\d\d$/.test(
+        local,
+      )
+    )
+      return { state: "unavailable" };
+    return { local, accessible };
+  }
+  let panel;
+  function preview() {
+    panel ??= document.querySelector(
+      'dialog[open]:has(> button[aria-label="Close preview"])',
+    );
+    if (!panel) return { state: "waiting" };
+    const rect = bounds(panel);
+    if (rect.state !== "visible") return rect;
+    return {
+      ...rect,
+      animating: panel
+        .getAnimations?.()
+        .some((a) => a.playState === "running" || a.pending),
+      backdropFilter:
+        getComputedStyle(panel, "::backdrop").backdropFilter || "unsupported",
     };
   }
   function sample() {
@@ -166,7 +296,14 @@ function inspect({ nodes, refs, action, condition, timeout, id }) {
       scrollY,
       viewport: { width: innerWidth, height: innerHeight },
       targets: Object.fromEntries(
-        refs.map((ref, i) => [ref, bounds(targets[i])]),
+        refs.map((ref, i) => [
+          ref,
+          ref === "preview"
+            ? preview()
+            : ref.endsWith(":date")
+              ? historyDate(targets[i])
+              : bounds(targets[i]),
+        ]),
       ),
     };
   }
