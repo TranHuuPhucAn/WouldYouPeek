@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { runInNewContext } from "node:vm";
+import { networkProgram } from "../../scripts/ticket-review/network.mjs";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ApiErrorResponse } from "@/contracts/challenge";
 import type {
@@ -37,6 +39,70 @@ import {
   type Browser,
 } from "./helpers/browser";
 import { launchChrome, restrictToApp } from "./helpers/chrome";
+
+for (const kind of ["scenario", "playlist"] as const) {
+  it.each(["fail", "lose-reply"])("persists one " + kind + " and one edit across %s and retry", async (mode) => {
+    const creator = await loginBrowser(await createVerifiedCreator());
+    const origin = appOrigin();
+    const browser = await launchChrome();
+    try {
+      const tab = await browser.newPage({ baseURL: origin });
+      await restrictToApp(tab.context(), origin);
+      await tab.context().addCookies(
+        [...creator.jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+      await tab.goto(kind === "scenario" ? "/creator" : "/creator/playlists");
+      const command = (...args: [string, ...string[]]) =>
+        runInNewContext(networkProgram(args, origin, false)!, { setTimeout, clearTimeout })(tab);
+      const base = "/api/creator/" + kind + "s";
+      const list = async () =>
+        (await api<Record<string, { id: string }[]>>(creator, base)).data[kind + "s"];
+      const lost = mode === "lose-reply";
+      async function retry(path: string, payload: object, inspect: () => Promise<void>) {
+        const method = path === base ? "POST" : "PUT";
+        const body = JSON.stringify(payload);
+        await command("hold", (method === "POST" ? "create-" : "save-") + kind);
+        const submit = () => tab.evaluate(async ({ path, method, body }) => {
+          const response = await fetch(path, {
+            method, body, headers: { "Content-Type": "application/json" },
+          }).catch(() => null);
+          return response ? response.json() : null;
+        }, { path, method, body });
+        const first = submit();
+        await expect.poll(async () => (await command("requests")).pending).toBeTruthy();
+        const { pending } = await command("requests");
+        const result = await command(mode, pending);
+        expect(await first).toBeNull();
+        if (lost) expect(result.history.find((r: { id: string }) => r.id === pending))
+          .toMatchObject({ status: 200, outcome: "lost-reply" });
+        await inspect();
+        const confirmed = await submit();
+        expect(confirmed.replayed).toBe(lost);
+        await tab.reload();
+        return confirmed[kind];
+      }
+      const created = await retry(base, { requestId: randomUUID() }, async () => {
+        expect(await list()).toHaveLength(lost ? 1 : 0);
+      });
+      expect((await list()).map(row => row.id)).toEqual([created.id]);
+      const endpoint = base + "/" + created.id;
+      const load = async () => (await api(creator, endpoint)).data;
+      const title = "Confirmed edit";
+      const content = kind === "scenario"
+        ? { ...validContent(), title }
+        : { title, description: "", items: [] };
+      const saved = { revision: created.revision + 1, draft: { content: { title } } };
+      await retry(endpoint, {
+        requestId: randomUUID(), expectedRevision: created.revision, content,
+      }, async () => {
+        expect(await load()).toMatchObject(lost ? saved : { revision: created.revision });
+      });
+      expect(await load()).toMatchObject(saved);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+}
 
 it("searches a private draft beyond page one and restores the loaded Studio view from its editor", async () => {
   const creator = await createVerifiedCreator();

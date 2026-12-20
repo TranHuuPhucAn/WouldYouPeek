@@ -17,7 +17,7 @@ export function networkProgram([action, ...args], origin, holdMayBeActive, actio
     }`;
   }
   if (
-    !["requests", "hold", "release", "fail", "network-reset"].includes(action)
+    !["requests", "hold", "release", "fail", "lose-reply", "network-reset"].includes(action)
   )
     return;
   const list = action === "hold" && listRule(args, origin);
@@ -26,12 +26,12 @@ export function networkProgram([action, ...args], origin, holdMayBeActive, actio
       ? !list &&
         (args.length !== 1 ||
           !["start-scenario", "start-playlist", "scenario-row", "playlist-row", ...writes].includes(args[0]))
-      : ["release", "fail"].includes(action)
+      : ["release", "fail", "lose-reply"].includes(action)
         ? args.length !== 1
         : args.length
   )
     throw Error(
-      "Use requests, hold start-scenario, hold start-playlist, hold scenario-row, hold playlist-row, hold " + writes.join(", hold ") + ", a documented read hold, release ID, fail ID or network-reset.",
+      "Use requests, hold start-scenario, hold start-playlist, hold scenario-row, hold playlist-row, hold " + writes.join(", hold ") + ", a documented read hold, release ID, fail ID, lose-reply ID or network-reset.",
     );
   const options = {
     actionIds,
@@ -141,6 +141,27 @@ async function network(
       finish(request, entries.get(request)?.status >= 400 ? "server-rejected" : "completed"),
     );
     context.on("requestfailed", (request) => finish(request, "failed"));
+    state.loseReply = async (route) => {
+      const request = route.request();
+      const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 })
+        .catch(() => null);
+      if (!response) {
+        finish(request, "forward-failed");
+        return route.abort("failed");
+      }
+      try {
+        const status = entries.get(request).status = response.status();
+        if (status < 200 || status >= 300) {
+          finish(request, "server-rejected");
+          await route.fulfill({ response });
+        } else {
+          finish(request, "lost-reply");
+          await route.abort("failed");
+        }
+      } finally {
+        await response.dispose();
+      }
+    };
     state.clear = () => {
       clearTimeout(state.timer);
       state.pending = state.route = state.armed = state.expiresMs = null;
@@ -197,14 +218,21 @@ async function network(
   if (state.expiresMs && Date.now() >= state.expiresMs)
     await state.cancel("expired");
   if (action === "network-reset") await state.cancel("reset");
-  if (action === "release" || action === "fail") {
+  if (["release", "fail", "lose-reply"].includes(action)) {
     if (!state.pending || state.pending !== id)
       return { error: "Unknown or expired pending request." };
     const route = state.route;
+    if (action === "lose-reply" &&
+        !/^(create|save)-(playlist|scenario)$/.test(classifyWrite(route.request(), origin, actionIds)))
+      return { error: "Only pending draft creates and saves support lose-reply." };
     state.clear();
-    if (action === "release") await route.continue();
-    else await route.abort("failed");
-    await context.unroute(state.matcher, state.intercept);
+    try {
+      if (action === "release") await route.continue();
+      else if (action === "lose-reply") await state.loseReply(route);
+      else await route.abort("failed");
+    } finally {
+      await context.unroute(state.matcher, state.intercept);
+    }
   }
   const { history, dropped, armed, pending, cancellation, expiresMs } = state;
   return { history, dropped, armed, pending, cancellation, expiresMs };

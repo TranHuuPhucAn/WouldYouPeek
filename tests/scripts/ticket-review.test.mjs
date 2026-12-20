@@ -1085,6 +1085,16 @@ async function networkReview(t) {
       await intercept({
         request: () => request,
         continue: forward,
+        fetch: async () => {
+          sent.push(kind);
+          if (!status) throw Error("secret connection error");
+          return { status: () => status, dispose: async () => {} };
+        },
+        fulfill: ({ response }) => {
+          paused.delete(forward);
+          context.emit("response", { request: () => request, status: response.status });
+          context.emit("requestfinished", request);
+        },
         abort: () => {
           paused.delete(forward);
           aborted.push(kind);
@@ -1372,6 +1382,64 @@ test("draft holds distinguish creation, save and review and expose rejected rele
   }
   assert.deepEqual(sent, ["review", "retry", "save", "review", "retry", "save"]);
   assert.deepEqual(aborted, ["create", "create"]);
+});
+
+test("lose-reply forwards a draft once, drops the success and leaves retry alone", async (t) => {
+  const { read, send, sent, aborted, action } = await networkReview(t);
+  const peer = await networkReview(t);
+  for (const kind of ["scenario", "playlist"]) {
+    const base = policy.appOrigin + "/api/creator/" + kind + "s";
+    const draft = base + "/76af0a04-4751-4d26-9233-183a252e124b";
+    for (const [operation, url, method] of [["create", base, "POST"], ["save", draft, "PUT"]]) {
+      await read("hold", operation + "-" + kind);
+      await send("review", draft + "/review");
+      await send("original", url, method, {}, 200);
+      const { pending } = await read("requests");
+      await assert.rejects(peer.action("lose-reply", pending), /pending/);
+      const result = await read("lose-reply", pending);
+      assert.equal(result.history.at(-1).outcome, "lost-reply");
+      assert.equal(result.history.at(-1).status, 200);
+      assert.doesNotMatch(JSON.stringify(result), /secret|76af0a04/);
+      await assert.rejects(action("lose-reply", pending), /pending/);
+      await send("retry", url, method);
+      assert.deepEqual(sent.splice(0), ["review", "original", "retry"]);
+      assert.deepEqual(aborted.splice(0), ["original"]);
+    }
+  }
+});
+
+test("lose-reply preserves rejection, distinguishes transport failure and refuses non-drafts", async (t) => {
+  const { read, action, send, sent, aborted } = await networkReview(t);
+  await read("hold", "start-playlist");
+  await send("playlist");
+  const { pending } = await read("requests");
+  await assert.rejects(action("lose-reply", pending), /draft/);
+  await read("network-reset");
+  for (const status of [409, 0]) {
+    await read("hold", "create-playlist");
+    await send("draft", policy.appOrigin + "/api/creator/playlists", "POST", {}, status);
+    const result = await read("lose-reply", (await read("requests")).pending);
+    assert.equal(result.history.at(-1).outcome, status ? "server-rejected" : "forward-failed");
+    assert.doesNotMatch(JSON.stringify(result), /secret/);
+  }
+  assert.deepEqual(sent, ["draft", "draft"]);
+  assert.deepEqual(aborted, ["playlist", "draft"]);
+});
+
+test("expired and reset draft holds never forward or capture a future attempt", async (t) => {
+  const { read, action, send, sent } = await networkReview(t);
+  const path = policy.appOrigin + "/api/creator/scenarios";
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  for (const expired of [false, true]) {
+    await read("hold", "create-scenario");
+    await send("original", path);
+    const { pending } = await read("requests");
+    if (expired) t.mock.timers.tick(120001);
+    else await read("network-reset");
+    await assert.rejects(action("lose-reply", pending), /pending/);
+    await send("retry", path);
+    assert.deepEqual(sent.splice(0), ["retry"]);
+  }
 });
 
 test("a Playlist start ignores Scenario starts and cancellation permits retry", async (t) => {

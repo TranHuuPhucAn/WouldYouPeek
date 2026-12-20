@@ -578,6 +578,7 @@ async function interact({
         "fixture sign-in HANDLE uses accounts from apply. For a separate device run tab-new --isolated-context=device2 first. Use tab-select to return. Reset or reapply expires that fixture's handles.",
       );
       console.log(
+        "lose-reply ID forwards a held Scenario or Playlist create/save once. Check requests for lost-reply (HTTP success withheld), server-rejected (response delivered) or forward-failed (no confirmed response). Check Studio before retry and reload after retry.",
         "One-shot submission controls: hold start-playlist | hold " + writes.join(" | hold ") + ". Use hydrated forms. A failed hold aborts before dispatch. Check requests for HTTP server-rejected and inspect the page for form errors.",
       );
       console.log(
