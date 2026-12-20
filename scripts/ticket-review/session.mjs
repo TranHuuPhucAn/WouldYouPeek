@@ -283,7 +283,30 @@ async function interact({
     program => cli("--raw", "run-code", program),
     args => cliArguments(args, env.SUPABASE_TEST_APP_URL),
   );
+  let previewId;
   async function execute(args) {
+    if (args[0] === "playback") {
+      const operation = args[1];
+      if (operation === "saved" && args.length === 2) {
+        if (!previewId) throw Error("Apply creator-preview first.");
+        try {
+          return await run(
+            process.execPath,
+            ["--import", "tsx", "scripts/ticket-review/prepare.ts", "timing", "creator-preview"],
+            { cwd: target.workspace, env, signal, capture: true, input: previewId },
+          );
+        } catch {
+          throw Error("Saved preview timing unavailable.");
+        }
+      }
+      const controls = ["reject-autoplay", "fail-check", "delay-seek", "status", "reset", "release"];
+      if (args.length !== 2 || !controls.includes(operation))
+        throw Error("Use a listed playback operation.");
+      const result = await cli("--raw", "run-code", `page => page.evaluate(
+        op => window.YT?.simulation?.(op) ?? "Simulated playback unavailable",
+        ${JSON.stringify(operation)})`);
+      return JSON.parse(result);
+    }
     if (["auth-fill", "mail-open"].includes(args[0])) {
       const account = prepared.get(args[1]);
       const recovery = account?.name === "auth-recovery";
@@ -395,6 +418,7 @@ async function interact({
       if (held.length) throw Error("Release held inputs before changing fixtures.");
       if (holdMayBeActive)
         await runNetwork(networkProgram(["network-reset"], env.SUPABASE_TEST_APP_URL));
+      if (name === "creator-preview") previewId = undefined;
       for (const [handle, account] of prepared)
         if (account.name === name) prepared.delete(handle);
       // Drop all tabs, cached documents and isolated contexts before changing identity.
@@ -470,6 +494,7 @@ async function interact({
           prepared.set(handle, { name, role, actor });
           result.accounts[role] = handle;
         }
+        if (name === "creator-preview") previewId = drafts.youtube.id;
         return JSON.stringify(result);
       } catch {
         throw Error(
@@ -566,7 +591,10 @@ async function interact({
       );
       console.log(
         "Commands:",
-        [...commands, "sign-in", "fixture", "auth-fill", "mail-open", "done"].join(", "),
+        [...commands, "sign-in", "fixture", "auth-fill", "mail-open", "playback", "done"].join(", "),
+      );
+      console.log(
+        "playback reject-autoplay before Start Scenario | playback fail-check before checking a new YouTube URL | playback delay-seek before a single timing step. Simulated YouTube only, next matching operation in this document, one at a time for 120 s. playback status | playback release settles a pending seek | playback reset cancels. Transport changes cancel pending seeks. Reload, fixture reset and teardown clear controls. playback saved reads the creator-preview YouTube draft timing from local storage on the server.",
       );
       console.log(
         "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Cancels holds and closes all tabs. Release inputs first. Use goto with the reported start path. On failure reset or reapply.",
