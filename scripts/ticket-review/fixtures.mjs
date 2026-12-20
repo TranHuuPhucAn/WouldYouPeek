@@ -55,6 +55,11 @@ export const fixtures = {
     start: "/creator/playlists/[id]",
     steps: "Compare the 19 saved items with editor.selected. Load page two or search Scout20 to add Crossfire 20. Search Scout21 and expect the 20-item limit. Remove one, add Scout21 and save. Reset signs out. Reapply to restore the original order with fresh IDs.",
   },
+  "creator-catalogue": {
+    roles: ["creator", "empty", "other"],
+    start: "/creator",
+    steps: "Search Scenarios for Lantern before loading more. Compare Harbor counts across filters. Under Private drafts with Harbor, load more and open Lantern. Compare the live title of the incomplete revision as a guest. Switch to empty for a first visit or other for one matching draft. Reset signs out and reapply creates fresh owners.",
+  },
 };
 
 export function fixtureCommand(args) {
