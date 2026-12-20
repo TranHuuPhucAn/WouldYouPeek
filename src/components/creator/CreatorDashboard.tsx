@@ -1,6 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { NewScenario } from "./NewScenario";
+import { CreationRecovery } from "./CreationRecovery";
+import {
+  creationKey,
+  recoverCreation,
+  type ScenarioCreationState,
+} from "./creation-storage";
 import type { CreatorListResponse } from "@/contracts/creator";
 import styles from "./studio.module.css";
 import { StudioHeader } from "./StudioHeader";
@@ -31,6 +37,22 @@ export function CreatorDashboard({
     [creating, setCreating] = useState(false),
     [invalid, setInvalid] = useState(false),
     [error, setError] = useState<string | null>(null);
+  const storageKey = creationKey(creatorId);
+  const [recovery, setRecovery] = useState<ScenarioCreationState | null>(null);
+  useEffect(() => {
+    if (creating) return;
+    const read = () => setRecovery(recoverCreation(storageKey));
+    const sync = (event: StorageEvent) => {
+      if (!event.key || event.key === storageKey) read();
+    };
+    read();
+    window.addEventListener("storage", sync);
+    window.addEventListener("pageshow", read);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("pageshow", read);
+    };
+  }, [creating, storageKey]);
   const request = useRef<AbortController | null>(null),
     valid = useRef(true);
   useEffect(() => {
@@ -151,10 +173,21 @@ export function CreatorDashboard({
   return (
     <>
       <StudioHeader active={creatorId ? "Scenarios" : undefined}>
-        <button className="primary-action" onClick={() => setCreating(true)}>
-          New scenario →
-        </button>
+        {!recovery && (
+          <button className="primary-action" onClick={() => setCreating(true)}>
+            New scenario →
+          </button>
+        )}
       </StudioHeader>
+      {recovery && (
+        <CreationRecovery
+          key={recovery.requestId}
+          work={recovery}
+          storageKey={storageKey}
+          onContinue={() => setCreating(true)}
+          onDiscard={() => setRecovery(recoverCreation(storageKey))}
+        />
+      )}
       <StudioFilters view={view} onChange={changeFilter} />
       <p role="status" className={styles.feedback}>
         {pending
@@ -190,6 +223,8 @@ export function CreatorDashboard({
                 Clear filters
               </button>
             </>
+          ) : recovery ? (
+            <h2>No private drafts yet.</h2>
           ) : (
             <>
               <h2>Your first scenario starts with one moment.</h2>
