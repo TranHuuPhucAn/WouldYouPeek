@@ -1,9 +1,4 @@
 export function observationProgram([action, ...args]) {
-  if (action === "text-zoom") {
-    if (args.length > 1 || (args.length && !["100", "200"].includes(args[0])))
-      throw Error("Unsupported text zoom. Use 100 or 200");
-    return `async page => page.evaluate(${textZoom}, ${Number(args[0] ?? 0)})`;
-  }
   if (/^(console|trace)-(start|stop)$/.test(action)) {
     if (args.length)
       throw Error(
@@ -48,70 +43,26 @@ export function observationProgram([action, ...args]) {
   return `async page => (${run})(page,${JSON.stringify({ action, refs: args, condition, timeout: Number(timeout) })},${inspect})`;
 }
 
-// Measure all sizes before changing any. This doubles fixed px text too,
-// without multiplying inherited sizes or changing the viewport.
-function textZoom(request) {
-  const root = document.documentElement;
-  const size = (el) => parseFloat(getComputedStyle(el).fontSize);
-  if (request) window.__reviewZoom?.restore();
-  if (request === 200) {
-    const original = new Map();
-    function reset() {
-      for (const [el, [value, priority]] of original)
-        el.style.setProperty("font-size", value, priority);
-      original.clear();
-    }
-    const observer = new MutationObserver(refresh);
-    const zoom = (window.__reviewZoom = {
-      restore() {
-        observer.disconnect();
-        window.removeEventListener("resize", refresh);
-        reset();
-        delete window.__reviewZoom;
-      },
-    });
-    function refresh() {
-      observer.disconnect();
-      reset();
-      zoom.base = size(root);
-      const sizes = [
-        root,
-        document.body,
-        ...document.body.querySelectorAll("*"),
-      ]
-        .filter((el) => el instanceof HTMLElement)
-        .map((el) => [el, size(el)]);
-      for (const [el, px] of sizes) {
-        if (!Number.isFinite(px)) continue;
-        original.set(el, [
-          el.style.fontSize,
-          el.style.getPropertyPriority("font-size"),
-        ]);
-        el.style.setProperty("font-size", px * 2 + "px", "important");
-      }
-      observer.observe(root, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        attributeFilter: ["class"],
-      });
-    }
-    refresh();
-    window.addEventListener("resize", refresh);
-  }
-  const rootPx = size(root);
-  const requestedPercent = window.__reviewZoom ? 200 : 100;
-  const effectivePercent = Math.round(
-    (100 * rootPx) / (window.__reviewZoom?.base ?? rootPx),
-  );
+// Firefox text zoom changes glyph metrics while CSS pixels stay constant.
+// A fixed-size monospace run is comparable across documents in this tab.
+export async function zoomMetrics(cli) {
+  return JSON.parse(await cli("--raw", "run-code",
+    `async page => ({ url: page.url().split(/[?#]/)[0], ...await page.evaluate(${measureGlyphs}) })`));
+}
+
+async function measureGlyphs() {
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const probe = document.createElement("span");
+  probe.style.cssText = "all:initial;position:fixed;visibility:hidden;white-space:pre;font:32px monospace";
+  probe.textContent = "0123456789";
+  document.body.append(probe);
+  const glyphWidth = probe.getBoundingClientRect().width;
+  probe.remove();
   return {
-    requestedPercent,
-    effectivePercent,
-    rootPx,
+    glyphWidth,
     width: innerWidth,
     height: innerHeight,
     pageScale: window.visualViewport?.scale ?? "unsupported",
-    status: effectivePercent === requestedPercent ? "active" : "unsupported",
   };
 }
 

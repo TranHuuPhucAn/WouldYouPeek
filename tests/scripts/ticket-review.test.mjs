@@ -64,6 +64,15 @@ test("delayed seek settles only on release and stays in the selected document", 
     assert.notEqual(editor.getCurrentTime(), 17);
   }
 });
+test("sample gateway requires both routes for every Next proxy rewrite", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync("src/proxy.ts", "utf8");
+  const rewrite = source.match(/\/(\^.+)\/\.test\(\s*path,?\s*\)/)?.[1];
+  assert.ok(rewrite, "Review the gateway policy when changing the sample proxy");
+  const { sampleRewrite } = await import("../../scripts/ticket-review/scope.mjs");
+  assert.equal(sampleRewrite.source, rewrite);
+});
+
 
 test("simulated source failure skips manual playback and permits a retry", async t => {
   const { run, player, events } = await playbackReview(t);
@@ -118,6 +127,7 @@ test("profile is attempt-local and sample denies backend access and unlisted rew
   const policies = [];
   const sample = await startReview(t, null, "/creator/videos, /library", { profile: "sample", policies });
   const hosted = await startReview(t, null, "/help", { profile: "hosted" });
+  assert.deepEqual(hosted.events[0][1].browser.initScript, ["/review/snapshot.js", "/review/challenge.js"]);
   assert.match(await hosted.action("profile"), /simulated challenge/i);
   assert.match(await sample.action("profile"), /browser-local/i);
   await assert.rejects(sample.action("sign-in"), /sample/i);
@@ -321,6 +331,9 @@ async function startReview(t, prepare, allowedPages, options = {}) {
     runId,
     workspace: join(process.cwd(), ".wyp-test-work", runId),
   };
+  mkdirSync(join(target.workspace, "scripts/ticket-review"), { recursive: true });
+  writeFileSync(join(target.workspace, "scripts/ticket-review/cli.config.json"),
+    JSON.stringify({browser: {contextOptions: {}, initScript: ["/review/snapshot.js"]}}));
   mkdirSync(join(target.workspace, ".next"), { recursive: true });
   mkdirSync(join(target.workspace, ".next/server"), { recursive: true });
   writeFileSync(
@@ -330,6 +343,7 @@ async function startReview(t, prepare, allowedPages, options = {}) {
         restore: { exportedName: "restoreWarnings" },
         retry: { exportedName: "retryWarnings" },
         register: { exportedName: "signUpAction" },
+        resend: { exportedName: "resendVerificationAction" },
       },
       encryptionKey: "secret",
     }),
@@ -416,6 +430,10 @@ async function startReview(t, prepare, allowedPages, options = {}) {
           if (prepare && ["close", "open", "state-load"].includes(args[3]))
             events.push(args.slice(3));
           assert.deepEqual(args.slice(1, 3), [browser, "playwright-cli"]);
+          if (args[3] === "-s=zoom") {
+            page.zoomed = args[4] !== "close";
+            args.splice(3, 1);
+          }
           if (args[4] === "run-code") {
             const { runInNewContext } = await import("node:vm");
             const result = await runInNewContext(args[5], {
@@ -1117,21 +1135,26 @@ test("History date measurement reports only the selected entry's accessible time
 });
 
 test("text zoom doubles fixed-size controls without page scaling and restores defaults", async (t) => {
-  const { nodes, window, read, action } = await observationReview(t);
+  const { nodes, window, read, action, page } = await observationReview(t);
   window.innerWidth = 320;
   window.visualViewport = { scale: 1 };
   window.document.documentElement.style.fontSize = "16px";
   nodes[2].style.fontSize = "13px";
+  page.url = () => policy.appOrigin + "/library";
+  page.goto = async url => assert.equal(url, page.url());
+  page.setViewportSize = async ({width}) => assert.equal(width, 320);
+  window.HTMLElement.prototype.getBoundingClientRect = () => ({ width: page.zoomed ? 240 : 120 });
   const zoom = await read("text-zoom", "200");
   assert.equal(zoom.width, 320);
   assert.equal(zoom.pageScale, 1);
   assert.equal(zoom.effectivePercent, 200);
-  assert.equal((await read("measure", "e2")).targets.e2.fontSize, "26px");
-  nodes[1].innerHTML = '<button style="font-size:14px">Confirm</button>';
-  await new Promise((resolve) => window.requestAnimationFrame(resolve));
-  assert.equal(window.getComputedStyle(nodes[1].firstChild).fontSize, "28px");
+  assert.equal(window.document.documentElement.style.fontSize, "16px");
+  assert.equal(nodes[2].style.fontSize, "13px");
+  window.document.body.innerHTML = "<main>Next page</main>";
+  assert.equal((await read("text-zoom")).effectivePercent, 200);
   assert.equal((await read("text-zoom", "100")).effectivePercent, 100);
-  assert.equal(window.getComputedStyle(nodes[2]).fontSize, "13px");
+  window.HTMLElement.prototype.getBoundingClientRect = () => ({width: 120});
+  assert.equal((await read("text-zoom", "200")).status, "unsupported");
   await assert.rejects(action("text-zoom", "150"), /unsupported/i);
 });
 
@@ -1294,7 +1317,7 @@ async function networkReview(t) {
     for (const resume of paused) resume();
     intercept = undefined;
   };
-  async function send(kind, url = sessions, method = "POST", headers = {}, status = 201) {
+  async function send(kind, url = sessions, method = "POST", headers = {}, status = 201, body = "") {
     const request = {
       url: () => url,
       method: () => method,
@@ -1309,7 +1332,7 @@ async function networkReview(t) {
     const forward = () => {
       paused.delete(forward);
       sent.push(kind);
-      context.emit("response", { request: () => request, status: () => status });
+      context.emit("response", { request: () => request, status: () => status, text: async () => body });
       context.emit("requestfinished", request);
     };
     paused.add(forward);
@@ -1341,7 +1364,7 @@ async function networkReview(t) {
 
 test("initial Library hold returns before navigation finishes and matches only its own server read", async (t) => {
   const { request } = await import("node:http");
-  const { page, action, target, controller, review } = await startReview(t);
+  const { page, action, target, controller, review } = await startReview(t, () => "{}");
   const { relative, join } = await import("node:path");
   const command = async (...args) => JSON.parse(await action(...args));
   let route, finished;
@@ -1384,6 +1407,12 @@ test("initial Library hold returns before navigation finishes and matches only i
   await other.action("network-reset");
   await command("release", result.pending);
   assert.equal(await finished, 204);
+  await command("hold", "library-initial");
+  const held = await command("goto", "/library");
+  await action("fixture", "reset", "creator-preview");
+  assert.equal(await finished, 503);
+  assert.ok(held.pending);
+  assert.equal((await command("requests")).outcome, "cancelled");
   await command("hold", "library-initial");
   await command("goto", "/library");
   await command("network-reset");
@@ -1574,6 +1603,18 @@ test("one held start permits input and other operations, then releases exactly o
   assert.equal(result.history[1].outcome, "completed");
   assert.deepEqual(sent, ["playlist", "scenario", "scenario"]);
   await assert.rejects(action("fail", pending), /pending/);
+});
+
+test("throttled Server Action returns a rejection without exposing form data", async t => {
+  const { read, send } = await networkReview(t);
+  await read("requests");
+  for (const status of ["error", "success"]) {
+    await send("resend", policy.appOrigin + "/check-email", "POST", {"next-action":"resend"}, 200,
+      '0:{"a":"$@2"}\n1:{"status":"success"}\n2:' + JSON.stringify({status, message:"secret", retryAfter:60}));
+    const result = await read("requests");
+    assert.equal(result.history.at(-1).outcome, status === "error" ? "server-rejected" : "completed");
+    assert.doesNotMatch(JSON.stringify(result), /secret|retryAfter/);
+  }
 });
 
 test("Server Action holds isolate Restore warnings from retry and omit registration data", async (t) => {

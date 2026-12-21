@@ -1,6 +1,7 @@
 import { leave, storage } from "./recovery.mjs";
 import { networkProgram } from "./network.mjs";
-import { confirmationLink } from "./email.mjs";
+import { playback } from "./playback.mjs";
+import { authentication } from "./authentication.mjs";
 import { readActionIds, writes } from "./writes.mjs";
 import { initialReads } from "./initial-reads.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -9,7 +10,7 @@ import { serveBrowserActions } from "./control.mjs";
 import { matchesPage, parseTicketPages } from "./scope.mjs";
 import { fixtureCommand, fixtures, historyClock, verificationStarts } from "./fixtures.mjs";
 import { parseInputs, inputProgram } from "./inputs.mjs";
-import { observationProgram } from "./observation.mjs";
+import { observationProgram, zoomMetrics } from "./observation.mjs";
 
 const commands = new Set([
   "goto",
@@ -226,11 +227,16 @@ async function interact({
   signal,
   run,
 }) {
-  const cli = (...args) => docker(["exec", browser, "playwright-cli", ...args]);
+  let zoomBase;
+  const session = () => zoomBase ? ["-s=zoom"] : [];
+  const cli = (...args) => docker(["exec", browser, "playwright-cli", ...session(), ...args]);
   const open = async (dated = false) => {
     let config = "/review/cli.config.json";
-    if (dated || profile === "hosted") {
-      const settings = JSON.parse(readFileSync(new URL("./cli.config.json", import.meta.url), "utf8"));
+    if (dated || profile === "hosted" || zoomBase) {
+      const settings = JSON.parse(readFileSync(join(target.workspace, "scripts/ticket-review/cli.config.json"), "utf8"));
+      if (zoomBase) settings.browser.launchOptions = {
+        firefoxUserPrefs: { "browser.display.os-zoom-behavior": 2, "ui.textScaleFactor": 200 },
+      };
       if (dated) settings.browser.contextOptions.timezoneId = historyClock.timeZone;
       if (profile === "hosted") settings.browser.initScript.push("/review/challenge.js");
       config = "/tmp/profile.config.json";
@@ -254,6 +260,7 @@ async function interact({
         "exec",
         browser,
         "playwright-cli",
+        ...session(),
         "--raw",
         "run-code",
         inputProgram(steps, held),
@@ -290,6 +297,7 @@ async function interact({
     program => cli("--raw", "run-code", program),
     args => cliArguments(args, env.SUPABASE_TEST_APP_URL),
   );
+  const review = { cli, run, target, env, signal, pages, routes };
   let previewId;
   const settings = {
     connected: "Connected local Supabase and local mail. Local support guidance. No challenge.",
@@ -300,99 +308,9 @@ async function interact({
     if (args.length === 1 && args[0] === "profile") return settings;
     if (profile === "sample" && ["sign-in", "fixture", "auth-fill", "mail-open"].includes(args[0]))
       throw Error("Connected commands are unavailable in the sample workspace.");
-    if (args[0] === "playback") {
-      const operation = args[1];
-      if (operation === "saved" && args.length === 2) {
-        if (!previewId) throw Error("Apply creator-preview first.");
-        try {
-          return await run(
-            process.execPath,
-            ["--import", "tsx", "scripts/ticket-review/prepare.ts", "timing", "creator-preview"],
-            { cwd: target.workspace, env, signal, capture: true, input: previewId },
-          );
-        } catch {
-          throw Error("Saved preview timing unavailable.");
-        }
-      }
-      const controls = ["reject-autoplay", "fail-check", "delay-seek", "status", "reset", "release"];
-      if (args.length !== 2 || !controls.includes(operation))
-        throw Error("Use a listed playback operation.");
-      const result = await cli("--raw", "run-code", `page => page.evaluate(
-        op => window.YT?.simulation?.(op) ?? "Simulated playback unavailable",
-        ${JSON.stringify(operation)})`);
-      return JSON.parse(result);
-    }
-    if (["auth-fill", "mail-open"].includes(args[0])) {
-      const account = prepared.get(args[1]);
-      const recovery = account?.name === "auth-recovery";
-      if ((!recovery && account?.name !== "auth-verification") ||
-          args.length > (recovery || args[0] === "mail-open" ? 3 : 2))
-        throw Error("Use a current authentication handle.");
-      const resend = ["expired", "consumed", "resend"].includes(account.role);
-      const destination = recovery ? "/reset-password" :
-        verificationStarts[resend ? "scenario" : account.role];
-      const origin = env.SUPABASE_TEST_APP_URL;
-      if (args[0] === "auth-fill") {
-        const { email, password, replacement } = account.actor;
-        const forms = {
-          login: ["/sign-in", { email, password }],
-          new: ["/sign-in", { email, password: replacement }],
-          request: ["/forgot-password", { email }],
-          reset: ["/reset-password", { password: replacement, confirmPassword: replacement }],
-          mismatch: ["/reset-password", { password: replacement, confirmPassword: password }],
-        };
-        const mode = args[2] ?? "login";
-        if (!Object.hasOwn(forms, mode)) throw Error("Unknown form.");
-        const [form, fields] = recovery ? forms[mode] : resend
-          ? ["/check-email", { email }]
-          : ["/sign-up", { email, password, confirmPassword: password }];
-        if (!matchesPage(pages, routes, form) || (!recovery && !matchesPage(pages, routes, destination)))
-          throw Error("Form outside ticket scope.");
-        try {
-          const filled = await cli("--raw", "run-code", `async page => {
-            if (page.url().split(/[?#]/)[0] !== ${JSON.stringify(origin + form)}) return false;
-            for (const [name, value] of Object.entries(${JSON.stringify(fields)}))
-              await page.locator('input[name="' + name + '"]').fill(value);
-            return true;
-          }`);
-          if (JSON.parse(filled) !== true) throw Error();
-          return "Filled form. Submit explicitly.";
-        } catch {
-          throw Error("Open the form on " + form + " first.");
-        }
-      }
-      if (![destination, "/auth/confirm", "/auth/confirm-email"].every(path => matchesPage(pages, routes, path)))
-        throw Error("Mail outside ticket scope.");
-      const kind = recovery ? "recovery" : "signup";
-      if (args.length === 3 && !["example", "replay"].includes(args[2])) throw Error("Unknown mail option.");
-      try {
-        const link = args[2] === "example" ? account.actor.example :
-          args[2] === "replay" ? account.lastLink : await run(
-          process.execPath,
-          ["--import", "tsx", "scripts/ticket-review/prepare.ts", "mail", account.name],
-          { cwd: target.workspace, env, signal, capture: true,
-            input: JSON.stringify({ email: account.actor.email, destination }) },
-        );
-        const url = confirmationLink(link, origin, kind, destination);
-        if (!url) throw Error();
-        secrets.add(url.searchParams.get("token_hash"));
-        const opened = await cli("--raw", "run-code", `async page => {
-          await page.goto(${JSON.stringify(url.href)});
-          return true;
-        }`);
-        if (JSON.parse(opened) !== true) throw Error();
-        account.lastLink = url.href;
-        const token = url.searchParams.get("token_hash");
-        account.deliveries ??= new Set();
-        if (account.actor.example)
-          account.deliveries.add(new URL(account.actor.example).searchParams.get("token_hash"));
-        account.deliveries.add(token);
-        const number = [...account.deliveries].indexOf(token) + 1;
-        return `Opened local ${kind} mail for ${account.role}, delivery ${number}. Confirm explicitly.`;
-      } catch {
-        throw Error("No matching " + kind + " delivery.");
-      }
-    }
+    if (args[0] === "playback") return playback(args, previewId, review);
+    if (["auth-fill", "mail-open"].includes(args[0]))
+      return authentication(args, prepared.get(args[1]), secrets, review);
     const read = await reads.handle(args, holdMayBeActive);
     if (read) return read;
     if (args[0] === "fixture") {
@@ -431,11 +349,16 @@ async function interact({
       if (action === "apply" && !matchesPage(pages, routes, start))
         throw Error(start + " is not permitted by this ticket.");
       if (held.length) throw Error("Release held inputs before changing fixtures.");
+      reads.close();
       if (holdMayBeActive)
         await runNetwork(networkProgram(["network-reset"], env.SUPABASE_TEST_APP_URL));
       if (name === "creator-preview") previewId = undefined;
       for (const [handle, account] of prepared)
         if (account.name === name) prepared.delete(handle);
+      if (zoomBase) {
+        await cli("close");
+        zoomBase = undefined;
+      }
       // Drop all tabs, cached documents and isolated contexts before changing identity.
       await cli("close");
       await open(action === "apply" && name === "dated-history");
@@ -534,6 +457,42 @@ async function interact({
       if (args[0] === "hold") holdMayBeActive = true;
       return runNetwork(network);
     }
+    if (args[0] === "text-zoom") {
+      if (args.length > 2 || (args.length === 2 && !["100", "200"].includes(args[1])))
+        throw Error("Unsupported text zoom. Use 100 or 200");
+      if (holdMayBeActive || held.length) throw Error("Resolve holds before changing zoom.");
+      if (args[1] === "100" && zoomBase) {
+        await cli("close");
+        zoomBase = undefined;
+      }
+      const starting = args[1] === "200" && !zoomBase;
+      if (starting) {
+        const base = await zoomMetrics(cli);
+        const url = new URL(base.url);
+        if (url.origin !== origin || !matchesPage(pages, routes, url.pathname))
+          throw Error("Open a permitted page before enabling zoom.");
+        zoomBase = base;
+        try {
+          await open();
+          await cli("--raw", "run-code", `async page => {
+            await page.setViewportSize({width:${base.width},height:${base.height}});
+            await page.goto(${JSON.stringify(url.href)});
+            return true;
+          }`);
+        } catch {
+          await cli("close").catch(() => {});
+          zoomBase = undefined;
+          throw Error("Zoom browser unavailable.");
+        }
+      }
+      const { glyphWidth, width, height, pageScale } = await zoomMetrics(cli);
+      const requestedPercent = zoomBase ? 200 : 100;
+      const effectivePercent = Math.round(100 * glyphWidth / (zoomBase?.glyphWidth ?? glyphWidth));
+      const supported = (!starting || (width === zoomBase.width && height === zoomBase.height)) &&
+        pageScale === 1 && effectivePercent === requestedPercent;
+      return JSON.stringify({ width, height, pageScale, glyphWidth, requestedPercent,
+        effectivePercent, status: supported ? "active" : "unsupported" });
+    }
     const program = observationProgram(args);
     if (program) return (await cli("--raw", "run-code", program)).trim();
     const steps = parseInputs(args);
@@ -627,7 +586,7 @@ async function interact({
       );
       console.log(
         "lose-reply ID forwards a held Scenario or Playlist create/save once. Check requests for lost-reply (HTTP success withheld), server-rejected (response delivered) or forward-failed (no confirmed response). Check Studio before retry and reload after retry.",
-        "One-shot submission controls: hold start-playlist | hold " + writes.join(" | hold ") + ". Use hydrated forms. A failed hold aborts before dispatch. Check requests for HTTP server-rejected and inspect the page for form errors.",
+        "One-shot submission controls: hold start-playlist | hold " + writes.join(" | hold ") + ". Use hydrated forms. A failed hold aborts before dispatch. Check requests for server-rejected (including HTTP 200 form errors) or unconfirmed and inspect the page.",
       );
       console.log(
         "requests starts/lists 256 local requests | hold start-scenario | hold scenario-row | hold playlist-row (with search query) | click ref then requests for pending ID | release ID | fail ID | network-reset. One hold per context, 120 s from arming. Resolve before switching tabs. Reset, expiry and shutdown cancel. Stale IDs rejected.",
@@ -638,7 +597,7 @@ async function interact({
       console.log(
         "measure | observe-start with 1–6 refs (e2 e3:media or e3:media2). observe-summary | observe-stop. Up to 30 s, 3600 frames, 256 events. Check gaps and lost targets. focus | wait-for ref visible|hidden|stable [1–5000 ms].",
         "observe-start preview e2 before opening a card. Compare appearance, settled and backdropFilter. Missing samples or unsupported filters are inconclusive. observe-stop before repeating. measure e3:date on a History entry or its Review/Resume link.",
-        "text-zoom [200|100] reports or scales computed HTML font sizes in this document. Verify selected fonts with measure. Restore with 100, reload or end review. Reapply after navigation. Excludes frames, shadow DOM and pseudo-elements.",
+        "text-zoom reports rendered glyph width, effective percentage, viewport and scale. text-zoom 200 opens a separate Firefox session with native text scaling at this path, without query or account state. Persists across navigation. text-zoom 100 returns to original tabs. Fixture changes and teardown close both.",
       );
       console.log(
         "console-start | console-stop | trace-start | trace-stop. Metadata only, 30 s or 512 events. Raw traces risk authentication leaks. Stop on the same tab before closing.",
@@ -659,7 +618,7 @@ async function interact({
           env.SUPABASE_TEST_APP_URL,
         );
         const output = await docker(
-          ["exec", browser, "playwright-cli", "--raw", "run-code", reset],
+          ["exec", browser, "playwright-cli", ...session(), "--raw", "run-code", reset],
           { signal: undefined },
         );
         console.log("Network cleanup", JSON.parse(output).cancellation);

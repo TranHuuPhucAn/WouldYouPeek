@@ -86,7 +86,8 @@ export function initialReads(workspace, run, localArguments) {
     if (
       action === "hold" ||
       action === "sign-in" ||
-      action === "fixture" ||
+      action === "text-zoom" ||
+      (action === "fixture" && value === "sign-in") ||
       action.startsWith("tab-")
     )
       throw Error("Resolve the hold or use network-reset first.");

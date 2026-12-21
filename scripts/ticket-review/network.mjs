@@ -128,18 +128,47 @@ async function network(
         state.dropped++;
       }
     });
+    const results = new WeakMap();
     context.on("response", (response) => {
-      const entry = entries.get(response.request());
-      if (entry) entry.status = response.status();
+      const request = response.request();
+      const entry = entries.get(request);
+      if (!entry) return;
+      entry.status = response.status();
+      if (entry.status === 200 && Object.values(actionIds).includes(entry.operation))
+        results.set(request, response);
     });
+    // Read only the Flight action result, never infer success from other
+    // rendered components. Unfamiliar encodings are inconclusive.
+    async function formOutcome(response, operation) {
+      try {
+        const lines = (await response.text()).split("\n");
+        const row = id => lines.find(line => line.startsWith(id + ":"))?.slice(id.length + 1);
+        const id = /^\$@([0-9a-f]+)$/.exec(JSON.parse(row("0")).a)?.[1];
+        if (!id) return "unconfirmed";
+        const value = JSON.parse(row(id));
+        if (operation === "restore-warnings") {
+          if (value === null) return "completed";
+          if (typeof value === "string") return "server-rejected";
+        }
+        if (value?.status === "error") return "server-rejected";
+        if (value?.status === "success") return "completed";
+      } catch {
+        // Do not expose response text or parsing errors.
+      }
+      return "unconfirmed";
+    }
     function finish(request, outcome) {
       const entry = entries.get(request);
       if (entry && entry.finishedMs === undefined)
         Object.assign(entry, { outcome, finishedMs: Date.now() });
     }
-    context.on("requestfinished", (request) =>
-      finish(request, entries.get(request)?.status >= 400 ? "server-rejected" : "completed"),
-    );
+    context.on("requestfinished", async (request) => {
+      const entry = entries.get(request);
+      const response = results.get(request);
+      finish(request, response
+        ? await formOutcome(response, entry.operation)
+        : entry?.status >= 400 ? "server-rejected" : "completed");
+    });
     context.on("requestfailed", (request) => finish(request, "failed"));
     state.loseReply = async (route) => {
       const request = route.request();

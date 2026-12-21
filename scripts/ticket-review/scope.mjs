@@ -43,6 +43,9 @@ export function allowsActionRedirect(
   }
 }
 
+// Keep in sync with the Next proxy. The container receives only this directory.
+export const sampleRewrite = /^\/(?:creator\/(?:playlists|videos)|library\/playlists|operator|auth|sign-in|sign-up|check-email|forgot-password|reset-password)(?:\/|$)/;
+
 export function allowsRequest(
   { pages, routes, appOrigin, apiOrigin },
   { url, headers, method },
@@ -65,7 +68,7 @@ export function allowsRequest(
   if (!apiOrigin) {
     if (!read || pathname.startsWith("/api/")) return false;
     // The sample proxy serves this destination within the original response.
-    if (/^\/(?:creator\/(?:playlists|videos)|library\/playlists|operator|auth|sign-in|sign-up|check-email|forgot-password|reset-password)(?:\/|$)/.test(pathname)
+    if (sampleRewrite.test(pathname)
         && !pages.includes("/sample-unavailable")) return false;
   } else if (headers.host === new URL(apiOrigin).host) {
     return (

@@ -363,7 +363,13 @@ export async function startTestApp(target, env, { signal, reviewReads, profile }
   readDisposableWorkspace(target.workspace, target);
   assertDisposableTarget(env, target.workspace);
   const logPath = join(target.workspace, ".wyp-server.log"), fd = openSync(logPath, "w", 0o600);
-  const app = spawnSupervised(process.execPath, [join(target.workspace, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(target.ports.app)],
+  // Next normalizes loopback to localhost in proxy rewrites. Match the server's
+  // origin so sample routes stay internal and keep the reserved IPv4 listener.
+  const sample = profile === "sample";
+  const app = spawnSupervised(process.execPath, [
+    ...(sample ? ["--dns-result-order=ipv4first"] : []),
+    join(target.workspace, "node_modules/next/dist/bin/next"), "start",
+    "--hostname", sample ? "localhost" : "127.0.0.1", "--port", String(target.ports.app)],
     { cwd: target.workspace, env: { ...applicationEnvironment(env, profile), ...(reviewReads ? { WYP_REVIEW_READS: "1" } : {}) }, stdio: ["ignore", fd, fd] });
   closeSync(fd);
   let failed = false;
@@ -380,8 +386,7 @@ export async function startTestApp(target, env, { signal, reviewReads, profile }
       }
       if (startup.includes("Ready in ")) {
         try {
-          const sample = profile === "sample";
-          const path = sample ? "/sample-unavailable" : "/api/challenges";
+          const path = sample ? "/creator/videos" : "/api/challenges";
           const response = await fetch(`http://127.0.0.1:${target.ports.app}${path}`,
             { signal: AbortSignal.timeout(1500), redirect: "error" });
           if (response.ok && (sample ? (await response.text()).includes("This feature needs a connected workspace")
