@@ -112,7 +112,12 @@ export function StudioTable({
                   {states[publication.state]}
                 </span>
                 {hidden && (
-                  <span className={styles.warning}>Hidden by operator</span>
+                  <>
+                    <span className={styles.warning}>Hidden by operator</span>
+                    <span className={styles.meta}>
+                      {publication.operatorVisibility.reason}
+                    </span>
+                  </>
                 )}
               </td>
               <td>

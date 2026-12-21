@@ -218,6 +218,9 @@ describe("creator dashboard", () => {
       "Draft 3",
     ])
       expect(table).toHaveTextContent(status);
+    expect(screen.getByText("Wrong source")).toBeVisible();
+    for (const link of screen.getAllByRole("link"))
+      expect(link.getAttribute("href")).not.toMatch(/^\/library\//);
     expect(screen.getByRole("time")).toHaveAttribute("datetime", when);
     expect(screen.getByRole("link", { name: "Edit draft" })).toHaveAttribute(
       "href",
