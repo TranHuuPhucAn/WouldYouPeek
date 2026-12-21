@@ -1,4 +1,5 @@
 import "server-only";
+import { fetchYouTubeCredit } from "./youtube";
 import { requireUploadsEnabled } from "@/server/deployment/capabilities";
 import { requireCreator } from "@/server/auth/guards";
 import { ApiError } from "@/server/http";
@@ -31,13 +32,16 @@ function mutation(value: unknown, id: string): CreatorMutationResponse {
 export async function listOwnedScenarios(
   cursor?: string | null,
   status?: string | null,
+  query?: string | null,
 ) {
-  await requireCreator();
+  const creator = await requireCreator();
   const filter = validation.parseCreatorFilter(status);
+  const title = validation.parseTitleQuery(query);
   return toCreatorList(
     await repository.listOwnedScenarios(
       filter,
-      validation.parseCreatorCursor(cursor, filter),
+      validation.parseCreatorCursor(cursor, filter, title, creator.id),
+      title,
     ),
   );
 }
@@ -55,7 +59,9 @@ export async function findOwnedScenario(rawId: string) {
 export async function createDraft(input: unknown) {
   await requireCreator();
   const command = validation.parseCreateDraft(input);
-  return toCreatorMutation(await repository.createDraft(command.requestId));
+  return toCreatorMutation(
+    await repository.createDraft(command.requestId, command.content),
+  );
 }
 export async function saveDraft(rawId: string, input: unknown) {
   await requireCreator();
@@ -98,4 +104,11 @@ export async function unpublishScenario(rawId: string, input: unknown) {
   const id = validation.parseCreatorId(rawId),
     command = validation.parseUnpublishCommand(input);
   return mutation(await repository.unpublishScenario(id, command), id);
+}
+
+export async function lookupYouTubeSource(videoId: string | null) {
+  await requireCreator();
+  if (!videoId || !/^[\w-]{11}$/.test(videoId))
+    throw new ApiError("INVALID_REQUEST", "Choose one YouTube video.");
+  return fetchYouTubeCredit(videoId);
 }

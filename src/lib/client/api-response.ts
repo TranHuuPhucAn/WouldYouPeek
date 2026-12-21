@@ -32,7 +32,11 @@ export function parseApiError(body: unknown, status: number): ApiClientError {
       typeof failure.details === "object"
     ) {
       const raw = failure.details;
-      if (failure.code === "ACTIVE_SESSION_EXISTS" && "activeSession" in raw) {
+      if (
+        (failure.code === "ACTIVE_SESSION_EXISTS" ||
+          failure.code === "SESSION_LIMIT_REACHED") &&
+        "activeSession" in raw
+      ) {
         try {
           const item = parseSessionSummary(raw.activeSession);
           if (item.status === "in_progress") details = { activeSession: item };

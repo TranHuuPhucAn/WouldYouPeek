@@ -226,9 +226,7 @@ describe("persisted early session endings", () => {
         }),
     ]);
     expect(results[0].error).toBeNull();
-    if (results[1].error)
-      expect(results[1].error.message).toBe("ACTIVE_SESSION_EXISTS");
-    else expect(results[1].data.session.id).not.toBe(s.id);
+    expect(results[1].error).toBeNull();
     expect((await read(user, s.id)).phase).toBe("ended");
     const active = await user.client
       .from("training_sessions")

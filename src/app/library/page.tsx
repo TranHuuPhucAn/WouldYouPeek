@@ -1,76 +1,62 @@
+import { initialRead } from "@/server/review-read";
+import { isProgress } from "@/contracts/progress";
+import { LibraryRetry } from "@/components/library/LibraryRetry";
+import { isSamplePreview } from "@/lib/sample-preview/mode";
+import { SampleView } from "@/components/preview/SampleView";
 import { getPublicPageMetadata } from "@/server/metadata";
 export function generateMetadata() {
   return getPublicPageMetadata({ title: "Scenario library", path: "/library" });
 }
-import Link from "next/link";
-import { LibrarySectionNav } from "@/components/library/LibrarySectionNav";
+import { LibraryView } from "@/components/library/LibraryView";
 import { getCurrentAccount } from "@/server/auth/guards";
 import { getPlayers } from "@/server/players/service";
 import { getActiveSessionSummary } from "@/server/training/service";
-import { PlayerLibrary } from "@/components/library/PlayerLibrary";
-import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
-
+import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 export default async function LibraryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ query?: string | string[] }>;
+  searchParams: Promise<{
+    query?: string | string[];
+    progress?: string | string[];
+  }>;
 }) {
   const params = await searchParams;
   const query = typeof params.query === "string" ? params.query.trim() : "";
-  const viewer = await getCurrentAccount();
-  const [catalogue, saved] = await Promise.allSettled([
-    getPlayers({ query }),
-    viewer?.emailVerified ? getActiveSessionSummary() : Promise.resolve(null),
+  const sample = isSamplePreview();
+  const viewer = sample ? null : await getCurrentAccount();
+  const progress = viewer?.emailVerified
+    ? isProgress(params.progress)
+      ? params.progress
+      : "all"
+    : undefined;
+  const catalogueKey = JSON.stringify([viewer?.id, query, progress]);
+  const [players, saved] = await Promise.allSettled([
+    sample
+      ? { players: [], nextCursor: null }
+      : initialRead("library-initial", () =>
+          getPlayers({ query, rows: true, progress }),
+        ),
+    viewer?.emailVerified ? getActiveSessionSummary() : null,
   ]);
   return (
-    <main className="page-shell">
-      <div className="page-heading">
-        <span className="eyebrow">THE SCENARIO LIBRARY</span>
-        <h1>Existing scenarios</h1>
-        <p>
-          Explore player POVs. Make your call before seeing the action and
-          analysis.
-        </p>
-      </div>
-      <LibrarySectionNav view="scenarios" />
-      {saved.status === "fulfilled" && saved.value && (
-        <ContinueSessionCard session={saved.value} />
-      )}
-      {saved.status === "rejected" && (
-        <p role="status" className="quiet-note">
-          Your saved session couldn’t load.{" "}
-          <Link href="/history">View history</Link> or{" "}
-          <a
-            href={
-              query ? `/library?query=${encodeURIComponent(query)}` : "/library"
-            }
-          >
-            try again
-          </a>
-          .
-        </p>
-      )}
-      {catalogue.status === "fulfilled" ? (
-        <PlayerLibrary key={query} initial={catalogue.value} query={query} />
+    <LibraryView
+      view="scenarios"
+      query={query}
+      progress={progress}
+      saved={saved}
+    >
+      {sample ? (
+        <SampleView view="library" query={query} />
+      ) : players.status === "fulfilled" ? (
+        <ExploreLibrary
+          key={catalogueKey}
+          progress={progress}
+          query={query}
+          initialPlayers={players.value}
+        />
       ) : (
-        <section className="surface-card creator-empty" role="alert">
-          <h2>The library couldn’t load.</h2>
-          <p>Please try again. Your saved progress is safe.</p>
-          <a
-            className="button button-secondary"
-            href={
-              query ? `/library?query=${encodeURIComponent(query)}` : "/library"
-            }
-          >
-            Retry library
-          </a>
-          {query && (
-            <Link className="text-button" href="/library">
-              Clear search
-            </Link>
-          )}
-        </section>
+        <LibraryRetry key={catalogueKey} query={query} progress={progress} />
       )}
-    </main>
+    </LibraryView>
   );
 }

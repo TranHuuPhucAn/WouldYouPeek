@@ -1,108 +1,115 @@
+import { PreviewLink } from "@/components/library/PreviewLink";
+import { analysisCredit } from "@/lib/analysis-credit";
 import Link from "next/link";
 import type { HomeScenarioCard, HomeSection } from "@/contracts/home";
-import styles from "./home.module.css";
+import feature from "./featured.module.css";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
+import styles from "./collections.module.css";
 
 export function HomeHero({
   featured,
 }: {
   featured: HomeSection<HomeScenarioCard | null>;
 }) {
-  return (
-    <section className={styles.hero} aria-labelledby="home-feature-heading">
-      <div className={styles.heroCopy}>
-        <p className={styles.kicker}>
-          <span className={styles.coralLine} aria-hidden="true" /> FEATURED
-          MOMENT
+  const failed = featured.status === "unavailable";
+  const moment = failed ? null : featured.data;
+  if (!moment) {
+    return (
+      <section aria-labelledby="home-feature-label">
+        <p className={feature.label} id="home-feature-label">
+          Featured Moment
         </p>
-        <h2 id="home-feature-heading">
-          A moment worth
-          <br className={styles.desktopBreak} /> a second look.
+        <h2 className={feature.title}>
+          {failed
+            ? "The featured moment couldn’t load."
+            : "Published moments will appear here."}
         </h2>
-        <p>
-          Step into the player’s point of view. Explore the setup before making
-          your own call.
+        {failed ? (
+          <>
+            <p className={feature.metadata}>
+              The Library and other collections are still worth exploring.
+            </p>
+            <a className={feature.link} href="/">
+              Retry featured moment →
+            </a>
+          </>
+        ) : (
+          <>
+            <p className={feature.metadata}>
+              Visit the Library or bring a moment of your own to study.
+            </p>
+            <Link href="/library" prefetch={false} className={feature.link}>
+              Explore the Library →
+            </Link>
+          </>
+        )}
+      </section>
+    );
+  }
+
+  const href = `/library/${moment.id}`;
+  return (
+    <section className={feature.layout} aria-labelledby="home-feature-label">
+      <div>
+        <p className={feature.label} id="home-feature-label">
+          Featured Moment
         </p>
-        <span className={styles.heroNote}>
-          The next move is yours to question.
-        </span>
+        <h2 className={feature.title}>{moment.title}</h2>
+        <p className={feature.metadata}>{momentMetadata(moment)}</p>
+        <PreviewLink
+          href={href}
+
+          className={feature.link}
+          aria-label={`Explore moment: ${moment.title}`}
+        >
+          Explore moment
+          <LinkArrow animated />
+        </PreviewLink>
       </div>
-      {featured.status === "unavailable" ? (
-        <div className={styles.featureFallback}>
-          <p className={styles.kicker}>FEATURED MOMENT</p>
-          <h3>The featured moment couldn’t load.</h3>
-          <p>The Library and other collections are still worth exploring.</p>
-          <a href="/" className={styles.textLink}>
-            Retry featured moment →
-          </a>
-        </div>
-      ) : featured.data ? (
-        <HomeMomentCard moment={featured.data} featured />
-      ) : (
-        <div className={styles.featureFallback}>
-          <p className={styles.kicker}>ROOM FOR THE NEXT CALL</p>
-          <h3>Published moments will appear here.</h3>
-          <p>Visit the Library or bring a moment of your own to study.</p>
-          <Link href="/library" prefetch={false} className={styles.textLink}>
-            Explore the Library →
-          </Link>
-        </div>
-      )}
+      <PreviewLink className={feature.card} href={href}>
+        <span className={feature.row}>
+          <span className={feature.label}>{moment.topic}</span>
+          <LinkArrow diagonal size={23} />
+        </span>
+        <strong>{moment.editorialPrompt ?? moment.title}</strong>
+        <small>{analysisCredit(moment)}</small>
+      </PreviewLink>
     </section>
   );
 }
 
-export function HomeMomentCard({
-  moment,
-  featured = false,
-}: {
-  moment: HomeScenarioCard;
-  featured?: boolean;
-}) {
-  const metadata = [moment.player.displayName, moment.map, moment.agent].filter(
-    Boolean,
-  );
+export function HomeMomentCard({ moment }: { moment: HomeScenarioCard }) {
   return (
-    <article className={featured ? styles.featuredMoment : styles.momentCard}>
-      {featured && (
-        <div className={styles.slateTopline}>
-          <span className={styles.kicker}>PUBLISHED MOMENT</span>
-          <span className={styles.pauseMark} aria-hidden="true">
-            <i />
-            <i />
-          </span>
-        </div>
-      )}
-      <div className={styles.momentBody}>
-        <p className={styles.topic}>{moment.topic}</p>
+    <article className={`${styles.card} ${styles.moment}`}>
+      <div className={styles.topic}>
+        <p className={feature.label}>{moment.topic}</p>
+        <LinkArrow diagonal size={23} />
+      </div>
+      <div>
         <h3>
-          <Link href={`/library/${moment.id}`} prefetch={false}>
+          <PreviewLink href={`/library/${moment.id}`}>
             {moment.title}
-          </Link>
+          </PreviewLink>
         </h3>
-        <p className={styles.metadata}>{metadata.join(" · ")}</p>
+        <p className={feature.metadata}>{momentMetadata(moment)}</p>
       </div>
       <div className={styles.momentFooter}>
-        <p className={styles.attribution}>{homeAnalysisLabel(moment)}</p>
-        <Link
+        <small>{analysisCredit(moment)}</small>
+        <PreviewLink
           href={`/library/${moment.id}`}
-          prefetch={false}
-          className={featured ? "button button-primary" : styles.textLink}
+
+          className={styles.link}
           aria-label={`Explore moment: ${moment.title}`}
         >
-          Explore moment <span aria-hidden="true">↗</span>
-        </Link>
+          Explore <LinkArrow animated />
+        </PreviewLink>
       </div>
     </article>
   );
 }
 
-function homeAnalysisLabel(moment: HomeScenarioCard) {
-  const origin = moment.editorialOrigin === "curated" ? "Curated · " : "";
-  const analysis =
-    moment.provenance === "ai"
-      ? "AI-authored analysis"
-      : moment.provenance === "ai-assisted"
-        ? "Creator-reviewed · AI-assisted analysis"
-        : "Creator-authored analysis";
-  return `${origin}${analysis}`;
+function momentMetadata(moment: HomeScenarioCard) {
+  return [moment.player.displayName, moment.map, moment.agent]
+    .filter(Boolean)
+    .join(" · ");
 }

@@ -1,7 +1,13 @@
 "use client";
-import { useEffect, useReducer, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/navigation";
-import type { SessionSnapshot } from "@/contracts/session";
+import type { SessionSnapshot, SessionSummary, ReplacementConfirmation } from "@/contracts/session";
 import {
   advanceSession,
   answerSessionItem,
@@ -23,6 +29,7 @@ import {
 export function useChallengeSession(
   initialSession: SessionSnapshot,
   viewerId: string,
+  recapOnSessionPage = false,
 ) {
   const router = useRouter();
   const [state, dispatch] = useReducer(
@@ -32,14 +39,53 @@ export function useChallengeSession(
   );
   const request = useRef<AbortController | null>(null);
   const [session] = useState(() => new SessionCommands(initialSession));
+  const [oldest, setOldest] = useState<SessionSummary>();
+  const confirmed = useRef<ReplacementConfirmation | { replaceSessionId?: never }>({});
   const startId = useRef<string | null>(null);
+  const startOpener = useRef<Element | null>(null);
   const valid = useRef(true);
   const current = useRef(state);
   current.current = state;
+  // The server persists a locked choice. The unanswered decision is local to this tab.
+  const checkpointKey =
+    "wyp:decision:" + JSON.stringify([viewerId, state.snapshot.id]);
+  const item = state.snapshot.items[state.currentIndex];
+  const checkpoint = JSON.stringify([
+    item?.id,
+    state.challenge?.contentVersion,
+    ...(state.snapshot.replayRevisions ? [state.snapshot.replayRevisions] : []),
+  ]);
+  const recorded =
+    state.challenge?.setup.kind === "youtube" ||
+    state.challenge?.setup.kind === "uploaded-video";
+  useLayoutEffect(() => {
+    if (!recorded || !item) return;
+    try {
+      if (state.phase === "review" || item.answer)
+        sessionStorage.removeItem(checkpointKey);
+      else if (
+        state.phase === "setup" &&
+        sessionStorage.getItem(checkpointKey) === checkpoint
+      )
+        dispatch({ type: "SETUP_FINISHED", challengeId: item.challenge.id });
+    } catch {
+      // Playback still works if the browser disallows session storage.
+    }
+  }, [recorded, item, state.phase, checkpointKey, checkpoint]);
+  function rememberDecision(reached: boolean) {
+    if (!recorded) return;
+    try {
+      if (reached) sessionStorage.setItem(checkpointKey, checkpoint);
+      else sessionStorage.removeItem(checkpointKey);
+    } catch {
+      // Storage is optional for in-page playback.
+    }
+  }
   function invalidateIdentity() {
     valid.current = false;
     request.current?.abort();
     request.current = null;
+    setOldest(undefined);
     session.clearPending();
     dispatch({ type: "AUTH_REQUIRED" });
   }
@@ -54,7 +100,10 @@ export function useChallengeSession(
     };
   }, []);
   function adoptSnapshot(snapshot: SessionSnapshot, conflict = false) {
-    const { reconfirmEnd, competingAnswerItemId } = session.accept(snapshot, conflict);
+    const { reconfirmEnd, competingAnswerItemId } = session.accept(
+      snapshot,
+      conflict,
+    );
     dispatch({
       type: "HYDRATE",
       snapshot,
@@ -104,6 +153,20 @@ export function useChallengeSession(
     }
     return false;
   }
+  function refreshAfterMutation(
+    snapshot: SessionSnapshot,
+    kind: PendingCommand["kind"],
+  ) {
+    // In-place playback still has the public preview URL. Refreshing it would
+    // replace the next Setup with that preview instead of the saved snapshot.
+    if (recapOnSessionPage) {
+      if (snapshot.status === "in_progress") return;
+      router.replace(`/play/${snapshot.id}`);
+      router.refresh();
+    } else if (kind === "advance" || snapshot.status === "ended") {
+      router.refresh();
+    }
+  }
   async function execute(pending: PendingCommand) {
     if (request.current || !valid.current) return;
     session.start(pending);
@@ -132,7 +195,7 @@ export function useChallengeSession(
               );
       if (!controller.signal.aborted && valid.current) {
         adoptSnapshot(response.session);
-        if (response.session.status === "ended") router.refresh();
+        refreshAfterMutation(response.session, pending.kind);
       }
     } catch (error) {
       if (controller.signal.aborted || !valid.current || authFailure(error))
@@ -147,7 +210,7 @@ export function useChallengeSession(
         if (controller.signal.aborted || !valid.current) return;
         adoptSnapshot(snapshot, conflict);
         if (!session.pending) {
-          if (snapshot.status === "ended") router.refresh();
+          refreshAfterMutation(snapshot, pending.kind);
           return;
         }
       } catch (reconcileError) {
@@ -244,27 +307,45 @@ export function useChallengeSession(
     }
     const controller = new AbortController();
     request.current = controller;
+    if (!oldest) startOpener.current = document.activeElement;
     startId.current ??= crypto.randomUUID();
     dispatch({ type: "COMMAND_STARTED" });
     try {
       const response = await createOrResumeSession(
-        { requestId: startId.current, target: state.snapshot.target },
+        {
+          requestId: startId.current,
+          target: state.snapshot.target,
+          ...confirmed.current,
+        },
         controller.signal,
       );
-      if (!controller.signal.aborted && valid.current)
+      if (!controller.signal.aborted && valid.current) {
         router.push(`/play/${response.session.id}`);
+        router.refresh();
+      }
     } catch (error) {
+      if (
+        !controller.signal.aborted &&
+        error instanceof ApiClientError &&
+        error.code === "SESSION_LIMIT_REACHED" &&
+        error.details &&
+        "activeSession" in error.details
+      )
+        setOldest(error.details.activeSession);
       if (!controller.signal.aborted && !authFailure(error))
         dispatch({
           type: "COMMAND_FAILED",
           message:
             error instanceof ApiClientError &&
-            error.code === "SCENARIO_UNAVAILABLE"
-              ? "This scenario is no longer available for new sessions. Your saved history is still here. Choose another in the library."
+            error.code === "SESSION_LIMIT_REACHED"
+              ? error.message
               : error instanceof ApiClientError &&
-                  error.code === "ACTIVE_SESSION_EXISTS"
-                ? "Another session is active. Open Library to resume it before starting again."
-                : "Your new session couldn’t open. Please try again.",
+                  error.code === "SCENARIO_UNAVAILABLE"
+                ? "This scenario is no longer available for new sessions. Your saved history is still here. Choose another in the library."
+                : error instanceof ApiClientError &&
+                    error.code === "ACTIVE_SESSION_EXISTS"
+                  ? "Another session is active. Open Library to resume it before starting again."
+                  : "Your new session couldn’t open. Please try again.",
           unresolved: false,
         });
     } finally {
@@ -279,14 +360,32 @@ export function useChallengeSession(
     endSessionEarly,
     pendingKind: session.pending?.kind ?? null,
     retrySave: () => (session.pending ? execute(session.pending) : undefined),
+    oldest,
+    startOpener: startOpener.current,
+    dismissReplacement: () => {
+      startId.current = null;
+      confirmed.current = {};
+      setOldest(undefined);
+    },
+    confirmReplacement: (remember: boolean) => {
+      if (!oldest) return;
+      confirmed.current = { replaceSessionId: oldest.id, rememberReplacement: remember || undefined };
+      setOldest(undefined);
+      void createNextSession();
+    },
     createNextSession,
     restart: createNextSession,
     invalidateIdentity,
-    completeSetup: () =>
-      dispatch({ type: "SETUP_FINISHED", challengeId: state.challenge?.id }),
+    completeSetup: () => {
+      rememberDecision(true);
+      dispatch({ type: "SETUP_FINISHED", challengeId: state.challenge?.id });
+    },
     selectOption: (optionId: string) =>
       dispatch({ type: "SELECT_OPTION", optionId }),
-    replaySetup: () => dispatch({ type: "REPLAY_SETUP" }),
+    replaySetup: () => {
+      rememberDecision(false);
+      dispatch({ type: "REPLAY_SETUP" });
+    },
     showReviewSetup: () =>
       dispatch({ type: "SET_REVIEW_MEDIA", media: "setup" }),
     showReviewOutcome: () =>

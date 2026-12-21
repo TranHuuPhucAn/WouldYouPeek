@@ -1,17 +1,21 @@
+import { PreviewCollection } from "@/components/library/PreviewCollection";
 import Link from "next/link";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
+import { HeroHeader } from "@/components/PageHero";
 import type { AccountUser } from "@/contracts/auth";
 import type {
   HomePageData,
   HomeResume as HomeResumeState,
 } from "@/contracts/home";
 import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
+import { TutorialShowcase } from "./TutorialShowcase";
 import { HomeHero } from "./HomeHero";
 import {
   HomePlayerSection,
   HomePlaylistSection,
   HomeMomentSection,
 } from "./HomeCollections";
-import { HomeNextSteps } from "./HomeNextSteps";
+import { HomeCreatorInvitation } from "./HomeCreatorInvitation";
 import styles from "./home.module.css";
 
 export type HomeViewer = Pick<AccountUser, "role" | "emailVerified"> | null;
@@ -24,34 +28,51 @@ export function HomePageView({
   viewer: HomeViewer;
 }) {
   return (
-    <main className={styles.home}>
-      <header className={styles.intro}>
-        <div>
-          <p className={styles.kicker}>
-            VALORANT / THE DECISION BEFORE THE PLAY
-          </p>
+    <PreviewCollection>
+      <main className={`product ${styles.home}`}>
+        <HeroHeader className={styles.intro}>
           <h1>
-            Your film room<span className={styles.accent}>.</span>
+            Pro level situation. <br />
+            Make your decision<span>.</span>
           </h1>
-          <p className={styles.introDescription}>
-            Study a real moment. Make your call. Compare.
+          <p>
+            Step into a pro Valorant player’s POV. Make your call before the
+            action unfolds, then see what they did and understand the reasoning
+            behind each choice.
           </p>
-        </div>
-        <Link href="/library" prefetch={false} className={styles.browseLink}>
-          Browse Library <span aria-hidden="true">↗</span>
-        </Link>
-      </header>
-      <HomeResume resume={data.resume} />
-      <HomeHero featured={data.featured} />
-      <HomePlayerSection section={data.players} />
-      <HomePlaylistSection section={data.playlists} />
-      <HomeMomentSection section={data.moments} />
-      <HomeNextSteps viewer={viewer} />
-      <footer className={styles.footer}>
-        <span>MAKE THE CALL. THEN LEARN WHY.</span>
-        <span>Would You Peek?</span>
-      </footer>
-    </main>
+          <div className={styles.actions}>
+            <Link href="/tutorial" prefetch={false} className="primary-action">
+              <svg
+                width="16"
+                height="18"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  d="M6 4 20 12 6 20z"
+                  fill="currentColor"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              Start with the tutorial
+            </Link>
+            <Link href="/library" prefetch={false}>
+              Visit the library
+              <LinkArrow />
+            </Link>
+          </div>
+        </HeroHeader>
+        <TutorialShowcase />
+        <HomeResume resume={data.resume} />
+        <HomeHero featured={data.featured} />
+        <HomePlayerSection section={data.players} />
+        <HomePlaylistSection section={data.playlists} />
+        <HomeMomentSection section={data.moments} />
+        <HomeCreatorInvitation viewer={viewer} />
+      </main>
+    </PreviewCollection>
   );
 }
 
@@ -59,24 +80,26 @@ function HomeResume({ resume }: { resume: HomeResumeState }) {
   if (resume.status === "guest" || resume.status === "unverified") return null;
   if (resume.status === "unavailable") {
     return (
-      <section className={styles.notice} aria-labelledby="home-resume-error">
-        <h2 id="home-resume-error">Your saved session couldn’t load.</h2>
-        <p>You can try again or check your session history.</p>
-        <div className={styles.noticeActions}>
-          <a href="/" className={styles.textLink}>
-            Retry saved session →
-          </a>
-          <Link href="/history" prefetch={false} className={styles.textLink}>
-            View History →
-          </Link>
-        </div>
-      </section>
+      <div className={styles.resume}>
+        <section className={styles.notice} aria-labelledby="home-resume-error">
+          <h2 id="home-resume-error">Your saved session couldn’t load.</h2>
+          <p>You can try again or check your session history.</p>
+          <div className={styles.noticeActions}>
+            <a href="/" className={styles.textLink}>
+              Retry saved session <span aria-hidden="true">→</span>
+            </a>
+            <Link href="/history" prefetch={false} className={styles.textLink}>
+              View History <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+        </section>
+      </div>
     );
   }
-  if (!resume.data) return null;
+  if (resume.data?.status !== "in_progress") return null;
   return (
     <div className={styles.resume}>
-      <ContinueSessionCard session={resume.data} prefetch={false} />
+      <ContinueSessionCard session={resume.data} />
     </div>
   );
 }

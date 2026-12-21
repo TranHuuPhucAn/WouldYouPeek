@@ -1,12 +1,15 @@
 import "server-only";
+import { parsePlaylistCursor } from "@/server/playlists/cursors";
 import { ApiError } from "@/server/http";
 import { parseUuid } from "@/server/training/validation";
 import {
   normalizeDraftContent,
   validateDraftContent,
+  validatePublishContent,
 } from "@/lib/creator/content";
 import {
   REVIEW_CHECKLIST_KEYS,
+  type CreateDraftRequest,
   type CreatorDraftContent,
   type CreatorFilter,
   type ReviewChecklist,
@@ -58,54 +61,49 @@ export function parseCreatorFilter(value?: unknown): CreatorFilter {
     );
   return value as CreatorFilter;
 }
-export function parseCursor(
-  value: unknown,
-  kind: "creator" | "library",
-  status?: CreatorFilter,
-): string | null {
-  if (value === undefined || value === null) return null;
-  if (
-    typeof value !== "string" ||
-    value.length > 1024 ||
-    !/^[A-Za-z0-9_-]+$/.test(value)
-  )
-    throw new ApiError("INVALID_REQUEST", "The page cursor is invalid.");
-  try {
-    const decoded = Buffer.from(value, "base64url");
-    if (decoded.toString("base64url") !== value) throw new Error();
-    const cursor = commandObject(
-      JSON.parse(decoded.toString("utf8")),
-      kind === "creator"
-        ? ["createdAt", "id", "status"]
-        : ["publishedAt", "id"],
-    );
-    parseCreatorId(cursor.id);
-    const date = kind === "creator" ? cursor.createdAt : cursor.publishedAt;
-    if (
-      typeof date !== "string" ||
-      date.length > 50 ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(
-        date,
-      ) ||
-      !Number.isFinite(Date.parse(date))
-    )
-      throw new Error();
-    if (kind === "creator" && cursor.status !== status) throw new Error();
-    return value;
-  } catch {
+export function parseTitleQuery(value?: string | null) {
+  const title = value?.trim() ?? "";
+  if ([...title].length > 120 || /[\x00-\x1f\x7f]/.test(title))
     throw new ApiError(
       "INVALID_REQUEST",
-      "The page cursor is invalid for this view.",
+      "Search with a title of at most 120 characters.",
     );
-  }
+  return title;
 }
 export function parseCreatorCursor(
   value: unknown,
-  status: CreatorFilter = "all",
+  status: CreatorFilter,
+  query: string,
+  owner: string,
 ) {
-  return parseCursor(value, "creator", status);
+  if (typeof value === "string" && value.length > 1024)
+    throw new ApiError("INVALID_REQUEST", "The page cursor is invalid.");
+  return parsePlaylistCursor(value, "creator-scenarios", {
+    status,
+    query,
+    owner,
+  });
 }
-export function parseCreateDraft(value: unknown) {
+function parseContent(value: unknown, validate: typeof validateDraftContent) {
+  const issues = validate(value);
+  if (issues.length)
+    throw new ApiError(
+      "INVALID_REQUEST",
+      "Correct the indicated draft fields.",
+      { issues },
+    );
+  return normalizeDraftContent(value as CreatorDraftContent);
+}
+export function parseCreateDraft(value: unknown): CreateDraftRequest {
+  if (!value || typeof value !== "object" || !Object.hasOwn(value, "content"))
+    return parseRequestIdCommand(value);
+  const input = commandObject(value, ["requestId", "content"]);
+  const content = parseContent(input.content, validatePublishContent);
+  if (content.source.kind === "uploaded")
+    throw new ApiError("INVALID_REQUEST", "Choose a YouTube recording.");
+  return { requestId: parseUuid(input.requestId), content };
+}
+export function parseRequestIdCommand(value: unknown) {
   const input = commandObject(value, ["requestId"]);
   return { requestId: parseUuid(input.requestId) };
 }
@@ -115,17 +113,10 @@ export function parseSaveDraft(value: unknown): SaveDraftRequest {
     "expectedRevision",
     "content",
   ]);
-  const issues = validateDraftContent(input.content);
-  if (issues.length)
-    throw new ApiError(
-      "INVALID_REQUEST",
-      "Correct the indicated draft fields.",
-      { issues },
-    );
   return {
     requestId: parseUuid(input.requestId),
     expectedRevision: parseRevision(input.expectedRevision),
-    content: normalizeDraftContent(input.content as CreatorDraftContent),
+    content: parseContent(input.content, validateDraftContent),
   };
 }
 export function parseReviewCommand(value: unknown) {

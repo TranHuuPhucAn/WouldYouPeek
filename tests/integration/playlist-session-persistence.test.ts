@@ -25,7 +25,6 @@ import {
   uploadReady,
 } from "./helpers/videos";
 import {
-  expectMetadataOnly,
   publishPlaylist,
   publishReviewed,
   republishScenario,
@@ -119,6 +118,8 @@ describe("immutable playlist sessions and uploaded playback", () => {
       }),
     ).toEqual(session);
     const replacement = validContent();
+    replacement.source.agent = "Jett";
+    replacement.source.map = "Haven";
     replacement.question =
       "A newer source and explanation must not replace this saved run";
     uploaded = await republishScenario(
@@ -221,6 +222,29 @@ describe("immutable playlist sessions and uploaded playback", () => {
     ).toEqual(["creator", "creator"]);
     expect(session.playlist).toEqual(originalMetadata);
     expect(session.title).toBe("Original practice sequence");
+    expect(await rpc(fresh, "get_scenario_history")).toMatchObject({
+      runs: [
+        {
+          id: session.id,
+          title: "Original practice sequence",
+          description: "A mixed-player practice collection.",
+          playlist: originalMetadata,
+          mapsAndAgents: ["Bind", "Clove"],
+          replayAvailable: false,
+        },
+      ],
+      scenarios: session.items.toReversed().map((item) => ({
+        scenarioId: item.challenge.id,
+        editorialOrigin: "creator",
+        provenance: "creator",
+        completed: true,
+        replayAvailable: false,
+      })),
+    });
+    expect(await rpc(stranger.client, "get_scenario_history")).toMatchObject({
+      runs: [],
+      scenarios: [],
+    });
     // Completed recap replay still resolves the original version after both
     // source edits and withdrawal. Authorization is a read, not an advance.
     for (const phase of ["setup", "reveal"] as const) {
@@ -305,18 +329,14 @@ describe("immutable playlist sessions and uploaded playback", () => {
         )
       ).error?.message,
     ).toBe("IDEMPOTENCY_CONFLICT");
-    const conflict = await learner.client.rpc("start_training_session", {
-      p_request_id: randomUUID(),
-    });
-    expect(conflict.error?.message).toBe("ACTIVE_SESSION_EXISTS");
-    const active = JSON.parse(conflict.error!.details).activeSession;
-    expect(active).toMatchObject({
-      id: started.session.id,
-      target: started.session.target,
-      playlist: started.session.playlist,
-      totalCount: 1,
-    });
-    expectMetadataOnly(active);
+    const demo = await rpc<{ session: SessionSnapshot }>(
+      learner.client,
+      "start_training_session",
+      {
+        p_request_id: randomUUID(),
+      },
+    );
+    expect(demo.session.id).not.toBe(started.session.id);
     const complete = await finishSession(learner, started.session);
     expect((await startPlaylist(learner, newer, requestId)).session).toEqual(
       complete,

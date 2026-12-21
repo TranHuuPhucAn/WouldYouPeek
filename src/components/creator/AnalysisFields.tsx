@@ -1,18 +1,35 @@
 "use client";
 import type { CreatorDraftContent, ValidationIssue } from "@/contracts/creator";
+import { choiceLabel, ChoiceFields } from "./DecisionFields";
 import { ListField, SelectField, TextField } from "./EditorFields";
 export function AnalysisFields({
   content,
   onChange,
   issues,
+  creating = false,
 }: {
   content: CreatorDraftContent;
   onChange: (content: CreatorDraftContent) => void;
   issues: ValidationIssue[];
+  creating?: boolean;
 }) {
+  const outcome = (
+    <TextField
+      path="outcomeText"
+      label="Recorded outcome"
+      value={content.outcomeText}
+      onChange={(outcomeText) => onChange({ ...content, outcomeText })}
+      multiline
+      issues={issues}
+    />
+  );
   return (
     <fieldset className="creator-section">
-      <legend>05 · Observation and analysis</legend>
+      <legend>
+        {creating
+          ? "Recorded action and outcome"
+          : "05 · Observation and analysis"}
+      </legend>
       <p>
         Separate what happened from why you think it happened. A successful
         outcome does not settle decision quality.
@@ -34,7 +51,7 @@ export function AnalysisFields({
           { value: "", label: "Choose the observed action" },
           ...content.options.map((option, index) => ({
             value: option.id,
-            label: option.label || `Choice ${index + 1}`,
+            label: choiceLabel(option.label, index),
           })),
         ]}
         issues={issues}
@@ -52,28 +69,41 @@ export function AnalysisFields({
         multiline
         issues={issues}
       />
-      <SelectField
-        path="analysis.author"
-        label="Analysis authorship"
-        value={content.analysis.author}
-        onChange={(author) =>
-          onChange({
-            ...content,
-            analysis: {
-              ...content.analysis,
-              author: author as typeof content.analysis.author,
+      {creating && outcome}
+      {creating ? (
+        <>
+          <ChoiceFields
+            mode="assessments"
+            content={content}
+            onChange={onChange}
+            issues={issues}
+          />
+          <h3>Debrief</h3>
+        </>
+      ) : (
+        <SelectField
+          path="analysis.author"
+          label="Analysis authorship"
+          value={content.analysis.author}
+          onChange={(author) =>
+            onChange({
+              ...content,
+              analysis: {
+                ...content.analysis,
+                author: author as typeof content.analysis.author,
+              },
+            })
+          }
+          choices={[
+            { value: "creator", label: "Written by me" },
+            {
+              value: "ai-assisted",
+              label: "Written with AI assistance and reviewed by me",
             },
-          })
-        }
-        choices={[
-          { value: "creator", label: "Written by me" },
-          {
-            value: "ai-assisted",
-            label: "Written with AI assistance and reviewed by me",
-          },
-        ]}
-        issues={issues}
-      />
+          ]}
+          issues={issues}
+        />
+      )}
       <TextField
         path="analysis.rationale"
         label="Reasoning and assumptions"
@@ -105,14 +135,7 @@ export function AnalysisFields({
         multiline
         issues={issues}
       />
-      <TextField
-        path="outcomeText"
-        label="Recorded outcome"
-        value={content.outcomeText}
-        onChange={(outcomeText) => onChange({ ...content, outcomeText })}
-        multiline
-        issues={issues}
-      />
+      {!creating && outcome}
     </fieldset>
   );
 }

@@ -24,6 +24,7 @@ export function readSessionSnapshot(
     status,
     revision,
     currentIndex,
+    replayRevisions = 0,
   } = input;
   if (
     !isUuid(id) ||
@@ -35,6 +36,9 @@ export function readSessionSnapshot(
     !isOneOf(status, ["in_progress", "ended", "completed"]) ||
     typeof revision !== "number" ||
     !Number.isSafeInteger(revision) ||
+    typeof replayRevisions !== "number" ||
+    !Number.isSafeInteger(replayRevisions) ||
+    replayRevisions < 0 ||
     (currentIndex !== null &&
       (typeof currentIndex !== "number" ||
         !Number.isSafeInteger(currentIndex))) ||
@@ -42,6 +46,31 @@ export function readSessionSnapshot(
   )
     return invalid();
 
+  let scenarioOwner: SessionSnapshot["scenarioOwner"];
+  if (input.scenarioOwner !== undefined) {
+    if (phase !== "setup" || metadata.target.kind === "scenario")
+      return invalid();
+    const owner = input.scenarioOwner;
+    if (owner === null) scenarioOwner = null;
+    else if (
+      typeof owner === "object" &&
+      "id" in owner &&
+      isUuid(owner.id) &&
+      owner.id !== id &&
+      "title" in owner &&
+      typeof owner.title === "string" &&
+      "revision" in owner &&
+      typeof owner.revision === "number" &&
+      Number.isSafeInteger(owner.revision) &&
+      owner.revision >= 0
+    )
+      scenarioOwner = {
+        id: owner.id,
+        title: owner.title,
+        revision: owner.revision,
+      };
+    else return invalid();
+  }
   const total = input.items.length;
   if (!hasValidScenarioCount(total, metadata)) return invalid();
 
@@ -86,6 +115,7 @@ export function readSessionSnapshot(
     return invalid();
 
   const answered = answerIds.size;
+  const checkpointRevision = revision - replayRevisions;
   switch (phase) {
     case "completed":
       if (
@@ -96,7 +126,7 @@ export function readSessionSnapshot(
         compareSessionDates(completedAt, lastAnswerAt) < 0 ||
         compareSessionDates(completedAt, updatedAt) > 0 ||
         answered !== total ||
-        revision !== total * 2
+        checkpointRevision !== total * 2
       )
         return invalid();
       break;
@@ -109,8 +139,8 @@ export function readSessionSnapshot(
         compareSessionDates(endedAt, updatedAt) !== 0 ||
         answered === total ||
         !(
-          revision === answered * 2 + 1 ||
-          (answered > 0 && revision === answered * 2)
+          checkpointRevision === answered * 2 + 1 ||
+          (answered > 0 && checkpointRevision === answered * 2)
         )
       )
         return invalid();
@@ -128,7 +158,7 @@ export function readSessionSnapshot(
       const currentAnswered = phase === "review" ? 1 : 0;
       if (
         answered !== currentIndex + currentAnswered ||
-        revision !== currentIndex * 2 + currentAnswered
+        checkpointRevision !== currentIndex * 2 + currentAnswered
       )
         return invalid();
     }
@@ -136,6 +166,8 @@ export function readSessionSnapshot(
   return {
     id,
     ...metadata,
+    ...(scenarioOwner !== undefined && { scenarioOwner }),
+    ...(replayRevisions && { replayRevisions }),
     createdAt,
     updatedAt,
     completedAt,

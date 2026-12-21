@@ -1,19 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({
-  guard: vi.fn(),
-  listOwnedScenarios: vi.fn(),
-  findOwnedScenario: vi.fn(),
-  createDraft: vi.fn(),
-  saveDraft: vi.fn(),
-  getReviewPreview: vi.fn(),
-  recordReview: vi.fn(),
-  publishScenario: vi.fn(),
-  unpublishScenario: vi.fn(),
-}));
-vi.mock("@/server/auth/guards", () => ({ requireCreator: mocks.guard }));
-vi.mock("@/server/creator/repository", () => mocks);
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  creatorAccount,
+  signInCreator,
+  rpc,
+  account,
+} from "../supabase-boundary";
 import * as service from "@/server/creator/service";
-import { ApiError } from "@/server/http";
+
 import {
   creatorSnapshot,
   creatorScenarioId,
@@ -22,15 +15,14 @@ import {
   checkedReview,
 } from "./helpers/creator";
 import { requestId } from "./helpers/session";
-beforeEach(() => {
-  Object.values(mocks).forEach((m) => m.mockReset());
-  mocks.guard.mockResolvedValue({ id: "creator" });
-});
+beforeEach(signInCreator);
 describe("creator service use cases", () => {
   it("requires creator authorization before any persistence", async () => {
-    mocks.guard.mockRejectedValue(
-      new ApiError("CREATOR_REQUIRED", "Enable creator access."),
-    );
+    account.mockResolvedValue({
+      ...creatorAccount,
+      role: "learner",
+      capabilities: ["learn"],
+    });
     for (const operation of [
       () => service.createDraft({ requestId }),
       () => service.findOwnedScenario(creatorScenarioId),
@@ -43,8 +35,28 @@ describe("creator service use cases", () => {
       await expect(operation()).rejects.toMatchObject({
         code: "CREATOR_REQUIRED",
       });
-    expect(mocks.createDraft).not.toHaveBeenCalled();
-    expect(mocks.findOwnedScenario).not.toHaveBeenCalled();
+    expect(rpc("create_creator_scenario")).not.toHaveBeenCalled();
+    expect(rpc("get_creator_scenario")).not.toHaveBeenCalled();
+  });
+  it("creates complete YouTube drafts with manual credit and rejects incomplete submissions", async () => {
+    const content = validCreatorContent();
+    content.source.publishedDate = "";
+    const scenario = creatorSnapshot();
+    scenario.draft.content = content;
+    rpc("create_populated_scenario").mockResolvedValue({
+      scenario,
+      replayed: false,
+      publishedVersion: null,
+    });
+    expect(
+      (await service.createDraft({ requestId, content })).scenario.draft
+        .content,
+    ).toEqual(content);
+
+    await expect(
+      service.createDraft({ requestId, content: { ...content, title: "" } }),
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    expect(rpc("create_populated_scenario")).toHaveBeenCalledTimes(1);
   });
   it("validates and projects every mutation response", async () => {
     const result = {
@@ -53,13 +65,13 @@ describe("creator service use cases", () => {
       publishedVersion: null,
     };
     for (const name of [
-      "createDraft",
-      "saveDraft",
-      "recordReview",
-      "publishScenario",
-      "unpublishScenario",
+      "create_creator_scenario",
+      "save_creator_scenario",
+      "review_creator_scenario",
+      "publish_creator_scenario",
+      "unpublish_creator_scenario",
     ] as const)
-      mocks[name].mockResolvedValue(result);
+      rpc(name).mockResolvedValue(result);
     expect(await service.createDraft({ requestId })).toEqual(result);
     expect(
       await service.saveDraft(creatorScenarioId, {
@@ -88,7 +100,7 @@ describe("creator service use cases", () => {
         expectedRevision: 1,
       }),
     ).toEqual(result);
-    mocks.saveDraft.mockResolvedValue({
+    rpc("save_creator_scenario").mockResolvedValue({
       ...result,
       scenario: { ...result.scenario, id: creatorReviewId },
     });
@@ -101,13 +113,13 @@ describe("creator service use cases", () => {
     ).rejects.toMatchObject({ code: "STORAGE_UNAVAILABLE" });
   });
   it("preserves missing, conflict and unavailable distinctions", async () => {
-    mocks.findOwnedScenario.mockResolvedValue(null);
+    rpc("get_creator_scenario").mockResolvedValue(null);
     await expect(
       service.findOwnedScenario(creatorScenarioId),
     ).rejects.toMatchObject({ code: "SCENARIO_NOT_FOUND" });
-    mocks.publishScenario.mockRejectedValue(
-      new ApiError("SCENARIO_CONFLICT", "Changed."),
-    );
+    rpc("publish_creator_scenario").mockResolvedValue({
+      error: { message: "SCENARIO_CONFLICT" },
+    });
     await expect(
       service.publishScenario(creatorScenarioId, {
         requestId,
@@ -116,8 +128,8 @@ describe("creator service use cases", () => {
       }),
     ).rejects.toMatchObject({ code: "SCENARIO_CONFLICT" });
   });
-  it("passes a validated owner filter and cursor to storage", async () => {
-    mocks.listOwnedScenarios.mockResolvedValue({
+  it("lists withdrawn drafts and rejects unknown filters and oversized searches", async () => {
+    rpc("list_creator_scenarios").mockResolvedValue({
       scenarios: [],
       nextCursor: null,
     });
@@ -125,7 +137,10 @@ describe("creator service use cases", () => {
       scenarios: [],
       nextCursor: null,
     });
-    expect(mocks.listOwnedScenarios).toHaveBeenCalledWith("withdrawn", null);
+
+    await expect(
+      service.listOwnedScenarios(null, "all", "a".repeat(121)),
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
     await expect(
       service.listOwnedScenarios(null, "anything"),
     ).rejects.toMatchObject({ code: "INVALID_REQUEST" });

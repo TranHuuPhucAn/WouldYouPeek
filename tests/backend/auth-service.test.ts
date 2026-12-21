@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 const mocks = vi.hoisted(() => ({
   client: {
+    rpc: vi.fn(),
     auth: {
       signUp: vi.fn(),
       signInWithPassword: vi.fn(),
@@ -26,7 +27,10 @@ vi.mock("@/server/auth/redirects", () => ({
 }));
 import * as auth from "@/server/auth/service";
 beforeEach(() => {
-  mocks.appConfig.mockReset().mockReturnValue({ deploymentMode: "local" });
+  mocks.appConfig.mockReset().mockReturnValue({
+    deploymentMode: "local",
+    turnstileSiteKey: null,
+  });
   for (const fn of Object.values(mocks.client.auth))
     fn.mockReset().mockResolvedValue({ error: null });
   mocks.requireVerifiedUser.mockReset().mockResolvedValue({ id: "u" });
@@ -110,6 +114,19 @@ describe("auth provider operations", () => {
         confirmPassword: "Abcd123!",
       }),
     ).rejects.toThrow("denied");
+    expect(mocks.client.auth.updateUser).not.toHaveBeenCalled();
+  });
+  it("rejects a verified session with no remaining recovery authorization", async () => {
+    mocks.client.rpc.mockResolvedValue({ data: false, error: null });
+    await expect(
+      auth.updatePassword({
+        password: "Abcd123!",
+        confirmPassword: "Abcd123!",
+      }),
+    ).rejects.toMatchObject({
+      code: "INVALID_REQUEST",
+      message: expect.stringContaining("new reset link"),
+    });
     expect(mocks.client.auth.updateUser).not.toHaveBeenCalled();
   });
   it("logs out only the current device", async () => {

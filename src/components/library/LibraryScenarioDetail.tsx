@@ -1,62 +1,208 @@
 "use client";
+import { PreviewPlayerLink } from "./PlayerNavigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import type { HistoryScenario } from "@/contracts/history";
 import type { AccountUser } from "@/contracts/auth";
+import { PreviewPlayback } from "./PreviewPlayback";
+import type { SessionSnapshot } from "@/contracts/session";
 import type { LibraryScenarioPreview } from "@/contracts/library";
-import { SourceAttribution } from "@/components/challenge/SourceAttribution";
-import { LibraryMediaPreview } from "./LibraryMediaPreview";
-import { analysisLabel } from "./ScenarioCard";
+import { PreviewPanel } from "./PreviewPanel";
+import styles from "./PreviewPanel.module.css";
+import { savedScenarioHref } from "@/lib/saved-scenario-href";
+import { useScenarioReplay } from "@/hooks/use-scenario-replay";
+import { useScenarioReport } from "@/hooks/use-scenario-report";
+import {
+  ReportRequestStatus,
+  ReportScenarioDialog,
+} from "@/components/reports/ReportScenarioDialog";
+import { analysisCredit } from "@/lib/analysis-credit";
 import { ScenarioStart } from "./ScenarioStart";
-import { ScenarioInteractionScope } from "./ScenarioInteractionScope";
 
 /** One displayed publication owns its recording, context, and attribution. */
 export function LibraryScenarioDetail({
   scenario,
   viewer,
+  saved,
 }: {
-  scenario: LibraryScenarioPreview;
+  scenario: LibraryScenarioPreview | null;
   viewer: AccountUser | null;
+  saved?: HistoryScenario;
 }) {
+  const [start, setStart] = useState<SessionSnapshot>();
   const [displayed, setDisplayed] = useState(scenario);
   useEffect(() => setDisplayed(scenario), [scenario]);
+  const report = useScenarioReport(
+    viewer?.emailVerified ? viewer.id : null,
+    setDisplayed,
+  );
+
+  if (start && viewer?.emailVerified)
+    return <PreviewPlayback session={start} viewer={viewer} />;
+
+  if (!displayed)
+    return (
+      <PreviewPanel label="Scenario preview" fallback="/library">
+        <h1>This scenario isn’t available.</h1>
+        <Link href="/library" className="primary-action">
+          Browse scenarios
+        </Link>
+        {viewer?.emailVerified && (
+          <p>
+            <Link href="/history" className={styles.link}>
+              View history
+            </Link>
+          </p>
+        )}
+      </PreviewPanel>
+    );
+  const returnTo = encodeURIComponent(`/library/${displayed.id}`);
+  const source = displayed.source;
+  const url = source?.kind === "uploaded" ? source.creditUrl : source?.url;
   return (
-    <main className="page-shell">
-      <Link href="/library" className="text-button">
-        ← Scenario library
-      </Link>
-      <div className="page-heading">
-        <span className="eyebrow">{displayed.topic}</span>
-        <h1>{displayed.title}</h1>
-        <p>
-          <Link href={`/library/players/${displayed.player.id}`}>
-            {displayed.player.displayName}
-          </Link>{" "}
-          · {displayed.source?.agent} · {displayed.source?.map}
-        </p>
-      </div>
-      <ScenarioInteractionScope>
-        <div className="library-detail-grid">
-          <section>
-            <LibraryMediaPreview
-              scenario={displayed}
-              viewer={viewer}
-              onPublicationRefreshed={setDisplayed}
-            />
-            <p className="preview-context">{displayed.context}</p>
-            <div className="source-attribution">
-              <p>{analysisLabel(displayed)}</p>
-              {displayed.source && (
-                <SourceAttribution source={displayed.source} />
-              )}
-            </div>
-          </section>
+    <PreviewPanel
+      label="Scenario preview"
+      fallback="/library"
+      actions={
+        saved && viewer?.emailVerified ? (
+          <SavedActions saved={saved} viewerId={viewer.id} />
+        ) : (
           <ScenarioStart
-            key={`${viewer?.id ?? "guest"}-${viewer?.emailVerified ?? false}`}
             scenarioId={displayed.id}
+            expectedContentVersion={displayed.contentVersion}
             viewer={viewer}
+            onFreshStart={setStart}
           />
-        </div>
-      </ScenarioInteractionScope>
-    </main>
+        )
+      }
+      details={
+        <>
+          <h2>Analysis</h2>
+          <p className={styles.muted}>{analysisCredit(displayed)}</p>
+          {source && (
+            <>
+              <h2>Recording</h2>
+              {url ? (
+                <a
+                  className={styles.link}
+                  target="_blank"
+                  rel="noreferrer"
+                  href={url}
+                  aria-describedby="recording-warning"
+                >
+                  Source: {source.uploader} ↗
+                </a>
+              ) : (
+                <p>Source: {source.uploader}</p>
+              )}
+              <p className={styles.muted} id="recording-warning">
+                {source.kind === "uploaded"
+                  ? "Creator-supplied recording"
+                  : source.matchType === "ranked"
+                    ? "Ranked player recording on YouTube"
+                    : "Tournament recording on YouTube"}
+                .{url && " Opening the source can reveal the outcome."}
+              </p>
+            </>
+          )}
+          <div className={styles.report}>
+            {viewer?.emailVerified ? (
+              <button
+                className={styles.link}
+                disabled={report.invalid}
+                onClick={() =>
+                  report.begin({
+                    kind: "publication",
+                    scenarioId: displayed.id,
+                    contentVersion: displayed.contentVersion,
+                  })
+                }
+              >
+                Report a problem
+              </button>
+            ) : (
+              <Link
+                className={styles.link}
+                href={`${viewer ? "/check-email" : "/sign-in"}?returnTo=${returnTo}`}
+              >
+                {viewer
+                  ? "Verify email to report a problem"
+                  : "Sign in to report a problem"}
+              </Link>
+            )}
+            <ReportRequestStatus report={report} />
+          </div>
+
+          <ReportScenarioDialog report={report} />
+        </>
+      }
+    >
+      <span className={styles.topic}>{displayed.topic}</span>
+      <h1>{displayed.title}</h1>
+      <p className={styles.metadata}>
+        <PreviewPlayerLink
+          className={styles.link}
+          view="scenarios"
+          id={displayed.player.id}
+        >
+          {displayed.player.displayName}
+        </PreviewPlayerLink>
+        {source &&
+          [source.map, source.agent]
+            .filter(Boolean)
+            .map((part, index) => <span key={index}> · {part}</span>)}
+      </p>
+      {source && (
+        <p className={styles.muted}>
+          Round {source.round} ·{" "}
+          {source.side === "attack" ? "Attacking" : "Defending"} · Current Score{" "}
+          {source.score}
+        </p>
+      )}
+      <section aria-label="The situation">
+        <h2>The situation</h2>
+        <p>{displayed.context}</p>
+      </section>
+    </PreviewPanel>
+  );
+}
+
+function SavedActions({
+  saved,
+  viewerId,
+}: {
+  saved: HistoryScenario;
+  viewerId: string;
+}) {
+  const { replay, pending, error, dialog } = useScenarioReplay(
+    viewerId,
+    saved.scenarioId,
+    saved.title,
+    saved.active ?? undefined,
+  );
+  return (
+    <div className="scenario-start">
+      <Link
+        className="primary-action"
+        prefetch={false}
+        href={savedScenarioHref(saved)}
+      >
+        {saved.completed ? "Review decision" : "Resume scenario"}
+      </Link>
+      {saved.completed && saved.replayAvailable && (
+        <button
+          className="secondary-action"
+          type="button"
+          disabled={pending}
+          aria-busy={pending}
+          onClick={replay}
+        >
+          Replay scenario
+        </button>
+      )}
+      {pending && <p role="status">Opening Setup…</p>}
+      {error && <p role="alert">{error}</p>}
+      {dialog}
+    </div>
   );
 }

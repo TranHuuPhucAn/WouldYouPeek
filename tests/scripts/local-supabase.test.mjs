@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseLocalCommand, runLocalCommand } from "../../scripts/local-supabase.mjs";
 import { localUrl, cleanChildEnvironment, configureLocalCapabilities } from "../../scripts/local-target.mjs";
-import { fixtureProject } from "./helpers.mjs";
+import { fixtureProject, fixtureStatus } from "./helpers.mjs";
 import { prepareTestWorkspace } from "../../scripts/local-test-stack.mjs";
 
 test("only documented local commands with no target overrides are accepted", () => {
@@ -87,12 +87,29 @@ test("capability setup refuses mismatched Docker ownership before SQL", (t) => {
   assert.equal(calls.length, 1);
 });
 
+test("another service address cannot authorize a disposable reset", (t) => {
+  const target = prepareTestWorkspace(fixtureProject(t));
+  const status = fixtureStatus(target);
+  for (const patch of [
+    { API_URL: status.API_URL.replace("127.0.0.1", "localhost") },
+    { DB_URL: status.DB_URL.replace(String(target.ports.db), "54322") },
+    { MAILPIT_URL: "https://hosted.example" },
+  ]) {
+    const calls = [];
+    assert.throws(() => runLocalCommand("reset", { root: target.workspace, execute(command, args) {
+      calls.push(args[0]);
+      return JSON.stringify({ ...status, ...patch });
+    } }));
+    assert.deepEqual(calls, ["status"]);
+  }
+});
+
 test("failed database tests expose TAP output while status credentials remain captured", (t) => {
   const target = prepareTestWorkspace(fixtureProject(t)), logs = [];
   assert.throws(() => runLocalCommand("test-db", { root: target.workspace, log: (value) => logs.push(value), execute(command, args, options) {
     if (args[0] === "status") {
       assert.deepEqual(options.stdio, ["ignore", "pipe", "inherit"]);
-      return JSON.stringify({ API_URL: "http://127.0.0.1:55321", SERVICE_ROLE_KEY: "private-placeholder" });
+      return JSON.stringify(fixtureStatus(target));
     }
     assert.deepEqual(args, ["test", "db"]);
     assert.equal(options.stdio, "inherit");

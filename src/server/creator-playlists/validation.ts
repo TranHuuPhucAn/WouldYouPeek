@@ -14,7 +14,7 @@ import {
 } from "@/lib/playlists/content";
 import { ApiError } from "@/server/http";
 export {
-  parseCreateDraft as parseCreatePlaylist,
+  parseRequestIdCommand as parseCreatePlaylist,
   parsePublishCommand,
   parseUnpublishCommand,
   parseReviewRevision,

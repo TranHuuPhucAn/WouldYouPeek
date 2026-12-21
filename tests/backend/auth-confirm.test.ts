@@ -40,6 +40,25 @@ describe("scanner-safe email callback", () => {
     expect(verify).not.toHaveBeenCalled();
   });
   it.each([
+    ["recovery", "/reset-password", "/library"],
+    ["signup", "/library/test-scenario", "/library/test-scenario"],
+  ])(
+    "keeps %s replacement intent without forwarding provider data",
+    async (type, next, expected) => {
+      const response = await GET(
+        new Request(
+          `http://localhost/auth/confirm?type=${type}&next=${next}&token_hash=invalid&error_description=private`,
+        ),
+      );
+      const destination = new URL(response.headers.get("location")!);
+      expect(destination.pathname).toBe("/auth/error");
+      expect(Object.fromEntries(destination.searchParams)).toEqual({
+        type,
+        returnTo: expected,
+      });
+    },
+  );
+  it.each([
     "",
     "type=invite&token_hash=secret",
     "type=signup",

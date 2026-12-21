@@ -98,7 +98,7 @@ type Action =
       retainCommand?: boolean;
     }
   | { type: "LATEST"; snapshot: CreatorScenarioSnapshot }
-  | { type: "ACCEPT_LATEST" }
+  | { type: "ACCEPT_LATEST" | "KEEP_EDITS" }
   | { type: "INVALIDATE" };
 export function editorReducer(state: EditorState, action: Action): EditorState {
   if (state.invalid) return state;
@@ -164,10 +164,18 @@ export function editorReducer(state: EditorState, action: Action): EditorState {
         action.snapshot.revision >= state.snapshot.revision
         ? { ...state, latest: action.snapshot }
         : state;
+    case "KEEP_EDITS":
     case "ACCEPT_LATEST":
-      return state.latest
-        ? { ...createEditorState(state.latest), resetKey: state.resetKey + 1 }
-        : state;
+      if (!state.latest || state.command || state.pending) return state;
+      return action.type === "KEEP_EDITS"
+        ? {
+            ...state,
+            snapshot: state.latest,
+            latest: null,
+            error: null,
+            conflict: false,
+          }
+        : { ...createEditorState(state.latest), resetKey: state.resetKey + 1 };
     case "INVALIDATE":
       return {
         ...state,

@@ -13,8 +13,69 @@ import {
   type TimingState,
 } from "@/lib/creator/timing-state";
 import { formatTimestampInput } from "@/lib/creator/timestamps";
+import { ConfirmationDialog } from "../ConfirmationDialog";
+import { RecordingControls } from "./RecordingControls";
 import { TimingFields } from "./TimingFields";
 import { validateSegment } from "@/lib/video/segment-controller";
+
+export function SourceRecording({
+  source,
+}: {
+  source: CreatorDraftContent["source"];
+}) {
+  const player = useAuthoringVideo(source);
+  return player.hasSource ? (
+    <section className="authoring-player" aria-label="Recording preview">
+      <AuthoringRecording player={player} onControl={() => {}} />
+    </section>
+  ) : (
+    <p className="quiet-note">
+      Add a supported YouTube link to preview the recording.
+    </p>
+  );
+}
+
+function AuthoringRecording({
+  player,
+  onControl,
+}: {
+  player: ReturnType<typeof useAuthoringVideo>;
+  onControl: () => void;
+}) {
+  return (
+    <>
+      <div className="authoring-viewport">
+        {player.uploaded ? (
+          player.sourceUrl && (
+            <video
+              ref={player.nativeElementRef}
+              src={player.sourceUrl}
+              playsInline
+              preload="metadata"
+              aria-label="Source recording for manual timing"
+              {...player.nativeHandlers}
+            />
+          )
+        ) : (
+          <div className="youtube-viewport" ref={player.youtubeHost} />
+        )}
+      </div>
+      {player.error && (
+        <div role="alert" className="creator-alert">
+          <p>{player.error}</p>
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={player.retry}
+          >
+            Retry source player
+          </button>
+        </div>
+      )}
+      <RecordingControls player={player} onControl={onControl} />
+    </>
+  );
+}
 
 export function VideoTimingEditor({
   source,
@@ -22,15 +83,19 @@ export function VideoTimingEditor({
   onChange,
   issues,
   onInputIssues,
+  initialRaw,
+  onRawChange,
 }: {
   source: CreatorDraftContent["source"];
   media: CreatorDraftContent["media"];
   onChange: (media: CreatorDraftContent["media"]) => void;
   issues: ValidationIssue[];
+  initialRaw?: TimingState;
+  onRawChange?: (raw: TimingState) => void;
   onInputIssues: (issues: ValidationIssue[]) => void;
 }) {
   const player = useAuthoringVideo(source);
-  const [raw, setRaw] = useState(() => createTimingState(media));
+  const [raw, setRaw] = useState(() => initialRaw ?? createTimingState(media));
   const last = useRef(media);
   const callbacks = useRef({ onInputIssues });
   callbacks.current = { onInputIssues };
@@ -86,14 +151,24 @@ export function VideoTimingEditor({
     media.endSeconds,
   ]);
   function update(next: TimingState) {
+    last.current = applyTimingValues(next, media);
     setRaw(next);
-    onChange(applyTimingValues(next, media));
+    onRawChange?.(next);
+    onChange(last.current);
   }
+  const [proposal, setProposal] = useState<{
+    field: TimingField;
+    next: TimingState;
+  } | null>(null);
   function markTime(field: TimingField) {
     if (!player.ready || player.seeking) return;
     player.pause();
     setRehearsal("off");
-    update(applyMarkedTime(raw, field, player.readTime()));
+    const next = applyMarkedTime(raw, field, player.readTime());
+    if (next === raw) return;
+    if (raw[field].trim() && next[field] !== raw[field])
+      setProposal({ field, next });
+    else update(next);
   }
   const names = {
     startSeconds: "setup start",
@@ -116,6 +191,37 @@ export function VideoTimingEditor({
       .length;
   return (
     <div className="video-timing-editor">
+      {proposal && (
+        <ConfirmationDialog
+          title={`Replace ${names[proposal.field]}?`}
+          description={`Change the current mark from ${raw[proposal.field]} to ${proposal.next[proposal.field]}? The other timestamps stay unchanged.`}
+          onDismiss={() => setProposal(null)}
+        >
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={() => setProposal(null)}
+          >
+            Keep current mark
+          </button>
+          <button
+            type="button"
+            className="primary-action"
+            onClick={() => {
+              update(proposal.next);
+              setProposal(null);
+            }}
+          >
+            Replace mark
+          </button>
+        </ConfirmationDialog>
+      )}
+      {!player.hasSource && (
+        <p className="quiet-note">
+          Add a recording in Source to use Set and Jump. You can enter
+          timestamps manually now.
+        </p>
+      )}
       {player.hasSource && (
         <section
           className="creator-section authoring-player"
@@ -126,98 +232,10 @@ export function VideoTimingEditor({
             Watch the full recording and choose each timestamp. Save before
             using the learner preview.
           </p>
-          <div className="authoring-viewport">
-            {player.uploaded ? (
-              player.sourceUrl && (
-                <video
-                  ref={player.nativeElementRef}
-                  src={player.sourceUrl}
-                  playsInline
-                  preload="metadata"
-                  aria-label="Source recording for manual timing"
-                  {...player.nativeHandlers}
-                />
-              )
-            ) : (
-              <div className="youtube-viewport" ref={player.youtubeHost} />
-            )}
-          </div>
-          {player.error && (
-            <div role="alert" className="creator-alert">
-              <p>{player.error}</p>
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={player.retry}
-              >
-                Retry source player
-              </button>
-            </div>
-          )}
-          <div className="authoring-controls">
-            <button
-              type="button"
-              className="button button-secondary"
-              disabled={!player.ready || player.seeking}
-              onClick={() => {
-                setRehearsal("off");
-                if (player.playing) player.pause();
-                else void player.play();
-              }}
-            >
-              {player.playing ? "Pause recording" : "Play recording"}
-            </button>
-            <output className="mono" aria-label="Recording position">
-              {formatTimestampInput(player.time)} /{" "}
-              {player.duration === null
-                ? "—"
-                : formatTimestampInput(player.duration)}
-            </output>
-            <label className="volume-control">
-              Recording volume
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={player.volume}
-                onChange={(e) => player.setVolume(Number(e.target.value))}
-              />
-            </label>
-          </div>
-          <label className="video-seek-label">
-            Seek recording
-            <input
-              type="range"
-              min="0"
-              max={player.duration ?? 1}
-              step="0.1"
-              value={Math.min(player.time, player.duration ?? 1)}
-              disabled={!player.ready}
-              onChange={(e) => {
-                setRehearsal("off");
-                player.pause();
-                player.seek(Number(e.target.value));
-              }}
-            />
-          </label>
-          <div className="timing-step-controls">
-            {[-1, -0.1, 0.1, 1].map((amount) => (
-              <button
-                type="button"
-                className="text-button"
-                key={amount}
-                disabled={!player.ready || player.seeking}
-                onClick={() => {
-                  setRehearsal("off");
-                  player.pause();
-                  player.seek(player.readTime() + amount);
-                }}
-              >
-                {amount < 0 ? "Back" : "Forward"} {Math.abs(amount)}s
-              </button>
-            ))}
-          </div>
+          <AuthoringRecording
+            player={player}
+            onControl={() => setRehearsal("off")}
+          />
           <div className="timing-mark-controls">
             {timingFields.map((field) => (
               <div key={field}>
@@ -232,7 +250,15 @@ export function VideoTimingEditor({
                 <button
                   type="button"
                   className="text-button"
-                  disabled={!player.ready || media[field] === null}
+                  disabled={
+                    !player.ready ||
+                    media[field] === null ||
+                    issues.some(
+                      (issue) =>
+                        issue.path === "media." + field &&
+                        issue.code === "TIMESTAMP_FORMAT",
+                    )
+                  }
                   onClick={() => {
                     setRehearsal("off");
                     player.pause();
@@ -264,7 +290,6 @@ export function VideoTimingEditor({
       )}
       <TimingFields
         media={media}
-        onChange={onChange}
         issues={issues}
         raw={raw}
         onTimeChange={(field, text) => {

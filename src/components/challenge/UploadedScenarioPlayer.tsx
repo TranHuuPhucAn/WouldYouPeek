@@ -22,8 +22,10 @@ type Props = {
   onPlaybackEvent?: (event: ScenarioPlaybackEvent) => void;
   autoplay?: boolean;
   hidePlayButton?: boolean;
+  showingResults?: boolean;
   suspended?: boolean;
   hideCaption?: boolean;
+  setupPlayLabel?: string;
 };
 export function UploadedScenarioPlayer({
   setup,
@@ -35,10 +37,16 @@ export function UploadedScenarioPlayer({
   onPlaybackEvent,
   autoplay,
   hidePlayButton = false,
+  showingResults = false,
   suspended = false,
   hideCaption = false,
+  setupPlayLabel,
 }: Props) {
   const segment = mode === "reveal" ? reveal : setup;
+  const playLabel =
+    mode === "setup"
+      ? (setupPlayLabel ?? (autoplay ? "Play setup" : "Play"))
+      : "Play";
   const activationKey = JSON.stringify([
     playbackKey,
     mode,
@@ -393,8 +401,9 @@ export function UploadedScenarioPlayer({
         "The recording could not play. Check your connection and retry playback.",
       );
   }
-  const label =
-    mode === "decision"
+  const label = showingResults
+    ? "Results backdrop"
+    : mode === "decision"
       ? "Decision paused"
       : mode === "reveal"
         ? "Recorded continuation"
@@ -524,13 +533,15 @@ export function UploadedScenarioPlayer({
       ) : (
         <div className="media-action">
           <span>
-            {mode === "decision"
-              ? "Make your choice before the recording continues."
-              : finished
-                ? "Segment finished."
-                : playing
-                  ? "Playing"
-                  : "Ready when you are."}
+            {showingResults
+              ? "Results ready."
+              : mode === "decision"
+                ? "Paused for your decision."
+                : finished
+                  ? "Segment finished."
+                  : playing
+                    ? "Playing"
+                    : "Ready when you are."}
           </span>
           {!hidePlayButton && (
             <button
@@ -550,7 +561,7 @@ export function UploadedScenarioPlayer({
                   ? "Replay segment"
                   : mode === "reveal"
                     ? "Play continuation"
-                    : "Play"}
+                    : playLabel}
             </button>
           )}
           <label className="volume-control">

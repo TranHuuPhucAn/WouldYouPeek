@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useId, useRef, type RefObject } from "react";
-import { useScenarioDialog } from "@/components/library/ScenarioInteractionScope";
 
 /** The caller owns the command; closing this dialog never cancels a save. */
 export function EndSessionDialog({
@@ -29,7 +28,6 @@ export function EndSessionDialog({
   onClose: () => void;
   returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
-  useScenarioDialog(open);
   const dialog = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const titleId = useId();

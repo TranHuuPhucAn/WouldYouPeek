@@ -99,6 +99,7 @@ type Action =
     }
   | { type: "LATEST"; snapshot: CreatorPlaylistSnapshot }
   | { type: "ACCEPT_LATEST" }
+  | { type: "KEEP_EDITS" }
   | { type: "INVALIDATE" };
 export function playlistEditorReducer(
   state: PlaylistEditorState,
@@ -138,7 +139,7 @@ export function playlistEditorReducer(
           conflict: true,
           latest: action.snapshot,
           error:
-            "The server confirmed the save, but the saved draft has since changed. Your local text is still here. Compare with the latest draft before continuing.",
+            "The server confirmed the save, but the saved draft has since changed. Your local edits are still here. Compare with the latest draft before continuing.",
         };
       const editedDuringSave = !sameDraftValue(state.content, action.submitted);
       return {
@@ -166,6 +167,17 @@ export function playlistEditorReducer(
       return action.snapshot.id === state.snapshot.id &&
         action.snapshot.revision >= state.snapshot.revision
         ? { ...state, latest: action.snapshot }
+        : state;
+    case "KEEP_EDITS":
+      // Only an explicit comparison choice can change the base for a new save.
+      return state.latest && state.conflict
+        ? {
+            ...state,
+            snapshot: state.latest,
+            latest: null,
+            error: null,
+            conflict: false,
+          }
         : state;
     case "ACCEPT_LATEST":
       return state.latest

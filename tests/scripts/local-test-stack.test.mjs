@@ -2,10 +2,118 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync, symlinkSync, unlinkSync, mkdirSync, renameSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { once } from "node:events";
 import { join } from "node:path";
-import { prepareTestWorkspace, refreshTestSources, cleanupTestWorkspace, assertDockerOwnership, applicationEnvironment, runVerificationPipeline, applyPendingMigrations, LAST_M4_MIGRATION, LAST_M5_MIGRATION, LAST_M6_MIGRATION } from "../../scripts/local-test-stack.mjs";
+import { runFullVerification, startTestApp, runCli, prepareTestWorkspace, refreshTestSources, cleanupTestWorkspace, assertDockerOwnership, applicationEnvironment, runVerificationPipeline, applyPendingMigrations, LAST_M4_MIGRATION, LAST_M5_MIGRATION, LAST_M6_MIGRATION } from "../../scripts/local-test-stack.mjs";
 import { assertDisposableTarget, readDisposableWorkspace, readLocalProject, OWNER_FILE } from "../../scripts/local-target.mjs";
 import { fixtureProject, fixtureEnvironment } from "./helpers.mjs";
+
+async function listen(t, port, host = "127.0.0.1") {
+  const server = createServer(socket => {
+    server.visits++;
+    socket.destroy();
+  });
+  server.visits = 0;
+  server.listen(port, host);
+  await once(server, "listening");
+  t.after(() => server.close());
+  return server;
+}
+
+test("full CI skips an occupied block and retries a lost Docker bind without touching either listener", async (t) => {
+  const root = fixtureProject(t);
+  let before, competitor, initial, raced;
+  const stopped = [];
+  const target = await runFullVerification(root, {
+    identifyDaemon: () => "fixture",
+    registryDirectory: fixtureProject(t),
+    install: async (command, args, { cwd }) => {
+      initial = readDisposableWorkspace(cwd);
+      // A separate IPv6 listener can share a localhost port with Next on IPv4.
+      try { before = await listen(t, initial.ports.app, "::1"); }
+      catch (error) {
+        if (error.code === "EADDRINUSE") return; // Already occupied outside the fixture.
+        if (!["EAFNOSUPPORT", "EADDRNOTAVAIL"].includes(error.code)) throw error;
+        before = await listen(t, initial.ports.app);
+      }
+    },
+    startStack: async (target) => {
+      if (!competitor) {
+        raced = target;
+        competitor = await listen(t, target.ports.api);
+        const bin = join(target.workspace, "node_modules/.bin");
+        mkdirSync(bin, { recursive: true });
+        writeFileSync(join(bin, "supabase"), `#!/usr/bin/env node
+          const server = require("node:net").createServer();
+          server.on("error", error => {
+            console.error(error.code === "EADDRINUSE" ? "Bind failed: port is already allocated" : "unexpected failure");
+            process.exitCode = 1;
+          });
+          server.listen(${target.ports.api}, "127.0.0.1", () => server.close());
+        `, { mode: 0o700 });
+        await runCli(target, ["start"]);
+      }
+    },
+    stopStack: async target => stopped.push(target.ports.api),
+    verify: async target => {
+      const fake = pipelineFakes(target);
+      await runVerificationPipeline(target, fake.options);
+      assert.ok(fake.calls.includes("test:http"));
+    },
+  });
+  assert.equal(initial.runId, target.runId);
+  assert.notEqual(raced.ports.app, initial.ports.app);
+  assert.notEqual(target.ports.api, raced.ports.api);
+  assert.deepEqual(stopped, [raced.ports.api, target.ports.api]);
+  assert.equal(existsSync(target.workspace), false);
+  for (const server of [before, competitor].filter(Boolean)) {
+    assert.equal(server.listening, true);
+    assert.equal(server.visits, 0);
+  }
+});
+
+test("a listener winning the app handoff receives no readiness probes and CI retries", async (t) => {
+  let competitor;
+  const target = await runFullVerification(fixtureProject(t), {
+    identifyDaemon: () => "fixture",
+    registryDirectory: fixtureProject(t),
+    install: async (command, args, { cwd }) => {
+      const bin = join(cwd, "node_modules/next/dist/bin");
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(join(bin, "next"), `
+        const http = require("node:http");
+        const server = http.createServer((req, res) => res.end(JSON.stringify({ challenges: [1,2,3] })));
+        server.listen(Number(process.argv.at(-1)), "127.0.0.1", () => console.log("Ready in 1s"));
+      `);
+    },
+    startStack: async () => {},
+    stopStack: async () => {},
+    verify: async (target, options) => {
+      const fake = pipelineFakes(target);
+      delete fake.options.stopApp;
+      fake.options.startApp = async (...args) => {
+        if (!competitor) competitor = await listen(t, target.ports.app);
+        return startTestApp(...args);
+      };
+      await runVerificationPipeline(target, { ...fake.options, ...options });
+    },
+  });
+  assert.notEqual(competitor.address().port, target.ports.app);
+  assert.equal(competitor.visits, 0);
+  assert.ok(competitor.listening);
+});
+
+test("the disposable assignment uses distinct ports and isolates Auth redirects", (t) => {
+  const root = fixtureProject(t);
+  const { workspace, ports } = prepareTestWorkspace(root);
+  const assigned = Object.values(ports);
+  assert.equal(new Set(assigned).size, 8);
+  const config = readFileSync(join(workspace, "supabase/config.toml"), "utf8");
+  assert.ok(config.includes(`site_url = "http://localhost:${ports.app}"`));
+  assert.ok(config.includes(`additional_redirect_urls = ["http://localhost:${ports.app}/auth/confirm"]`));
+  assert.ok(readFileSync(join(root, "supabase/config.toml"), "utf8").includes("port = 54321"));
+});
 
 test("source snapshots omit credentials and build output and stage only new migrations", (t) => {
   const root = fixtureProject(t), target = prepareTestWorkspace(root);
@@ -48,7 +156,7 @@ test("refresh removes deleted sources while preserving explicit run state", (t) 
   assert.equal(readFileSync(join(target.workspace, "node_modules/sentinel"), "utf8"), "keep");
 });
 
-for (const signal of ["SIGINT", "SIGTERM"]) test(`${signal} cancels owned commands and reaches cleanup`, { timeout: 10_000 }, async (t) => {
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) test(`${signal} cancels owned commands and reaches cleanup`, { timeout: 10_000 }, async (t) => {
   const root = fixtureProject(t), marker = join(root, "cleanup-ran");
   const moduleUrl = new URL("../../scripts/local-test-stack.mjs", import.meta.url).href;
   const script = `
@@ -94,11 +202,38 @@ test("a symlink cannot redirect a test workspace or marker", (t) => {
   assert.throws(() => readDisposableWorkspace(target.workspace), /symlink/);
 });
 
+function dockerFixture(target, ports = target.ports) {
+  const labels = { "com.supabase.cli.project": target.projectId, "com.supabase.cli.workdir": target.workspace };
+  const published = port => [{ HostIp: "127.0.0.1", HostPort: String(port) }];
+  const bindings = {
+    db: { "5432/tcp": published(ports.db) },
+    kong: { "8000/tcp": published(ports.api) },
+    inbucket: { "8025/tcp": published(ports.mail), "1025/tcp": published(ports.smtp), "1110/tcp": published(ports.pop3) },
+  };
+  return (command, args) => args[0] === "ps" ? "db kong inbucket" :
+    Object.entries(bindings).map(([service, ports]) =>
+      JSON.stringify({ name: "/supabase_" + service + "_" + target.projectId, labels, ports })).join("\n");
+}
+
 test("Docker ownership fails closed for absent or mismatched services", (t) => {
   const root = fixtureProject(t), target = prepareTestWorkspace(root);
+  const peer = prepareTestWorkspace(root);
+  assert.throws(() => assertDockerOwnership(target, dockerFixture(peer), { allowMissing: true }), /ownership/);
   assert.throws(() => assertDockerOwnership(target, () => ""), /missing/);
   assert.throws(() => assertDockerOwnership(target, (command, args) => args[0] === "ps" ? "container-id" : JSON.stringify({ "com.supabase.cli.project": "would-you-peek", "com.supabase.cli.workdir": root })), /ownership/);
-  assert.equal(assertDockerOwnership(target, (command, args) => args[0] === "ps" ? "container-id" : JSON.stringify({ "com.supabase.cli.project": target.projectId, "com.supabase.cli.workdir": target.workspace })).projectId, target.projectId);
+  assert.throws(() => assertDockerOwnership(target, dockerFixture({ ...target, workspace: root })), /ownership/);
+  for (const name of ["api", "db", "mail", "smtp", "pop3"]) {
+    assert.throws(() => assertDockerOwnership(target, dockerFixture(target, { ...target.ports, [name]: 54321 })), /port/);
+  }
+  assert.equal(assertDockerOwnership(target, dockerFixture(target)).projectId, target.projectId);
+});
+
+test("a substituted public API stops verification before the first migration", async (t) => {
+  const target = prepareTestWorkspace(fixtureProject(t));
+  const fake = pipelineFakes(target);
+  fake.options.environment = async () => ({ ...fixtureEnvironment(target), NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" });
+  await assert.rejects(runVerificationPipeline(target, fake.options), /assignment/);
+  assert.deepEqual(fake.calls, []);
 });
 
 test("cleanup removes only the validated owned workspace", (t) => {
@@ -113,10 +248,13 @@ test("cleanup removes only the validated owned workspace", (t) => {
 test("the app receives public configuration without test administrator credentials", (t) => {
   const target = prepareTestWorkspace(fixtureProject(t));
   const env = applicationEnvironment({ ...fixtureEnvironment(target), WYP_MEDIA_VALIDATOR_TOKEN: "worker-only" });
-  assert.equal(env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, "test-public");
-  assert.equal(env.NEXT_PUBLIC_APP_URL, "http://localhost:3100");
+  assert.equal(env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, "sb_publishable_test");
+  assert.equal(env.NEXT_PUBLIC_APP_URL, "http://localhost:" + target.ports.app);
   assert.equal(Object.keys(env).some((key) => key.startsWith("SUPABASE_TEST_") || key.startsWith("WYP_TEST_")), false);
   assert.equal(env.WYP_MEDIA_VALIDATOR_TOKEN, undefined);
+  const misconfigured = fixtureEnvironment(target);
+  misconfigured.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = misconfigured.SUPABASE_TEST_SERVICE_ROLE_KEY;
+  assert.throws(() => applicationEnvironment(misconfigured), /public/);
 });
 
 test("migration phases preserve the true M4, M5 and M6 boundaries before applying playlists", async (t) => {
@@ -289,4 +427,34 @@ test("failed launch preservation stops before reset or local upload enabling", a
   assert.ok(fake.calls.includes("moderation-upgrade"));
   assert.equal(fake.calls.includes("db reset --yes"), false);
   assert.equal(fake.calls.includes("configure-local-capabilities"), false);
+});
+
+test("sample rebuild omits backend configuration and interruption stops both apps", async t => {
+  const target = prepareTestWorkspace(fixtureProject(t));
+  const fake = pipelineFakes(target);
+  const builds = [];
+  await assert.rejects(runVerificationPipeline(target, {
+    ...fake.options,
+    profile: "sample",
+    async run(command, args, options) {
+      if (args[1] === "build") builds.push(options.env);
+      return fake.options.run(command, args, options);
+    },
+    async review() { throw Error("interrupted"); },
+  }), /interrupted/);
+  assert.equal(builds.length, 2);
+  assert.equal(builds[1].VERCEL_ENV, "preview");
+  assert.ok(!Object.keys(builds[1]).some(key => key.includes("SUPABASE")));
+  assert.deepEqual(fake.calls.slice(-6), ["test:http", "stop-app", "build", "start-app", "stop-app", "stop-worker"]);
+});
+
+test("a ticket review uses the running HTTP app and cancellation still tears it down", async (t) => {
+  const target = prepareTestWorkspace(fixtureProject(t));
+  const fake = pipelineFakes(target);
+  const review = async () => {
+    assert.equal(fake.calls.at(-1), "test:http");
+    throw new Error("review interrupted");
+  };
+  await assert.rejects(runVerificationPipeline(target, { ...fake.options, review }), /review interrupted/);
+  assert.deepEqual(fake.calls.slice(-2), ["stop-app", "stop-worker"]);
 });

@@ -19,25 +19,18 @@ import {
 } from "./projections";
 export async function startSession(input: unknown) {
   await requireVerifiedUser();
-  const command = parseStartSession(input);
   return toCreateResponse(
-    await (command.target
-      ? repository.startOrResumeSession(
-          command.requestId,
-          command.target,
-          command.expectedPublicationVersion,
-        )
-      : repository.startOrResumeSession(command.requestId)),
+    await repository.startOrResumeSession(parseStartSession(input)),
   );
 }
 export async function getSession(sessionId: string) {
   await requireVerifiedUser();
   return toSessionSnapshot(await repository.findSession(parseUuid(sessionId)));
 }
-export async function getHistory(cursor?: string | null) {
+export async function getHistory(cursor?: string | null, limit = 20) {
   await requireVerifiedUser();
   return toHistoryResponse(
-    await repository.listSessions(parseHistoryCursor(cursor)),
+    await repository.listSessions(parseHistoryCursor(cursor), limit),
   );
 }
 export async function answerSessionItem(
@@ -64,9 +57,9 @@ export async function advanceSession(sessionId: string, input: unknown) {
   );
 }
 
-export async function getActiveSessionSummary() {
+export async function getActiveSessionSummary(scenarioId?: string) {
   await requireVerifiedUser();
-  const data = await repository.findActiveSessionSummary();
+  const data = await repository.findActiveSessionSummary(scenarioId);
   if (data === null) return null;
   const summary = toSessionSummary(data);
   if (summary.status !== "in_progress") {

@@ -1,0 +1,183 @@
+.page {
+  max-width: 900px;
+  margin-inline: auto;
+  padding-bottom: 80px;
+}
+
+.stack,
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.panel {
+  background: var(--panel);
+  padding: var(--panel-padding);
+  border-radius: var(--card-radius);
+  border: 1px solid var(--line);
+  gap: 16px;
+}
+
+.panel h2,
+.panel h3,
+.email strong {
+  font-weight: var(--heading-weight);
+  line-height: 1.2;
+}
+
+.panel h2 {
+  font-size: 2.125rem;
+  letter-spacing: -0.04em;
+}
+
+.panel h3,
+.email strong {
+  font-size: 1.375rem;
+  letter-spacing: -0.03em;
+}
+
+.panel p {
+  color: var(--muted);
+  max-width: 64ch;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.panel p.success,
+.success {
+  color: var(--mint);
+}
+
+.panel p.error,
+.credit p.error {
+  color: #ff9b98;
+}
+
+.attention {
+  color: var(--amber);
+}
+
+.panel [role="status"]:empty {
+  position: absolute;
+}
+
+.row,
+.email {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--control-gap) 20px;
+}
+
+.row {
+  justify-content: space-between;
+}
+
+.row > :is(p, div) {
+  flex: 1 1 24rem;
+  min-width: 0;
+}
+
+.row > :is(button, a) {
+  flex-shrink: 0;
+}
+
+.email {
+  margin-bottom: 4px;
+  row-gap: 4px;
+}
+
+.studio {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 44px;
+  font-weight: var(--heading-weight);
+  color: var(--coral);
+  transition: color var(--control-time);
+  text-underline-offset: 4px;
+}
+
+.studio:hover {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
+.studio:active {
+  color: var(--accent-pressed);
+}
+
+.signOut {
+  margin-top: 12px;
+}
+
+.credit {
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  overflow-wrap: anywhere;
+}
+
+.credit h3 {
+  font-weight: var(--heading-weight);
+  margin-bottom: 4px;
+}
+
+.credit form {
+  margin-top: 20px;
+}
+
+.credit label {
+  color: var(--text);
+  font-weight: var(--heading-weight);
+}
+
+.credit,
+.credit form,
+.credit label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--control-gap);
+}
+
+.credit button {
+  justify-self: start;
+}
+
+.credit label input {
+  min-height: 48px;
+  min-width: 0;
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--muted);
+  border-radius: 10px;
+  padding: 12px;
+  font-weight: 400;
+}
+
+.credit input:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.row > button[aria-busy] {
+  min-width: min(100%, 13.5rem);
+}
+
+.row > form {
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  .panel h2 {
+    font-size: 1.75rem;
+  }
+  .panel h3,
+  .email strong {
+    font-size: 1.25rem;
+  }
+  .row > :is(button, a:not(.studio)) {
+    width: 100%;
+  }
+}

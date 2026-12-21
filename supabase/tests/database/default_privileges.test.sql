@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local role postgres;
-select plan(23);
+select plan(25);
 
 select ok(current_user = 'postgres', 'default-privilege probes are created by postgres');
 
@@ -56,14 +56,21 @@ from unnest(array[
 ]) app(table_name);
 
 select ok((
-  select count(*) = 61 and bool_and(not has_function_privilege('service_role', p.oid, 'EXECUTE'))
+  select count(*) = 74 and bool_and(not has_function_privilege('service_role', p.oid, 'EXECUTE'))
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.prokind = 'f' and p.proowner in (
     'wyp_rpc'::regrole, 'wyp_auth_sync'::regrole, 'wyp_creator_rpc'::regrole,
     'wyp_video_rpc'::regrole, 'wyp_media_validator'::regrole, 'wyp_player_registry'::regrole,
     'wyp_playlist_fence'::regrole, 'wyp_moderation_rpc'::regrole, 'wyp_deployment_rpc'::regrole
   )
-), 'all 61 application-owned public functions deny service-role execution');
+), 'all 74 application-owned public functions deny service-role execution');
+
+select ok(not has_function_privilege('anon', 'public.password_recovery(boolean)', 'EXECUTE')
+  and has_function_privilege('authenticated', 'public.password_recovery(boolean)', 'EXECUTE'),
+  'only authenticated app sessions can request a recovery check');
+select ok(not has_table_privilege('authenticated', 'private.password_recoveries', 'SELECT,INSERT,UPDATE,DELETE')
+  and not has_table_privilege('wyp_rpc', 'private.password_recoveries', 'INSERT,UPDATE'),
+  'neither clients nor the RPC role can issue recovery grants');
 
 select ok(has_table_privilege('authenticated', 'public.profiles', 'SELECT'), 'explicit authenticated profile access remains');
 select ok(has_function_privilege('anon', 'public.list_scenario_previews()', 'EXECUTE'), 'explicit guest preview RPC access remains');

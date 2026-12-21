@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PlayerLibrary } from "@/components/library/PlayerLibrary";
+import { LibraryView } from "@/components/library/LibraryView";
+import { ExploreLibrary } from "@/components/library/ExploreLibrary";
 import type { LibraryScenarioPreview } from "@/contracts/library";
 import type { PlayerGroup, PlayerListResponse } from "@/contracts/player";
 import { listLibraryPlayers } from "@/lib/client/library-api";
@@ -58,20 +59,20 @@ describe("public player Library", () => {
   it("links the whole scenario preview through a single title-named link", () => {
     const player = group("TenZ", tenzId, 1);
     const [scenario] = player.scenarios;
-    render(<PlayerLibrary initial={page([player])} />);
+    render(<ExploreLibrary initialPlayers={page([player])} />);
     const card = within(screen.getByRole("article"));
     const link = card.getByRole("link");
     expect(link).toHaveAccessibleName(scenario.title);
     expect(link).toHaveAttribute("href", `/library/${scenario.id}`);
     expect(link).toContainElement(card.getByText(scenario.context));
-    expect(link).toContainElement(card.getByText("Explore scenario →"));
+    expect(link).toContainElement(card.getByText("Open scenario →"));
   });
   it.each(["Player".repeat(60), normalizePlayerDisplayName("ﷺ".repeat(300))])(
     "retains long canonical display names and UUID navigation without truncating metadata %#",
     (name) => {
       const item = group(name, tenzId, 1);
       item.scenarios[0].title = "A decision with a long player credit";
-      render(<PlayerLibrary initial={page([item])} />);
+      render(<ExploreLibrary initialPlayers={page([item])} />);
       expect(screen.getByRole("heading", { name, level: 2 })).toHaveTextContent(
         name,
       );
@@ -85,10 +86,10 @@ describe("public player Library", () => {
       ).toBeInTheDocument();
     },
   );
-  it("shows all players with real counts, three previews, and canonical player links", () => {
+  it("shows all players with real counts, available previews, and canonical player links", () => {
     const tenz = group();
-    render(<PlayerLibrary initial={page([tenz])} />);
-    expect(screen.getByRole("heading", { name: "All players" })).toBeVisible();
+    render(<ExploreLibrary initialPlayers={page([tenz])} />);
+    expect(screen.getByRole("region", { name: "Explore" })).toBeVisible();
     const section = screen.getByRole("region", { name: "TenZ" });
     expect(within(section).getByText("7 scenarios")).toBeVisible();
     expect(within(section).getAllByRole("article")).toHaveLength(3);
@@ -104,22 +105,30 @@ describe("public player Library", () => {
   });
 
   it("distinguishes curated AI analysis from creator and AI-assisted analysis", () => {
-    render(<PlayerLibrary initial={page([group()])} />);
+    render(<ExploreLibrary initialPlayers={page([group()])} />);
     const cards = screen.getAllByRole("article");
     expect(
       within(cards[0]).getByText("Curated · AI-authored analysis"),
     ).toBeVisible();
     expect(
-      within(cards[1]).getByText("Creator-reviewed", { exact: true }),
+      within(cards[1]).getByText("Creator-authored analysis", { exact: true }),
     ).toBeVisible();
     expect(
-      within(cards[2]).getByText("Creator-reviewed · AI-assisted"),
+      within(cards[2]).getByText("Creator-reviewed · AI-assisted analysis"),
     ).toBeVisible();
     expect(screen.queryByText(/Meddle is visibly/)).not.toBeInTheDocument();
   });
 
   it("submits accessible search as a GET form and retains the current query", () => {
-    render(<PlayerLibrary query="Ten" initial={page([group()])} />);
+    render(
+      <LibraryView
+        view="scenarios"
+        query="Ten"
+        saved={{ status: "fulfilled", value: null }}
+      >
+        <ExploreLibrary query="Ten" initialPlayers={page([group()])} />
+      </LibraryView>,
+    );
     const form = screen.getByRole("search") as HTMLFormElement;
     expect(form).toHaveAttribute("action", "/library");
     expect(form.method).toBe("get");
@@ -135,22 +144,26 @@ describe("public player Library", () => {
     expect(
       within(form).getByRole("link", { name: "Clear search" }),
     ).toHaveAttribute("href", "/library");
-    expect(
-      screen.getByRole("heading", { name: "Players matching “Ten”" }),
-    ).toBeVisible();
+    expect(screen.getByRole("region", { name: "Explore" })).toBeVisible();
     expect(listLibraryPlayers).not.toHaveBeenCalled();
   });
 
   it("keeps empty catalogue and empty search states useful", () => {
-    const view = render(<PlayerLibrary initial={page([])} />);
+    const view = render(<ExploreLibrary initialPlayers={page([])} />);
     expect(
-      screen.getByRole("heading", { name: "No scenarios available yet." }),
+      screen.getByRole("heading", {
+        name: "No scenarios available yet.",
+      }),
     ).toBeVisible();
     expect(
       screen.queryByRole("link", { name: /demo/i }),
     ).not.toBeInTheDocument();
     view.rerender(
-      <PlayerLibrary key="missing" query="missing" initial={page([])} />,
+      <ExploreLibrary
+        key="missing"
+        query="missing"
+        initialPlayers={page([])}
+      />,
     );
     expect(
       screen.getByRole("heading", { name: "No players found." }),
@@ -167,7 +180,10 @@ describe("public player Library", () => {
     );
     vi.mocked(listLibraryPlayers).mockResolvedValueOnce(page([]));
     render(
-      <PlayerLibrary query="en" initial={page([group()], "first-cursor")} />,
+      <ExploreLibrary
+        query="en"
+        initialPlayers={page([group()], "first-cursor")}
+      />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Load more players" }));
     await screen.findByRole("region", { name: "Demon1" });
@@ -184,14 +200,14 @@ describe("public player Library", () => {
     ).toBeVisible();
     expect(listLibraryPlayers).toHaveBeenNthCalledWith(
       1,
-      { query: "en", cursor: "first-cursor" },
+      { query: "en", rows: true, cursor: "first-cursor" },
       expect.any(AbortSignal),
     );
     fireEvent.click(screen.getByRole("button", { name: "Load more players" }));
     await act(async () => {});
     expect(listLibraryPlayers).toHaveBeenNthCalledWith(
       2,
-      { query: "en", cursor: "second-cursor" },
+      { query: "en", rows: true, cursor: "second-cursor" },
       expect.any(AbortSignal),
     );
     expect(
@@ -205,7 +221,9 @@ describe("public player Library", () => {
     vi.mocked(listLibraryPlayers).mockResolvedValueOnce(
       page([group("Demon1", demonId, 1)]),
     );
-    render(<PlayerLibrary query="en" initial={page([group()], "next")} />);
+    render(
+      <ExploreLibrary query="en" initialPlayers={page([group()], "next")} />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Load more players" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Your current results are still here.",
@@ -220,8 +238,8 @@ describe("public player Library", () => {
     expect(
       vi.mocked(listLibraryPlayers).mock.calls.map(([input]) => input),
     ).toEqual([
-      { query: "en", cursor: "next" },
-      { query: "en", cursor: "next" },
+      { query: "en", rows: true, cursor: "next" },
+      { query: "en", rows: true, cursor: "next" },
     ]);
   });
 
@@ -233,7 +251,9 @@ describe("public player Library", () => {
           resolve = done;
         }),
     );
-    const view = render(<PlayerLibrary initial={page([group()], "next")} />);
+    const view = render(
+      <ExploreLibrary initialPlayers={page([group()], "next")} />,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Load more players" }));
     const pending = screen.getByRole("button", { name: "Loading…" });
     expect(pending).toBeDisabled();
@@ -255,26 +275,23 @@ describe("public player Library", () => {
         }),
     );
     const view = render(
-      <PlayerLibrary
+      <ExploreLibrary
         key="Ten"
         query="Ten"
-        initial={page([group()], "old-page")}
+        initialPlayers={page([group()], "old-page")}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Load more players" }));
     const signal = vi.mocked(listLibraryPlayers).mock.calls[0][1];
     view.rerender(
-      <PlayerLibrary
+      <ExploreLibrary
         key="Demon"
         query="Demon"
-        initial={page([group("Demon1", demonId, 1)])}
+        initialPlayers={page([group("Demon1", demonId, 1)])}
       />,
     );
     expect(signal?.aborted).toBe(true);
     await act(async () => resolve(page([group()])));
-    expect(
-      screen.getByRole("searchbox", { name: "Search players" }),
-    ).toHaveValue("Demon");
     expect(screen.getByRole("region", { name: "Demon1" })).toBeVisible();
     expect(
       screen.queryByRole("region", { name: "TenZ" }),

@@ -11,7 +11,7 @@ import { DecisionPanel } from "@/components/challenge/DecisionPanel";
 import { FeedbackPanel } from "@/components/challenge/FeedbackPanel";
 import { ResultsPanel } from "@/components/challenge/ResultsPanel";
 import { ScenarioHeader } from "@/components/challenge/ScenarioHeader";
-import { ScenarioContext } from "@/components/challenge/ScenarioContext";
+import { ScenarioInformation } from "@/components/challenge/ScenarioInformation";
 import { ScenarioPlayback } from "@/components/challenge/ScenarioPlayback";
 import { ScenarioStage } from "@/components/challenge/ScenarioStage";
 import { ReviewControls } from "@/components/challenge/ReviewControls";
@@ -23,7 +23,7 @@ export function ScenarioPreview({
 }) {
   return (
     <PreviewScenario
-      key={`${preview.scenario.id}:${preview.scenario.revision}`}
+      key={`${preview.scenario.id}:${preview.scenario.draft.revision}`}
       preview={preview}
     />
   );
@@ -48,7 +48,7 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
   const scopeKey = JSON.stringify([
     "creator",
     preview.scenario.id,
-    preview.scenario.revision,
+    preview.scenario.draft.revision,
     state.attempt,
   ]);
   const presentation = useReviewPresentation({
@@ -57,8 +57,7 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
     mode,
     requireContinue: true,
   });
-  const showResults =
-    !!answer && presentation.resultsReady && !presentation.analysisVisible;
+  const showResults = !!answer && presentation.resultsReady;
   const playbackStage = useRef<HTMLDivElement>(null);
   const analysisId = useId(),
     heading = useRef<HTMLHeadingElement>(null),
@@ -82,9 +81,16 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
     dispatch({ type: "MEDIA", media });
     viewPlayback();
   }
-  function viewPlayback() {
+  function viewPlayback(behavior: ScrollBehavior = "auto") {
     playbackStage.current?.focus({ preventScroll: true });
-    playbackStage.current?.scrollIntoView?.({ block: "start" });
+    playbackStage.current?.scrollIntoView?.({ block: "start", behavior });
+  }
+  useEffect(() => {
+    if (state.attempt > 0) viewPlayback("instant");
+  }, [state.attempt]);
+  function replaySetup() {
+    presentation.restartPlayback();
+    dispatch({ type: "REPLAY_SETUP" });
   }
   if (
     challenge.setup.kind !== "youtube" &&
@@ -96,11 +102,13 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
   return (
     <section
       className="creator-preview scenario-player"
-      aria-label="Creator learner preview"
+      aria-label="Creator Preview"
     >
       <div className="creator-preview-heading">
-        <span className="eyebrow">LEARNER PREVIEW</span>
-        <p>Creator preview — no session or progress is saved.</p>
+        <span className="eyebrow">Creator Preview</span>
+        <p>
+          Try any choice here. Your History and active sessions stay unchanged.
+        </p>
       </div>
       <ScenarioHeader
         challenge={challenge}
@@ -119,9 +127,21 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
         key={scopeKey}
         stageRef={playbackStage}
         source={challenge.setup.kind}
+        onReplay={
+          state.phase === "decision"
+            ? replaySetup
+            : presentation.restartPlayback
+        }
+        onSkipToResults={
+          mode === "reveal" && !showResults
+            ? presentation.skipToResults
+            : undefined
+        }
+        playbackBlocked={presentation.status === "blocked"}
         decision={
           state.phase === "decision" && (
             <DecisionPanel
+              information={<ScenarioInformation challenge={challenge} />}
               question={challenge.question}
               options={challenge.options}
               selectedOptionId={state.selectedOptionId}
@@ -138,10 +158,6 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
                 )
                   dispatch({ type: "SUBMIT" });
               }}
-              onReplay={() => {
-                presentation.restartPlayback();
-                dispatch({ type: "REPLAY_SETUP" });
-              }}
             />
           )
         }
@@ -149,8 +165,10 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
           showResults &&
           answer && (
             <ResultsPanel
+              information={<ScenarioInformation challenge={challenge} />}
               options={challenge.options}
               answer={answer}
+              analysisVisible={presentation.analysisVisible}
               onContinue={showAnalysis}
             />
           )
@@ -167,46 +185,36 @@ function PreviewScenario({ preview }: { preview: CreatorReviewPreview }) {
             phase: mode === "reveal" ? "reveal" : "setup",
           }}
           analysisVisible={presentation.analysisVisible}
+          showingResults={showResults}
           hidePlayButton={showResults || mode === "decision"}
           playbackKey={presentation.playbackKey}
           autoplay={presentation.autoplay}
-          suspended={showResults}
           onPlaybackEvent={presentation.onPlaybackEvent}
           onComplete={() => dispatch({ type: "SETUP_COMPLETE" })}
           onReadAnalysis={showAnalysis}
         />
       </ScenarioStage>
-      <ScenarioContext challenge={challenge} />
-      {state.phase === "review" && answer && (
+      {answer && presentation.analysisVisible && (
         <>
-          {presentation.analysisVisible && (
-            <FeedbackPanel
-              challenge={challenge}
-              answer={answer}
-              headingId={analysisId}
-              headingRef={heading}
-              expandOptions
-            />
-          )}
-          {!showResults && (
-            <ReviewControls
-              analysisVisible={presentation.analysisVisible}
-              status={presentation.status}
-              analysisId={analysisId}
-              reviewMedia={state.reviewMedia}
-              onShowAnalysis={showAnalysis}
-              onSkipToResults={presentation.skipToResults}
-              onViewAnalysis={viewAnalysis}
-              onShowSetup={() => showMedia("setup")}
-              onShowOutcome={() => showMedia("outcome")}
-              onNext={() => {
-                dispatch({ type: "RESET" });
-                viewPlayback();
-              }}
-              nextLabel="Try another choice"
-              preview
-            />
-          )}
+          <FeedbackPanel
+            challenge={challenge}
+            answer={answer}
+            headingId={analysisId}
+            headingRef={heading}
+            expandOptions
+          />
+          <ReviewControls
+            analysisVisible={presentation.analysisVisible}
+            status={presentation.status}
+            analysisId={analysisId}
+            reviewMedia={state.reviewMedia}
+            onShowAnalysis={showAnalysis}
+            onViewAnalysis={viewAnalysis}
+            onShowSetup={() => showMedia("setup")}
+            onShowOutcome={() => showMedia("outcome")}
+            onNext={() => dispatch({ type: "RESET" })}
+            nextLabel="Try another choice"
+          />
         </>
       )}
     </section>

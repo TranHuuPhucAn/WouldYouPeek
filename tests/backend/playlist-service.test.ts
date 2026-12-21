@@ -77,7 +77,7 @@ describe("playlist use cases", () => {
       data: { playlists: [], nextCursor: null },
       error: null,
     });
-    expect(await library.listPublishedPlaylists(" TENZ ")).toEqual({
+    expect(await library.listPublishedPlaylists({ query: " TENZ " })).toEqual({
       playlists: [],
       nextCursor: null,
     });

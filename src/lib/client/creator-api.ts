@@ -1,3 +1,5 @@
+import { parseVideoCredit } from "@/lib/creator/content";
+import { usesSampleData, requestSampleData } from "./sample-request";
 import type {
   CreatorCommand,
   CreatorFilter,
@@ -29,6 +31,7 @@ async function request(
   method = "GET",
   body?: unknown,
 ) {
+  if (usesSampleData()) return requestSampleData(url, method, body, signal);
   return readApiResponse(
     await fetch(url, {
       method,
@@ -47,8 +50,10 @@ export async function listCreatorScenarios(
   cursor: string | null = null,
   status: CreatorFilter = "all",
   signal?: AbortSignal,
+  title = "",
 ) {
   const query = new URLSearchParams({ status });
+  if (title.trim()) query.set("query", title.trim());
   if (cursor) query.set("cursor", cursor);
   return parseCreatorList(
     await request(`/api/creator/scenarios?${query}`, signal),
@@ -114,5 +119,12 @@ export async function unpublishCreatorScenario(
   return parseCreatorMutationResponse(
     await request(`${path(id)}/unpublish`, signal, "POST", input),
     id,
+  );
+}
+
+export async function getVideoCredit(videoId: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ videoId });
+  return parseVideoCredit(
+    await request(`/api/creator/youtube?${query}`, signal),
   );
 }

@@ -194,7 +194,14 @@ export function parseLibraryPlaylistResponse(
     value.playlists.length > 50
   )
     invalidResponse();
-  const playlists = value.playlists.map(parsePlaylistPreview);
+  const playlists = value.playlists.map((item) => {
+    if (!isRecord(item)) invalidResponse();
+    const { progress, ...data } = item;
+    if (progress === undefined) return parsePlaylistPreview(data);
+    if (progress !== "completed" && progress !== "in-progress")
+      invalidResponse();
+    return { ...parsePlaylistPreview(data), progress } as const;
+  });
   unique(playlists, (item) => item.id);
   return { playlists, nextCursor: cursor(value.nextCursor) };
 }
@@ -372,6 +379,7 @@ export function parseCreatorPlaylistList(
         "reviewed",
         "publication",
         "createdAt",
+        "savedAt",
         "updatedAt",
       ]) ||
       !isUuid(item.id) ||
@@ -387,7 +395,9 @@ export function parseCreatorPlaylistList(
       (item.canReview &&
         (Number(item.itemCount) < 1 || !text(item.title, 120))) ||
       !isSessionDate(item.createdAt) ||
-      !isSessionDate(item.updatedAt)
+      !isSessionDate(item.savedAt) ||
+      !isSessionDate(item.updatedAt) ||
+      Date.parse(item.updatedAt) < Date.parse(item.savedAt)
     )
       invalidResponse();
     publication(item.publication);

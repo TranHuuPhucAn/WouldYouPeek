@@ -13,6 +13,9 @@ import {
 } from "@/server/auth/confirmation";
 import { getServerAppConfig } from "@/server/config";
 
+// Keep both email flows neutral, including the wait shown for unknown addresses.
+const emailCooldown = 60;
+
 function fields(data: FormData, names: string[]) {
   return Object.fromEntries(
     names.flatMap((name) => {
@@ -88,6 +91,7 @@ export async function requestResetAction(
       status: "success",
       message:
         "If this email has an account, a password reset link is on its way.",
+      retryAfter: emailCooldown,
     };
   } catch (error) {
     return failure(error);
@@ -106,6 +110,7 @@ export async function resendVerificationAction(
       status: "success",
       message:
         "If this account needs verification, a fresh link is on its way.",
+      retryAfter: emailCooldown,
     };
   } catch (error) {
     return failure(error);

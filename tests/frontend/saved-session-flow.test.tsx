@@ -2,7 +2,13 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
-import { reviewWithSavedPeek, snapshot, viewer } from "./session-fixtures";
+import { playlistSession } from "./playlist-fixtures";
+import {
+  reviewWithSavedPeek,
+  snapshot,
+  viewer,
+  sessionSummary,
+} from "./session-fixtures";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
@@ -115,3 +121,85 @@ it.each([false, true])(
     expect(screen.getByText("Swinging exposes you to a duel.")).toBeVisible();
   },
 );
+
+it("discards the earlier capacity consent when a changed candidate is dismissed", async () => {
+  const user = userEvent.setup();
+  const atLimit = (id: string, title: string) =>
+    Response.json(
+      {
+        error: {
+          code: "SESSION_LIMIT_REACHED",
+          message: "Session limit reached",
+          details: {
+            activeSession: { ...sessionSummary("review"), id, title },
+          },
+        },
+      },
+      { status: 409 },
+    );
+  const first = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+  const second = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(atLimit(first, "First run"))
+    .mockResolvedValueOnce(atLimit(second, "Second run"))
+    .mockResolvedValueOnce(atLimit(second, "Second run"));
+  vi.stubGlobal("fetch", fetcher);
+  render(
+    <ChallengePlayer initialSession={snapshot("completed")} viewer={viewer} />,
+  );
+  const play = screen.getByRole("button", { name: /Play again/ });
+  await user.click(play);
+  expect(await screen.findByRole("dialog")).toHaveTextContent("First run");
+  await user.click(
+    screen.getByRole("button", { name: "Continue and do not warn me again" }),
+  );
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Second run");
+  await user.keyboard("{Escape}");
+  expect(play).toHaveFocus();
+  await user.click(play);
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Second run");
+  expect(JSON.parse(String(fetcher.mock.calls[2][1]?.body))).toEqual({
+    requestId: expect.any(String),
+    target: { kind: "demo" },
+  });
+});
+
+it("asks before clearing the saved Scenario in the player", async () => {
+  const user = userEvent.setup();
+  const review = snapshot("review");
+  render(<ChallengePlayer initialSession={review} viewer={viewer} />);
+  const replay = screen.getByRole("button", { name: "Replay Scenario" });
+  await user.click(replay);
+  expect(screen.getByRole("dialog")).toHaveTextContent(
+    review.items[0].challenge.title,
+  );
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(replay).toHaveFocus();
+  expect(screen.getByRole("region", { name: "Answer feedback" })).toBeVisible();
+});
+
+it("keeps Resume available until a Playlist restart is confirmed", async () => {
+  const user = userEvent.setup();
+  const pending = {
+    ...playlistSession(),
+    scenarioOwner: { id: viewer.id, revision: 1, title: "Earlier Playlist" },
+  };
+  render(<ChallengePlayer initialSession={pending} viewer={viewer} />);
+  expect(screen.getByRole("button", { name: "Resume" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Restart" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Restart" }));
+  const dialog = screen.getByRole("dialog", { name: /restart/i });
+  expect(dialog).toHaveTextContent("Earlier Playlist");
+  expect(dialog).toHaveTextContent(/clear any saved choice/);
+  expect(dialog).toHaveTextContent(pending.items[0].challenge.title);
+  await user.keyboard("{Escape}");
+  expect(screen.getByRole("button", { name: "Restart" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Resume" })).toBeEnabled();
+  expect(
+    screen.getByRole("button", { name: "End session early" }),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /Continue to decision/ }),
+  ).toBeNull();
+});

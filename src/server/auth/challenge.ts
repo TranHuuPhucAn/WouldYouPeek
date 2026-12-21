@@ -5,9 +5,9 @@ import { ApiError } from "@/server/http";
 
 export function getAuthChallengeConfig(): AuthChallengeConfig {
   const config = getServerAppConfig();
-  return config.deploymentMode === "local"
+  return config.turnstileSiteKey === null
     ? { kind: "none" }
-    : { kind: "turnstile", siteKey: config.turnstileSiteKey! };
+    : { kind: "turnstile", siteKey: config.turnstileSiteKey };
 }
 
 /** Shape validation only. Supabase verifies the single-use challenge token. */

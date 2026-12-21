@@ -7,13 +7,14 @@ import type {
   CreatorListResponse,
 } from "@/contracts/creator";
 import type { SessionHistoryResponse } from "@/contracts/session";
-import type { TestUser } from "./helpers/test-users";
+import { createVerifiedTestUser, type TestUser } from "./helpers/test-users";
 import { fixtureSql, sqlLiteral } from "./helpers/database";
 import {
   checklist,
   createDraftFixture,
   createVerifiedCreator,
   independentClient,
+  publishScenarioFixture,
   race,
   reviewDraftFixture,
   rpc,
@@ -26,6 +27,74 @@ describe("creator draft, review and atomic publication", () => {
   let owner: TestUser;
   beforeAll(async () => {
     owner = await createVerifiedCreator();
+  });
+  it("commits one private draft and receipt together across failures, races and lost replies", async () => {
+    const creator = await createVerifiedCreator();
+    const second = await independentClient(creator);
+    const content = validContent();
+    Object.assign(content.source, {
+      title: "Manual credit",
+      uploader: "Another channel",
+      publishedDate: "",
+      dateNote: "",
+    });
+    const args = { p_request_id: randomUUID(), p_content: content };
+    const create = (client = creator.client, submission = content) =>
+      client.rpc("create_populated_scenario", {
+        ...args,
+        p_content: submission,
+      });
+    const list = async () =>
+      (await rpc<CreatorListResponse>(creator.client, "list_creator_scenarios"))
+        .scenarios;
+    expect(
+      (await create(creator.client, { ...content, title: "" })).error?.message,
+    ).toBe("INVALID_REQUEST");
+    fixtureSql(`create function private.fail_creation_receipt() returns trigger language plpgsql as $$
+      begin raise exception 'receipt write failed'; end $$;
+      create trigger fail_creation_receipt before insert on private.creator_commands
+      for each row when (new.request_id = ${sqlLiteral(args.p_request_id)}::uuid)
+      execute function private.fail_creation_receipt();`);
+    try {
+      expect((await create()).error?.message).toBe("receipt write failed");
+      expect(await list()).toEqual([]);
+    } finally {
+      fixtureSql(
+        "drop trigger fail_creation_receipt on private.creator_commands; drop function private.fail_creation_receipt();",
+      );
+    }
+    const results = await race(
+      () => create(),
+      () => create(second),
+    );
+    expect(results.map((r) => r.error)).toEqual([null, null]);
+    expect(results.map((r) => r.data.replayed).sort()).toEqual([false, true]);
+    const retry = await rpc<CreatorMutationResponse>(
+      creator.client,
+      "create_populated_scenario",
+      args,
+    );
+    expect(retry.replayed).toBe(true);
+    const { id } = retry.scenario;
+    expect(results.map((r) => r.data.scenario.id)).toEqual([id, id]);
+    expect(
+      (await create(second, { ...content, title: "Overwrite" })).error?.message,
+    ).toBe("IDEMPOTENCY_CONFLICT");
+    expect(await list()).toMatchObject([
+      { id, title: content.title, reviewed: false },
+    ]);
+    const saved = await rpc<CreatorScenarioSnapshot>(
+      creator.client,
+      "get_creator_scenario",
+      { p_scenario_id: id },
+    );
+    expect(saved.draft.content).toEqual(content);
+    expect(saved.publication.state).toBe("never_published");
+    expect(saved.review).toBeNull();
+    expect(
+      (await saveDraftFixture(creator, saved, { ...content, title: "Edited" }))
+        .draft.content.title,
+    ).toBe("Edited");
   });
   it("preserves no-op review, invalidates actual edits and pins reviews to saved content", async () => {
     let draft = await createDraftFixture(owner);
@@ -195,9 +264,7 @@ describe("creator draft, review and atomic publication", () => {
         `select count(*) from public.scenario_versions where scenario_id=${sqlLiteral(ready.id)};`,
       ),
     );
-    expect(versions).toBe(
-      canonical.publication.state === "published" ? 1 : 0,
-    );
+    expect(versions).toBe(canonical.publication.state === "published" ? 1 : 0);
   });
   it("serializes review/save and publish/withdraw with one accepted expected revision", async () => {
     const second = await independentClient(owner);
@@ -286,6 +353,62 @@ describe("creator draft, review and atomic publication", () => {
         ).toBe(test.publishValid);
       }
     }
+  });
+  it("searches current draft titles within a creator and publication state before paging", async () => {
+    const creator = await createVerifiedCreator();
+    const learner = await createVerifiedTestUser();
+    const make = (title: string) =>
+      createDraftFixture(creator, { ...validContent(), title });
+    const oldest = await make("100%_Retake A");
+    const next = await make("100%_Retake B");
+    const live = await publishScenarioFixture(creator);
+    const replacement = await saveDraftFixture(creator, live, {
+      ...live.draft.content,
+      title: "100%_Retake C",
+      question: "",
+    });
+    await make("100AAARetake");
+    const name = "list_creator_scenarios";
+    const filter = { p_status: "unpublished", p_query: "%_retake", p_limit: 1 };
+    const first = await rpc<CreatorListResponse>(creator.client, name, filter);
+    expect(first.scenarios.map((s) => s.id)).toEqual([next.id]);
+    expect(first.nextCursor).toBeTruthy();
+    const more = { ...filter, p_cursor: first.nextCursor! };
+    const last = await rpc<CreatorListResponse>(creator.client, name, more);
+    expect(last.scenarios.map((s) => s.id)).toEqual([oldest.id]);
+    expect(last.nextCursor).toBeNull();
+    expect(await rpc(creator.client, name, more)).toEqual(last);
+    for (const override of [
+      { p_query: "A" },
+      { p_status: "all" },
+      { p_cursor: "AA" },
+    ])
+      expect(
+        (await creator.client.rpc(name, { ...more, ...override })).error
+          ?.message,
+      ).toBe("INVALID_REQUEST");
+    expect((await owner.client.rpc(name, more)).error?.message).toBe(
+      "INVALID_REQUEST",
+    );
+    expect(await rpc(owner.client, name, filter)).toEqual({
+      scenarios: [],
+      nextCursor: null,
+    });
+    expect((await learner.client.rpc(name, filter)).error?.message).toBe(
+      "CREATOR_REQUIRED",
+    );
+    const published = await rpc<CreatorListResponse>(creator.client, name, {
+      ...filter,
+      p_status: "published",
+    });
+    expect(published.scenarios).toMatchObject([
+      {
+        id: live.id,
+        canReview: false,
+        savedAt: replacement.draft.savedAt,
+        publication: { state: "published", hasUnpublishedChanges: true },
+      },
+    ]);
   });
   it("filters and paginates stable owner tuples without leaking other owners", async () => {
     const first = await rpc<CreatorListResponse>(

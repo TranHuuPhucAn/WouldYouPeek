@@ -1,6 +1,13 @@
 import Link from "next/link";
+import { PageHero } from "@/components/PageHero";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
+import { getCurrentAccount } from "@/server/auth/guards";
+import { isSamplePreview } from "@/lib/sample-preview/mode";
+import { sampleCreator } from "@/lib/sample-preview/account";
 import { getServerAppConfig } from "@/server/config";
 import { getPublicPageMetadata } from "@/server/metadata";
+import { HelpTopic } from "./HelpTopic";
+import styles from "./help.module.css";
 
 export function generateMetadata() {
   return getPublicPageMetadata({
@@ -11,95 +18,171 @@ export function generateMetadata() {
   });
 }
 
-export default function HelpPage() {
-  const { supportEmail, releaseEnvironment } = getServerAppConfig();
+export default async function HelpPage() {
+  const sample = isSamplePreview();
+  const { supportEmail, releaseEnvironment } = sample
+    ? { supportEmail: null, releaseEnvironment: "sample" }
+    : getServerAppConfig();
+  const viewer = sample ? sampleCreator : await getCurrentAccount();
+  function nextAction(href: string, label: string) {
+    const returnTo = encodeURIComponent(href);
+    if (!viewer)
+      return <Link href={`/sign-in?returnTo=${returnTo}`}>Sign in</Link>;
+    if (!viewer.emailVerified)
+      return (
+        <Link href={`/check-email?returnTo=${returnTo}`}>
+          Verify your email
+        </Link>
+      );
+    return <Link href={href}>{label}</Link>;
+  }
+  const accountAction = nextAction("/account", "Account settings");
+  const creatorAction =
+    viewer?.role === "creator"
+      ? nextAction("/creator", "Open Creator Studio")
+      : accountAction;
   return (
-    <main className="page-shell information-page">
-      <div className="page-heading">
-        <span className="eyebrow">YOUR NEXT STEP</span>
-        <h1>A little context helps.</h1>
-        <p>Find a recording, make your call, then compare the possibilities.</p>
-      </div>
-      <section className="surface-card">
-        <h2>Watch. Decide. Compare.</h2>
-        <p>
-          Browse the <Link href="/library">Library</Link> by player or choose a
-          playlist. Sign in with a verified email to play and save your
-          progress. Watch the setup, choose an answer at the pause, then see the
-          pro’s action and the analysis below it.
-        </p>
-        <p>
-          Matching the pro is a comparison, not a skill score. Check the
-          acceptable alternatives and the explanation’s attribution; a pro can
-          make a mistake, and an authored explanation is not a direct statement
-          from the player.
-        </p>
-      </section>
-      <section className="surface-card">
-        <h2>Your decisions stay with you.</h2>
-        <p>
-          Leaving a page keeps an unfinished session available to resume from
-          Home, Library or <Link href="/history">History</Link>. One session can
-          be active at a time. Ending it early permanently closes that run and
-          keeps the answers you submitted. Unanswered scenarios remain
-          unanswered.
-        </p>
-        <p>
-          Saved answers show their analysis immediately, with optional video
-          replay. Playlists follow their original order and keep the versions
-          you started with.
-        </p>
-      </section>
-      <section className="surface-card">
-        <h2>Bring your own perspective.</h2>
-        <p>
-          Enable creator access in <Link href="/account">Account</Link>. Add a
-          YouTube recording, credit the player and source, mark the setup,
-          decision pause and continuation, then write the choices and
-          explanations. Review your saved scenario before publishing. You can
-          organize your published scenarios into ordered playlists, including
-          different players.
-        </p>
-        {releaseEnvironment === "local" && (
+    <main className={`product ${styles.help}`}>
+      <PageHero
+        title="Help"
+        description="Find answers about practice, creating and your account."
+      />
+      <div className={styles.topics}>
+        <HelpTopic id="getting-started" title="Getting started" initiallyOpen>
           <p>
-            This local installation can also support uploaded recordings when
-            its media validator is configured. Uploads are unavailable on the
-            hosted site.
+            Try the Tutorial without signing in. Watch the Setup, choose what
+            you’d do at the pause, then compare your choice with the pro’s play.
           </p>
-        )}
-      </section>
-      <section className="surface-card">
-        <h2>When something doesn’t work</h2>
-        <p>
-          If playback is blocked, try the player’s retry or play control and
-          check your connection. A source video may become unavailable. Saved
-          answer analysis remains readable without replaying the video.
-        </p>
-        <p>
-          Use <strong>Report a problem</strong> on a scenario or saved review to
-          flag playback, timing, context or explanation issues. Reports go to
-          the project operator; creator access does not grant moderation powers.
-        </p>
-        <p>
-          For account emails, check spam and request a fresh verification or
-          reset link. A security check may need retrying if a browser extension
-          blocks it. If sending is temporarily limited, wait before retrying.
-        </p>
-      </section>
-      <section className="surface-card">
-        <h2>Contact</h2>
-        {supportEmail ? (
           <p>
-            For account access, data requests or a problem you cannot report in
-            the app, email <a href={`mailto:${supportEmail}`}>{supportEmail}</a>
-            . Describe what happened and the page involved. Never send your
-            password or an email verification/reset link.
+            The Debrief explains when each choice could work. Matching the pro
+            isn’t a score, and the analysis may come from someone else.
+          </p>
+          <div className={styles.actions}>
+            <Link href="/tutorial" prefetch={false} className="primary-action">
+              Start the Tutorial <LinkArrow />
+            </Link>
+            <Link href="/library" className="secondary-action">
+              Browse the Library
+            </Link>
+          </div>
+        </HelpTopic>
+        <HelpTopic id="sessions-and-history" title="Sessions and History">
+          <p>
+            Leave a session and resume it from Home or History. Open a saved
+            decision to read the analysis without replaying the recording.
+          </p>
+          {sample ? (
+            <p>
+              Sample sessions and drafts are saved only in this browser.
+              Clearing site data removes them.
+            </p>
+          ) : (
+            <p>
+              You can keep up to 50 unfinished sessions. Each Playlist uses one
+              slot and keeps its original order and versions. Ending a session
+              closes it permanently and keeps your submitted answers.
+            </p>
+          )}
+          {nextAction("/history", "Open History")}
+        </HelpTopic>
+        <HelpTopic id="creating-scenarios" title="Creating Scenarios">
+          {viewer?.role !== "creator" && (
+            <p>
+              Verify your email, then enable creator access in Account settings.
+              You’ll keep your saved practice.
+            </p>
+          )}
+          <p>
+            {releaseEnvironment === "local"
+              ? "Use a YouTube link for new Scenarios. This local installation can also play uploaded recordings when enabled."
+              : "Use a YouTube link for new Scenarios. Video uploads are unavailable here."}
+          </p>
+          <p>
+            In Creator Studio, credit the player and recording. Mark the start
+            of the Setup, the Decision Point and the end of the Continuation.
+          </p>
+          <p>
+            Write your question, choices and explanations. Save the private
+            draft, play through the preview and review it before publishing.
+          </p>
+          {creatorAction}
+        </HelpTopic>
+        <HelpTopic id="creating-playlists" title="Creating Playlists">
+          {sample ? (
+            <p>
+              Playlists are unavailable in the sample workspace. You can create
+              and play individual Scenarios here.
+            </p>
+          ) : (
+            <>
+              <p>
+                Choose a public creator name and give your Playlist a title. Add
+                up to 20 of your published Scenarios, including different
+                players if you like. Arrange them in play order, save the draft
+                and review the versions and credits before publishing.
+              </p>
+              {creatorAction}
+            </>
+          )}
+        </HelpTopic>
+        <HelpTopic id="account-and-sign-in" title="Account and sign-in">
+          {sample ? (
+            <p>
+              You’re using a sample creator account. You don’t need a password
+              or email verification.
+            </p>
+          ) : (
+            <>
+              <p>
+                Sign in and verify your email to save decisions. If a
+                verification or reset email is missing, check spam and request a
+                fresh link. If sending is temporarily limited, wait before
+                trying again.
+              </p>
+              {releaseEnvironment !== "local" && (
+                <p>
+                  If the security check won’t load, check whether a browser
+                  extension is blocking it and try again.
+                </p>
+              )}
+            </>
+          )}
+          {accountAction}
+        </HelpTopic>
+        <HelpTopic id="playback-and-reporting" title="Playback and reporting">
+          <p>
+            Check your connection and try Play or Retry. If the recording is no
+            longer available, you can still read the analysis for saved
+            decisions.
+          </p>
+          {sample ? (
+            <p>The sample workspace can’t send reports.</p>
+          ) : (
+            <p>
+              Choose Report a problem on the Scenario or saved review to flag
+              playback, timing, context or analysis issues for the operator.
+            </p>
+          )}
+        </HelpTopic>
+      </div>
+      <section className={styles.support}>
+        <h2>Still need help?</h2>
+        {sample ? (
+          <p>
+            Contact the person who shared this sample workspace. Include the
+            page and what happened.
+          </p>
+        ) : supportEmail ? (
+          <p>
+            For account help, data requests or problems you can’t report in the
+            app, email <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
+            Include the page and what happened. Keep passwords and verification
+            or reset links private.
           </p>
         ) : (
           <p>
             This local installation has no support email configured. Contact the
-            person running it. A monitored support address is required before
-            public launch.
+            person running it.
           </p>
         )}
       </section>

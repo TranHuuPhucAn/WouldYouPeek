@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import { readLocalProject, testApiOrigin } from "../../../scripts/local-target.mjs";
 
 export const VALIDATOR_ROLE = "wyp_media_validator";
 export type MediaWorkerConfig = {
@@ -76,12 +77,13 @@ export function validateMediaWorkerConfig(value: unknown): MediaWorkerConfig {
     throw new Error("Invalid local media worker configuration.");
   const config = input as MediaWorkerConfig;
   const url = new URL(config.apiUrl);
-  const expectedPort =
-    config.projectId === "would-you-peek" ? "54321" : "55321";
+  const target = readLocalProject(process.cwd());
   if (
+    config.projectId !== target.projectId ||
     url.protocol !== "http:" ||
     !["localhost", "127.0.0.1"].includes(url.hostname) ||
-    url.port !== expectedPort ||
+    url.port !== String(target.ports.api) ||
+    (target.disposable && config.apiUrl !== testApiOrigin(target.ports)) ||
     url.pathname !== "/" ||
     url.search ||
     url.hash ||

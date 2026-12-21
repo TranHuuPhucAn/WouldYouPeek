@@ -1,0 +1,207 @@
+:global(html):has(.panel[open]) {
+  overflow: hidden;
+}
+.panel {
+  width: clamp(560px, 44vw, 640px);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  inset: 0;
+  margin: 0 0 0 auto;
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 18px 0 0 18px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  --inset: 40px;
+}
+.panel::backdrop {
+  background: rgb(0 0 0 / 52%);
+  backdrop-filter: blur(2px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel[open] {
+    animation: slide 250ms ease-out;
+  }
+  @keyframes slide {
+    from {
+      transform: translateX(100%);
+    }
+  }
+}
+.body {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: var(--inset);
+  scroll-padding-block: 100px;
+  line-height: 1.6;
+}
+.body > :first-child {
+  padding-top: var(--inset);
+}
+.body::after {
+  content: "";
+  display: block;
+  height: var(--inset);
+}
+.close {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  background: var(--interactive);
+  border-radius: 50%;
+  color: var(--text);
+  font-size: 1.6rem;
+  transition: background var(--control-time);
+}
+.close:hover {
+  background: #363d3f;
+}
+.close:active {
+  background: var(--line);
+}
+.topic {
+  display: block;
+  padding-right: 48px;
+  font: 0.75rem/1.5 var(--font-mono, monospace);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.body h1 {
+  margin: 14px 0 20px;
+  font-size: 2.5rem;
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.body h2 {
+  margin: 28px 0 6px;
+  font-size: 1.375rem;
+  line-height: 1.3;
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.03em;
+}
+.metadata {
+  font-weight: 550;
+  font-size: 1.125rem;
+}
+.body .link {
+  text-underline-offset: 4px;
+  text-decoration: underline;
+  color: inherit;
+}
+.body .link:hover {
+  color: var(--coral);
+}
+.muted {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  margin-top: 4px;
+}
+.actions {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  margin-inline: calc(-1 * var(--inset));
+  padding: 18px max(76px, var(--inset)) 18px var(--inset);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  max-height: 45dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.actions :global(.scenario-start) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.report {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.report .link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+@media (max-width: 640px) {
+  .panel {
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    --inset: 20px;
+  }
+  .close {
+    top: 8px;
+    right: 12px;
+  }
+  .body {
+    padding-bottom: calc(124px + env(safe-area-inset-bottom));
+  }
+  .body h1 {
+    font-size: 2rem;
+  }
+  .actions {
+    position: absolute;
+    inset: auto 0 0;
+    margin: 0;
+    border-top: 1px solid var(--line);
+    padding: 12px var(--inset) calc(12px + env(safe-area-inset-bottom));
+  }
+  .actions :global(.primary-action) {
+    flex: 1;
+  }
+}
+.description {
+  margin-top: 20px;
+  white-space: pre-wrap;
+}
+.players {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.players a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.sequence li {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 16px;
+}
+.sequence li + li {
+  border-top: 1px solid var(--line);
+}
+.sequence li > span {
+  color: var(--muted);
+  font: 0.875rem/1.8 var(--font-mono, monospace);
+}
+.sequence h3 {
+  font-weight: var(--heading-weight);
+  font-size: 1.125rem;
+  letter-spacing: -0.02em;
+  line-height: 1.4;
+  margin-bottom: 4px;
+}
+.progress {
+  color: var(--mint);
+  font-size: 0.875rem;
+}

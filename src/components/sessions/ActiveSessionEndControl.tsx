@@ -11,10 +11,12 @@ export function ActiveSessionEndControl({
   snapshot,
   viewerId,
   onEnded,
+  onCancel,
 }: {
   snapshot: SessionSnapshot;
   viewerId: string;
   onEnded: (sessionId: string) => void;
+  onCancel?: () => void;
 }) {
   const session = useChallengeSession(snapshot, viewerId);
   const { state } = session;
@@ -26,6 +28,15 @@ export function ActiveSessionEndControl({
   onEndedRef.current = onEnded;
   const answered = state.snapshot.items.filter((item) => item.answer).length;
   const terminal = state.snapshot.status !== "in_progress";
+  const cancel = onCancel && (
+    <button
+      className="text-button"
+      disabled={state.pending || state.unresolved}
+      onClick={onCancel}
+    >
+      Cancel
+    </button>
+  );
   useEffect(() => {
     if (!terminal && answered === state.snapshot.items.length)
       finish.current?.focus();
@@ -48,19 +59,28 @@ export function ActiveSessionEndControl({
     );
   if (answered === state.snapshot.items.length)
     return (
-      <p>
-        Every decision in your current session is saved.{" "}
-        <Link
-          ref={finish}
-          href={`/play/${state.snapshot.id}`}
-          className="text-button"
-        >
-          Finish current session
-        </Link>
-      </p>
+      <>
+        <p>
+          Every decision in your current session is saved.{" "}
+          <Link
+            ref={finish}
+            href={`/play/${state.snapshot.id}`}
+            className="text-button"
+          >
+            Finish current session
+          </Link>
+        </p>
+        {cancel}
+      </>
     );
   return (
     <div className="active-session-end" tabIndex={-1}>
+      <Link
+        className="button button-primary"
+        href={`/play/${state.snapshot.id}`}
+      >
+        Resume current session →
+      </Link>
       {(state.pending || state.error) && (
         <SessionPersistenceNotice
           pending={state.pending}
@@ -78,6 +98,7 @@ export function ActiveSessionEndControl({
       >
         End current session
       </button>
+      {!open && cancel}
       <EndSessionDialog
         open={open}
         answeredCount={answered}

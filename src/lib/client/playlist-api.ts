@@ -1,3 +1,4 @@
+import type { Progress } from "@/contracts/progress";
 import { ApiClientError, readApiResponse } from "./api-response";
 import { isUuid } from "./session-api";
 import {
@@ -34,10 +35,18 @@ export async function playlistRequest(
   );
 }
 export async function listLibraryPlaylists(
-  filters: { query?: string; playerId?: string; cursor?: string | null } = {},
+  filters: {
+    progress?: Progress;
+    untouched?: boolean;
+    query?: string;
+    playerId?: string;
+    cursor?: string | null;
+  } = {},
   signal?: AbortSignal,
 ) {
   const query = new URLSearchParams();
+  if (filters.untouched) query.set("untouched", "1");
+  if (filters.progress) query.set("progress", filters.progress);
   if (filters.query) query.set("query", filters.query);
   if (filters.playerId) {
     requirePlaylistId(filters.playerId);

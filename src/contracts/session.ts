@@ -1,5 +1,8 @@
 import type { AnswerResponse, ChallengeDetail } from "./challenge";
 import type { PlaylistSessionMetadata } from "./playlist";
+export const SESSION_LIMIT_MESSAGE =
+  "You have 50 unfinished sessions. Resume or finish one from History.";
+
 export type SessionTarget =
   | { kind: "demo" }
   | { kind: "scenario"; scenarioId: string }
@@ -24,6 +27,8 @@ export type SessionSnapshot = {
   status: "in_progress" | "completed" | "ended";
   phase: "setup" | "review" | "completed" | "ended";
   revision: number;
+  scenarioOwner?: { id: string; title: string; revision: number } | null;
+  replayRevisions?: number;
   currentIndex: number | null;
   createdAt: string;
   updatedAt: string;
@@ -55,17 +60,28 @@ export type SessionHistoryResponse = {
   sessions: SessionSummary[];
   nextCursor: string | null;
 };
-export type StartSessionRequest =
-  | {
-      requestId: string;
-      target?: Exclude<SessionTarget, { kind: "playlist" }>;
-      expectedPublicationVersion?: never;
-    }
-  | {
-      requestId: string;
-      target: Extract<SessionTarget, { kind: "playlist" }>;
-      expectedPublicationVersion: string;
-    };
+export type ReplacementConfirmation = {
+  replaceSessionId: string;
+  rememberReplacement?: boolean;
+};
+export type StartSessionRequest = (
+  | ReplacementConfirmation
+  | { replaceSessionId?: never; rememberReplacement?: never }
+) &
+  (
+    | {
+        requestId: string;
+        target?: Exclude<SessionTarget, { kind: "playlist" }>;
+        expectedPublicationVersion?: never;
+        expectedContentVersion?: string;
+      }
+    | {
+        requestId: string;
+        target: Extract<SessionTarget, { kind: "playlist" }>;
+        expectedPublicationVersion: string;
+        expectedContentVersion?: never;
+      }
+  );
 export type AnswerSessionRequest = {
   optionId: string;
   requestId: string;

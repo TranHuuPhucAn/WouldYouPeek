@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getServerAppConfig } from "@/server/config";
+import { getAuthChallengeConfig } from "@/server/auth/challenge";
 const project = "abcdefghijklmnopqrst";
 function hosted() {
   Object.entries({
@@ -53,6 +54,13 @@ describe("deployment configuration", () => {
       deploymentMode: "local",
       releaseEnvironment: "local",
       supportEmail: null,
+    });
+    expect(getAuthChallengeConfig()).toEqual({ kind: "none" });
+    vi.stubEnv("WYP_REVIEW_HOSTED", "1");
+    expect(getServerAppConfig().supportEmail).toMatch(/^.{50,}@.+\.test$/);
+    expect(getAuthChallengeConfig()).toEqual({
+      kind: "turnstile",
+      siteKey: "review-only",
     });
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", `https://${project}.supabase.co`);
     expect(getServerAppConfig).toThrow();

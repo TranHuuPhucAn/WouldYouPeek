@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import type { AnswerResponse, ChallengeDetail } from "@/contracts/challenge";
 import type { PlaybackContext } from "@/contracts/video";
 import type { PlaybackMode } from "@/lib/video/segment-controller";
@@ -15,34 +16,53 @@ export function ScenarioPlayback({
   context,
   analysisVisible,
   hidePlayButton = false,
+  showingResults = false,
   playbackKey,
   autoplay,
   suspended = false,
   onPlaybackEvent,
   onComplete,
   onReadAnalysis,
+  setupPlayLabel,
+  holdSetupStart,
 }: {
-  challenge: ChallengeDetail;
-  answer?: AnswerResponse | null;
+  challenge: Pick<ChallengeDetail, "setup" | "decision">;
+  answer?: Pick<AnswerResponse, "reveal"> | null;
   mode: PlaybackMode;
   context?: PlaybackContext;
   analysisVisible: boolean;
   hidePlayButton?: boolean;
+  showingResults?: boolean;
   playbackKey: string;
   autoplay: boolean;
   suspended?: boolean;
   onPlaybackEvent: (event: ScenarioPlaybackEvent) => void;
   onComplete?: () => void;
   onReadAnalysis: () => void;
+  setupPlayLabel?: string;
+  holdSetupStart?: boolean;
 }) {
   const reveal = answer?.reveal;
   const hideCaption = mode === "reveal" && !analysisVisible;
+  const seenContinuation = useRef<string | null>(null);
+  const restoreSetup =
+    showingResults &&
+    mode === "reveal" &&
+    seenContinuation.current !== playbackKey;
   const props = {
-    mode,
+    showingResults,
+    mode: restoreSetup ? ("decision" as const) : mode,
     playbackKey,
     autoplay,
-    suspended,
-    onPlaybackEvent,
+    suspended: suspended || (showingResults && !restoreSetup),
+    onPlaybackEvent(event: ScenarioPlaybackEvent) {
+      if (
+        event.mode === "reveal" &&
+        (event.type === "started" || event.type === "complete")
+      )
+        seenContinuation.current = event.playbackKey;
+      onPlaybackEvent(event);
+    },
     onComplete,
     hideCaption,
   };
@@ -56,6 +76,8 @@ export function ScenarioPlayback({
   if (challenge.setup.kind === "youtube")
     return (
       <YouTubeScenarioPlayer
+        holdSetupStart={holdSetupStart}
+        decisionAlt={challenge.decision.alt}
         setup={challenge.setup}
         reveal={
           displayedReveal?.kind === "youtube" ? displayedReveal : undefined
@@ -76,6 +98,7 @@ export function ScenarioPlayback({
         context={context}
         {...props}
         hidePlayButton={hidePlayButton}
+        setupPlayLabel={setupPlayLabel}
       />
     ) : (
       <p role="alert">

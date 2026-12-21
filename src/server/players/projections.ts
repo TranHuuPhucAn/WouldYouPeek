@@ -1,7 +1,12 @@
 import "server-only";
-import type { PlayerGroup, PlayerListResponse } from "@/contracts/player";
+import {
+  isPlayerRowCursor,
+  LIBRARY_ROW_LIMIT,
+  type PlayerGroup,
+  type PlayerListResponse,
+} from "@/contracts/player";
 import { ApiError } from "@/server/http";
-import { toLibraryPreview } from "@/server/library/projections";
+import { toListedScenario } from "@/server/library/projections";
 import { toPlayerSummary } from "./summary";
 export { toPlayerSummary } from "./summary";
 function invalid(): never {
@@ -20,13 +25,14 @@ export function toPlayerGroup(value: unknown): PlayerGroup {
   if (
     !Number.isSafeInteger(v.scenarioCount) ||
     Number(v.scenarioCount) < 1 ||
+    !isPlayerRowCursor(v.nextCursor) ||
     !Array.isArray(v.scenarios) ||
     v.scenarios.length < 1 ||
-    v.scenarios.length > 3 ||
+    v.scenarios.length > LIBRARY_ROW_LIMIT ||
     v.scenarios.length > Number(v.scenarioCount)
   )
     invalid();
-  const scenarios = v.scenarios.map(toLibraryPreview);
+  const scenarios = v.scenarios.map(toListedScenario);
   if (
     new Set(scenarios.map((s) => s.id)).size !== scenarios.length ||
     scenarios.some(
@@ -36,7 +42,14 @@ export function toPlayerGroup(value: unknown): PlayerGroup {
     )
   )
     invalid();
-  return { player, scenarioCount: v.scenarioCount as number, scenarios };
+  return {
+    player,
+    ...(v.nextCursor !== undefined && {
+      nextCursor: v.nextCursor,
+    }),
+    scenarioCount: v.scenarioCount as number,
+    scenarios,
+  };
 }
 export function toPlayerList(value: unknown): PlayerListResponse {
   const v = record(value);

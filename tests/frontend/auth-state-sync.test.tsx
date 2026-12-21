@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { AuthStateSync } from "@/components/auth/AuthStateSync";
+import { AuthStateSync, notifySignOut } from "@/components/auth/AuthStateSync";
 import { getAccount } from "@/lib/client/account-api";
 import { ApiClientError } from "@/lib/client/api-response";
 import { viewer } from "./session-fixtures";
@@ -201,4 +201,21 @@ it("a logout request cancels earlier browser identity reconciliation", async () 
     </AuthStateSync>,
   );
   expect(screen.queryByText("Private review")).not.toBeInTheDocument();
+});
+
+it("hides private content when another tab reports sign-out without a Supabase event", async () => {
+  history.replaceState(null, "", "/history?returnTo=//example.org");
+  render(
+    <AuthStateSync viewerId={viewer.id}>
+      <p>Unfinished scenario</p>
+    </AuthStateSync>,
+  );
+  notifySignOut(viewer.id);
+  expect(await screen.findByText("Your sign-in has changed.")).toBeVisible();
+  expect(screen.queryByText("Unfinished scenario")).toBeNull();
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/sign-in?returnTo=%2Fhistory",
+  );
+  history.replaceState(null, "", "/");
 });

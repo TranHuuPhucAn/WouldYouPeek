@@ -1,3 +1,4 @@
+import { expectLibraryResume } from "./helpers/library";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type {
@@ -104,12 +105,14 @@ describe("early-end HTTP and real Storage authorization", () => {
         .status,
     ).toBe(413);
     await withdrawScenario(creator, scenario);
+    await expectLibraryResume(browser, session);
     const ended = await api<SessionMutationResponse>(
       browser,
       endpoint,
       command,
     );
     expect(ended.response.status).toBe(200);
+    await expectLibraryResume(browser, null);
     expect(ended.data.session).toMatchObject({
       status: "ended",
       phase: "ended",

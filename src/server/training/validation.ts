@@ -50,11 +50,48 @@ export function parseStartSession(value: unknown): StartSessionRequest {
     value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
+  if (Object.hasOwn(raw, "replaceSessionId")) {
+    const { replaceSessionId, rememberReplacement, ...command } = raw;
+    if (
+      rememberReplacement !== undefined &&
+      typeof rememberReplacement !== "boolean"
+    )
+      throw new ApiError(
+        "INVALID_REQUEST",
+        "Choose whether to remember replacement.",
+      );
+    return {
+      ...parseStartSession(command),
+      ...(rememberReplacement && { rememberReplacement: true }),
+      replaceSessionId: parseUuid(replaceSessionId).toLowerCase(),
+    };
+  }
   if (!Object.hasOwn(raw, "target")) {
     const input = object(value, ["requestId"]);
     return { requestId: parseUuid(input.requestId) };
   }
   const target = parseSessionTarget(raw.target);
+  if (
+    target.kind === "scenario" &&
+    Object.hasOwn(raw, "expectedContentVersion")
+  ) {
+    const input = object(value, [
+      "requestId",
+      "target",
+      "expectedContentVersion",
+    ]);
+    const version = input.expectedContentVersion;
+    if (typeof version !== "string" || !/^[\w.-]{1,80}$/.test(version))
+      throw new ApiError(
+        "INVALID_REQUEST",
+        "A valid scenario version is required.",
+      );
+    return {
+      requestId: parseUuid(input.requestId),
+      target,
+      expectedContentVersion: version,
+    };
+  }
   const input = object(
     value,
     target.kind === "playlist"

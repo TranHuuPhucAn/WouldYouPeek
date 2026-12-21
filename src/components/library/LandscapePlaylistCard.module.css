@@ -1,0 +1,102 @@
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 20px 20px 10px;
+  border: 1px solid #34393a;
+  border-radius: var(--card-radius);
+  background: linear-gradient(150deg, var(--panel-raised), var(--panel) 65%);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.metadata,
+.footer,
+.players {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--muted);
+}
+.metadata span:first-child {
+  font: 500 0.6875rem/1.45 var(--font-mono);
+  letter-spacing: 0.095em;
+  text-transform: uppercase;
+}
+.title {
+  margin-block: 12px;
+  font-size: 1.625rem;
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.title a {
+  display: block;
+  border-radius: 4px;
+}
+.title a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+}
+.description {
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.players {
+  justify-content: flex-start;
+  margin-block: auto 4px;
+  padding-top: 4px;
+  gap: 0 16px;
+}
+.players a,
+.footer a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text);
+}
+.players a {
+  z-index: 1;
+  text-decoration: underline;
+  text-decoration-color: #656b6c;
+  text-underline-offset: 4px;
+}
+.footer {
+  border-top: 1px solid #34393a;
+  font-size: 0.8125rem;
+  padding-top: 4px;
+}
+.footer a {
+  color: var(--coral);
+  font-weight: 550;
+  font-size: 0.9375rem;
+  letter-spacing: -0.015em;
+}
+.card a {
+  transition: color var(--control-time);
+}
+.card a:hover {
+  color: var(--accent-hover);
+}
+.card a:active {
+  color: var(--accent-pressed);
+}
+@media (max-width: 680px) {
+  .card {
+    padding: 16px 16px 8px;
+  }
+  .title {
+    font-size: 1.4375rem;
+  }
+}

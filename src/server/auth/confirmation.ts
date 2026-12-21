@@ -1,4 +1,10 @@
 import "server-only";
+import { cookies } from "next/headers";
+import {
+  confirmationPage,
+  verificationPreviewCookie,
+  verificationPreviewPath,
+} from "@/lib/auth/verification-preview";
 import { ApiError } from "@/server/http";
 import { safeReturnTo } from "./redirects";
 import { verifyEmailToken } from "./service";
@@ -43,8 +49,17 @@ export function parseConfirmationRequest(
 export async function confirmEmail(
   input: ConfirmationRequest,
 ): Promise<string> {
-  await verifyEmailToken(input.tokenHash, input.type);
-  return input.type === "recovery"
-    ? "/reset-password"
-    : safeReturnTo(input.returnTo);
+  const viewerId = await verifyEmailToken(input.tokenHash, input.type);
+  if (input.type === "recovery") return "/reset-password";
+  if (viewerId) {
+    const jar = await cookies();
+    const name = verificationPreviewCookie(viewerId);
+    const item = jar.get(name)?.value;
+    if (item) {
+      jar.set(name, "", { path: confirmationPage, maxAge: 0 });
+      const preview = verificationPreviewPath(item);
+      if (preview) return preview;
+    }
+  }
+  return safeReturnTo(input.returnTo);
 }

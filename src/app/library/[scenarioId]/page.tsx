@@ -1,8 +1,7 @@
-import { notFound } from "next/navigation";
-import { getCurrentAccount } from "@/server/auth/guards";
+import { isSamplePreview } from "@/lib/sample-preview/mode";
+import LibraryPage from "../page";
+import { loadScenarioPreview } from "../preview-action";
 import { getLibraryScenario } from "@/server/library/service";
-import { ApiError } from "@/server/http";
-import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import {
   getPublicPageMetadata,
   getUnavailableMetadata,
@@ -14,6 +13,8 @@ export async function generateMetadata({
   params: Promise<{ scenarioId: string }>;
 }) {
   const { scenarioId } = await params;
+  if (isSamplePreview())
+    return { title: "Sample Library", robots: { index: false, follow: false } };
   try {
     const item = await getLibraryScenario(scenarioId);
     return getPublicPageMetadata({
@@ -30,28 +31,15 @@ export default async function LibraryScenarioPage({
 }: {
   params: Promise<{ scenarioId: string }>;
 }) {
-  const { scenarioId } = await params,
-    viewer = await getCurrentAccount();
-  try {
-    const item = await getLibraryScenario(scenarioId);
-    return (
-      <LibraryScenarioDetail
-        key={`${viewer?.id ?? "guest"}-${scenarioId}`}
-        scenario={item}
-        viewer={viewer}
-      />
-    );
-  } catch (error) {
-    if (
-      error instanceof ApiError &&
-      [
-        "SCENARIO_UNAVAILABLE",
-        "SCENARIO_NOT_FOUND",
-        "INVALID_REQUEST",
-        "CHALLENGE_NOT_FOUND",
-      ].includes(error.code)
-    )
-      notFound();
-    throw error;
-  }
+  const { scenarioId } = await params;
+  const [library, preview] = await Promise.all([
+    LibraryPage({ searchParams: Promise.resolve({}) }),
+    loadScenarioPreview(scenarioId),
+  ]);
+  return (
+    <>
+      {library}
+      {preview}
+    </>
+  );
 }

@@ -61,13 +61,16 @@ export function getServerAppConfig() {
       process.env.WYP_RELEASE_ENVIRONMENT
     )
       throw unavailable();
+    const review = process.env.WYP_REVIEW_HOSTED === "1";
     return {
       ...publicConfig,
       appOrigin,
       deploymentMode,
-      releaseEnvironment: "local" as const,
-      supportEmail: null,
-      turnstileSiteKey: null,
+      releaseEnvironment: review ? ("preview" as const) : ("local" as const),
+      supportEmail: review
+        ? "accessibility-and-account-recovery-support-for-scenario-creators@local-review.example.test"
+        : null,
+      turnstileSiteKey: review ? "review-only" : null,
     };
   }
   const releaseEnvironment = process.env.WYP_RELEASE_ENVIRONMENT;

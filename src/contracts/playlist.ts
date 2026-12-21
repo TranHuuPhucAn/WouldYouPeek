@@ -1,3 +1,4 @@
+import type { CardProgress } from "./progress";
 import type { ValidationIssue, CreatorFilter } from "./creator";
 import type { PlayerSummary } from "./player";
 export type PlaylistSelection = { scenarioId: string; scenarioVersion: string };
@@ -70,6 +71,7 @@ export type CreatorPlaylistSummary = {
   reviewed: boolean;
   publication: PlaylistPublication;
   createdAt: string;
+  savedAt: string;
   updatedAt: string;
 };
 export type CreatorPlaylistListResponse = {
@@ -103,7 +105,7 @@ export type PlaylistPreview = {
 };
 export type PlaylistDetail = PlaylistPreview & { items: PlaylistItemPreview[] };
 export type LibraryPlaylistResponse = {
-  playlists: PlaylistPreview[];
+  playlists: (PlaylistPreview & CardProgress)[];
   nextCursor: string | null;
 };
 export type PlaylistSessionMetadata = {

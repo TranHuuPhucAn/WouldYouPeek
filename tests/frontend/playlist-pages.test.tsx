@@ -1,4 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { account as identity, rpc } from "../supabase-boundary";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import DetailPage from "@/app/library/playlists/[playlistId]/page";
 import LibraryPage from "@/app/library/playlists/page";
@@ -6,25 +13,17 @@ import PlayerPage from "@/app/library/players/[playerId]/page";
 import CreatorPage from "@/app/creator/playlists/page";
 import EditorPage from "@/app/creator/playlists/[id]/page";
 import ReviewPage from "@/app/creator/playlists/[id]/review/page";
-import * as publicService from "@/server/playlists/service";
-import * as creatorService from "@/server/creator-playlists/service";
-import { getCreatorProfile } from "@/server/account/creator-profile/service";
-import { getCurrentAccount, requireVerifiedUser } from "@/server/auth/guards";
-import { getActiveSessionSummary } from "@/server/training/service";
-import { getPlayer } from "@/server/players/service";
-import { getLibrary } from "@/server/library/service";
-import { ApiError } from "@/server/http";
 import {
   detail,
   preview,
   candidate,
+  playlistSession,
   playlistSnapshot,
   reviewPreview,
   playlistId,
   publicationId,
 } from "./playlist-fixtures";
-import { viewer } from "./session-fixtures";
-vi.mock("server-only", () => ({}));
+import { sessionSummary, viewer } from "./session-fixtures";
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
     throw new Error(`REDIRECT:${path}`);
@@ -34,103 +33,140 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ push: vi.fn() }),
 }));
-vi.mock("@/server/playlists/service", () => ({
-  listPublishedPlaylists: vi.fn(),
-  getPublishedPlaylist: vi.fn(),
-}));
-vi.mock("@/server/creator-playlists/service", () => ({
-  listOwnedPlaylists: vi.fn(),
-  findOwnedPlaylist: vi.fn(),
-  listSelectableScenarios: vi.fn(),
-  getPlaylistReviewPreview: vi.fn(),
-}));
-vi.mock("@/server/account/creator-profile/service", () => ({
-  getCreatorProfile: vi.fn(),
-}));
-vi.mock("@/server/auth/guards", () => ({
-  getCurrentAccount: vi.fn(),
-  requireVerifiedUser: vi.fn(),
-}));
-vi.mock("@/server/training/service", () => ({
-  getActiveSessionSummary: vi.fn(),
-}));
-vi.mock("@/server/players/service", () => ({ getPlayer: vi.fn() }));
-vi.mock("@/server/library/service", () => ({ getLibrary: vi.fn() }));
-vi.mock("@/components/creator/PlaylistDashboard", () => ({
-  PlaylistDashboard: () => <p>Owner dashboard</p>,
-}));
-vi.mock("@/components/creator/PlaylistEditor", () => ({
-  PlaylistEditor: () => <p>Owner editor</p>,
-}));
-vi.mock("@/components/creator/PlaylistReview", () => ({
-  PlaylistReview: ({
-    initialPreview,
-    initialError,
-  }: {
-    initialPreview: unknown;
-    initialError?: string;
-  }) => (
-    <p>
-      {initialError ??
-        (initialPreview ? "Saved metadata review" : "Readiness blockers")}
-    </p>
-  ),
-}));
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getCurrentAccount).mockResolvedValue(null);
-  vi.mocked(requireVerifiedUser).mockResolvedValue({
-    ...viewer,
-    role: "creator",
-    capabilities: ["learn", "create"],
-  });
-  vi.mocked(publicService.getPublishedPlaylist).mockResolvedValue(detail());
-  vi.mocked(publicService.listPublishedPlaylists).mockResolvedValue({
+  rpc("get_library_playlist").mockResolvedValue(detail());
+  rpc("list_library_playlists").mockResolvedValue({
     playlists: [preview()],
     nextCursor: null,
   });
-  vi.mocked(creatorService.listOwnedPlaylists).mockResolvedValue({
+  rpc("list_creator_playlists").mockResolvedValue({
     playlists: [],
     nextCursor: null,
   });
-  vi.mocked(creatorService.findOwnedPlaylist).mockResolvedValue(
-    playlistSnapshot(),
-  );
-  vi.mocked(creatorService.listSelectableScenarios).mockResolvedValue({
+  rpc("get_creator_playlist").mockResolvedValue(playlistSnapshot());
+  rpc("list_creator_playlist_scenarios").mockResolvedValue({
     scenarios: [candidate()],
     nextCursor: null,
   });
-  vi.mocked(creatorService.getPlaylistReviewPreview).mockResolvedValue(
-    reviewPreview(),
-  );
-  vi.mocked(getCreatorProfile).mockResolvedValue({
+  rpc("get_creator_playlist_review_preview").mockResolvedValue(reviewPreview());
+  rpc("get_creator_profile").mockResolvedValue({
     displayName: "Coach",
     revision: 1,
   });
-  vi.mocked(getPlayer).mockResolvedValue(candidate().player);
-  vi.mocked(getActiveSessionSummary).mockResolvedValue(null);
+  rpc("get_library_player_counts").mockResolvedValue({
+    scenarioCount: 1,
+    playlistCount: 1,
+  });
+  rpc("get_library_player").mockResolvedValue(candidate().player);
+  rpc("get_active_training_session").mockResolvedValue(null);
 });
 describe("playlist server pages", () => {
   it("provides guests metadata-only detail and exact sign-in return without a video player or answer", async () => {
     const rendered = render(
       await DetailPage({ params: Promise.resolve({ playlistId }) }),
     );
-    expect(screen.getByRole("heading", { name: detail().title })).toBeVisible();
-    expect(screen.getByText("aspas", { selector: "a" })).toBeVisible();
+    const panel = within(
+      screen.getByRole("dialog", { name: "Playlist preview" }),
+    );
+    expect(panel.getByRole("heading", { name: detail().title })).toBeVisible();
+    expect(panel.getByRole("link", { name: "aspas" })).toBeVisible();
+    expect(panel.getByText(detail().description)).toBeVisible();
+    const sequence = within(panel.getByRole("list", { name: "Play order" }));
+    const rows = sequence.getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Decision 1");
+    expect(rows[0]).toHaveTextContent("TenZ · Bind · Clove");
+    expect(rows[0]).toHaveTextContent(
+      "Taking space · YouTube · Creator-authored analysis",
+    );
+    expect(rows[1]).toHaveTextContent("Decision 2");
+    expect(rows[1]).toHaveTextContent("aspas");
+    expect(sequence.queryByRole("link")).toBeNull();
+    expect(sequence.queryByRole("button")).toBeNull();
     expect(
-      screen.getByRole("link", { name: /Sign in to play/ }),
+      panel.getByRole("link", { name: "Sign in to start" }),
     ).toHaveAttribute(
       "href",
       `/sign-in?returnTo=${encodeURIComponent(`/library/playlists/${playlistId}`)}`,
     );
     expect(rendered.container.querySelector("iframe,video")).toBeNull();
     expect(rendered.container).not.toHaveTextContent(publicationId);
-    expect(getActiveSessionSummary).not.toHaveBeenCalled();
+    expect(rpc("get_active_training_session")).not.toHaveBeenCalled();
+  });
+  it.each([1, 3])(
+    "resumes the saved sequence with %i of 3 completed, even at final review",
+    async (answeredCount) => {
+      identity.mockResolvedValue(viewer);
+      const saved = {
+        playlist: playlistSession().playlist,
+        mapsAndAgents: [],
+        ...sessionSummary("review"),
+        target: { kind: "playlist" as const, playlistId },
+        answeredCount,
+        totalCount: 3,
+        description: "Saved sequence",
+        replayAvailable: true,
+        accessedAt: "2026-12-03T02:04:00Z",
+      };
+      rpc("get_scenario_history").mockResolvedValue({
+        runs: [saved],
+        hasSessions: true,
+        scenarios: [],
+      });
+      render(await DetailPage({ params: Promise.resolve({ playlistId }) }));
+      const panel = within(
+        screen.getByRole("dialog", { name: "Playlist preview" }),
+      );
+      expect(
+        panel.getByText(`${answeredCount} of 3 scenarios completed`),
+      ).toBeVisible();
+      expect(
+        panel.getByRole("link", { name: "Resume playlist" }),
+      ).toHaveAttribute("href", `/play/${saved.id}`);
+      expect(panel.queryByRole("progressbar")).toBeNull();
+      expect(panel.queryByRole("button", { name: /Start|Replay/ })).toBeNull();
+    },
+  );
+  it("opens Setup with one Replay action for a finished playlist", async () => {
+    identity.mockResolvedValue(viewer);
+    const session = playlistSession();
+    const saved = {
+      playlist: playlistSession().playlist,
+      mapsAndAgents: [],
+      ...sessionSummary("completed"),
+      target: session.target,
+      description: "Completed sequence",
+      replayAvailable: true,
+      accessedAt: "2026-12-03T02:04:00Z",
+    };
+    rpc("get_scenario_history").mockResolvedValue({
+      runs: [saved],
+      hasSessions: true,
+      scenarios: [],
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ session, created: true, replayed: false }),
+        ),
+    );
+    render(await DetailPage({ params: Promise.resolve({ playlistId }) }));
+    fireEvent.click(screen.getByRole("button", { name: "Replay playlist" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: session.items[0].challenge.title }),
+      ).toHaveFocus(),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
   it("handles unavailable detail generically while preserving history navigation", async () => {
-    vi.mocked(publicService.getPublishedPlaylist).mockRejectedValue(
-      new ApiError("PLAYLIST_UNAVAILABLE", "Unavailable"),
-    );
+    identity.mockResolvedValue(viewer);
+    rpc("get_library_playlist").mockResolvedValue({
+      error: { message: "PLAYLIST_UNAVAILABLE" },
+    });
     render(await DetailPage({ params: Promise.resolve({ playlistId }) }));
     expect(
       screen.getByRole("heading", { name: "This playlist is unavailable." }),
@@ -146,35 +182,72 @@ describe("playlist server pages", () => {
         searchParams: Promise.resolve({ view: "playlists" }),
       }),
     );
-    expect(publicService.listPublishedPlaylists).toHaveBeenCalledWith(
-      "",
-      candidate().player.id,
-    );
-    expect(getLibrary).not.toHaveBeenCalled();
+
+    expect(rpc("list_library_previews")).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "aspas" })).toBeVisible();
-    expect(getActiveSessionSummary).not.toHaveBeenCalled();
+    expect(rpc("get_active_training_session")).not.toHaveBeenCalled();
+  });
+  it("opens a playlist over the current collection without losing its search", async () => {
+    identity.mockResolvedValue(viewer);
+    rpc("get_scenario_history").mockResolvedValue({
+      runs: [],
+      scenarios: [],
+      hasSessions: false,
+    });
+    render(
+      await LibraryPage({
+        searchParams: Promise.resolve({
+          query: "aspas",
+          progress: "completed",
+        }),
+      }),
+    );
+    fireEvent.click(screen.getByRole("link", { name: detail().title }));
+    expect(
+      await screen.findByRole("dialog", { name: "Playlist preview" }),
+    ).toHaveTextContent(detail().description);
+    const panel = within(screen.getByRole("dialog"));
+    expect(panel.getByRole("link", { name: "TenZ" })).toHaveAttribute(
+      "href",
+      `/library/players/${candidate().player.id}?query=aspas&progress=completed&view=playlists`,
+    );
+    expect(window.location.pathname).toBe(`/library/playlists/${playlistId}`);
+    expect(screen.getByRole("searchbox", { hidden: true })).toHaveValue(
+      "aspas",
+    );
+    window.history.replaceState(null, "", "/");
   });
   it("keeps public results when saved-session lookup fails and real catalogue failure is visible", async () => {
-    vi.mocked(getCurrentAccount).mockResolvedValue(viewer);
-    vi.mocked(getActiveSessionSummary).mockRejectedValue(new Error("offline"));
+    identity.mockResolvedValue(viewer);
+    rpc("get_active_training_session").mockRejectedValue(new Error("offline"));
     const view = render(
       await LibraryPage({ searchParams: Promise.resolve({ query: "TenZ" }) }),
     );
     expect(screen.getByRole("link", { name: detail().title })).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "saved session couldn’t load",
-    );
+    expect(
+      screen.getByRole("status", { name: "Saved session" }),
+    ).toHaveTextContent("saved session couldn’t load");
     view.unmount();
-    vi.mocked(publicService.listPublishedPlaylists).mockRejectedValue(
-      new Error("offline"),
+    rpc("list_library_playlists").mockRejectedValue(new Error("offline"));
+    render(
+      await LibraryPage({
+        searchParams: Promise.resolve({ query: "side lane" }),
+      }),
     );
-    render(await LibraryPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Playlists couldn’t load",
     );
+    expect(screen.getByRole("searchbox")).toHaveValue("side lane");
+    expect(
+      screen.getByRole("link", { name: "Retry playlists" }),
+    ).toHaveAttribute("href", "/library/playlists?query=side%20lane");
+    expect(screen.getByRole("link", { name: "Scenarios" })).toHaveAttribute(
+      "href",
+      "/library?query=side%20lane",
+    );
   });
   it("guards every owner route before querying private data and loads saved revision for creators", async () => {
-    vi.mocked(requireVerifiedUser).mockResolvedValue(viewer);
+    identity.mockResolvedValue(viewer);
     await expect(CreatorPage()).rejects.toThrow("REDIRECT:/account");
     await expect(
       EditorPage({ params: Promise.resolve({ id: playlistId }) }),
@@ -182,17 +255,16 @@ describe("playlist server pages", () => {
     await expect(
       ReviewPage({ params: Promise.resolve({ id: playlistId }) }),
     ).rejects.toThrow("REDIRECT:/account");
-    expect(creatorService.findOwnedPlaylist).not.toHaveBeenCalled();
-    vi.mocked(requireVerifiedUser).mockResolvedValue({
+    expect(rpc("get_creator_playlist")).not.toHaveBeenCalled();
+    identity.mockResolvedValue({
       ...viewer,
       role: "creator",
       capabilities: ["learn", "create"],
     });
     render(await ReviewPage({ params: Promise.resolve({ id: playlistId }) }));
-    expect(screen.getByText("Saved metadata review")).toBeVisible();
-    expect(creatorService.getPlaylistReviewPreview).toHaveBeenCalledWith(
-      playlistId,
-      1,
-    );
+    expect(
+      screen.getByRole("button", { name: "Mark reviewed" }),
+    ).toBeDisabled();
+    expect(screen.getByText(/Playlist review · Revision 1/)).toBeVisible();
   });
 });

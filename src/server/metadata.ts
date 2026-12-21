@@ -1,3 +1,4 @@
+import { isSamplePreview } from "@/lib/sample-preview/mode";
 import "server-only";
 import type { Metadata } from "next";
 import { getServerAppConfig } from "./config";
@@ -11,6 +12,7 @@ const bounded = (value: string, limit: number) =>
     .slice(0, limit);
 
 export function getSiteMetadata(): Metadata {
+  if (isSamplePreview()) return getPrivatePageMetadata("Would You Peek?");
   const config = getServerAppConfig();
   return {
     metadataBase: new URL(config.appOrigin),
@@ -37,6 +39,7 @@ export function getPublicPageMetadata({
 }): Metadata {
   if (!/^\/[a-zA-Z0-9/_-]*$/.test(path) || path.includes("//"))
     throw new Error("Invalid canonical page path.");
+  if (isSamplePreview()) return getPrivatePageMetadata(title);
   const config = getServerAppConfig();
   const canonical = new URL(path, config.appOrigin).href;
   const safeTitle = bounded(title, 160);

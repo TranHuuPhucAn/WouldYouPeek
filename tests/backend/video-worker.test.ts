@@ -13,6 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { spawn } from "node:child_process";
 import { mintScopedValidatorToken } from "../../scripts/local-media-worker.mjs";
+import { prepareTestWorkspace } from "../../scripts/local-test-stack.mjs";
+import { fixtureProject } from "../scripts/helpers.mjs";
 import {
   assertValidatorIdentity,
   loadMediaWorkerConfig,
@@ -104,7 +106,14 @@ afterEach(() => {
 });
 
 describe("scoped local worker configuration", () => {
-  it("accepts the intended local profile and rejects remote, mismatched, or privileged configuration", () => {
+  it("rejects a development credential copied into a disposable workspace", ({ onTestFinished }) => {
+    const root = fixtureProject({ after: onTestFinished });
+    const target = prepareTestWorkspace(root);
+    vi.spyOn(process, "cwd").mockReturnValue(target.workspace);
+    expect(() => validateMediaWorkerConfig(config())).toThrow();
+  });
+  it("accepts the intended local profile and rejects remote, mismatched, or privileged configuration", ({ onTestFinished }) => {
+    vi.spyOn(process, "cwd").mockReturnValue(fixtureProject({ after: onTestFinished }));
     expect(validateMediaWorkerConfig(config()).projectId).toBe(
       "would-you-peek",
     );
@@ -148,7 +157,8 @@ describe("scoped local worker configuration", () => {
       expect(() => assertValidatorIdentity(token, "would-you-peek")).toThrow();
     }
   });
-  it("requires a regular credential file with private permissions", () => {
+  it("requires a regular credential file with private permissions", ({ onTestFinished }) => {
+    vi.spyOn(process, "cwd").mockReturnValue(fixtureProject({ after: onTestFinished }));
     const directory = realpathSync(
       mkdtempSync(join(tmpdir(), "wyp-media-config-")),
     );
