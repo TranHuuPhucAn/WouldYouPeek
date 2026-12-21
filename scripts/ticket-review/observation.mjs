@@ -32,10 +32,38 @@ export function observationProgram([action, ...args]) {
   }
   if (
     (targets ? !args.length || args.length > 6 : args.length) ||
-    args.some((x) => !/^(?:f\d{1,9})?e\d{1,9}(?::media(?:[1-9]\d?)?)?$/.test(x))
+    args.some(
+      (x) =>
+        !(action === "observe-start" && x === "preview") &&
+        !(action === "measure" && /^(?:f\d{1,9})?e\d{1,9}:date$/.test(x)) &&
+        !/^(?:f\d{1,9})?e\d{1,9}(?::media(?:[1-9]\d?)?)?$/.test(x),
+    )
   )
     throw Error("Expected 1-6 snapshot targets like e3 or e3:media");
   return `async page => (${run})(page,${JSON.stringify({ action, refs: args, condition, timeout: Number(timeout) })},${inspect})`;
+}
+
+// Firefox text zoom changes glyph metrics while CSS pixels stay constant.
+// A fixed-size monospace run is comparable across documents in this tab.
+export async function zoomMetrics(cli) {
+  return JSON.parse(await cli("--raw", "run-code",
+    `async page => ({ url: page.url().split(/[?#]/)[0], ...await page.evaluate(${measureGlyphs}) })`));
+}
+
+async function measureGlyphs() {
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const probe = document.createElement("span");
+  probe.style.cssText = "all:initial;position:fixed;visibility:hidden;white-space:pre;font:32px monospace";
+  probe.textContent = "0123456789";
+  document.body.append(probe);
+  const glyphWidth = probe.getBoundingClientRect().width;
+  probe.remove();
+  return {
+    glyphWidth,
+    width: innerWidth,
+    height: innerHeight,
+    pageScale: window.visualViewport?.scale ?? "unsupported",
+  };
 }
 
 async function run(page, options, inspect) {
@@ -89,6 +117,19 @@ async function run(page, options, inspect) {
         e.maxX = Math.max(e.maxX, x);
       }
     }
+    const appearance = samples.find(
+      (s) => s.targets.preview?.state === "visible",
+    );
+    const last = samples.at(-1);
+    const panel = last?.targets.preview;
+    const settled =
+      panel?.state === "visible" &&
+      !panel.animating &&
+      JSON.stringify(panel) ===
+        JSON.stringify(samples.at(-2)?.targets.preview) &&
+      last.timestampMs - samples.at(-2).timestampMs <= 34
+        ? last
+        : undefined;
     if (stop) delete page.reviewMotion;
     return {
       reason: reason || "recording",
@@ -98,16 +139,20 @@ async function run(page, options, inspect) {
       extremes,
       count: samples.length,
       baseline: samples[0],
+      appearance,
+      settled,
       final: samples.at(-1),
       samples: stop ? samples : undefined,
     };
   }
   const nodes = await Promise.all(
     options.refs.map((ref) =>
-      page
-        .locator("aria-ref=" + ref.split(":")[0])
-        .elementHandle({ timeout: 500 })
-        .catch(() => null),
+      ref === "preview"
+        ? null
+        : page
+            .locator("aria-ref=" + ref.split(":")[0])
+            .elementHandle({ timeout: 500 })
+            .catch(() => null),
     ),
   );
   try {
@@ -133,7 +178,7 @@ function inspect({ nodes, refs, action, condition, timeout, id }) {
   }
   const targets = nodes.map((node, i) => {
     const [, media] = refs[i].split(":");
-    return media && node
+    return media && media !== "date" && node
       ? node.querySelectorAll("img,video,iframe,canvas,.scenario-backdrop")[
           Number(media.slice(5) || 1) - 1
         ]
@@ -156,7 +201,43 @@ function inspect({ nodes, refs, action, condition, timeout, id }) {
       width,
       height,
       opacity: Number(style.opacity || 1),
+      fontSize: style.fontSize,
       focused: document.activeElement === node,
+    };
+  }
+  function historyDate(node) {
+    const times =
+      location.pathname === "/history" &&
+      node?.closest("article")?.querySelectorAll("time");
+    const time = times?.length === 1 && times[0];
+    const accessible = time && time.getAttribute("aria-label");
+    const local = time && time.textContent.trim();
+    if (
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(
+        accessible,
+      ) ||
+      !/^(Today|Yesterday|\d{1,2} [A-Z][a-z]{2}(?: \d{4})?) · \d\d:\d\d$/.test(
+        local,
+      )
+    )
+      return { state: "unavailable" };
+    return { local, accessible };
+  }
+  let panel;
+  function preview() {
+    panel ??= document.querySelector(
+      'dialog[open]:has(> button[aria-label="Close preview"])',
+    );
+    if (!panel) return { state: "waiting" };
+    const rect = bounds(panel);
+    if (rect.state !== "visible") return rect;
+    return {
+      ...rect,
+      animating: panel
+        .getAnimations?.()
+        .some((a) => a.playState === "running" || a.pending),
+      backdropFilter:
+        getComputedStyle(panel, "::backdrop").backdropFilter || "unsupported",
     };
   }
   function sample() {
@@ -166,7 +247,14 @@ function inspect({ nodes, refs, action, condition, timeout, id }) {
       scrollY,
       viewport: { width: innerWidth, height: innerHeight },
       targets: Object.fromEntries(
-        refs.map((ref, i) => [ref, bounds(targets[i])]),
+        refs.map((ref, i) => [
+          ref,
+          ref === "preview"
+            ? preview()
+            : ref.endsWith(":date")
+              ? historyDate(targets[i])
+              : bounds(targets[i]),
+        ]),
       ),
     };
   }

@@ -112,11 +112,7 @@ export function SourceAndRound({
         />
       </div>
       <div className="creation-navigation">
-        <button
-          type="button"
-          className="button button-primary"
-          onClick={onNext}
-        >
+        <button type="button" className="primary-action" onClick={onNext}>
           Next · Mark and review →
         </button>
       </div>

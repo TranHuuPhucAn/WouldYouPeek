@@ -26,7 +26,7 @@ export function HomeCreatorInvitation({ viewer }: { viewer: HomeViewer }) {
           : "Turn a decision into a scenario. Put your lessons together in a playlist."}
       </p>
       <div className={styles.actions}>
-        <Link href={destination.href} prefetch={false} className={styles.start}>
+        <Link href={destination.href} prefetch={false} className="primary-action">
           {destination.label}
           <LinkArrow diagonal />
         </Link>

@@ -7,8 +7,12 @@ import {
 } from "@/server/http";
 export async function GET(request: Request) {
   return handleRoute(() => {
-    const params = readQueryParams(request, ["cursor", "status"]);
-    return listOwnedScenarios(params.get("cursor"), params.get("status"));
+    const params = readQueryParams(request, ["cursor", "status", "query"]);
+    return listOwnedScenarios(
+      params.get("cursor"),
+      params.get("status"),
+      params.get("query"),
+    );
   });
 }
 export async function POST(request: Request) {

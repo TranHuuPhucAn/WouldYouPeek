@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { runInNewContext } from "node:vm";
+import { networkProgram } from "../../scripts/ticket-review/network.mjs";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ApiErrorResponse } from "@/contracts/challenge";
 import type {
@@ -20,6 +22,9 @@ import type {
 } from "@/contracts/session";
 import {
   checklist,
+  createDraftFixture,
+  createVerifiedCreator,
+  publishScenarioFixture,
   validContent,
 } from "../integration/helpers/creator-scenarios";
 import {
@@ -33,6 +38,375 @@ import {
   page,
   type Browser,
 } from "./helpers/browser";
+import { launchChrome, restrictToApp } from "./helpers/chrome";
+
+for (const kind of ["scenario", "playlist"] as const) {
+  it.each(["fail", "lose-reply"])("persists one " + kind + " and one edit across %s and retry", async (mode) => {
+    const creator = await loginBrowser(await createVerifiedCreator());
+    const origin = appOrigin();
+    const browser = await launchChrome();
+    try {
+      const tab = await browser.newPage({ baseURL: origin });
+      await restrictToApp(tab.context(), origin);
+      await tab.context().addCookies(
+        [...creator.jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+      await tab.goto(kind === "scenario" ? "/creator" : "/creator/playlists");
+      const command = (...args: [string, ...string[]]) =>
+        runInNewContext(networkProgram(args, origin, false)!, { setTimeout, clearTimeout })(tab);
+      const base = "/api/creator/" + kind + "s";
+      const list = async () =>
+        (await api<Record<string, { id: string }[]>>(creator, base)).data[kind + "s"];
+      const lost = mode === "lose-reply";
+      async function retry(path: string, payload: object, inspect: () => Promise<void>) {
+        const method = path === base ? "POST" : "PUT";
+        const body = JSON.stringify(payload);
+        await command("hold", (method === "POST" ? "create-" : "save-") + kind);
+        const submit = () => tab.evaluate(async ({ path, method, body }) => {
+          const response = await fetch(path, {
+            method, body, headers: { "Content-Type": "application/json" },
+          }).catch(() => null);
+          return response ? response.json() : null;
+        }, { path, method, body });
+        const first = submit();
+        await expect.poll(async () => (await command("requests")).pending).toBeTruthy();
+        const { pending } = await command("requests");
+        const result = await command(mode, pending);
+        expect(await first).toBeNull();
+        if (lost) expect(result.history.find((r: { id: string }) => r.id === pending))
+          .toMatchObject({ status: 200, outcome: "lost-reply" });
+        await inspect();
+        const confirmed = await submit();
+        expect(confirmed.replayed).toBe(lost);
+        await tab.reload();
+        return confirmed[kind];
+      }
+      const created = await retry(base, { requestId: randomUUID() }, async () => {
+        expect(await list()).toHaveLength(lost ? 1 : 0);
+      });
+      expect((await list()).map(row => row.id)).toEqual([created.id]);
+      const endpoint = base + "/" + created.id;
+      const load = async () => (await api(creator, endpoint)).data;
+      const title = "Confirmed edit";
+      const content = kind === "scenario"
+        ? { ...validContent(), title }
+        : { title, description: "", items: [] };
+      const saved = { revision: created.revision + 1, draft: { content: { title } } };
+      await retry(endpoint, {
+        requestId: randomUUID(), expectedRevision: created.revision, content,
+      }, async () => {
+        expect(await load()).toMatchObject(lost ? saved : { revision: created.revision });
+      });
+      expect(await load()).toMatchObject(saved);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+}
+
+it("searches a private draft beyond page one and restores the loaded Studio view from its editor", async () => {
+  const creator = await createVerifiedCreator();
+  const target = await createDraftFixture(creator, {
+    ...validContent(),
+    title: "Opening on B",
+  });
+  for (let i = 1; i <= 20; i++)
+    await createDraftFixture(creator, {
+      ...validContent(),
+      title: "Opening " + i,
+    });
+  const { jar } = await loginBrowser(creator);
+  const browser = await launchChrome();
+  try {
+    const origin = appOrigin();
+    const tab = await browser.newPage({
+      baseURL: origin,
+      viewport: { width: 320, height: 720 },
+      reducedMotion: "reduce",
+    });
+    await restrictToApp(tab.context(), origin);
+    await tab
+      .context()
+      .addCookies(
+        [...jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+    await tab.goto("/creator");
+    const main = tab.getByRole("main");
+    const title = main.getByRole("link", { name: target.draft.content.title });
+    const search = main.getByRole("searchbox", { name: "Search titles" });
+    const more = main.getByRole("button", { name: "Load more scenarios" });
+    await more.waitFor();
+    expect(await title.count()).toBe(0);
+    await search.fill("on B");
+    await title.waitFor();
+    await main.getByRole("button", { name: "Private drafts" }).click();
+    await search.fill("Opening");
+    await more.click();
+    await title.scrollIntoViewIfNeeded();
+    const y = await tab.evaluate(() => window.scrollY);
+    expect(y).toBeGreaterThan(0);
+    await title.click();
+    await tab.waitForURL("**/creator/scenarios/" + target.id);
+    await tab.goBack();
+    await title.waitFor();
+    expect(await search.inputValue()).toBe("Opening");
+    expect(
+      await main
+        .getByRole("button", { name: "Private drafts", pressed: true })
+        .count(),
+    ).toBe(1);
+    await expect
+      .poll(() => title.evaluate((el) => el === document.activeElement))
+      .toBe(true);
+    expect(await tab.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      320,
+    );
+    expect(await tab.evaluate(() => window.scrollY)).toBeCloseTo(y, 0);
+    await main
+      .getByRole("row")
+      .filter({ hasText: "Opening on B" })
+      .getByRole("link", { name: /Review/ })
+      .click();
+    await tab.waitForURL("**/creator/scenarios/" + target.id + "/review");
+    await tab
+      .getByRole("heading", { level: 1, name: target.draft.content.title })
+      .waitFor();
+    expect(await main.innerText()).toContain(
+      "Saved revision " + target.draft.revision,
+    );
+  } finally {
+    await browser.close();
+  }
+}, 60_000);
+
+it("saves incomplete edits across sections and resolves a stale draft without changing its publication", async () => {
+  const owner = await createVerifiedCreator();
+  const original = await publishScenarioFixture(owner);
+  const origin = appOrigin();
+  const browser = await launchChrome();
+  async function open(width: number) {
+    const { jar } = await loginBrowser(owner);
+    const tab = await browser.newPage({
+      baseURL: origin,
+      viewport: { width, height: 850 },
+      reducedMotion: width === 320 ? "reduce" : "no-preference",
+    });
+    await restrictToApp(tab.context(), origin);
+    await tab
+      .context()
+      .addCookies(
+        [...jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+    await tab.goto("/creator/scenarios/" + original.id);
+    const section = (name: string) =>
+      tab.getByRole("tab", { name: new RegExp("^" + name) }).click();
+    const save = tab.getByRole("button", { name: "Save draft" });
+    const title = tab.getByLabel("Scenario title");
+    await tab.getByRole("link", { name: "Review saved scenario" }).waitFor();
+    return { tab, section, save, title };
+  }
+  try {
+    const { tab, section, save, title } = await open(1440);
+    const phone = await open(320);
+    await phone.section("Details");
+    await phone.title.fill("Phone edit");
+    await phone.tab
+      .getByRole("button", { name: "Preview", exact: true })
+      .click();
+    await phone.tab.getByText("Phone edit", { exact: true }).waitFor();
+    await phone.tab.getByRole("button", { name: "Edit", exact: true }).click();
+    expect(await phone.title.inputValue()).toBe("Phone edit");
+    await section("Timing");
+    const pause = tab.getByLabel("Decision pause");
+    await pause.fill("unfinished");
+    await section("Details");
+    await title.fill("Desktop edit");
+    await tab.getByRole("link", { name: /Decision pause/ }).click();
+    await expect
+      .poll(() => pause.evaluate((el) => el === document.activeElement))
+      .toBe(true);
+    expect(await pause.inputValue()).toBe("unfinished");
+    await pause.fill("");
+    await section("Details");
+    const endpoint = "/api/creator/scenarios/" + original.id;
+    // Interrupt the confirmation after the server commits. Keep typing before retrying.
+    await tab.route(
+      "**" + endpoint,
+      async (route) => {
+        await route.fetch();
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    await save.click();
+    const retry = tab.getByRole("button", { name: "Retry the same save" });
+    await retry.waitFor();
+    let release!: () => void;
+    const gate = new Promise<void>((done) => {
+      release = done;
+    });
+    await tab.route(
+      "**" + endpoint,
+      async (route) => {
+        const result = await route.fetch();
+        await gate;
+        await route.fulfill({ response: result });
+      },
+      { times: 1 },
+    );
+    const response = tab.waitForResponse(
+      (res) => res.request().method() === "PUT" && res.url().endsWith(endpoint),
+    );
+    await retry.click();
+    try {
+      await tab.getByText("Saving draft…", { exact: true }).waitFor();
+      await title.fill("Later edit");
+    } finally {
+      release();
+    }
+    const saved: CreatorMutationResponse = await (await response).json();
+    expect(saved.replayed).toBe(true);
+    expect(saved.scenario.draft.revision).toBe(original.draft.revision + 1);
+    expect(saved.scenario.review).toBeNull();
+    await tab.getByText("Unsaved changes", { exact: true }).waitFor();
+    expect(await title.inputValue()).toBe("Later edit");
+    await save.click();
+    await tab.getByText("All changes saved.", { exact: true }).waitFor();
+    const notice = tab.getByRole("status").filter({ hasText: "Draft saved." });
+    await notice.waitFor();
+    await tab
+      .getByRole("button", { name: "Dismiss notification" })
+      .press("Enter");
+    await notice.waitFor({ state: "hidden" });
+    expect(
+      await tab.getByText("All changes saved.", { exact: true }).isVisible(),
+    ).toBe(true);
+    await tab.reload();
+    await section("Timing");
+    expect(await pause.inputValue()).toBe("");
+    await section("Details");
+    expect(await title.inputValue()).toBe("Later edit");
+    await tab.getByRole("link", { name: "Review saved scenario" }).click();
+    await tab.waitForURL("**/creator/scenarios/" + original.id + "/review");
+    await tab.getByRole("link", { name: /^Decision pause ·/ }).click();
+    await expect
+      .poll(() => pause.evaluate((el) => el === document.activeElement))
+      .toBe(true);
+    expect(await pause.inputValue()).toBe("");
+    await phone.save.click();
+    await phone.tab
+      .getByRole("button", { name: "Compare with latest" })
+      .click();
+    const differences = phone.tab.getByRole("region", {
+      name: "Draft differences",
+    });
+    await differences.waitFor();
+    expect(await differences.innerText()).toContain("Later edit");
+    expect(await phone.title.inputValue()).toBe("Phone edit");
+    expect(
+      await phone.tab.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(320);
+    await differences
+      .getByRole("button", { name: "Replace my edits with this saved draft" })
+      .click();
+    await phone.section("Details");
+    expect(await phone.title.inputValue()).toBe("Later edit");
+    const live = await api<LibraryScenarioPreview>(
+      null,
+      "/api/library/scenarios/" + original.id,
+    );
+    expect(live.data.title).toBe(original.draft.content.title);
+  } finally {
+    await browser.close();
+  }
+}, 60_000);
+
+it("previews a saved scenario without practice and publishes and withdraws it separately on mobile", async () => {
+  const creator = await createVerifiedCreator();
+  const content = validContent();
+  content.media.decisionSeconds = content.media.startSeconds! + 3;
+  content.media.endSeconds = content.media.decisionSeconds + 2;
+  const draft = await createDraftFixture(creator, content);
+  const owner = await loginBrowser(creator);
+  const origin = appOrigin();
+  const browser = await launchChrome();
+  try {
+    const tab = await browser.newPage({
+      baseURL: origin,
+      viewport: { width: 320, height: 720 },
+      reducedMotion: "reduce",
+    });
+    await restrictToApp(tab.context(), origin);
+    await tab
+      .context()
+      .addCookies(
+        [...owner.jar].map(([name, value]) => ({ name, value, url: origin })),
+      );
+    await tab.addInitScript({ path: "scripts/ticket-review/youtube.js" });
+    await tab.goto(`/creator/scenarios/${draft.id}/review`);
+    const main = tab.getByRole("main");
+    const preview = main.getByRole("region", { name: "Creator Preview" });
+    const button = (name: string) =>
+      main.getByRole("button", { name, exact: true });
+    await button("Play setup").click();
+    await preview
+      .getByRole("radio", { name: content.options[0].label })
+      .click();
+    await button("Lock in your call").click();
+    await preview
+      .getByRole("region", { name: "Results" })
+      .getByRole("button", { name: "Continue" })
+      .click();
+    const debrief = preview.getByRole("region", { name: "Answer feedback" });
+    await debrief.waitFor();
+    expect(
+      (await api<SessionHistoryResponse>(owner, "/api/sessions")).data.sessions,
+    ).toEqual([]);
+
+    const mark = button("Mark reviewed");
+    const checks = main
+      .getByRole("group", { name: "Confirm your review" })
+      .getByRole("checkbox");
+    expect(await checks.count()).toBe(7);
+    for (const box of await checks.all()) {
+      expect(await mark.isDisabled()).toBe(true);
+      await box.check();
+    }
+    await main.getByText("7 of 7 checked").waitFor();
+    const publish = button("Publish scenario");
+    expect(await publish.isDisabled()).toBe(true);
+    await mark.click();
+    await button("This revision is reviewed").waitFor();
+    expect(await debrief.isVisible()).toBe(true);
+    const entry = "/api/library/scenarios/" + draft.id;
+    expect((await api(null, entry)).response.status).toBe(404);
+    await publish.click();
+    await main.getByText(/is now visible in the Library/).waitFor();
+    expect(
+      await main
+        .getByRole("link", { name: "View Library entry" })
+        .getAttribute("href"),
+    ).toBe("/library/" + draft.id);
+    expect(await tab.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      320,
+    );
+    const unpublish = button("Unpublish scenario");
+    await unpublish.click();
+    await button("Cancel").click();
+    expect((await api<LibraryScenarioPreview>(null, entry)).data.title).toBe(
+      content.title,
+    );
+    await unpublish.click();
+    await button("Confirm unpublish").click();
+    await main.getByText(/Scenario withdrawn/).waitFor();
+    await tab.reload();
+    await main.getByText("0 of 7 checked").waitFor();
+    expect(await button("Republish").isDisabled()).toBe(true);
+    expect((await api(null, entry)).response.status).toBe(404);
+  } finally {
+    await browser.close();
+  }
+}, 60_000);
 
 describe("creator publication and selected learning through real Next HTTP routes", () => {
   let creator: Browser, learner: Browser, other: Browser;
@@ -246,6 +620,19 @@ describe("creator publication and selected learning through real Next HTTP route
     expect(demo.response.status).toBe(200);
     expect(demo.data.created).toBe(true);
     expect(demo.data.session.id).not.toBe(session.id);
+    // Leave only the selected run so its Completed tab is the initial
+    // History view after withdrawal and Finish.
+    expect((await page(learner, "/history")).html).toContain(
+      `/play/${demo.data.session.id}`,
+    );
+    expect(
+      (
+        await api(learner, `/api/sessions/${demo.data.session.id}/end`, {
+          requestId: randomUUID(),
+          expectedRevision: demo.data.session.revision,
+        })
+      ).response.status,
+    ).toBe(200);
   });
 
   it("keeps a pinned learner version while later edits are reviewed and published", async () => {
@@ -356,9 +743,9 @@ describe("creator publication and selected learning through real Next HTTP route
     session = finished.data.session;
     expect(session).toMatchObject({ phase: "completed", revision: 2 });
     const fresh = await loginBrowser(learnerUser);
-    expect((await page(fresh, "/history")).html).toContain(
-      "Review saved decision",
-    );
+    const saved = (await page(fresh, "/history")).html;
+    expect(saved).toContain("Review saved decision");
+    expect(saved).toContain("Replay unavailable");
     expect(
       (await api<SessionSnapshot>(fresh, `/api/sessions/${session.id}`)).data,
     ).toEqual(session);

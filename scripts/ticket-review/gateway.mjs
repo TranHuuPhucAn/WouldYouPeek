@@ -14,7 +14,7 @@ function deny(res) {
   res.end("Outside this ticket's allowed pages.");
 }
 
-for (const origin of [policy.appOrigin, policy.apiOrigin]) {
+for (const origin of [policy.appOrigin, policy.apiOrigin].filter(Boolean)) {
   const { host, port } = new URL(origin);
   const socket = `/connections/${port}.sock`;
   createServer((req, res) => {

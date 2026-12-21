@@ -7,11 +7,13 @@ import {
 } from "@/contracts/creator";
 import {
   getCreatorScenario,
+  listCreatorScenarios,
   createCreatorScenario,
   saveCreatorScenario,
   getCreatorReview,
   reviewCreatorScenario,
   publishCreatorScenario,
+  unpublishCreatorScenario,
 } from "@/lib/client/creator-api";
 import { getLibraryScenario, replayScenario } from "@/lib/client/library-api";
 import {
@@ -75,16 +77,38 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     expectedRevision: preview.scenario.revision,
     checklist,
   });
-  await publishCreatorScenario(draftId, {
+  const published = await publishCreatorScenario(draftId, {
     requestId: requestId(),
     expectedRevision: reviewed.scenario.revision,
     reviewId: reviewed.scenario.review!.id,
   });
   expect((await getLibraryScenario(draftId)).title).toBe(content.title);
-  const { session } = await createOrResumeSession({
+  expect(
+    await listCreatorScenarios(null, "published", undefined, "AFTER"),
+  ).toMatchObject({
+    scenarios: [{ id: draftId, savedAt: saved.scenario.draft.savedAt }],
+  });
+  expect(
+    (await listCreatorScenarios(null, "published", undefined, "Missing"))
+      .scenarios,
+  ).toEqual([]);
+  expect(
+    (await listCreatorScenarios(null, "withdrawn", undefined, "after"))
+      .scenarios,
+  ).toEqual([]);
+  await expect(
+    createOrResumeSession({
+      requestId: requestId(),
+      target: { kind: "scenario", scenarioId: draftId },
+      expectedContentVersion: "stale",
+    }),
+  ).rejects.toMatchObject({ code: "SCENARIO_CHANGED" });
+  const { session, created } = await createOrResumeSession({
     requestId: requestId(),
+    expectedContentVersion: (await getLibraryScenario(draftId)).contentVersion,
     target: { kind: "scenario", scenarioId: draftId },
   });
+  expect(created).toBe(true);
   const item = session.items[0];
   const answered = await answerSessionItem(session.id, item.id, {
     requestId: requestId(),
@@ -122,6 +146,19 @@ it("publishes a draft, completes it, and reads persisted history without a netwo
     status: "completed",
     answeredCount: 1,
   });
+  const withdrawn = await unpublishCreatorScenario(draftId, {
+    requestId: requestId(),
+    expectedRevision: published.scenario.revision,
+  });
+  expect((await getCreatorScenario(draftId)).review).toBeNull();
+  await expect(
+    publishCreatorScenario(draftId, {
+      requestId: requestId(),
+      expectedRevision: withdrawn.scenario.revision,
+      reviewId: reviewed.scenario.review!.id,
+    }),
+  ).rejects.toMatchObject({ status: 400 });
+  expect((await getSession(session.id)).phase).toBe("completed");
   document.documentElement.dataset.samplePreview = "feature/another";
   expect((await listSessions()).sessions.map((s) => s.target)).toEqual([
     { kind: "scenario", scenarioId: "bind-classic-contact" },

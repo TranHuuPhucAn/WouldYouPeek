@@ -1,3 +1,5 @@
+import type { SaveDraftRequest } from "@/contracts/creator";
+import { endpoint } from "./http-boundary";
 import {
   act,
   fireEvent,
@@ -11,49 +13,58 @@ import { ScenarioEditor } from "@/components/creator/ScenarioEditor";
 import { DecisionFields } from "@/components/creator/DecisionFields";
 import { AnalysisFields } from "@/components/creator/AnalysisFields";
 import { useState } from "react";
-import * as api from "@/lib/client/creator-api";
-import { creatorSnapshot, validContent } from "./creator-fixtures";
+import { ApiClientError } from "@/lib/client/api-response";
+
+import { creatorId, creatorSnapshot, validContent } from "./creator-fixtures";
 import { createUploadedSource } from "@/lib/creator/content";
-import { listCreatorVideos } from "@/lib/client/video-api";
-import { readyVideo, videoList, VIDEO_ID, OWNER_ID } from "./video-fixtures";
-vi.mock("@/lib/client/video-api", () => ({ listCreatorVideos: vi.fn() }));
-vi.mock("@/hooks/use-authoring-video", () => ({
-  useAuthoringVideo: () => ({
-    hasSource: false,
-    ready: false,
-    seeking: false,
-    time: 0,
-    duration: null,
-  }),
-}));
-vi.mock("@/lib/client/creator-api", () => ({
-  saveCreatorScenario: vi.fn(),
-  getCreatorScenario: vi.fn(),
-}));
-vi.mock("@/components/auth/AuthStateSync", () => ({
-  invalidateAccountView: () =>
-    window.dispatchEvent(new Event("wyp:identity-invalidated")),
-}));
+
+import { VIDEO_ID } from "./video-fixtures";
+const listCreatorVideos = endpoint("GET", "/api/creator/videos");
+const path = `/api/creator/scenarios/${creatorId}`;
+const save = endpoint<SaveDraftRequest>("PUT", path);
+const readDraft = endpoint("GET", path);
 beforeEach(() => {
-  vi.mocked(listCreatorVideos)
-    .mockReset()
-    .mockResolvedValue(
-      videoList([
-        readyVideo(),
-        { ...readyVideo(), id: OWNER_ID, fileName: "second.mp4" },
-      ]),
-    );
-  vi.mocked(api.saveCreatorScenario)
-    .mockReset()
-    .mockImplementation(async (_id, input) => {
-      const s = creatorSnapshot();
-      s.draft.content = input.content;
-      s.revision = 2;
-      s.draft.revision = 2;
-      return { scenario: s, replayed: false, publishedVersion: null };
-    });
-  vi.mocked(api.getCreatorScenario).mockReset();
+  vi.mocked(listCreatorVideos).mockReset();
+  save.mockReset().mockImplementation(async (input) => {
+    const s = creatorSnapshot();
+    s.draft.content = input.content;
+    s.revision = 2;
+    s.draft.revision = 2;
+    return { scenario: s, replayed: false, publishedVersion: null };
+  });
+  readDraft.mockReset();
 });
+function openSection(name: string) {
+  const tab = screen.getByRole("tab", { name: new RegExp("^" + name) });
+  fireEvent.click(tab);
+  expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+it("preserves invalid input across sections and takes a save issue back to the field", () => {
+  render(<ScenarioEditor initial={creatorSnapshot(false)} viewerId="owner" />);
+  expect(screen.getAllByRole("tab")).toHaveLength(5);
+  expect(screen.getByRole("tab", { name: /Details.*3 issues/ })).toBeVisible();
+  openSection("Timing");
+  fireEvent.change(screen.getByLabelText("Decision pause"), {
+    target: { value: "1:bad" },
+  });
+  openSection("Details");
+  fireEvent.change(screen.getByLabelText("Scenario title"), {
+    target: { value: "Cross tab" },
+  });
+  expect(
+    screen.getByText("Cross tab", { selector: "article *" }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole("link", { name: /Decision pause/ }));
+  expect(screen.getByLabelText("Decision pause")).toHaveFocus();
+  expect(screen.getByLabelText("Decision pause")).toHaveValue("1:bad");
+  expect(
+    screen.getByRole("button", { name: "Review saved scenario" }),
+  ).toBeDisabled();
+  openSection("Details");
+  expect(screen.getByLabelText("Scenario title")).toHaveValue("Cross tab");
+});
+
 describe("complete explicit-save creator editor", () => {
   it("explains the known-fact review requirement while keeping other lists optional", () => {
     render(
@@ -63,6 +74,7 @@ describe("complete explicit-save creator editor", () => {
         viewerId="owner"
       />,
     );
+    openSection("Decision");
     expect(screen.getByLabelText("Known facts")).toHaveAccessibleDescription(
       expect.stringContaining(
         "Add at least one player-visible fact before review or publication",
@@ -71,8 +83,15 @@ describe("complete explicit-save creator editor", () => {
     expect(screen.getByLabelText("Known facts")).toHaveAccessibleDescription(
       expect.stringContaining("You can save an incomplete draft without one"),
     );
+    expect(
+      screen.getByLabelText("Unknown information"),
+    ).toHaveAccessibleDescription(
+      expect.stringContaining(
+        "Leave empty when there are no additional entries",
+      ),
+    );
+    openSection("Result");
     for (const label of [
-      "Unknown information",
       "Analysis limitations",
       "Choice 1 risks",
       "Choice 1: defensible when",
@@ -91,7 +110,8 @@ describe("complete explicit-save creator editor", () => {
         viewerId="owner"
       />,
     );
-    expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    openSection("Details");
     fireEvent.change(screen.getByLabelText("Scenario title"), {
       target: { value: "Unfinished moment" },
     });
@@ -100,15 +120,18 @@ describe("complete explicit-save creator editor", () => {
       screen.queryByRole("link", { name: /Review saved/ }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
-    await waitFor(() =>
-      expect(api.saveCreatorScenario).toHaveBeenCalledTimes(1),
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0][0].content.title).toBe("Unfinished moment");
+    expect(screen.getByText(/Missing for review/)).toBeInTheDocument();
+    expect(await screen.findByText("Draft saved.")).toHaveAttribute(
+      "role",
+      "status",
     );
-    expect(
-      vi.mocked(api.saveCreatorScenario).mock.calls[0][1].content.title,
-    ).toBe("Unfinished moment");
-    expect(
-      screen.getByRole("heading", { name: "Saved drafts can be incomplete" }),
-    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss notification" }),
+    );
+    expect(screen.queryByText("Draft saved.")).toBeNull();
+    expect(screen.getByText("All changes saved.")).toBeVisible();
     await waitFor(() =>
       expect(
         screen.getByRole("link", { name: /Review saved/ }),
@@ -126,14 +149,16 @@ describe("complete explicit-save creator editor", () => {
         viewerId="owner"
       />,
     );
+    openSection("Timing");
     const input = screen.getByLabelText("Decision pause");
     fireEvent.change(input, { target: { value: "not a time" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
-    expect(api.saveCreatorScenario).not.toHaveBeenCalled();
-    expect(input).toHaveValue("not a time");
-    expect(input).toHaveAttribute("aria-invalid", "true");
-    expect(input).toHaveFocus();
-    expect(input.getAttribute("aria-describedby")).toContain(
+    expect(save).not.toHaveBeenCalled();
+    const focused = screen.getByLabelText("Decision pause");
+    expect(focused).toHaveValue("not a time");
+    expect(focused).toHaveAttribute("aria-invalid", "true");
+    expect(focused).toHaveFocus();
+    expect(focused.getAttribute("aria-describedby")).toContain(
       "creator-media-decisionSeconds-error",
     );
   });
@@ -146,13 +171,14 @@ describe("complete explicit-save creator editor", () => {
         viewerId="owner"
       />,
     );
+    openSection("Details");
     fireEvent.change(screen.getByLabelText("Scenario title"), {
       target: { value: "Edited" },
     });
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
-    const link = screen.getByRole("link", { name: "← Creator workspace" });
+    const link = screen.getByRole("link", { name: "← Creator Studio" });
     expect(fireEvent.click(link)).toBe(false);
     expect(confirm).toHaveBeenCalledWith(
       expect.stringContaining("unsaved changes"),
@@ -169,6 +195,7 @@ describe("complete explicit-save creator editor", () => {
       />,
     );
     expect(container.querySelector("img")).toBeNull();
+    openSection("Details");
     expect(screen.getByLabelText("Scenario title")).toHaveValue(
       s.draft.content.title,
     );
@@ -179,6 +206,10 @@ describe("complete explicit-save creator editor", () => {
         name: "Your creator session has changed.",
       }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/sign-in?returnTo=" + encodeURIComponent(`/creator/scenarios/${s.id}`),
+    );
   });
   it("labels list-item validation at the actual list field", () => {
     const s = creatorSnapshot();
@@ -194,7 +225,7 @@ describe("complete explicit-save creator editor", () => {
     const field = screen.getByLabelText("Known facts");
     expect(field).toHaveAttribute("aria-invalid", "true");
     expect(field).toHaveFocus();
-    expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 });
 describe("stable choice identities", () => {
@@ -251,18 +282,21 @@ describe("stable choice identities", () => {
   });
 });
 
-const timingLabels = [
-  "Setup starts",
-  "Decision pause",
-  "Continuation ends",
-  "Setup description",
-  "Paused moment description",
-  "Continuation description",
-];
 function mediaFieldValues() {
-  return timingLabels.map(
-    (label) => (screen.getByLabelText(label) as HTMLInputElement).value,
-  );
+  const read = (name: string) =>
+    (screen.getByLabelText(name) as HTMLInputElement).value;
+  openSection("Timing");
+  const timestamps = [
+    "Setup starts",
+    "Decision pause",
+    "Continuation ends",
+  ].map(read);
+  openSection("Decision");
+  const setup = [read("Setup description"), read("Decision Point description")];
+  openSection("Result");
+  const values = [...timestamps, ...setup, read("Continuation description")];
+  openSection("Source");
+  return values;
 }
 function savedUploadedScenario() {
   const initial = creatorSnapshot();
@@ -288,28 +322,27 @@ it("cancels source replacement in-page without changing any saved marks or descr
       viewerId="owner"
     />,
   );
+  const originalMedia = mediaFieldValues();
   const original = screen.getByLabelText("YouTube URL") as HTMLInputElement,
-    originalUrl = original.value,
-    originalMedia = mediaFieldValues();
+    originalUrl = original.value;
   fireEvent.change(original, {
     target: { value: "https://youtu.be/abcdefghijk" },
   });
-  const dialog = screen.getByRole("alertdialog", {
+  const dialog = screen.getByRole("dialog", {
     name: "Change the source recording?",
   });
   expect(
     screen.getByRole("button", { name: "Cancel source change" }),
   ).toHaveFocus();
   expect(original).toHaveValue(originalUrl);
-  expect(mediaFieldValues()).toEqual(originalMedia);
   expect(nativeConfirm).not.toHaveBeenCalled();
   fireEvent.keyDown(dialog, { key: "Escape" });
-  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(original).toHaveFocus();
   expect(original).toHaveValue(originalUrl);
   expect(mediaFieldValues()).toEqual(originalMedia);
-  expect(screen.getByText("All changes saved")).toBeInTheDocument();
-  expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+  expect(screen.getByText("All changes saved.")).toBeInTheDocument();
+  expect(save).not.toHaveBeenCalled();
 });
 
 it("confirms a source change, clears only timing and media descriptions, and keeps latest authored text", () => {
@@ -321,62 +354,72 @@ it("confirms a source change, clears only timing and media descriptions, and kee
       viewerId="owner"
     />,
   );
-  fireEvent.change(screen.getByLabelText("YouTube URL"), {
-    target: { value: "https://youtu.be/abcdefghijk" },
-  });
   fireEvent.change(screen.getByLabelText("Player in the recording"), {
     target: { value: "Updated player credit" },
   });
+  openSection("Decision");
   fireEvent.change(screen.getByLabelText("Decision question"), {
     target: { value: "Updated question while deciding" },
   });
+  openSection("Source");
+  fireEvent.change(screen.getByLabelText("YouTube URL"), {
+    target: { value: "https://youtu.be/abcdefghijk" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Change source" }));
-  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Setup starts")).toHaveFocus();
+  openSection("Source");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(screen.getByLabelText("YouTube URL")).toHaveValue(
     "https://youtu.be/abcdefghijk",
   );
-  expect(mediaFieldValues()).toEqual(timingLabels.map(() => ""));
-  expect(screen.getByLabelText("Setup starts")).toHaveFocus();
+  expect(mediaFieldValues()).toEqual(Array(6).fill(""));
   expect(screen.getByLabelText("Player in the recording")).toHaveValue(
     "Updated player credit",
   );
+  openSection("Decision");
   expect(screen.getByLabelText("Decision question")).toHaveValue(
     "Updated question while deciding",
   );
+  openSection("Result");
   expect(screen.getByLabelText("Choice 1 explanation")).toHaveValue(
     initial.draft.content.options[0].explanation,
   );
   expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
-  expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
 });
 
-it("cancels and confirms an uploaded-to-YouTube switch with matching dropdown and field state", async () => {
+it("keeps the saved recording and timings when editing credit without a recording picker", async () => {
+  const initial = savedUploadedScenario();
   render(
     <ScenarioEditor
       capabilities={{ sourceMode: "youtube-and-upload" }}
-      initial={savedUploadedScenario()}
+      initial={initial}
       viewerId="owner"
     />,
   );
-  await screen.findByRole("option", { name: "recording.mp4" });
-  const originalMedia = mediaFieldValues();
-  const kind = screen.getByLabelText("Video source");
-  fireEvent.change(kind, { target: { value: "youtube" } });
-  expect(kind).toHaveValue("uploaded");
-  fireEvent.click(screen.getByRole("button", { name: "Cancel source change" }));
-  expect(kind).toHaveValue("uploaded");
-  expect(kind).toHaveFocus();
-  expect(screen.getByLabelText("Uploaded recording")).toHaveValue(VIDEO_ID);
-  expect(mediaFieldValues()).toEqual(originalMedia);
-  fireEvent.change(kind, { target: { value: "youtube" } });
-  fireEvent.click(screen.getByRole("button", { name: "Change source" }));
-  expect(kind).toHaveValue("youtube");
-  expect(screen.getByLabelText("YouTube URL")).toHaveValue("");
+  expect(screen.queryByLabelText("Video source")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Uploaded recording")).not.toBeInTheDocument();
-  expect(mediaFieldValues()).toEqual(timingLabels.map(() => ""));
+  expect(
+    screen.queryByRole("link", { name: /manage videos/i }),
+  ).not.toBeInTheDocument();
+  expect(listCreatorVideos).not.toHaveBeenCalled();
+  fireEvent.change(
+    screen.getByLabelText("Original source credit URL (optional)"),
+    {
+      target: { value: "https://example.com/credit" },
+    },
+  );
+  fireEvent.click(screen.getAllByRole("button", { name: "Save draft" })[0]);
+  await screen.findByRole("link", { name: /Review saved/ });
+  const saved = save.mock.calls[0][0].content;
+  expect(saved.source).toEqual({
+    ...initial.draft.content.source,
+    creditUrl: "https://example.com/credit",
+  });
+  expect(saved.media).toEqual(initial.draft.content.media);
 });
 
-it("keeps an uploaded asset on cancellation and clears marks only after confirming its replacement", async () => {
+it("clears uploaded recording marks only after confirming a switch to YouTube", () => {
   render(
     <ScenarioEditor
       capabilities={{ sourceMode: "youtube-and-upload" }}
@@ -384,19 +427,39 @@ it("keeps an uploaded asset on cancellation and clears marks only after confirmi
       viewerId="owner"
     />,
   );
-  await screen.findByRole("option", { name: "second.mp4" });
   const originalMedia = mediaFieldValues();
-  const source = screen.getByLabelText("Uploaded recording");
-  fireEvent.change(source, { target: { value: OWNER_ID } });
+  const replace = screen.getByRole("button", {
+    name: "Replace with YouTube link",
+  });
+  fireEvent.click(replace);
   fireEvent.click(screen.getByRole("button", { name: "Cancel source change" }));
-  expect(source).toHaveValue(VIDEO_ID);
-  expect(source).toHaveFocus();
+  expect(replace).toHaveFocus();
   expect(mediaFieldValues()).toEqual(originalMedia);
-  fireEvent.change(source, { target: { value: OWNER_ID } });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Replace with YouTube link" }),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Change source" }));
-  expect(source).toHaveValue(OWNER_ID);
-  expect(mediaFieldValues()).toEqual(timingLabels.map(() => ""));
-  expect(screen.getByLabelText("Setup starts")).toHaveFocus();
+  expect(screen.getByLabelText("YouTube URL")).toHaveValue("");
+  expect(mediaFieldValues()).toEqual(Array(6).fill(""));
+  expect(screen.getByLabelText("YouTube URL")).toHaveValue("");
+});
+
+it("warns before detaching an upload even when no frames have been marked", () => {
+  const initial = savedUploadedScenario();
+  initial.draft.content.media = creatorSnapshot(false).draft.content.media;
+  render(
+    <ScenarioEditor
+      initial={initial}
+      viewerId="owner"
+      capabilities={{ sourceMode: "youtube-and-upload" }}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Replace with YouTube link" }),
+  );
+  expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+    expect.stringContaining("you can’t select this upload again"),
+  );
 });
 
 it("preserves an unsupported uploaded draft without loading media and restores focus after cancelling its explicit replacement", async () => {
@@ -408,9 +471,11 @@ it("preserves an unsupported uploaded draft without loading media and restores f
       capabilities={{ sourceMode: "youtube-only" }}
     />,
   );
+  openSection("Details");
   expect(screen.getByLabelText("Scenario title")).toHaveValue(
     initial.draft.content.title,
   );
+  openSection("Source");
   expect(listCreatorVideos).not.toHaveBeenCalled();
   expect(screen.queryByLabelText("Uploaded recording")).not.toBeInTheDocument();
   expect(
@@ -420,14 +485,143 @@ it("preserves an unsupported uploaded draft without loading media and restores f
     screen.getByRole("button", { name: "Replace with YouTube link" }),
   );
   expect(
-    screen.getByRole("alertdialog", { name: "Change the source recording?" }),
+    screen.getByRole("dialog", { name: "Change the source recording?" }),
   ).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Cancel source change" }));
   expect(
     screen.getByRole("button", { name: "Replace with YouTube link" }),
   ).toHaveFocus();
-  expect(api.saveCreatorScenario).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+  openSection("Details");
   expect(screen.getByLabelText("Scenario title")).toHaveValue(
     initial.draft.content.title,
   );
+});
+
+it("keeps writing available and restores the live preview when the missing timestamps are supplied", () => {
+  const initial = creatorSnapshot();
+  initial.draft.content.media.decisionSeconds = null;
+  render(<ScenarioEditor initial={initial} viewerId="owner" />);
+  openSection("Decision");
+  expect(
+    screen.getByText(/Set Setup start and Decision Point in Timing/),
+  ).toBeVisible();
+  fireEvent.change(screen.getByLabelText("Decision question"), {
+    target: { value: "Push or wait?" },
+  });
+  openSection("Result");
+  expect(screen.getByLabelText("Recorded outcome")).toBeEnabled();
+  expect(screen.queryByLabelText("Sample Locked Choice")).toBeNull();
+  openSection("Timing");
+  fireEvent.change(screen.getByLabelText("Decision pause"), {
+    target: { value: String(validContent().media.decisionSeconds) },
+  });
+  openSection("Decision");
+  expect(screen.getByRole("button", { name: /Replay setup/i })).toBeEnabled();
+  expect(screen.getByLabelText("Decision question")).toHaveValue(
+    "Push or wait?",
+  );
+  openSection("Result");
+  expect(screen.getByLabelText("Sample Locked Choice")).toBeVisible();
+});
+
+it("keeps a missing source editable and explains why Set and Jump are unavailable", () => {
+  render(<ScenarioEditor initial={creatorSnapshot(false)} viewerId="owner" />);
+  expect(screen.getByLabelText("YouTube URL")).toBeEnabled();
+  openSection("Timing");
+  expect(
+    screen.getByText(/Add a recording in Source to use Set and Jump/),
+  ).toBeVisible();
+  expect(screen.getByLabelText("Setup starts")).toBeEnabled();
+});
+
+it.each([true, false])(
+  "compares changed fields before explicitly choosing whether to keep local edits (%s)",
+  async (keep) => {
+    const latest = creatorSnapshot();
+    latest.revision = latest.draft.revision = 2;
+    latest.draft.content.title = "Server title";
+    latest.draft.content.options[0].label = "Server choice";
+    save.mockRejectedValueOnce(
+      new ApiClientError("SCENARIO_CONFLICT", "Changed", 409),
+    );
+    readDraft.mockResolvedValueOnce(latest);
+    render(<ScenarioEditor initial={creatorSnapshot()} viewerId="owner" />);
+    openSection("Details");
+    fireEvent.change(screen.getByLabelText("Scenario title"), {
+      target: { value: "My title" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Compare with latest" }),
+    );
+    const diff = within(
+      await screen.findByRole("region", { name: "Draft differences" }),
+    );
+    expect(diff.getByText("Server title")).toBeVisible();
+    expect(diff.getByText("My title")).toBeVisible();
+    expect(diff.getByText("Choice 1 label")).toBeVisible();
+    expect(diff.getByText("Server choice")).toBeVisible();
+    expect(screen.getByLabelText("Scenario title")).toHaveValue("My title");
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Review saved scenario" }),
+    ).toBeDisabled();
+    fireEvent.click(
+      diff.getByRole("button", {
+        name: keep ? "Keep my edits" : "Replace my edits with this saved draft",
+      }),
+    );
+    openSection("Details");
+    expect(screen.getByLabelText("Scenario title")).toHaveValue(
+      keep ? "My title" : "Server title",
+    );
+    if (keep) {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+      });
+      expect(save.mock.calls[1][0].expectedRevision).toEqual(2);
+    } else
+      expect(
+        screen.getByRole("link", { name: "Review saved scenario" }),
+      ).toBeVisible();
+  },
+);
+
+it("leaves existing score and round untouched until the score changes, retaining malformed round text", () => {
+  const initial = creatorSnapshot();
+  initial.draft.content.source.score = "4:6";
+  initial.draft.content.source.round = 17;
+  render(<ScenarioEditor initial={initial} viewerId="owner" />);
+  expect(screen.getByLabelText("Current Score")).toHaveValue("4:6");
+  expect(screen.getByLabelText("Round number")).toHaveValue("17");
+  fireEvent.change(screen.getByLabelText("Round number"), {
+    target: { value: "??" },
+  });
+  openSection("Result");
+  openSection("Source");
+  expect(screen.getByLabelText("Round number")).toHaveValue("??");
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  expect(save).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Round number")).toHaveFocus();
+  fireEvent.change(screen.getByLabelText("Current Score"), {
+    target: { value: "8-6" },
+  });
+  expect(screen.getByLabelText("Round number")).toHaveValue("15");
+});
+
+it("opens an incomplete review's field link in the right section", () => {
+  window.history.replaceState(null, "", "#creator-media-revealAlt");
+  try {
+    render(
+      <ScenarioEditor initial={creatorSnapshot(false)} viewerId="owner" />,
+    );
+    expect(screen.getByLabelText("Continuation description")).toHaveFocus();
+    expect(screen.getByRole("tab", { name: /Result/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  } finally {
+    window.history.replaceState(null, "", "#");
+  }
 });

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { AuthCard } from "@/components/auth/AuthCard";
+import { publicReturnTitle } from "@/server/auth/account-entry";
 import { safeReturnTo } from "@/server/auth/redirects";
 export default async function AuthErrorPage({
   searchParams,
@@ -10,42 +12,41 @@ export default async function AuthErrorPage({
 }) {
   const query = await searchParams;
   const recovery = query?.type === "recovery";
-  const returnTo = encodeURIComponent(safeReturnTo(query?.returnTo));
+  const destination = safeReturnTo(query?.returnTo);
+  const title = !recovery && (await publicReturnTitle(destination));
+  const returnTo = encodeURIComponent(destination);
   return (
-    <main className="auth-shell">
-      <section className="auth-card">
-        <span className="eyebrow">LET’S TRY AGAIN</span>
-        <h1>This link couldn’t be verified.</h1>
-        <p className="auth-intro">
-          It may have expired or already been used. Request a fresh link to
-          continue.
-        </p>
-        <div className="stack-actions">
-          <Link
-            href={
-              recovery
-                ? "/forgot-password"
-                : `/check-email?returnTo=${returnTo}`
-            }
-            className="button button-primary"
-          >
-            {recovery ? "Request a password reset" : "Resend verification"}
-          </Link>
-          <Link
-            href={
-              recovery
-                ? `/check-email?returnTo=${returnTo}`
-                : "/forgot-password"
-            }
-            className="button button-secondary"
-          >
-            {recovery ? "Resend verification" : "Request a password reset"}
-          </Link>
-          <Link href={`/sign-in?returnTo=${returnTo}`} className="text-button">
-            Back to sign in
-          </Link>
-        </div>
-      </section>
-    </main>
+    <AuthCard
+      heading="This link couldn’t be verified."
+      intro={
+        <>
+          It may have expired or already been used. Request a fresh link
+          {title ? (
+            <>
+              {" "}
+              to return to <strong>{title}</strong>.
+            </>
+          ) : (
+            " to continue."
+          )}
+        </>
+      }
+    >
+      <div className="stack-actions">
+        <Link
+          href={
+            recovery
+              ? "/forgot-password"
+              : `/check-email?returnTo=${returnTo}&resend=1`
+          }
+          className="primary-action"
+        >
+          {recovery ? "Request a password reset" : "Resend verification email"}
+        </Link>
+      </div>
+      <p className="auth-switch">
+        <Link href={`/sign-in?returnTo=${returnTo}`}>Back to sign in</Link>
+      </p>
+    </AuthCard>
   );
 }

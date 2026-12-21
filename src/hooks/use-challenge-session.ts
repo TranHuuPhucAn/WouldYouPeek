@@ -42,6 +42,7 @@ export function useChallengeSession(
   const [oldest, setOldest] = useState<SessionSummary>();
   const confirmed = useRef<ReplacementConfirmation | { replaceSessionId?: never }>({});
   const startId = useRef<string | null>(null);
+  const startOpener = useRef<Element | null>(null);
   const valid = useRef(true);
   const current = useRef(state);
   current.current = state;
@@ -156,9 +157,13 @@ export function useChallengeSession(
     snapshot: SessionSnapshot,
     kind: PendingCommand["kind"],
   ) {
-    const openRecap = recapOnSessionPage && snapshot.status !== "in_progress";
-    if (openRecap) router.replace(`/play/${snapshot.id}`);
-    if (openRecap || kind === "advance" || snapshot.status === "ended") {
+    // In-place playback still has the public preview URL. Refreshing it would
+    // replace the next Setup with that preview instead of the saved snapshot.
+    if (recapOnSessionPage) {
+      if (snapshot.status === "in_progress") return;
+      router.replace(`/play/${snapshot.id}`);
+      router.refresh();
+    } else if (kind === "advance" || snapshot.status === "ended") {
       router.refresh();
     }
   }
@@ -302,6 +307,7 @@ export function useChallengeSession(
     }
     const controller = new AbortController();
     request.current = controller;
+    if (!oldest) startOpener.current = document.activeElement;
     startId.current ??= crypto.randomUUID();
     dispatch({ type: "COMMAND_STARTED" });
     try {
@@ -355,7 +361,12 @@ export function useChallengeSession(
     pendingKind: session.pending?.kind ?? null,
     retrySave: () => (session.pending ? execute(session.pending) : undefined),
     oldest,
-    dismissReplacement: () => setOldest(undefined),
+    startOpener: startOpener.current,
+    dismissReplacement: () => {
+      startId.current = null;
+      confirmed.current = {};
+      setOldest(undefined);
+    },
     confirmReplacement: (remember: boolean) => {
       if (!oldest) return;
       confirmed.current = { replaceSessionId: oldest.id, rememberReplacement: remember || undefined };

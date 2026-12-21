@@ -22,8 +22,14 @@ import {
 } from "./store";
 import { libraryEntry, makeDraft, playable } from "./scenarios";
 
-export function creatorList(state: SampleState, filter: string | null = "all") {
+export function creatorList(
+  state: SampleState,
+  filter: string | null = "all",
+  title = "",
+) {
+  const query = title.trim().toLowerCase();
   const scenarios = Object.values(state.drafts)
+    .filter((s) => s.draft.content.title.toLowerCase().includes(query))
     .filter(
       (s) =>
         !filter ||
@@ -41,6 +47,7 @@ export function creatorList(state: SampleState, filter: string | null = "all") {
       reviewed: !!s.review,
       publication: s.publication,
       createdAt: s.draft.savedAt,
+      savedAt: s.draft.savedAt,
       updatedAt: s.updatedAt,
     }));
   return { scenarios, nextCursor: null };
@@ -58,6 +65,7 @@ type Command = {
   requestId: string;
   expectedRevision?: number;
   target?: SessionTarget;
+  expectedContentVersion?: string;
   content?: CreatorDraftContent;
   checklist?: ReviewChecklist;
   reviewId?: string;
@@ -142,6 +150,7 @@ function creatorCommand(
   } else if (action === "unpublish" && s.publication.state === "published") {
     delete state.publications[id];
     s.publication.state = "withdrawn";
+    s.review = null;
   } else
     fail("INVALID_REQUEST", "The draft is not ready for this action.", 400);
   s.revision++;
@@ -177,6 +186,14 @@ function sessionCommand(
       );
     }
     const publication = state.publications[target.scenarioId];
+    if (
+      body.expectedContentVersion !== undefined &&
+      body.expectedContentVersion !== publication.version
+    )
+      fail(
+        "SCENARIO_CHANGED",
+        "The scenario has changed. Refresh the preview.",
+      );
     const { challenge } = playable(
       target.scenarioId,
       publication.version,
@@ -268,7 +285,12 @@ export async function sampleRequest(
   if (method === "GET") {
     const state = readState();
     if (isCreator) {
-      if (!id) return creatorList(state, path.searchParams.get("status"));
+      if (!id)
+        return creatorList(
+          state,
+          path.searchParams.get("status"),
+          path.searchParams.get("query") ?? "",
+        );
       const s = state.drafts[id];
       if (!s) fail("SCENARIO_NOT_FOUND", "Scenario unavailable.", 404);
       return action === "review" ? reviewPreview(s) : s;

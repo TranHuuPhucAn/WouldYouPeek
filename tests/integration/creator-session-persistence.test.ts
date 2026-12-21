@@ -54,7 +54,27 @@ describe("creator publication and saved learner session boundaries", () => {
         },
       )
     ).scenario;
-    const latest = await startSingle(other, scenario.id);
+    const fromPreview = {
+      p_request_id: randomUUID(),
+      p_target: {
+        kind: "scenario",
+        scenarioId: scenario.id,
+        expectedContentVersion: "creator-1",
+      },
+    };
+    const stale = await other.client.rpc(
+      "start_selected_training_session",
+      fromPreview,
+    );
+    expect(stale.error?.message).toBe("SCENARIO_CHANGED");
+    fromPreview.p_target.expectedContentVersion = "creator-2";
+    const started = await rpc<CreateSessionResponse>(
+      other.client,
+      "start_selected_training_session",
+      fromPreview,
+    );
+    expect(started.created).toBe(true);
+    const latest = started.session;
     expect(latest.items[0].challenge.contentVersion).toBe("creator-2");
     expect(latest.items[0].challenge.question).not.toBe(firstQuestion);
     const preserved = await rpc<SessionSnapshot>(
@@ -75,6 +95,24 @@ describe("creator publication and saved learner session boundaries", () => {
     );
     expect(withdrawn.scenario.publication.state).toBe("withdrawn");
     expect(withdrawn.scenario.review).toBeNull();
+    expect(
+      await rpc<CreateSessionResponse>(
+        other.client,
+        "start_selected_training_session",
+        fromPreview,
+      ),
+    ).toMatchObject({ replayed: true, session: { id: latest.id } });
+    expect(
+      (
+        await other.client.rpc("start_selected_training_session", {
+          ...fromPreview,
+          p_target: {
+            ...fromPreview.p_target,
+            expectedContentVersion: "creator-1",
+          },
+        })
+      ).error?.message,
+    ).toBe("IDEMPOTENCY_CONFLICT");
     const denied = await newcomer.client.rpc(
       "start_selected_training_session",
       {

@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { createHmac } from "node:crypto";
-import { fixtureProject } from "./helpers.mjs";
+import { fixtureProject, fixtureStatus } from "./helpers.mjs";
 import { readLocalProject } from "../../scripts/local-target.mjs";
 import { prepareTestWorkspace } from "../../scripts/local-test-stack.mjs";
 import {
@@ -176,12 +176,12 @@ test("disposable credentials bind the marker project and test ports", (t) => {
   configure(target.workspace, {
     execute(command, args, options) {
       calls.push({ command, args, options });
-      return fakeExecute(localStatus(55321))(command, args, options);
+      return fakeExecute({ ...fixtureStatus(target), JWT_SECRET: secret })(command, args, options);
     },
   });
   const { config } = readLocalValidatorConfig({ root: target.workspace });
   assert.equal(config.projectId, target.projectId);
-  assert.equal(config.apiUrl, "http://127.0.0.1:55321");
+  assert.equal(config.apiUrl, "http://127.0.0.1:" + target.ports.api);
   const claims = JSON.parse(
     Buffer.from(config.validatorToken.split(".")[1], "base64url"),
   );

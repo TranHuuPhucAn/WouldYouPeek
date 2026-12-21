@@ -1,4 +1,9 @@
-import type { CreatorDraftContent } from "@/contracts/creator";
+import {
+  WritingWorkspace,
+  previewAccess,
+  type PreviewRecording,
+} from "./WritingWorkspace";
+import type { CreatorDraftContent, ValidationIssue } from "@/contracts/creator";
 import {
   CREATOR_LIMITS,
   normalizeDraftContent,
@@ -17,15 +22,25 @@ import { SelectField, TextField } from "./EditorFields";
 export function ContinuationAndResult({
   content,
   onChange,
-  videoId,
+  selected,
+  onSelect,
+  recording,
+  previewIssue,
   player,
+  savedIssues,
 }: {
   content: CreatorDraftContent;
   onChange: (content: CreatorDraftContent) => void;
-  videoId: string;
+  selected: string | null;
+  onSelect: (id: string) => void;
+  recording: PreviewRecording | null;
+  previewIssue?: string;
+  savedIssues?: ValidationIssue[];
   player: string;
 }) {
-  const [sample, setSample] = useState(content.options[0].id);
+  const sample =
+    content.options.find((option) => option.id === selected)?.id ??
+    content.options[0]?.id;
   const [phase, setPhase] = useState<"results" | "playing" | "debrief">(
     "results",
   );
@@ -42,10 +57,12 @@ export function ContinuationAndResult({
   }, [debrief]);
   const preview = normalizeDraftContent(content);
   const media = preview.media;
-  if (!hasConfirmedMarks(media)) return null;
-  const issues = validatePublishContent(preview).filter(
-    (issue) => issue.code !== "REQUIRED",
-  );
+
+  const issues =
+    savedIssues ??
+    validatePublishContent(preview).filter(
+      (issue) => issue.code !== "REQUIRED",
+    );
   const options = preview.options.map((option, index) => ({
     ...option,
     label: choiceLabel(option.label, index),
@@ -74,10 +91,15 @@ export function ContinuationAndResult({
     outcomeText: preview.outcomeText,
   };
   return (
-    <div className="creator-field-grid">
+    <WritingWorkspace
+      stopReplay={() => {
+        if (playing) setPhase("results");
+      }}
+    >
       <div className="continuation-fields">
         <TextField
-          autoFocus
+          autoFocus={!savedIssues}
+          issues={issues}
           multiline
           path="media.revealAlt"
           label="Continuation description"
@@ -94,107 +116,112 @@ export function ContinuationAndResult({
           issues={issues}
         />
       </div>
-      <section className="decision-preview" aria-label="Results preview">
-        <p className="eyebrow">Player preview · local only</p>
-        <SelectField
-          path="sample"
-          label="Sample Locked Choice"
-          choices={options.map(({ id, label }) => ({ value: id, label }))}
-          value={sample}
-          onChange={setSample}
-        />
-        <div hidden={debrief}>
-          <ScenarioStage
-            stageRef={stage}
-            source="youtube"
-            onReplay={() => {
-              stage.current?.scrollIntoView?.({ block: "start" });
-              setAttempt((n) => n + 1);
-              setPhase("playing");
-            }}
-            results={
-              !playing && (
-                <ResultsPanel
-                  options={options}
-                  answer={answer}
-                  onContinue={() => setPhase("debrief")}
-                />
-              )
-            }
-          >
-            <ScenarioPlayback
-              challenge={{
-                setup: {
-                  kind: "youtube",
-                  videoId,
-                  startSeconds: media.startSeconds,
-                  endSeconds: media.decisionSeconds,
-                  alt: media.setupAlt,
-                },
-                decision: {
-                  kind: "paused-video",
-                  atSeconds: media.decisionSeconds,
-                  alt: media.decisionAlt,
-                },
+      {recording && !previewIssue && hasConfirmedMarks(media) && sample ? (
+        <section className="decision-preview" aria-label="Results preview">
+          <p className="eyebrow">Player preview · local only</p>
+          <SelectField
+            path="sample"
+            label="Sample Locked Choice"
+            choices={options.map(({ id, label }) => ({ value: id, label }))}
+            value={sample}
+            onChange={onSelect}
+          />
+          <div hidden={debrief}>
+            <ScenarioStage
+              stageRef={stage}
+              source={recording.kind}
+              onReplay={() => {
+                stage.current?.scrollIntoView?.({ block: "start" });
+                setAttempt((n) => n + 1);
+                setPhase("playing");
               }}
-              answer={{
-                reveal: {
-                  kind: "youtube",
-                  videoId,
-                  startSeconds: media.decisionSeconds,
-                  endSeconds: media.endSeconds,
-                  alt: media.revealAlt,
-                },
-              }}
-              mode="reveal"
-              analysisVisible={false}
-              showingResults={!playing}
-              hidePlayButton={!playing}
-              playbackKey={String(attempt)}
-              autoplay={playing}
-              onPlaybackEvent={(event) => {
-                if (
-                  event.type === "complete" &&
-                  event.playbackKey === String(attempt)
+              results={
+                !playing && (
+                  <ResultsPanel
+                    options={options}
+                    answer={answer}
+                    onContinue={() => setPhase("debrief")}
+                  />
                 )
-                  setPhase("results");
-              }}
-              onReadAnalysis={() => setPhase("debrief")}
-            />
-          </ScenarioStage>
-          {playing && (
-            <button
-              className="text-button"
-              type="button"
-              onClick={() => setPhase("results")}
+              }
             >
-              Skip to results
-            </button>
+              <ScenarioPlayback
+                context={previewAccess(recording)}
+                challenge={{
+                  setup: {
+                    ...recording,
+                    startSeconds: media.startSeconds,
+                    endSeconds: media.decisionSeconds,
+                    alt: media.setupAlt,
+                  },
+                  decision: {
+                    kind: "paused-video",
+                    atSeconds: media.decisionSeconds,
+                    alt: media.decisionAlt,
+                  },
+                }}
+                answer={{
+                  reveal: {
+                    ...recording,
+                    startSeconds: media.decisionSeconds,
+                    endSeconds: media.endSeconds,
+                    alt: media.revealAlt,
+                  },
+                }}
+                mode="reveal"
+                analysisVisible={false}
+                showingResults={!playing}
+                hidePlayButton={!playing}
+                playbackKey={String(attempt)}
+                autoplay={playing}
+                onPlaybackEvent={(event) => {
+                  if (
+                    event.type === "complete" &&
+                    event.playbackKey === String(attempt)
+                  )
+                    setPhase("results");
+                }}
+                onReadAnalysis={() => setPhase("debrief")}
+              />
+            </ScenarioStage>
+            {playing && (
+              <button
+                className="text-button"
+                type="button"
+                onClick={() => setPhase("results")}
+              >
+                Skip to results
+              </button>
+            )}
+            <p>{media.revealAlt}</p>
+          </div>
+          {debrief && (
+            <>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setPhase("results")}
+              >
+                ← Back to Results
+              </button>
+              <FeedbackPanel
+                challenge={{
+                  options,
+                  mediaStatus: "ready",
+                  source: { player: player || "the pro" },
+                }}
+                answer={answer}
+                headingRef={heading}
+                expandOptions
+              />
+            </>
           )}
-          <p>{media.revealAlt}</p>
-        </div>
-        {debrief && (
-          <>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setPhase("results")}
-            >
-              ← Back to Results
-            </button>
-            <FeedbackPanel
-              challenge={{
-                options,
-                mediaStatus: "ready",
-                source: { player: player || "the pro" },
-              }}
-              answer={answer}
-              headingRef={heading}
-              expandOptions
-            />
-          </>
-        )}
-      </section>
-    </div>
+        </section>
+      ) : (
+        <p role="status">
+          {previewIssue ?? "Add a choice in Decision to preview Results."}
+        </p>
+      )}
+    </WritingWorkspace>
   );
 }

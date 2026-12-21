@@ -29,40 +29,14 @@ beforeEach(() => {
   vi.mocked(api.listCreatorVideos).mockResolvedValue(videoList());
 });
 describe("creator recording library and source selection", () => {
-  it("offers only ready recordings in the source picker and retains current saved identity", async () => {
-    vi.mocked(api.listCreatorVideos).mockResolvedValue(
-      videoList([
-        readyVideo(),
-        videoSnapshot({ id: OWNER_ID, fileName: "pending.mp4" }),
-      ]),
-    );
-    const replace = vi.fn(() => true);
-    render(
-      <SourceFields
-        capabilities={{ sourceMode: "youtube-and-upload" }}
-        source={createUploadedSource()}
-        onChange={vi.fn()}
-        onReplace={replace}
-        issues={[]}
-      />,
-    );
-    await screen.findByRole("option", { name: "recording.mp4" });
-    expect(
-      screen.queryByRole("option", { name: "pending.mp4" }),
-    ).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Uploaded recording"), {
-      target: { value: VIDEO_ID },
-    });
-    expect(replace).toHaveBeenCalledWith(
-      expect.objectContaining({ assetId: VIDEO_ID }),
-    );
-  });
   it("confirms a changed YouTube identity while preserving same-video URL changes", () => {
     const content = validContent(),
       replace = vi.fn(() => false),
       change = vi.fn();
     render(
       <SourceFields
+        roundText=""
+        onRound={vi.fn()}
         capabilities={{ sourceMode: "youtube-and-upload" }}
         source={content.source}
         onChange={change}
@@ -136,92 +110,33 @@ describe("creator recording library and source selection", () => {
   });
 });
 
-it.each(["youtube", "uploaded"] as const)(
-  "restores the %s source selector's displayed value after cancellation",
-  async (kind) => {
-    vi.mocked(api.listCreatorVideos).mockResolvedValue(
-      videoList([readyVideo()]),
-    );
-    const source =
-      kind === "uploaded"
-        ? createUploadedSource(VIDEO_ID)
-        : validContent().source;
-    const replace = vi.fn(() => false),
-      change = vi.fn();
+it.each(["youtube-only", "youtube-and-upload"] as const)(
+  "offers only YouTube fields without fetching recordings in %s mode",
+  (sourceMode) => {
+    const replace = vi.fn(() => true);
     render(
       <SourceFields
-        capabilities={{ sourceMode: "youtube-and-upload" }}
-        source={source}
+        roundText=""
+        onRound={vi.fn()}
+        capabilities={{ sourceMode }}
+        source={validContent().source}
+        onChange={vi.fn()}
         onReplace={replace}
-        onChange={change}
         issues={[]}
       />,
     );
-    if (kind === "uploaded")
-      await screen.findByRole("option", { name: "recording.mp4" });
-    const selection = screen.getByLabelText("Video source");
-    fireEvent.change(selection, {
-      target: { value: kind === "uploaded" ? "youtube" : "uploaded" },
-    });
-    expect(replace).toHaveBeenCalledOnce();
-    expect(selection).toHaveValue(kind);
-    expect(change).not.toHaveBeenCalled();
-    expect(
-      screen.getByLabelText(
-        kind === "uploaded" ? "Uploaded recording" : "YouTube URL",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText("YouTube URL")).toBeVisible();
+    expect(screen.queryByLabelText("Video source")).not.toBeInTheDocument();
+    expect(api.listCreatorVideos).not.toHaveBeenCalled();
   },
 );
-
-it("restores the selected uploaded asset after cancellation", async () => {
-  vi.mocked(api.listCreatorVideos).mockResolvedValue(
-    videoList([
-      readyVideo(),
-      { ...readyVideo(), id: OWNER_ID, fileName: "second.mp4" },
-    ]),
-  );
-  const replace = vi.fn(() => false),
-    change = vi.fn();
-  render(
-    <SourceFields
-      capabilities={{ sourceMode: "youtube-and-upload" }}
-      source={createUploadedSource(VIDEO_ID)}
-      onReplace={replace}
-      onChange={change}
-      issues={[]}
-    />,
-  );
-  await screen.findByRole("option", { name: "second.mp4" });
-  const selection = screen.getByLabelText("Uploaded recording");
-  fireEvent.change(selection, { target: { value: OWNER_ID } });
-  expect(replace).toHaveBeenCalledWith(
-    expect.objectContaining({ assetId: OWNER_ID }),
-  );
-  expect(selection).toHaveValue(VIDEO_ID);
-  expect(change).not.toHaveBeenCalled();
-});
-
-it("offers only YouTube fields and no upload fetch in hosted mode", () => {
-  const replace = vi.fn(() => true);
-  render(
-    <SourceFields
-      capabilities={{ sourceMode: "youtube-only" }}
-      source={validContent().source}
-      onChange={vi.fn()}
-      onReplace={replace}
-      issues={[]}
-    />,
-  );
-  expect(screen.getByLabelText("YouTube URL")).toBeVisible();
-  expect(screen.queryByLabelText("Video source")).not.toBeInTheDocument();
-  expect(api.listCreatorVideos).not.toHaveBeenCalled();
-});
 
 it("does not fetch an imported uploaded source and requires explicit YouTube replacement", () => {
   const replace = vi.fn(() => false);
   render(
     <SourceFields
+      roundText=""
+      onRound={vi.fn()}
       capabilities={{ sourceMode: "youtube-only" }}
       source={createUploadedSource(VIDEO_ID)}
       onChange={vi.fn()}
@@ -234,5 +149,5 @@ it("does not fetch an imported uploaded source and requires explicit YouTube rep
   fireEvent.click(
     screen.getByRole("button", { name: "Replace with YouTube link" }),
   );
-  expect(replace).toHaveBeenCalledWith(expect.objectContaining({ url: "" }));
+  expect(replace).toHaveBeenCalledWith("");
 });

@@ -43,7 +43,7 @@ it("consumes nothing on mount/rerender and submits token/type/destination only o
   expect(screen.getByRole("alert")).toHaveFocus();
   expect(
     screen.getByRole("link", { name: "Request a new verification link" }),
-  ).toHaveAttribute("href", "/check-email?returnTo=%2Fhistory");
+  ).toHaveAttribute("href", "/check-email?returnTo=%2Fhistory&resend=1");
   expect(document.querySelector('script[src*="cloudflare"]')).toBeNull();
 });
 

@@ -1,5 +1,7 @@
+import { PreviewCollection } from "@/components/library/PreviewCollection";
 import Link from "next/link";
 import { LinkArrow } from "@/components/navigation/LinkArrow";
+import { HeroHeader } from "@/components/PageHero";
 import type { AccountUser } from "@/contracts/auth";
 import type {
   HomePageData,
@@ -26,44 +28,51 @@ export function HomePageView({
   viewer: HomeViewer;
 }) {
   return (
-    <main className={styles.home}>
-      <header className={styles.intro}>
-        <h1>
-          Pro level situation. <br />
-          Make your decision<span className={styles.accent}>.</span>
-        </h1>
-        <p>
-          Step into a pro Valorant player’s POV. Make your call before the
-          action unfolds, then see what they did and understand the reasoning
-          behind each choice.
-        </p>
-        <div className={styles.actions}>
-          <Link href="/tutorial" prefetch={false} className={styles.start}>
-            <svg width="16" height="18" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M6 4 20 12 6 20z"
-                fill="currentColor"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinejoin="round"
-              />
-            </svg>
-            Start with the tutorial
-          </Link>
-          <Link href="/library" prefetch={false}>
-            Visit the library
-            <LinkArrow />
-          </Link>
-        </div>
-      </header>
-      <TutorialShowcase />
-      <HomeResume resume={data.resume} />
-      <HomeHero featured={data.featured} />
-      <HomePlayerSection section={data.players} />
-      <HomePlaylistSection section={data.playlists} />
-      <HomeMomentSection section={data.moments} />
-      <HomeCreatorInvitation viewer={viewer} />
-    </main>
+    <PreviewCollection>
+      <main className={`product ${styles.home}`}>
+        <HeroHeader className={styles.intro}>
+          <h1>
+            Pro level situation. <br />
+            Make your decision<span>.</span>
+          </h1>
+          <p>
+            Step into a pro Valorant player’s POV. Make your call before the
+            action unfolds, then see what they did and understand the reasoning
+            behind each choice.
+          </p>
+          <div className={styles.actions}>
+            <Link href="/tutorial" prefetch={false} className="primary-action">
+              <svg
+                width="16"
+                height="18"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  d="M6 4 20 12 6 20z"
+                  fill="currentColor"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              Start with the tutorial
+            </Link>
+            <Link href="/library" prefetch={false}>
+              Visit the library
+              <LinkArrow />
+            </Link>
+          </div>
+        </HeroHeader>
+        <TutorialShowcase />
+        <HomeResume resume={data.resume} />
+        <HomeHero featured={data.featured} />
+        <HomePlayerSection section={data.players} />
+        <HomePlaylistSection section={data.playlists} />
+        <HomeMomentSection section={data.moments} />
+        <HomeCreatorInvitation viewer={viewer} />
+      </main>
+    </PreviewCollection>
   );
 }
 
@@ -90,7 +99,7 @@ function HomeResume({ resume }: { resume: HomeResumeState }) {
   if (resume.data?.status !== "in_progress") return null;
   return (
     <div className={styles.resume}>
-      <ContinueSessionCard session={resume.data} variant="home" />
+      <ContinueSessionCard session={resume.data} />
     </div>
   );
 }

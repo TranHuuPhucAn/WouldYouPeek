@@ -1,21 +1,24 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { libraryHref, type Progress } from "@/contracts/progress";
+import { useEffect, useRef, useState } from "react";
 import type { LibraryPlaylistResponse } from "@/contracts/playlist";
 import { listLibraryPlaylists } from "@/lib/client/playlist-api";
 import { PlaylistCard } from "./PlaylistCard";
+import styles from "./LibraryView.module.css";
+import { CollectionRow } from "./CollectionRow";
 export function PlaylistLibrary({
   initial,
+  progress,
   query = "",
   untouched,
   playerId,
-  explore = false,
 }: {
   initial: LibraryPlaylistResponse;
+  progress?: Progress;
   query?: string;
   untouched?: boolean;
   playerId?: string;
-  explore?: boolean;
 }) {
   const [list, setList] = useState(initial),
     [pending, setPending] = useState(false),
@@ -30,7 +33,7 @@ export function PlaylistLibrary({
     setError(false);
     try {
       const next = await listLibraryPlaylists(
-        { query, playerId, cursor: list.nextCursor, untouched },
+        { query, playerId, cursor: list.nextCursor, untouched, progress },
         controller.signal,
       );
       if (!controller.signal.aborted)
@@ -54,63 +57,74 @@ export function PlaylistLibrary({
       }
     }
   }
+  const cards = list.playlists.map((playlist) => (
+    <PlaylistCard
+      key={playlist.id}
+      playlist={playlist}
+      headingLevel={playerId ? 2 : 3}
+      prefetch={playerId ? undefined : false}
+    />
+  ));
+  if (!playerId && cards.length) {
+    return (
+      <CollectionRow
+        title="Playlists"
+        kind="playlist"
+        status={`${cards.length} ${cards.length === 1 ? "playlist" : "playlists"} loaded`}
+        loadMore={list.nextCursor ? loadMore : undefined}
+        pending={pending}
+        error={error}
+      >
+        {cards}
+      </CollectionRow>
+    );
+  }
   return (
-    <div className="playlist-library">
-      {!explore && !playerId && (
-        <form
-          action="/library/playlists"
-          className="library-search"
-          role="search"
-        >
-          <label htmlFor="playlist-player-search">
-            Search included players
-          </label>
-          <div>
-            <input
-              id="playlist-player-search"
-              type="search"
-              name="query"
-              defaultValue={query}
-              maxLength={200}
-              placeholder="Search player names"
-            />
-            <button className="button button-secondary">Search</button>
-            {query && (
-              <Link className="text-button" href="/library/playlists">
-                Clear search
-              </Link>
-            )}
-          </div>
-        </form>
-      )}
-      {!explore && (
+    <div className={styles.results}>
+      <span role="status" className="sr-only">
+        {pending ? "Loading playlists…" : `${cards.length} playlists loaded`}
+      </span>
+      {playerId && (
         <p className="quiet-note">
           Every playlist plays its full sequence, including all featured
           players.
         </p>
       )}
-      {!list.playlists.length && (
-        <section className="surface-card creator-empty">
+      {playerId && !cards.length && (
+        <section className={styles.empty} role="status">
           <h2>
-            {query ? "No matching playlists." : "No playlists available yet."}
+            {progress && progress !== "all"
+              ? "No matching playlists."
+              : "No published playlists for this player yet."}
           </h2>
-          <p>
-            {query
-              ? "Try another player name or clear your search."
-              : "Published collections featuring this selection will appear here."}
-          </p>
         </section>
       )}
-      <div className="playlist-grid">
-        {list.playlists.map((playlist) => (
-          <PlaylistCard
-            key={playlist.id}
-            playlist={playlist}
-            headingLevel={explore ? 3 : 2}
-            libraryAction={explore ? { kind: "open" } : undefined}
-          />
+      {!playerId &&
+        !list.playlists.length &&
+        (progress && progress !== "all" ? (
+          <section className="surface-card creator-empty" role="status">
+            <h2>No matching playlists.</h2>
+            <Link
+              className="text-button"
+              href={libraryHref("/library/playlists", query)}
+              scroll={false}
+            >
+              Clear filter
+            </Link>
+          </section>
+        ) : (
+          <section className="surface-card creator-empty">
+            <h2>
+              {query ? "No matching playlists." : "No playlists available yet."}
+            </h2>
+            <p>
+              {query
+                ? "Try another player name or clear your search."
+                : "Published collections featuring this selection will appear here."}
+            </p>
+          </section>
         ))}
-      </div>
+      <div className={styles.playlistGrid}>{cards}</div>
       {error && (
         <p role="alert" className="field-error">
           More playlists couldn’t load. Your current results are still here.
@@ -118,7 +132,7 @@ export function PlaylistLibrary({
       )}
       {list.nextCursor && (
         <button
-          className="button button-secondary"
+          className="secondary-action"
           disabled={pending}
           onClick={() => void loadMore()}
         >

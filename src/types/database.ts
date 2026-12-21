@@ -249,6 +249,9 @@ isOneToOne: false
 "get_library_player":
 { Args: { "p_player_id": string }; Returns: Json
                            },
+"get_library_player_counts":
+{ Args: { "p_player_id": string,"p_progress"?: string }; Returns: Json
+                           },
 "get_library_playlist":
 { Args: { "p_playlist_id": string }; Returns: Json
                            },
@@ -277,22 +280,22 @@ isOneToOne: false
 { Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string }; Returns: Json
                            },
 "list_creator_playlists":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_status"?: string }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string,"p_status"?: string }; Returns: Json
                            },
 "list_creator_scenarios":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_status"?: string }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string,"p_status"?: string }; Returns: Json
                            },
 "list_creator_videos":
 { Args: { "p_cursor"?: string,"p_limit"?: number }; Returns: Json
                            },
 "list_library_players":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_query"?: string,"p_untouched"?: boolean }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_progress"?: string,"p_query"?: string,"p_rows"?: boolean,"p_untouched"?: boolean }; Returns: Json
                            },
 "list_library_playlists":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_query"?: string,"p_untouched"?: boolean }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_progress"?: string,"p_query"?: string,"p_untouched"?: boolean }; Returns: Json
                            },
 "list_library_previews":
-{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_untouched"?: boolean }; Returns: Json
+{ Args: { "p_cursor"?: string,"p_limit"?: number,"p_player_id"?: string,"p_progress"?: string,"p_query"?: string,"p_untouched"?: boolean }; Returns: Json
                            },
 "list_operator_reports":
 { Args: { "p_cursor"?: string,"p_limit"?: number,"p_status"?: string }; Returns: Json
@@ -308,6 +311,9 @@ isOneToOne: false
                            },
 "list_training_sessions":
 { Args: { "p_cursor"?: string,"p_limit"?: number }; Returns: Json
+                           },
+"password_recovery":
+{ Args: { "p_consume": boolean }; Returns: boolean
                            },
 "publish_creator_playlist":
 { Args: { "p_expected_revision": number,"p_playlist_id": string,"p_request_id": string,"p_review_id": string }; Returns: Json

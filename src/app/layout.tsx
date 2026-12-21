@@ -5,8 +5,11 @@ import { getCurrentAccount } from "@/server/auth/guards";
 import { SiteHeader } from "@/components/navigation/SiteHeader";
 import { AuthStateSync } from "@/components/auth/AuthStateSync";
 import { SiteFooter } from "@/components/SiteFooter";
+import { ToastRegion } from "@/components/Toast";
 import { getSiteMetadata } from "@/server/metadata";
+import "@fontsource-variable/inter";
 import "./globals.css";
+import "./product.css";
 export const generateMetadata = getSiteMetadata;
 export default async function RootLayout({
   children,
@@ -21,6 +24,7 @@ export default async function RootLayout({
       <SiteHeader viewer={viewer} />
       {children}
       <SiteFooter />
+      <ToastRegion />
     </div>
   );
   return (

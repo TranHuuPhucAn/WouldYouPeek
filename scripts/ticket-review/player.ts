@@ -35,7 +35,7 @@ export async function advance(user: TestUser, session: SessionSnapshot) {
   ).session;
 }
 
-export async function browserState(user: TestUser) {
+export async function browserState(user: Pick<TestUser, "id" | "email" | "password">) {
   const config = getLocalTestConfig();
   const cookies = new Map<string, string>();
   const client = createServerClient(config.url, config.publishableKey, {
@@ -46,11 +46,11 @@ export async function browserState(user: TestUser) {
       },
     },
   });
-  const { error } = await client.auth.signInWithPassword({
+  const { data, error } = await client.auth.signInWithPassword({
     email: user.email,
     password: user.password,
   });
-  if (error || !cookies.size)
+  if (error || data.user.id !== user.id || !cookies.size)
     throw new Error("Could not sign in the disposable reviewer account.");
   return {
     origins: [],

@@ -1,41 +1,48 @@
-import Link from "next/link";
+import { playerHref, type Progress } from "@/contracts/progress";
+import { PlayerLink } from "./PlayerNavigation";
 import type { PlayerGroup } from "@/contracts/player";
-import { ScenarioLibrary } from "./ScenarioLibrary";
+import { LinkArrow } from "@/components/navigation/LinkArrow";
+import { CollectionRow } from "./CollectionRow";
+import { PortraitScenarioCard } from "./ScenarioCard";
+import { useScenarioPage } from "./ScenarioLibrary";
 
 export function PlayerSection({
   group,
-  untouched,
+  progress,
+  query,
 }: {
   group: PlayerGroup;
-  untouched?: boolean;
+  progress?: Progress;
+  query?: string;
 }) {
+  const { player, scenarioCount, scenarios, nextCursor } = group;
+  const { list, pending, error, loadMore } = useScenarioPage(
+    { scenarios, nextCursor: nextCursor ?? null },
+    player.id,
+    progress,
+    query,
+  );
   return (
-    <section
-      className="player-section"
-      aria-labelledby={`player-${group.player.id}`}
-    >
-      <div className="player-section-heading">
-        <div>
-          <h2 id={`player-${group.player.id}`}>{group.player.displayName}</h2>
-          <p>
-            {group.scenarioCount}{" "}
-            {group.scenarioCount === 1 ? "scenario" : "scenarios"}
-          </p>
-        </div>
-        <Link
-          className="text-button"
-          href={`/library/players/${group.player.id}`}
+    <CollectionRow
+      title={player.displayName}
+      count={`${scenarioCount} ${scenarioCount === 1 ? "scenario" : "scenarios"}`}
+      kind="scenario"
+      loadMore={list.nextCursor ? loadMore : undefined}
+      pending={pending}
+      error={error}
+      status={`${list.scenarios.length} of ${scenarioCount} scenarios loaded for ${player.displayName}`}
+      action={
+        <PlayerLink
+          href={playerHref(player.id, "scenarios", query, progress)}
+          aria-label={`View all ${player.displayName} scenarios →`}
         >
-          View all {group.player.displayName} scenarios →
-        </Link>
-      </div>
-      <ScenarioLibrary
-        untouched={untouched}
-        exploreCard
-        playerId={group.player.id}
-        initial={{ scenarios: group.scenarios, nextCursor: null }}
-        partialPreview={group.scenarioCount > group.scenarios.length}
-      />
-    </section>
+          View all <LinkArrow diagonal />
+        </PlayerLink>
+      }
+    >
+      {list.scenarios.map((item) => (
+        <PortraitScenarioCard key={item.id} scenario={item} />
+      ))}
+    </CollectionRow>
   );
 }

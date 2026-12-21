@@ -11,7 +11,7 @@ export async function expectLibraryResume(
   expect(response.status).toBe(200);
   const document = parseHtml(html);
   const sections = document.querySelectorAll(
-    'section[aria-label="Continue Your Sessions"]',
+    'section[aria-label="Saved session"]',
   );
   expect(sections).toHaveLength(session ? 1 : 0);
   if (session) {

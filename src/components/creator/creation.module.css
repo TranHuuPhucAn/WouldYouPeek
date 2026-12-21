@@ -1,0 +1,354 @@
+.header {
+  padding-top: 20px;
+}
+.header h1 {
+  font-size: clamp(1.65rem, 3vw, 2rem);
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.back,
+.fields :global(.creation-navigation) > :global(.text-button) {
+  color: var(--muted);
+  min-height: 44px;
+  font-weight: 500;
+  font-size: 1rem;
+  text-align: left;
+}
+.back:hover,
+.fields :global(.creation-navigation) > :global(.text-button):hover {
+  color: var(--text);
+}
+.progress {
+  margin: 22px auto 32px;
+  max-width: 68rem;
+}
+.progress p {
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin-bottom: 8px;
+}
+.progress ol,
+.progress li,
+.progress button {
+  display: flex;
+  align-items: center;
+}
+.progress ol {
+  justify-content: space-between;
+}
+.progress li:not(:last-child) {
+  flex: 1;
+}
+.progress li:not(:last-child)::after {
+  content: "";
+  flex: 1;
+  margin-inline: clamp(8px, 2vw, 24px);
+  height: 1px;
+  background: currentColor;
+}
+.progress li {
+  color: var(--muted);
+}
+.progress li[data-completed="true"] {
+  color: var(--mint);
+}
+.progress button {
+  min-height: 44px;
+  gap: 12px;
+  color: inherit;
+  cursor: default;
+  opacity: 1;
+}
+.progress button:enabled {
+  cursor: pointer;
+}
+.progress button:enabled:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.progress strong {
+  font-weight: 550;
+}
+.progress span {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid;
+  border-radius: 50%;
+  max-width: 100%;
+}
+.progress [data-completed="true"] span {
+  background: var(--mint);
+  color: var(--bg);
+  font-weight: 700;
+}
+.progress [aria-current] {
+  color: var(--text);
+}
+.progress [aria-current] span {
+  background: var(--coral);
+  color: var(--coral-dark);
+  font-weight: 700;
+}
+.fields:global(.creator-section) {
+  border-radius: var(--card-radius);
+  padding: clamp(14px, 3vw, 28px);
+}
+.fields > legend {
+  font-size: clamp(1.125rem, 2.2vw, 1.5rem);
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  max-width: 100%;
+}
+.fields :global(.creator-field) :is(input, textarea, select) {
+  background-color: var(--bg);
+  border-radius: 10px;
+  border-color: #676f70;
+}
+.fields :global(.creation-navigation) {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.fields :global(.creation-navigation) > :global(.primary-action) {
+  margin-inline-start: auto;
+}
+@container (min-width: 46rem) {
+  .progress p {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+  }
+}
+@container (max-width: 46rem) {
+  .progress button {
+    flex-direction: column;
+    width: 100%;
+    gap: 4px;
+    font-size: 0.8125rem;
+  }
+  .progress li {
+    width: 20%;
+    align-self: start;
+    min-width: 0;
+  }
+  .progress li:not(:last-child)::after {
+    display: none;
+  }
+}
+@container (max-width: 22rem) {
+  .progress strong {
+    font-size: 0.75rem;
+  }
+}
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+.heading h1 {
+  color: var(--text);
+}
+.heading [data-saved="true"]::before {
+  content: "✓";
+  color: var(--mint);
+  margin-right: 8px;
+}
+.recovery,
+.actions {
+  display: flex;
+  gap: var(--control-gap);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.recovery {
+  padding: var(--panel-padding);
+  justify-content: space-between;
+  margin-bottom: 28px;
+  border-radius: var(--card-radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.recovery > div:first-child {
+  min-width: 0;
+}
+.recovery > div > p:first-child {
+  color: var(--mint);
+}
+.recovery h2 {
+  font-size: 1.375rem;
+  color: var(--text);
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.03em;
+  margin-block: 4px;
+}
+.discard,
+.confirm {
+  color: #ff9393;
+  min-height: 44px;
+  padding: 10px;
+  font-weight: 550;
+}
+.discard:hover {
+  text-decoration: underline;
+}
+.confirm {
+  color: var(--bg);
+  background: #ff9393;
+  padding: 14px 22px;
+  border-radius: var(--button-radius);
+}
+.confirm:hover {
+  background: #ffafaf;
+}
+.success {
+  margin: 48px auto;
+  max-width: 44rem;
+  background: var(--panel);
+  border-radius: var(--card-radius);
+  border: 1px solid var(--line);
+  padding: var(--panel-padding);
+}
+.success h1 {
+  color: var(--mint);
+  font-size: clamp(1.6rem, 3vw, 2rem);
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.035em;
+}
+.success p {
+  margin-top: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.success .actions {
+  margin-top: 24px;
+  justify-content: flex-end;
+}
+.success .back {
+  margin-right: auto;
+}
+.storageError,
+.success [role="alert"],
+.recovery [role="alert"] {
+  color: #ff9393;
+}
+.link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.link > :global(.creator-field) {
+  flex: 1 1 28rem;
+  margin-bottom: 0;
+}
+.link > button {
+  align-self: end;
+}
+.source,
+.timing :global(.scenario-source-preview) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.source :global(.scenario-source-preview),
+.timing :global(.scenario-source-preview) {
+  margin: 0;
+}
+.source :global(.scenario-source-preview) > div,
+.timing :global(.scenario-source-preview) > :is(div, section) {
+  min-width: 0;
+  max-width: none;
+}
+.source :global(.scenario-source-preview) [role="status"],
+.timing :global(.scenario-source-preview) [role="status"]:first-child {
+  color: var(--mint);
+  margin-bottom: 12px;
+}
+.source :global(.youtube-viewport),
+.timing :global(.youtube-viewport) {
+  overflow: hidden;
+  border-radius: 12px;
+}
+.timing :global(.creation-navigation) {
+  grid-column: 1 / -1;
+  margin-top: 0;
+}
+.timing :global(.timing-step-controls) button {
+  min-height: 44px;
+  flex: 1 1 5rem;
+  padding: 8px;
+  border-radius: var(--button-radius);
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.timing :global(.timing-step-controls) button:enabled:hover {
+  border-color: var(--coral);
+}
+.timing :global(.timing-mark-controls) > div {
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+  flex: 1 1 100%;
+}
+.timing :global(.timing-mark-controls) strong {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.timing :global(.volume-control),
+.timing :global(.video-controls),
+.timing :global(.media-topline) {
+  flex-wrap: wrap;
+}
+.timing :global(.authoring-controls) {
+  margin-top: 0;
+}
+.timing :global(.authoring-controls) :global(.button-secondary) {
+  border-radius: var(--button-radius);
+  font-size: 0.9375rem;
+  font-weight: 550;
+}
+.timing :global(.authoring-controls) :global(.button-secondary):not(:hover) {
+  background: var(--panel-raised);
+}
+.timing :global(.timing-step-controls) button:disabled {
+  color: var(--muted);
+}
+.timing input[type="range"] {
+  min-height: 32px;
+}
+@container (min-width: 58rem) {
+  .source,
+  .timing :global(.scenario-source-preview) {
+    grid-template-columns: minmax(0, 1.2fr) minmax(24rem, 1fr);
+    gap: 32px;
+  }
+  .source > :first-child,
+  .timing :global(.scenario-source-preview) > :first-child,
+  .timing :global(.scenario-source-preview) > section {
+    position: sticky;
+    top: calc(var(--visible-header) + 16px);
+  }
+  .timing :global(.timing-mark-controls) > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+}
+@container (max-width: 40rem) {
+  .source :global(.creator-field-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

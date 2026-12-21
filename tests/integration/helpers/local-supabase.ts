@@ -1,31 +1,20 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { assertDisposableTarget } from "../../../scripts/local-target.mjs";
+import { confirmationLink } from "../../../scripts/ticket-review/email.mjs";
+import { assertDisposableTarget, testApiOrigin } from "../../../scripts/local-target.mjs";
 
 type LocalConfig = {
   url: string;
   publishableKey: string;
   serviceRoleKey: string;
   mailUrl: string;
+  appOrigin: string;
 };
 
-/** URL validation supplements the owned disposable-workspace check below. */
-export function assertLocalTestTarget(rawUrl: string, port = "55321"): URL {
-  const url = new URL(rawUrl);
-  if (
-    url.protocol !== "http:" ||
-    !["127.0.0.1", "localhost"].includes(url.hostname) ||
-    url.port !== port ||
-    url.username ||
-    url.password ||
-    url.pathname !== "/" ||
-    url.search ||
-    url.hash
-  ) {
-    throw new Error(
-      `Integration tests require the local Supabase service on port ${port}; hosted targets are refused.`,
-    );
-  }
-  return url;
+export function assertLocalTestTarget(rawUrl: string): URL {
+  const target = assertDisposableTarget(process.env);
+  if (rawUrl !== testApiOrigin(target.ports))
+    throw new Error("Integration tests require the assigned Supabase API.");
+  return new URL(rawUrl);
 }
 
 export function getLocalTestConfig(): LocalConfig {
@@ -38,9 +27,8 @@ export function getLocalTestConfig(): LocalConfig {
     throw new Error(
       "Disposable test credentials are missing. Use npm run test:ci.",
     );
-  assertLocalTestTarget(url);
-  assertLocalTestTarget(mailUrl, "55324");
-  return { url, publishableKey, serviceRoleKey, mailUrl };
+  const appOrigin = process.env.SUPABASE_TEST_APP_URL!;
+  return { url, publishableKey, serviceRoleKey, mailUrl, appOrigin };
 }
 
 export function createLocalTestClient(
@@ -65,8 +53,9 @@ export async function readEmailLink(
   email: string,
   kind: "signup" | "recovery",
   expectedNext?: string,
+  expectedToken?: string,
 ): Promise<URL> {
-  const { mailUrl } = getLocalTestConfig();
+  const { mailUrl, appOrigin } = getLocalTestConfig();
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
     const listing = await fetch(`${mailUrl}/api/v1/messages`);
@@ -76,7 +65,7 @@ export async function readEmailLink(
         messages?: { ID: string; To?: { Address: string }[] }[];
       };
       for (const message of data.messages ?? []) {
-        if (!message.To?.some((recipient) => recipient.Address === email))
+        if (message.To?.length !== 1 || message.To[0].Address !== email)
           continue;
         const detail = await fetch(
           `${mailUrl}/api/v1/message/${encodeURIComponent(message.ID)}`,
@@ -88,8 +77,9 @@ export async function readEmailLink(
       const mailbox = encodeURIComponent(email.split("@")[0]);
       const response = await fetch(`${mailUrl}/api/v1/mailbox/${mailbox}`);
       if (response.ok) {
-        const messages = (await response.json()) as { id: string }[];
+        const messages = (await response.json()) as { id: string; to?: string[] }[];
         for (const message of messages) {
+          if (message.to?.length !== 1 || ![email, `<${email}>`].includes(message.to[0])) continue;
           const detail = await fetch(
             `${mailUrl}/api/v1/mailbox/${mailbox}/${encodeURIComponent(message.id)}`,
           );
@@ -104,15 +94,8 @@ export async function readEmailLink(
       const links =
         body.replaceAll("&amp;", "&").match(/https?:\/\/[^\s<>"']+/g) ?? [];
       for (const link of links) {
-        const url = new URL(link);
-        if (
-          url.pathname === "/auth/confirm" &&
-          url.searchParams.get("type") === kind &&
-          url.searchParams.has("token_hash") &&
-          (expectedNext === undefined ||
-            url.searchParams.get("next") === expectedNext)
-        )
-          return url;
+        const url = confirmationLink(link, appOrigin, kind, expectedNext, expectedToken);
+        if (url) return url;
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 200));

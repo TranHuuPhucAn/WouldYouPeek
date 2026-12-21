@@ -11,17 +11,17 @@ import type {
 } from "@/contracts/session";
 import { createOrResumeSession, getSession } from "@/lib/client/session-api";
 import { ApiClientError } from "@/lib/client/api-response";
-import { rememberVerificationScenario } from "@/lib/auth/verification-scenario";
+import { rememberVerificationPreview } from "@/lib/auth/verification-preview";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import { ReplacementDialog } from "./ReplacementDialog";
-import { ScenarioPreviewFrame } from "../challenge/ScenarioPreviewFrame";
 import { ActiveSessionEndControl } from "./ActiveSessionEndControl";
 type SessionStartProps = {
   target: SessionTarget;
   expectedPublicationVersion?: string;
   viewer: AccountUser | null;
   returnTo: string;
-  onStartRequest?: () => void;
+  expectedContentVersion?: string;
+  replayPlaylist?: boolean;
   onFreshStart?: (session: SessionSnapshot) => void;
 };
 export function SessionStart(props: SessionStartProps) {
@@ -32,6 +32,7 @@ export function SessionStart(props: SessionStartProps) {
     props.viewer?.emailVerified,
     props.target,
     props.expectedPublicationVersion,
+    props.expectedContentVersion,
   ]);
   return <SessionStartState key={context} {...props} />;
 }
@@ -40,7 +41,8 @@ function SessionStartState({
   expectedPublicationVersion,
   viewer,
   returnTo,
-  onStartRequest,
+  expectedContentVersion,
+  replayPlaylist,
   onFreshStart,
 }: SessionStartProps) {
   const [oldest, setOldest] = useState<SessionSummary>();
@@ -92,14 +94,15 @@ function SessionStartState({
     if (request.current || !valid.current || !viewer?.emailVerified) return;
     const controller = new AbortController();
     function interruptStart() {
-      if (target.kind === "scenario")
+      if (target.kind === "scenario" || onFreshStart)
         window.dispatchEvent(new Event("wyp:scenario-interrupted"));
     }
-    if (target.kind === "scenario") {
-      controller.signal.addEventListener("abort", interruptStart, { once: true });
+    if (target.kind === "scenario" || onFreshStart) {
+      controller.signal.addEventListener("abort", interruptStart, {
+        once: true,
+      });
       window.dispatchEvent(new Event("wyp:scenario-start"));
     }
-    onStartRequest?.();
     request.current = controller;
     requestId.current ??= crypto.randomUUID();
     command.current ??=
@@ -109,7 +112,11 @@ function SessionStartState({
             target,
             expectedPublicationVersion: expectedPublicationVersion!,
           }
-        : { requestId: requestId.current, target };
+        : {
+            requestId: requestId.current,
+            target,
+            ...(expectedContentVersion && { expectedContentVersion }),
+          };
     setPending(true);
     setError(null);
     setActive(null);
@@ -127,8 +134,10 @@ function SessionStartState({
           response.session.phase === "setup"
         )
           onFreshStart(response.session);
-        else router.push(`/play/${response.session.id}`);
-        router.refresh();
+        else {
+          router.push(`/play/${response.session.id}`);
+          router.refresh();
+        }
       }
     } catch (error) {
       if (controller.signal.aborted || !valid.current) return;
@@ -171,13 +180,13 @@ function SessionStartState({
         );
       } else if (
         error instanceof ApiClientError &&
-        error.code === "PLAYLIST_CHANGED"
+        ["SCENARIO_CHANGED", "PLAYLIST_CHANGED"].includes(error.code)
       ) {
         setChanged(true);
         command.current = null;
         requestId.current = null;
         setError(
-          "This playlist has changed. Refresh the preview before starting.",
+          `This ${target.kind} has changed. Refresh the preview before starting.`,
         );
       } else
         setError(
@@ -243,18 +252,15 @@ function SessionStartState({
     <p role="status">Your sign-in changed. Refreshing…</p>
   ) : !viewer?.emailVerified ? (
     <Link
-      className="button button-primary"
+      className={
+        target.kind !== "demo" ? "primary-action" : "button button-primary"
+      }
       href={`${viewer ? "/check-email" : "/sign-in"}?returnTo=${encodeURIComponent(returnTo)}`}
       onClick={() => {
-        if (viewer && target.kind === "scenario")
-          rememberVerificationScenario(viewer.id, target.scenarioId);
+        if (viewer) rememberVerificationPreview(viewer.id, returnTo);
       }}
     >
-      {playlist
-        ? viewer
-          ? "Verify email to play →"
-          : "Sign in to play →"
-        : "Start Scenario"}
+      {viewer ? "Verify email to start" : "Sign in to start"}
     </Link>
   ) : (
     !active &&
@@ -262,7 +268,9 @@ function SessionStartState({
     !changed && (
       <button
         ref={startButton}
-        className="button button-primary"
+        className={
+          target.kind !== "demo" ? "primary-action" : "button button-primary"
+        }
         disabled={pending}
         onClick={() => void startScenario()}
       >
@@ -271,7 +279,7 @@ function SessionStartState({
           : error
             ? `Retry starting ${target.kind}`
             : {
-                playlist: "Start playlist →",
+                playlist: replayPlaylist ? "Replay playlist" : "Start playlist",
                 demo: "Start or resume demo",
                 scenario: "Start Scenario",
               }[target.kind]}
@@ -279,29 +287,17 @@ function SessionStartState({
     )
   );
   return (
-    <section
-      className={playlist ? "scenario-start surface-card" : "scenario-start"}
-    >
-      {target.kind === "demo" ? (
-        startControl
-      ) : playlist ? (
-        <>
-          <h2>Your next session.</h2>
-          <p>
-            Play every scenario in the order shown. Your decisions and progress
-            are saved.
-          </p>
-          {startControl}
-        </>
-      ) : (
-        startControl && (
-          <ScenarioPreviewFrame>{startControl}</ScenarioPreviewFrame>
-        )
-      )}
+    <section className="scenario-start">
+      {startControl}
       {oldest && (
         <ReplacementDialog
           session={oldest}
-          onDismiss={() => setOldest(undefined)}
+          returnFocus={startButton.current}
+          onDismiss={() => {
+            command.current = null;
+            requestId.current = null;
+            setOldest(undefined);
+          }}
           onContinue={(remember) => {
             if (!command.current) return;
             command.current = {
@@ -316,7 +312,7 @@ function SessionStartState({
       )}
       {changed && (
         <a className="button button-secondary" href={returnTo}>
-          Refresh playlist preview
+          Refresh {target.kind} preview
         </a>
       )}
       {closed && (
@@ -339,7 +335,14 @@ function SessionStartState({
             decisions saved.
           </p>
           {!activeSnapshot && (
-            <Link className="button button-primary" href={`/play/${active.id}`}>
+            <Link
+              className={
+                target.kind !== "demo"
+                  ? "primary-action"
+                  : "button button-primary"
+              }
+              href={`/play/${active.id}`}
+            >
               {requiresFinish
                 ? "Finish current session"
                 : "Resume current session →"}
@@ -380,8 +383,11 @@ function SessionStartState({
           View saved sessions
         </Link>
       )}
-      {(playlist || error) && (
-        <Link href="/library" className="text-button">
+      {error && (
+        <Link
+          href={playlist ? "/library/playlists" : "/library"}
+          className="text-button"
+        >
           Back to library
         </Link>
       )}

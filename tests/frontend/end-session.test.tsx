@@ -2,7 +2,6 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
-import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import { SessionHistory } from "@/components/sessions/SessionHistory";
 import { selectedSnapshot } from "./creator-fixtures";
 import { snapshot, viewer } from "./session-fixtures";
@@ -34,8 +33,8 @@ describe("end session experience", () => {
     );
     const user = userEvent.setup();
     render(
-      <LibraryScenarioDetail
-        scenario={null}
+      <ChallengePlayer
+        recapOnSessionPage
         initialSession={attempt}
         viewer={viewer}
       />,
@@ -232,7 +231,7 @@ describe("end session experience", () => {
       screen.queryByRole("link", { name: /Resume/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: /Browse scenarios/ }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("link", { name: /Browse scenarios/ }),
+    ).toHaveAttribute("href", "/library");
   });
 });

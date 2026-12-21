@@ -19,8 +19,10 @@ export async function listCreatorPlaylists(
   cursor: string | null = null,
   status: PlaylistFilter = "all",
   signal?: AbortSignal,
+  title = "",
 ) {
   const query = new URLSearchParams({ status });
+  if (title) query.set("query", title);
   if (cursor) query.set("cursor", cursor);
   return parseCreatorPlaylistList(
     await playlistRequest(`/api/creator/playlists?${query}`, signal),

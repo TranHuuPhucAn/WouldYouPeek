@@ -61,6 +61,31 @@ describe("manual authoring timeline", () => {
       ]),
     );
   });
+  it("keeps the previous timestamp on cancel and replaces it only when confirmed", () => {
+    const onChange = vi.fn();
+    render(
+      <VideoTimingEditor
+        source={createUploadedSource(VIDEO_ID)}
+        media={{ ...createEmptyDraft().media, startSeconds: 8 }}
+        onChange={onChange}
+        issues={[]}
+        onInputIssues={vi.fn()}
+      />,
+    );
+    const set = screen.getByRole("button", { name: "Set setup start" });
+    fireEvent.click(set);
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      /0:08.*0:12.456/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Keep current mark" }));
+    expect(screen.getByLabelText("Setup starts")).toHaveValue("0:08");
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(set);
+    fireEvent.click(screen.getByRole("button", { name: "Replace mark" }));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ startSeconds: 12.456 }),
+    );
+  });
   it("disables marking during seeking and reports timestamps beyond known duration", () => {
     player = { ...player, seeking: true, duration: 30 };
     const issues = vi.fn();

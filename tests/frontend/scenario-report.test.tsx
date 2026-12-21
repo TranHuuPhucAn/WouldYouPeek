@@ -26,7 +26,9 @@ it("requires guest sign-in to report the displayed publication", () => {
     "href",
     `/sign-in?returnTo=${encodeURIComponent(`/library/${creatorId}`)}`,
   );
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("dialog", { name: "Report a problem" }),
+  ).not.toBeInTheDocument();
 });
 it("preserves the report text and publication target through validation and retry", async () => {
   const fetcher = vi
@@ -147,9 +149,34 @@ it("clears private report text on identity change and ignores a late receipt", a
   await user.click(screen.getByRole("button", { name: "Submit report" }));
   act(() => window.dispatchEvent(new Event("wyp:identity-invalidated")));
   await act(async () => respond(Response.json(receipt())));
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("dialog", { name: "Report a problem" }),
+  ).not.toBeInTheDocument();
   expect(screen.queryByText(/Report received/)).not.toBeInTheDocument();
   expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
+});
+it("requires a fresh preview before starting a changed publication", async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValue(
+      Response.json(
+        { error: { code: "SCENARIO_CHANGED", message: "Republished" } },
+        { status: 409 },
+      ),
+    );
+  vi.stubGlobal("fetch", fetcher);
+  const user = userEvent.setup();
+  renderScenario();
+  await user.click(screen.getByRole("button", { name: "Start Scenario" }));
+  expect(
+    await screen.findByRole("link", { name: "Refresh scenario preview" }),
+  ).toHaveAttribute("href", `/library/${creatorId}`);
+  expect(screen.getByText(libraryEntry().context)).toBeVisible();
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/sessions"]);
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({
+    expectedContentVersion: libraryEntry().contentVersion,
+    target: { kind: "scenario", scenarioId: creatorId },
+  });
 });
 it("leaves the recording unopened while inspecting an active-session conflict", async () => {
   const fetcher = vi
@@ -174,9 +201,13 @@ it("leaves the recording unopened while inspecting an active-session conflict", 
   await user.click(
     await screen.findByRole("button", { name: "End current session" }),
   );
-  expect(await screen.findByRole("dialog")).toBeVisible();
+  expect(
+    await screen.findByRole("dialog", { name: "End this session?" }),
+  ).toBeVisible();
   await user.keyboard("{Escape}");
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(
+    screen.queryByRole("dialog", { name: "End this session?" }),
+  ).toBeNull();
   expect(
     screen.getByRole("link", { name: /Resume current session/ }),
   ).toBeVisible();

@@ -30,8 +30,10 @@ async function savePreview(creator: TestUser, content: CreatorDraftContent) {
   const saved = await createDraftFixture(creator, content);
   if (!saved.readiness.canReview) throw Error("Incomplete preview draft.");
   return {
+    id: saved.id,
+    revision: saved.revision,
     path: `/creator/scenarios/${saved.id}/review`,
-    expected: saved.draft.content,
+    expected: content,
   };
 }
 

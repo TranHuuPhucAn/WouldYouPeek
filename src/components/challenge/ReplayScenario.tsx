@@ -8,6 +8,7 @@ export function ReplayScenario({
   viewerId,
   sessionId,
   scenarioId,
+  title,
   revision,
   disabled,
   compact = false,
@@ -15,14 +16,20 @@ export function ReplayScenario({
   viewerId: string;
   sessionId: string;
   scenarioId: string;
+  title: string;
   revision: number;
   disabled: boolean;
   compact?: boolean;
 }) {
-  const { replay, pending, error } = useScenarioReplay(viewerId, scenarioId, {
-    id: sessionId,
-    revision,
-  });
+  const { replay, pending, error, dialog } = useScenarioReplay(
+    viewerId,
+    scenarioId,
+    title,
+    {
+      id: sessionId,
+      revision,
+    },
+  );
 
   return (
     <div>
@@ -43,6 +50,7 @@ export function ReplayScenario({
         </p>
       )}
       {error && <p role="alert">{error}</p>}
+      {dialog}
     </div>
   );
 }

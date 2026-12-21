@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { SessionStart } from "@/components/sessions/SessionStart";
@@ -100,7 +100,11 @@ it("fetches a fresh revision, ends, then requires a separate explicit new start"
   expect(fetcher.mock.calls[1][0]).toBe(`/api/sessions/${snapshot().id}`);
   await user.click(within(dialog).getByRole("button", { name: "End session" }));
   await screen.findByText(/Your previous session is closed/);
-  expect(screen.getByRole("button", { name: /Start Scenario/ })).toHaveFocus();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: /Start Scenario/ }),
+    ).toHaveFocus(),
+  );
   expect(JSON.parse(fetcher.mock.calls[2][1].body).expectedRevision).toBe(1);
   expect(fetcher).toHaveBeenCalledTimes(3);
   expect(router.push).not.toHaveBeenCalled();

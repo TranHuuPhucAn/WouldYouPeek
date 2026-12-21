@@ -113,10 +113,18 @@ export function summary(s: SessionSnapshot): SessionSummary {
     totalCount: s.items.length,
   };
 }
+function lastActivity({
+  session,
+  accessedAt,
+}: Pick<SampleState["runs"][string], "session" | "accessedAt">) {
+  return accessedAt && accessedAt > session.updatedAt
+    ? accessedAt
+    : session.updatedAt;
+}
 export function history(state: SampleState) {
   return Object.values(state.runs)
-    .map((r) => summary(r.session))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    .sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)))
+    .map((r) => summary(r.session));
 }
 
 export function catalogue(state: SampleState, query = "") {
@@ -140,7 +148,9 @@ export function catalogue(state: SampleState, query = "") {
 
 export function sampleScenarioHistory(state: SampleState) {
   const scenarios = new Map<string, HistoryScenario>();
-  for (const { session, accessedAt } of Object.values(state.runs).sort(
+  for (const { session, accessedAt, publication } of Object.values(
+    state.runs,
+  ).sort(
     (a, b) =>
       b.session.createdAt.localeCompare(a.session.createdAt) ||
       b.session.id.localeCompare(a.session.id),
@@ -155,6 +165,8 @@ export function sampleScenarioHistory(state: SampleState) {
     const { id, title, topic, context, source } = item.challenge;
     scenarios.set(id, {
       scenarioId: id,
+      editorialOrigin: "creator",
+      provenance: publication.content.analysis.author,
       title,
       topic,
       context,
@@ -162,10 +174,7 @@ export function sampleScenarioHistory(state: SampleState) {
         .filter(Boolean)
         .join(" · "),
       sessionId: session.id,
-      accessedAt:
-        accessedAt && accessedAt > session.updatedAt
-          ? accessedAt
-          : session.updatedAt,
+      accessedAt: lastActivity({ session, accessedAt }),
       completed: !!item.answer,
       active:
         session.status === "in_progress"

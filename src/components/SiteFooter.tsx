@@ -7,25 +7,19 @@ import styles from "./SiteFooter.module.css";
 
 export function SiteFooter() {
   const home = usePathname() === "/";
-  const prefetch = home ? false : null;
+  const BrandLink = home ? "a" : Link;
   return (
-    <footer className={home ? styles.home : "site-information-footer"}>
-      {home ? (
-        <>
-          <a href="#top" className={styles.brand}>
-            <BrandMark size={24} />
-            Would You Peek?
-          </a>
-          <span>Make the call. Then learn why.</span>
-        </>
-      ) : (
-        <span>Would You Peek? · Make the call.</span>
-      )}
+    <footer className={`product ${styles.footer}`}>
+      <BrandLink href={home ? "#top" : "/"} className={styles.brand}>
+        <BrandMark size={24} />
+        Would You Peek?
+      </BrandLink>
+      <span>Make the call. Then learn why.</span>
       <nav aria-label="Help and information">
-        <Link href="/help" prefetch={prefetch}>
+        <Link href="/help" prefetch={false}>
           Help
         </Link>
-        <Link href="/privacy" prefetch={prefetch}>
+        <Link href="/privacy" prefetch={false}>
           Privacy
         </Link>
       </nav>

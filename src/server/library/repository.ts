@@ -1,18 +1,25 @@
+import type { Progress } from "@/contracts/progress";
 import "server-only";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { databaseError } from "@/server/http";
 export async function listPublishedScenarios({
   playerId,
   untouched,
+  progress,
+  query,
   cursor,
 }: {
   playerId: string | null;
   untouched?: boolean;
+  progress?: Progress;
+  query?: string;
   cursor: string | null;
 }) {
   const client = await createServerSupabaseClient();
   const { data, error } = await client.rpc("list_library_previews", {
     ...(cursor ? { p_cursor: cursor } : {}),
+    ...(query ? { p_query: query } : {}),
+    ...(progress ? { p_progress: progress } : {}),
     ...(untouched ? { p_untouched: true } : {}),
     p_limit: 20,
     ...(playerId ? { p_player_id: playerId } : {}),

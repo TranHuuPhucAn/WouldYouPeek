@@ -118,12 +118,14 @@ describe("auth action adapters", () => {
     ).toMatchObject({
       status: "success",
       message: expect.stringContaining("If this email"),
+      retryAfter: 60,
     });
     expect(
       await resendVerificationAction(idle, form({ email: "a@b.com" })),
     ).toMatchObject({
       status: "success",
       message: expect.stringContaining("If this account"),
+      retryAfter: 60,
     });
   });
   it("does not invent retry timing on throttling", async () => {

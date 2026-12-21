@@ -1,3 +1,4 @@
+import type { CardProgress } from "./progress";
 import type { ChallengePreview } from "./challenge";
 import type { PlayerSummary } from "./player";
 import type { PlaylistPreview } from "./playlist";
@@ -9,7 +10,7 @@ export type LibraryScenarioPreview = ChallengePreview & {
   publishedAt: string | null;
 };
 export type LibraryListResponse = {
-  scenarios: LibraryScenarioPreview[];
+  scenarios: (LibraryScenarioPreview & CardProgress)[];
   nextCursor: string | null;
 };
 

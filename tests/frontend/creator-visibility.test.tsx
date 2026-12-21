@@ -35,9 +35,11 @@ it("shows a creator-safe hold without removing correction and withdrawal actions
   expect(screen.getByText("Correct the timing.")).toBeVisible();
   expect(screen.getByText(/It will stay hidden/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Publish update" })).toBeEnabled();
-  expect(screen.getByRole("button", { name: "Unpublish" })).toBeEnabled();
   expect(
-    screen.queryByRole("link", { name: /View library entry/ }),
+    screen.getByRole("button", { name: "Unpublish scenario" }),
+  ).toBeEnabled();
+  expect(
+    screen.queryByRole("link", { name: /View Library entry/ }),
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: /Restore/ }),

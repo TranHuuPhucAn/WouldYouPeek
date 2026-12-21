@@ -128,12 +128,36 @@ export async function updatePassword(input: unknown) {
   await requireVerifiedUser();
   const parsed = parseNewPassword(input);
   const client = await createServerSupabaseClient();
+  // Claim before contacting Auth. Even a timeout may have changed the password.
+  if (!(await recoveryAuthorized(client, true)))
+    throw new ApiError(
+      "INVALID_REQUEST",
+      "This password reset has expired or already been used. Request a new reset link.",
+    );
   const { error } = await client.auth.updateUser(parsed);
   if (error)
     authFailure(
       error,
       "The password could not be updated. Please request a new reset link.",
     );
+}
+async function recoveryAuthorized(
+  client: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  consume: boolean,
+) {
+  const { data, error } = await client.rpc("password_recovery", {
+    p_consume: consume,
+  });
+  if (error)
+    throw new ApiError(
+      "STORAGE_UNAVAILABLE",
+      "We couldn’t check your reset link. Please try again.",
+    );
+  return data === true;
+}
+
+export async function hasPasswordRecovery() {
+  return recoveryAuthorized(await createServerSupabaseClient(), false);
 }
 export async function signOut() {
   const client = await createServerSupabaseClient();

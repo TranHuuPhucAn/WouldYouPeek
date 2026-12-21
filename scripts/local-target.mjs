@@ -2,13 +2,28 @@ import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
-export const TEST_PORTS = Object.freeze({
-  api: 55321, db: 55322, shadow: 55320, studio: 55323,
-  mail: 55324, smtp: 55325, pop3: 55326, app: 3100,
-});
+// Use aligned blocks so a single held port prevents another runner choosing the same set.
+// Stay below the usual ephemeral range and away from development and browser-restricted ports.
+export function testPorts(runId, attempt) {
+  if (!UUID.test(runId) || !Number.isInteger(attempt) || attempt < 0 || attempt >= 32)
+    throw new Error("Invalid disposable port assignment.");
+  const base = 16000 + ((parseInt(runId.slice(0, 8), 16) + attempt) % 2000) * 8;
+  return Object.freeze({
+    shadow: base, api: base + 1, db: base + 2, studio: base + 3,
+    mail: base + 4, smtp: base + 5, pop3: base + 6, app: base + 7,
+  });
+}
+
+export const servicePorts = [
+  ["api", "port", "api"], ["db", "port", "db"], ["db", "shadow_port", "shadow"],
+  ["studio", "port", "studio"], ["local_smtp", "port", "mail"],
+  ["local_smtp", "smtp_port", "smtp"], ["local_smtp", "pop3_port", "pop3"],
+];
+
 export const OWNER_FILE = ".wyp-test-owner.json";
 // Cookies ignore ports. A separate hostname keeps browser QA from replacing the user's 127.0.0.1 cookies.
-export const TEST_APP_ORIGIN = "http://localhost:3100";
+export const testApiOrigin = (ports) => `http://127.0.0.1:${ports.api}`;
+export const testAppOrigin = (ports) => `http://localhost:${ports.app}`;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export function testProjectId(runId) {
@@ -27,6 +42,38 @@ export function localUrl(value, port) {
   return url.origin;
 }
 
+export function assertPublicKey(key) {
+  if (typeof key !== "string" || !key)
+    throw new Error("Local public API key unavailable.");
+  if (key.startsWith("sb_publishable_")) return;
+  try {
+    if (
+      JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString("utf8"))
+        .role === "anon"
+    )
+      return;
+  } catch {
+    /* Fail closed below. */
+  }
+  throw new Error(
+    "Expected a public Supabase API key.",
+  );
+}
+
+export function assertDisposableStatus(target, status) {
+  const { db, mail } = target.ports;
+  assertPublicKey(status.PUBLISHABLE_KEY || status.ANON_KEY);
+  let database;
+  try { database = new URL(status.DB_URL); }
+  catch { throw new Error("Invalid disposable database address."); }
+  if (status.API_URL !== testApiOrigin(target.ports)
+    || (status.MAILPIT_URL ?? status.INBUCKET_URL) !== "http://127.0.0.1:" + mail
+    || database.protocol !== "postgresql:" || database.hostname !== "127.0.0.1"
+    || database.port !== String(db) || database.pathname !== "/postgres" || database.search || database.hash) {
+    throw new Error("Supabase status does not match the disposable service assignment.");
+  }
+}
+
 export function configValue(config, section, key) {
   let current = "";
   for (const line of config.split(/\r?\n/)) {
@@ -40,13 +87,14 @@ export function configValue(config, section, key) {
 }
 
 /** A marker never authorizes cleanup outside its exact, non-symlink workspace. */
-export function readDisposableWorkspace(rootPath) {
+export function readDisposableWorkspace(rootPath, expected) {
   const workspace = realpathSync(rootPath);
   if (lstatSync(resolve(rootPath)).isSymbolicLink()) throw new Error("A test workspace cannot be a symlink.");
   const markerPath = join(workspace, OWNER_FILE);
   if (lstatSync(markerPath).isSymbolicLink()) throw new Error("A test marker cannot be a symlink.");
   const marker = JSON.parse(readFileSync(markerPath, "utf8"));
-  if (marker.schemaVersion !== 1 || !UUID.test(marker.runId)
+  if (Object.keys(marker).sort().join() !== "attempt,projectId,runId,schemaVersion,sourceRoot,workspace"
+    || marker.schemaVersion !== 2 || !UUID.test(marker.runId)
     || marker.projectId !== testProjectId(marker.runId)
     || marker.workspace !== workspace || typeof marker.sourceRoot !== "string") {
     throw new Error("Invalid disposable test project identity.");
@@ -58,22 +106,28 @@ export function readDisposableWorkspace(rootPath) {
     || workspace !== join(expectedParent, marker.runId)) {
     throw new Error("Test workspace is outside its owned directory.");
   }
-  const config = readFileSync(join(workspace, "supabase/config.toml"), "utf8");
+  const configPath = join(workspace, "supabase/config.toml");
+  if (realpathSync(configPath) !== configPath) throw new Error("Disposable configuration cannot be a symlink.");
+  const config = readFileSync(configPath, "utf8");
   if (configValue(config, "", "project_id") !== marker.projectId) {
     throw new Error("Disposable project configuration does not match its marker.");
   }
-  for (const [section, key, port] of [
-    ["api", "port", TEST_PORTS.api], ["db", "port", TEST_PORTS.db],
-    ["db", "shadow_port", TEST_PORTS.shadow], ["studio", "port", TEST_PORTS.studio],
-    ["local_smtp", "port", TEST_PORTS.mail], ["local_smtp", "smtp_port", TEST_PORTS.smtp],
-    ["local_smtp", "pop3_port", TEST_PORTS.pop3],
-  ]) {
-    if (configValue(config, section, key) !== port) throw new Error("Disposable project ports do not match its profile.");
+  const ports = testPorts(marker.runId, marker.attempt);
+  if (expected && (expected.runId !== marker.runId || expected.projectId !== marker.projectId
+    || expected.workspace !== workspace || expected.sourceRoot !== sourceRoot || expected.attempt !== marker.attempt
+    || Object.keys(ports).some(name => expected.ports?.[name] !== ports[name]))) {
+    throw new Error("Disposable workspace ownership or port assignment changed.");
   }
-  if (configValue(config, "auth", "site_url") !== TEST_APP_ORIGIN) {
+  for (const [section, key, name] of servicePorts) {
+    if (configValue(config, section, key) !== ports[name]) throw new Error("Disposable project ports do not match its profile.");
+  }
+  const origin = testAppOrigin(ports);
+  const redirects = configValue(config, "auth", "additional_redirect_urls");
+  if (configValue(config, "auth", "site_url") !== origin || !Array.isArray(redirects)
+    || redirects.length !== 1 || redirects[0] !== origin + "/auth/confirm") {
     throw new Error("Disposable authentication origin does not match its profile.");
   }
-  return { ...marker, sourceRoot, workspace, ports: TEST_PORTS, disposable: true };
+  return { ...marker, sourceRoot, workspace, ports, disposable: true };
 }
 
 export function assertDisposableTarget(env = process.env, cwd = process.cwd()) {
@@ -85,10 +139,13 @@ export function assertDisposableTarget(env = process.env, cwd = process.cwd()) {
     || target.projectId !== env.WYP_TEST_PROJECT_ID) {
     throw new Error("Test process identity does not match its disposable workspace.");
   }
-  localUrl(env.SUPABASE_TEST_URL, TEST_PORTS.api);
-  localUrl(env.SUPABASE_TEST_MAIL_URL, TEST_PORTS.mail);
-  localUrl(env.SUPABASE_TEST_APP_URL, TEST_PORTS.app);
-  if (env.SUPABASE_TEST_APP_URL !== TEST_APP_ORIGIN) throw new Error("Test app must use its cookie-isolated hostname.");
+  const api = testApiOrigin(target.ports);
+  const app = testAppOrigin(target.ports);
+  if (env.SUPABASE_TEST_URL !== api || env.SUPABASE_TEST_MAIL_URL !== "http://127.0.0.1:" + target.ports.mail
+    || env.SUPABASE_TEST_APP_URL !== app || (env.NEXT_PUBLIC_SUPABASE_URL !== undefined && env.NEXT_PUBLIC_SUPABASE_URL !== api)
+    || (env.NEXT_PUBLIC_APP_URL !== undefined && env.NEXT_PUBLIC_APP_URL !== app)) {
+    throw new Error("Test endpoints do not match the disposable assignment.");
+  }
   return target;
 }
 

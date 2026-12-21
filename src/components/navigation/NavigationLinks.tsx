@@ -1,7 +1,36 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { safeReturnTo } from "@/lib/auth/return-to";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+
+const accountPages = new Set([
+  "/sign-in",
+  "/sign-up",
+  "/check-email",
+  "/auth/confirm-email",
+  "/auth/error",
+]);
+
+type GuestLinkProps = {
+  href: "/sign-in" | "/sign-up";
+  className?: string;
+  children: React.ReactNode;
+  "aria-current"?: "page";
+};
+
+// Only read query parameters on request-rendered account pages.
+function AccountPageLink({ href, ...props }: GuestLinkProps) {
+  const confirm = usePathname() === "/auth/confirm-email";
+  const values = useSearchParams()?.getAll(confirm ? "next" : "returnTo") ?? [];
+  const destination = safeReturnTo(values.length === 1 ? values[0] : undefined);
+  return (
+    <Link
+      href={href + "?returnTo=" + encodeURIComponent(destination)}
+      {...props}
+    />
+  );
+}
 
 export function NavigationLinks({
   signedIn,
@@ -14,6 +43,18 @@ export function NavigationLinks({
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  // Keep the account link before Menu on phones and after the destinations on desktop.
+  const [compact, setCompact] = useState(true);
+  useEffect(() => {
+    const query = window.matchMedia?.("(max-width: 54em)");
+    function update() {
+      setCompact(query?.matches ?? false);
+      if (!query?.matches) setOpen(false);
+    }
+    update();
+    query?.addEventListener("change", update);
+    return () => query?.removeEventListener("change", update);
+  }, []);
   const trigger = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -30,7 +71,30 @@ export function NavigationLinks({
     };
   }, [open]);
   const currentPath = tutorial ? "/tutorial" : pathname;
+  const GuestLink =
+    pathname && accountPages.has(pathname) ? AccountPageLink : Link;
   const AccountLink = tutorial ? "a" : Link;
+  const account = signedIn ? (
+    <AccountLink
+      href="/account"
+      aria-current={
+        currentPath === "/account" || currentPath?.startsWith("/account/")
+          ? "page"
+          : undefined
+      }
+    >
+      Account
+    </AccountLink>
+  ) : (
+    !tutorial && (
+      <GuestLink
+        href="/sign-in"
+        aria-current={pathname === "/sign-in" ? "page" : undefined}
+      >
+        Sign in
+      </GuestLink>
+    )
+  );
   const links = [
     { href: "/", label: "Home" },
     { href: "/library", label: "Library" },
@@ -54,27 +118,7 @@ export function NavigationLinks({
         }
       }}
     >
-      {signedIn ? (
-        <AccountLink
-          href="/account"
-          aria-current={
-            currentPath === "/account" || currentPath?.startsWith("/account/")
-              ? "page"
-              : undefined
-          }
-        >
-          Account
-        </AccountLink>
-      ) : (
-        !tutorial && (
-          <Link
-            href="/sign-in"
-            aria-current={pathname === "/sign-in" ? "page" : undefined}
-          >
-            Sign in
-          </Link>
-        )
-      )}
+      {compact && account}
       <button
         type="button"
         className="nav-trigger"
@@ -122,13 +166,14 @@ export function NavigationLinks({
             );
           })}
         </div>
+        {!compact && account}
         {!signedIn && !tutorial && (
-          <Link
+          <GuestLink
             href="/sign-up"
             className="nav-accent"
             aria-current={pathname === "/sign-up" ? "page" : undefined}
           >
-            Join the lab
+            Create account
             <svg
               aria-hidden="true"
               width="14"
@@ -140,7 +185,7 @@ export function NavigationLinks({
             >
               <path d="M5 19 19 5M6 5h13v13" />
             </svg>
-          </Link>
+          </GuestLink>
         )}
       </div>
     </nav>

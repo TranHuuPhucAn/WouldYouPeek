@@ -15,7 +15,7 @@
 
 .heading h2,
 .card h3 {
-  font-weight: 540;
+  font-weight: var(--heading-weight, 550);
   line-height: 1.08;
   letter-spacing: -0.045em;
   text-wrap: balance;
@@ -74,7 +74,7 @@
   position: relative;
   padding: 30px;
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: var(--card-radius, 18px);
   background: linear-gradient(115deg, #191d1e, #131617);
   overflow-wrap: anywhere;
 }
@@ -190,8 +190,8 @@
 @media (prefers-reduced-motion: no-preference) {
   .card {
     transition:
-      transform 250ms,
-      border-color 250ms;
+      transform var(--hover-time, 200ms),
+      border-color var(--hover-time, 200ms);
   }
 
   .card:hover {
@@ -244,7 +244,7 @@
   .card,
   .notice {
     padding: 20px;
-    border-radius: 15px;
+    border-radius: var(--card-radius, 15px);
   }
 
   .playerGrid,

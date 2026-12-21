@@ -12,10 +12,12 @@ import type { Json } from "@/types/database";
 export async function listOwnedPlaylists(
   status: PlaylistFilter,
   cursor: string | null,
+  query = "",
 ) {
   const client = await createServerSupabaseClient();
   const { data, error } = await client.rpc("list_creator_playlists", {
     p_status: status,
+    ...(query ? { p_query: query } : {}),
     ...(cursor ? { p_cursor: cursor } : {}),
     p_limit: 20,
   });

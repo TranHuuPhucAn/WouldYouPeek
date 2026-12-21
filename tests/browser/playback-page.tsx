@@ -1,5 +1,4 @@
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
-import { cookies } from "next/headers";
 import { getChallenge, submitAnswer } from "../fixtures/authored-challenges";
 import { snapshot, viewer } from "../frontend/session-fixtures";
 import { SwitchablePreview } from "./switchable-preview";
@@ -18,12 +17,11 @@ export default async function PlaybackVerificationPage({
     long?: string;
     fresh?: string;
     resume?: string;
+    header?: string;
   }>;
 }) {
-  const { source, saved, preview, sparse, long, fresh, resume } =
+  const { source, saved, preview, sparse, long, fresh, resume, header } =
     await searchParams;
-  const active =
-    fresh && (await cookies()).get("wyp_playback_active")?.value === fresh;
   const { assetId } = fixture;
   const original = getChallenge("bind-clove-utility-window");
   const initial = snapshot();
@@ -92,7 +90,30 @@ export default async function PlaybackVerificationPage({
     throw new Error("Expected an answer in the review fixture.");
   savedAnswer.result = answers[0];
 
+  const {
+    id,
+    title,
+    topic,
+    context,
+    order,
+    mediaStatus,
+    contentVersion,
+    setup,
+  } = challenge;
+  const publication = {
+    ...libraryEntry(),
+    id,
+    title,
+    topic,
+    context,
+    order,
+    mediaStatus,
+    contentVersion,
+    setup,
+    source: challenge.source,
+  };
   const data = JSON.stringify({
+    publication,
     session: saved === "1" ? review : initial,
     review,
     answers,
@@ -105,16 +126,15 @@ export default async function PlaybackVerificationPage({
     <>
       <script
         id="verification-data"
-        data-active={!!active}
         type="application/json"
         dangerouslySetInnerHTML={{ __html: data }}
       />
-      {fresh ? (
-        <LibraryScenarioDetail
-          scenario={active ? null : { ...libraryEntry(), ...challenge }}
-          viewer={viewer}
-          initialSession={active ? initial : undefined}
-        />
+      {header ? (
+        <main style={{ minHeight: "200vh" }}>
+          <h1>Browse scenarios</h1>
+        </main>
+      ) : fresh ? (
+        <LibraryScenarioDetail scenario={publication} viewer={viewer} />
       ) : preview ? (
         <div className="creator-review">
           <SwitchablePreview

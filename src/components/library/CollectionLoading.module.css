@@ -1,0 +1,62 @@
+.loading {
+  padding-top: 64px;
+}
+.toolbar,
+.title,
+.card {
+  background-color: var(--panel-raised);
+  border-radius: var(--card-radius);
+}
+.title {
+  height: 32px;
+  width: min(65%, 16rem);
+  margin-bottom: 16px;
+}
+.toolbar {
+  height: 52px;
+  width: min(90%, 32rem);
+  margin-inline: auto;
+}
+.track {
+  overflow: clip;
+}
+.card {
+  height: 340px;
+  padding: 20px;
+}
+.track[data-kind="playlist"] .card {
+  height: 260px;
+}
+.card::before,
+.card::after {
+  content: "";
+  display: block;
+  height: 16px;
+  border-radius: 6px;
+  background: #2f3536;
+  margin: 20px 0;
+}
+.card::before {
+  width: 65%;
+  height: 28px;
+}
+.preview {
+  margin-top: 36px;
+  display: grid;
+  gap: 20px;
+}
+.preview .toolbar {
+  margin-inline: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .title,
+  .toolbar,
+  .card {
+    animation: pulse 1s ease-in-out infinite alternate;
+  }
+}
+@keyframes pulse {
+  to {
+    opacity: 0.6;
+  }
+}

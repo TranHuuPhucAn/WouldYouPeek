@@ -2,6 +2,8 @@
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Recovery } from "@/components/Recovery";
+import { safeReturnTo } from "@/lib/auth/return-to";
 import { useRouter } from "next/navigation";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { getAccount } from "@/lib/client/account-api";
@@ -148,13 +150,20 @@ export function AuthStateSync({
   }, [viewerId, router]);
   if (invalid)
     return (
-      <main className="status-panel">
-        <h1>Your sign-in has changed.</h1>
-        <p>Refreshing your account. Your saved progress is safe.</p>
-        <Link href="/sign-in" className="button button-primary">
+      <Recovery
+        title="Your sign-in has changed."
+        description="We’re refreshing your account. Sign in again to return to your work."
+      >
+        <Link
+          href={`/sign-in?returnTo=${encodeURIComponent(safeReturnTo(location.pathname))}`}
+          className="primary-action"
+        >
           Sign in
         </Link>
-      </main>
+        <Link href="/library" className="secondary-action">
+          Open Library
+        </Link>
+      </Recovery>
     );
   return children;
 }

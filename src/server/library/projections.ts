@@ -45,6 +45,14 @@ export function toLibraryPreview(value: unknown): LibraryScenarioPreview {
     publishedAt: v.publishedAt as string | null,
   };
 }
+export function toListedScenario(
+  value: unknown,
+): LibraryListResponse["scenarios"][number] {
+  const { progress, ...preview } = record(value);
+  if (progress === undefined) return toLibraryPreview(preview);
+  if (progress !== "completed" && progress !== "in-progress") invalid();
+  return { ...toLibraryPreview(preview), progress };
+}
 export function toLibraryList(value: unknown): LibraryListResponse {
   const v = record(value);
   if (
@@ -54,7 +62,7 @@ export function toLibraryList(value: unknown): LibraryListResponse {
       (typeof v.nextCursor !== "string" || v.nextCursor.length > 1024))
   )
     invalid();
-  const scenarios = v.scenarios.map(toLibraryPreview);
+  const scenarios = v.scenarios.map(toListedScenario);
   if (new Set(scenarios.map((s) => s.id)).size !== scenarios.length) invalid();
   return { scenarios, nextCursor: v.nextCursor as string | null };
 }

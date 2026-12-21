@@ -154,6 +154,7 @@ export function toCreatorSummary(value: unknown): CreatorScenarioSummary {
     reviewed,
     publication: publication(s.publication),
     createdAt: date(s.createdAt),
+    savedAt: date(s.savedAt),
     updatedAt: date(s.updatedAt),
   };
 }

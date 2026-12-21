@@ -1,14 +1,17 @@
+import { leave, storage } from "./recovery.mjs";
 import { networkProgram } from "./network.mjs";
+import { playback } from "./playback.mjs";
+import { authentication } from "./authentication.mjs";
+import { readActionIds, writes } from "./writes.mjs";
+import { initialReads } from "./initial-reads.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { serveBrowserActions } from "./control.mjs";
-import { TEST_APP_ORIGIN } from "../local-target.mjs";
 import { matchesPage, parseTicketPages } from "./scope.mjs";
-import { fixtureCommand, fixtures } from "./fixtures.mjs";
+import { fixtureCommand, fixtures, historyClock, verificationStarts } from "./fixtures.mjs";
 import { parseInputs, inputProgram } from "./inputs.mjs";
-import { observationProgram } from "./observation.mjs";
+import { observationProgram, zoomMetrics } from "./observation.mjs";
 
-const image = "wyp-review-cli:0.1.25";
 const commands = new Set([
   "goto",
   "click",
@@ -36,7 +39,7 @@ const commands = new Set([
   "clear-reduced-motion",
 ]);
 
-function cliArguments(args) {
+function cliArguments(args, origin) {
   if (
     !Array.isArray(args) ||
     !commands.has(args[0]) ||
@@ -60,10 +63,10 @@ function cliArguments(args) {
     if (!urls.length) return args;
     if (urls.length > 1) throw new Error("Expected a single local page.");
     const index = args.findIndex((arg, i) => i > 0 && !arg.startsWith("-"));
-    const url = new URL(urls[0], TEST_APP_ORIGIN);
+    const url = new URL(urls[0], origin);
     if (
       url.protocol !== "http:" ||
-      url.origin !== TEST_APP_ORIGIN ||
+      url.origin !== origin ||
       url.username ||
       url.password
     )
@@ -73,7 +76,39 @@ function cliArguments(args) {
   return args;
 }
 
-export function ticketReview(ticket) {
+// The runner verifies the workspace, daemon and dead owner before calling this.
+// Docker labels survive a crash even between create and receipt of the ID.
+export async function recoverReview({ workspace, runId }, run) {
+  const docker = (...args) => run("docker", args, { cwd: workspace, capture: true });
+  const list = async () => (
+    await docker("ps", "-aq", "--no-trunc", "--filter", "label=wyp.review=" + runId)
+  ).trim().split(/\s+/).filter(Boolean);
+  const containers = new Map();
+  for (const id of await list()) {
+    if (!/^[a-f0-9]{64}$/.test(id)) throw Error("Invalid review container ID.");
+    const labels = JSON.parse(
+      await docker("container", "inspect", "--format", "{{json .Config.Labels}}", id),
+    );
+    const role = labels?.["wyp.role"];
+    if (
+      labels?.["wyp.review"] !== runId ||
+      labels["wyp.workspace"] !== workspace ||
+      !["browser", "gateway"].includes(role) ||
+      containers.has(role)
+    ) throw Error("Cannot verify review container ownership.");
+    containers.set(role, id);
+  }
+  for (const role of ["browser", "gateway"]) {
+    const id = containers.get(role);
+    if (id) await docker("rm", "--force", "--volumes", id);
+  }
+  if (containers.size && (await list()).length)
+    throw Error("Review containers remain after cleanup.");
+}
+
+export function ticketReview(ticket, profile = "connected") {
+  if (!["connected", "hosted", "sample"].includes(profile))
+    throw Error("Use --profile connected, hosted or sample.");
   const pages = parseTicketPages(readFileSync(ticket, "utf8"));
   return async (target, env, { signal, run }) => {
     const { workspace } = target;
@@ -82,7 +117,8 @@ export function ticketReview(ticket) {
       readFileSync(join(workspace, ".next/routes-manifest.json"), "utf8"),
     );
     const routes = [...manifest.staticRoutes, ...manifest.dynamicRoutes];
-    const origins = [env.SUPABASE_TEST_APP_URL, env.SUPABASE_TEST_URL];
+    const origins = [env.SUPABASE_TEST_APP_URL];
+    if (profile !== "sample") origins.push(env.SUPABASE_TEST_URL);
     const policy = JSON.stringify({
       pages,
       routes,
@@ -90,9 +126,9 @@ export function ticketReview(ticket) {
       apiOrigin: origins[1],
     });
     const docker = (args, options = {}) =>
-      run("docker", args, { capture: true, signal, ...options });
+      run("docker", args, { cwd: workspace, capture: true, signal, ...options });
     const containers = [];
-    async function start(args) {
+    async function start(role, args) {
       signal?.throwIfAborted();
       // Acquire the exact ID before observing cancellation, so finally can reclaim it.
       const id = (
@@ -104,6 +140,10 @@ export function ticketReview(ticket) {
             "--security-opt=no-new-privileges",
             "--label",
             `wyp.review=${target.runId}`,
+            "--label",
+            `wyp.workspace=${workspace}`,
+            "--label",
+            `wyp.role=${role}`,
             ...args,
           ],
           { signal: undefined },
@@ -114,11 +154,14 @@ export function ticketReview(ticket) {
       return id;
     }
     try {
-      await docker(["build", "--quiet", "-t", image, directory]);
+      // A concurrent checkout can move a shared tag before container creation.
+      const image = (await docker(["build", "--quiet", directory])).trim();
+      if (!/^sha256:[a-f0-9]{64}$/.test(image))
+        throw new Error("Expected a Docker image ID for the review browser.");
       const desktop = (
         await docker(["info", "--format", "{{.OperatingSystem}}"])
       ).includes("Docker Desktop");
-      const gateway = await start([
+      const gateway = await start("gateway", [
         "--network",
         desktop ? "bridge" : "host",
         "--volume",
@@ -131,7 +174,7 @@ export function ticketReview(ticket) {
         desktop ? "host.docker.internal" : "127.0.0.1",
         policy,
       ]);
-      const browser = await start([
+      const browser = await start("browser", [
         "--network",
         "none",
         "--volumes-from",
@@ -142,6 +185,7 @@ export function ticketReview(ticket) {
         ...origins.map((origin) => new URL(origin).port),
       ]);
       await interact({
+        profile,
         browser,
         docker,
         target,
@@ -173,6 +217,7 @@ export function ticketReview(ticket) {
 }
 
 async function interact({
+  profile,
   browser,
   docker,
   target,
@@ -182,14 +227,31 @@ async function interact({
   signal,
   run,
 }) {
-  const cli = (...args) => docker(["exec", browser, "playwright-cli", ...args]);
-  const open = () =>
-    cli("open", "--browser=firefox", "--config=/review/cli.config.json");
+  let zoomBase;
+  const session = () => zoomBase ? ["-s=zoom"] : [];
+  const cli = (...args) => docker(["exec", browser, "playwright-cli", ...session(), ...args]);
+  const open = async (dated = false) => {
+    let config = "/review/cli.config.json";
+    if (dated || profile === "hosted" || zoomBase) {
+      const settings = JSON.parse(readFileSync(join(target.workspace, "scripts/ticket-review/cli.config.json"), "utf8"));
+      if (zoomBase) settings.browser.launchOptions = {
+        firefoxUserPrefs: { "browser.display.os-zoom-behavior": 2, "ui.textScaleFactor": 200 },
+      };
+      if (dated) settings.browser.contextOptions.timezoneId = historyClock.timeZone;
+      if (profile === "hosted") settings.browser.initScript.push("/review/challenge.js");
+      config = "/tmp/profile.config.json";
+      await saveState(config, JSON.stringify(settings));
+    }
+    return cli("open", "--browser=firefox", "--config=" + config);
+  };
   await open();
   const accounts = new Set();
+  const prepared = new Map();
+  const secrets = new Set();
   let screenshot = 0;
   let held = [];
   let holdMayBeActive = false;
+  const actionIds = readActionIds(target.workspace);
   // Killing docker exec can lose the result while Firefox still receives the
   // inputs. Drain the bounded command before releasing its holds on shutdown.
   const dispatch = (steps) =>
@@ -198,6 +260,7 @@ async function interact({
         "exec",
         browser,
         "playwright-cli",
+        ...session(),
         "--raw",
         "run-code",
         inputProgram(steps, held),
@@ -229,27 +292,76 @@ async function interact({
     );
   }
 
+  const reads = initialReads(
+    target.workspace,
+    program => cli("--raw", "run-code", program),
+    args => cliArguments(args, env.SUPABASE_TEST_APP_URL),
+  );
+  const review = { cli, run, target, env, signal, pages, routes };
+  let previewId;
+  const settings = {
+    connected: "Connected local Supabase and local mail. Local support guidance. No challenge.",
+    hosted: "Hosted-style local Supabase and local mail. Long test support address. Simulated challenge: choose Fail, Retry security check, then Pass.",
+    sample: "Sample browser-local workspace. No backend, sign-in, fixture preparation, mail or challenge.",
+  }[profile] + " Simulated YouTube. Start a new review to change profiles.";
   async function execute(args) {
+    if (args.length === 1 && args[0] === "profile") return settings;
+    if (profile === "sample" && ["sign-in", "fixture", "auth-fill", "mail-open"].includes(args[0]))
+      throw Error("Connected commands are unavailable in the sample workspace.");
+    if (args[0] === "playback") return playback(args, previewId, review);
+    if (["auth-fill", "mail-open"].includes(args[0]))
+      return authentication(args, prepared.get(args[1]), secrets, review);
+    const read = await reads.handle(args, holdMayBeActive);
+    if (read) return read;
     if (args[0] === "fixture") {
-      const { action, name, start, steps } = fixtureCommand(args);
+      if (args[1] === "sign-in") {
+        const account = prepared.get(args[2]);
+        if (!account || args.length !== 3)
+          throw Error("Unknown fixture account. Use a current accounts handle.");
+        if (held.length || holdMayBeActive)
+          throw Error("Release inputs and network holds before switching accounts.");
+        try {
+          const state = await run(
+            process.execPath,
+            ["--import", "tsx", "scripts/ticket-review/prepare.ts", "sign-in", account.name],
+            {
+              cwd: target.workspace, env, signal, capture: true,
+              input: JSON.stringify(account.actor),
+            },
+          );
+          await saveState("/tmp/fixture.json", state);
+          await cli("state-load", "/tmp/fixture.json");
+          return `Signed in as ${account.role}. Open or reload a ticket page.`;
+        } catch {
+          throw Error("Fixture sign-in failed.");
+        }
+      }
+      const { action, name, start, steps, roles } = fixtureCommand(args);
       if (action === "list")
         return JSON.stringify(
           Object.fromEntries(
             Object.entries(fixtures).map(([name, entry]) => [
               name,
-              entry.start + " — " + entry.steps,
+              entry.roles.join(", ") + " — " + entry.start + " — " + entry.steps,
             ]),
           ),
         );
       if (action === "apply" && !matchesPage(pages, routes, start))
         throw Error(start + " is not permitted by this ticket.");
-      if (held.length || holdMayBeActive)
-        throw Error(
-          "Release held inputs and run network-reset before changing fixtures.",
-        );
+      if (held.length) throw Error("Release held inputs before changing fixtures.");
+      reads.close();
+      if (holdMayBeActive)
+        await runNetwork(networkProgram(["network-reset"], env.SUPABASE_TEST_APP_URL));
+      if (name === "creator-preview") previewId = undefined;
+      for (const [handle, account] of prepared)
+        if (account.name === name) prepared.delete(handle);
+      if (zoomBase) {
+        await cli("close");
+        zoomBase = undefined;
+      }
       // Drop all tabs, cached documents and isolated contexts before changing identity.
       await cli("close");
-      await open();
+      await open(action === "apply" && name === "dated-history");
       try {
         const output = await run(
           process.execPath,
@@ -257,8 +369,9 @@ async function interact({
           { cwd: target.workspace, env, signal, capture: true },
         );
         if (action === "reset") return `Reset ${name}. Browser signed out.`;
-        const { state, player, session, oldest, drafts } = JSON.parse(output);
-        const result = { name, player, start, steps, session, oldest };
+        const { state, player, session, oldest, drafts, actors, moderation, history, scenarios, playlists, editor } = JSON.parse(output);
+        const result = { name, player, roles, start, starts: [start], steps, session, oldest };
+        if (name === "creator-catalogue") Object.assign(result, { scenarios, playlists });
         if (name === "creator-preview") {
           for (const { path } of [drafts.upload, drafts.youtube]) {
             if (
@@ -268,11 +381,58 @@ async function interact({
               throw Error("Invalid review path.");
           }
           result.start = drafts.upload.path;
+          result.starts = [drafts.upload.path, drafts.youtube.path];
           result.drafts = { upload: drafts.upload, youtube: drafts.youtube };
         }
-        const file = "/tmp/fixture.json";
-        await saveState(file, JSON.stringify(state));
-        await cli("state-load", file);
+        if (name === "playlist-editor") {
+          const path = `/creator/playlists/${editor.id}`;
+          if (!/^\/creator\/playlists\/[\w-]+$/.test(path) || !matchesPage(pages, routes, path))
+            throw Error("Invalid Playlist path.");
+          result.start = path;
+          result.starts = [path];
+          result.editor = editor;
+        }
+        if (name === "operator-reports") {
+          const path = `/library/${moderation.fresh.scenarioId}`;
+          if (!/^\/library\/[\w-]+$/.test(path) || !matchesPage(pages, routes, path))
+            throw Error("Invalid preview path.");
+          result.start = path;
+          result.starts = [path];
+          result.moderation = moderation;
+        }
+        if (name === "auth-verification") {
+          result.destinations = Object.fromEntries(
+            Object.entries(verificationStarts).filter(([, path]) =>
+              matchesPage(pages, routes, path.split("?")[0])),
+          );
+          result.starts = Object.values(result.destinations);
+        } else if (name !== "auth-recovery") {
+          const file = "/tmp/fixture.json";
+          await saveState(file, JSON.stringify(state));
+          await cli("state-load", file);
+        }
+        if (name === "dated-history") {
+          const zone = await cli("--raw", "run-code", `async page => {
+            await page.clock.setFixedTime(${Date.parse(history.reference)});
+            return page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+          }`);
+          if (!zone.includes(history.timeZone)) throw Error("Could not set review time zone.");
+          result.history = history;
+        }
+        result.accounts = {};
+        for (const role of roles) {
+          const actor = actors?.[role];
+          if (!actor) continue;
+          if (name === "auth-verification" || name === "auth-recovery") {
+            secrets.add(actor.email);
+            secrets.add(actor.password);
+            if (actor.replacement) secrets.add(actor.replacement);
+          }
+          const handle = "fixture." + crypto.randomUUID();
+          prepared.set(handle, { name, role, actor });
+          result.accounts[role] = handle;
+        }
+        if (name === "creator-preview") previewId = drafts.youtube.id;
         return JSON.stringify(result);
       } catch {
         throw Error(
@@ -281,19 +441,57 @@ async function interact({
       }
     }
     const origin = env.SUPABASE_TEST_APP_URL;
+    if (args[0] === "leave") return leave(cli, args, origin);
+    if (args[0] === "storage") return storage(cli, args);
     const changesTab = args[0].startsWith("tab-") && args[0] !== "tab-list";
     // The daemon can expire a hold between launcher commands.
     if (holdMayBeActive && changesTab) {
-      await runNetwork(networkProgram(["requests"], origin));
+      await runNetwork(networkProgram(["requests"], origin, false, actionIds));
       if (holdMayBeActive)
         throw Error(
           "Resolve the hold or use network-reset before changing tabs.",
         );
     }
-    const network = networkProgram(args, origin, holdMayBeActive);
+    const network = networkProgram(args, origin, holdMayBeActive, actionIds);
     if (network) {
       if (args[0] === "hold") holdMayBeActive = true;
       return runNetwork(network);
+    }
+    if (args[0] === "text-zoom") {
+      if (args.length > 2 || (args.length === 2 && !["100", "200"].includes(args[1])))
+        throw Error("Unsupported text zoom. Use 100 or 200");
+      if (holdMayBeActive || held.length) throw Error("Resolve holds before changing zoom.");
+      if (args[1] === "100" && zoomBase) {
+        await cli("close");
+        zoomBase = undefined;
+      }
+      const starting = args[1] === "200" && !zoomBase;
+      if (starting) {
+        const base = await zoomMetrics(cli);
+        const url = new URL(base.url);
+        if (url.origin !== origin || !matchesPage(pages, routes, url.pathname))
+          throw Error("Open a permitted page before enabling zoom.");
+        zoomBase = base;
+        try {
+          await open();
+          await cli("--raw", "run-code", `async page => {
+            await page.setViewportSize({width:${base.width},height:${base.height}});
+            await page.goto(${JSON.stringify(url.href)});
+            return true;
+          }`);
+        } catch {
+          await cli("close").catch(() => {});
+          zoomBase = undefined;
+          throw Error("Zoom browser unavailable.");
+        }
+      }
+      const { glyphWidth, width, height, pageScale } = await zoomMetrics(cli);
+      const requestedPercent = zoomBase ? 200 : 100;
+      const effectivePercent = Math.round(100 * glyphWidth / (zoomBase?.glyphWidth ?? glyphWidth));
+      const supported = (!starting || (width === zoomBase.width && height === zoomBase.height)) &&
+        pageScale === 1 && effectivePercent === requestedPercent;
+      return JSON.stringify({ width, height, pageScale, glyphWidth, requestedPercent,
+        effectivePercent, status: supported ? "active" : "unsupported" });
     }
     const program = observationProgram(args);
     if (program) return (await cli("--raw", "run-code", program)).trim();
@@ -323,8 +521,13 @@ async function interact({
       await cli("state-load", file);
       return `Signed in as ${account}. Open or reload a ticket page.`;
     }
-    const browserArgs = cliArguments(args);
+    const browserArgs = cliArguments(args, origin);
     if (browserArgs[0] === "screenshot") {
+      if (secrets.size) {
+        const exposed = await cli("--raw", "run-code", `async page =>
+          page.locator('input[name="password"][type="text"]:visible, input[name="confirmPassword"][type="text"]:visible').count()`);
+        if (JSON.parse(exposed) !== 0) throw Error("Hide passwords before taking a screenshot.");
+      }
       await cli(...browserArgs, "--filename=/tmp/review.png");
       const folder = join(
         target.sourceRoot,
@@ -340,7 +543,22 @@ async function interact({
   }
 
   try {
-    await serveBrowserActions(target, signal, execute, () => {
+    function redact(output) {
+      let safe = output.replace(/https?:\/\/[^\s"']+\/auth\/confirm(?:-email)?\?[^\s"']+/g, "[verification link]");
+      for (const value of secrets) {
+        if (value) safe = safe.replaceAll(value, "[redacted]");
+      }
+      return safe;
+    }
+    async function dispatchReview(args) {
+      try {
+        return redact(await execute(args));
+      } catch (error) {
+        throw Error(redact(error.message));
+      }
+    }
+    await serveBrowserActions(target, signal, dispatchReview, () => {
+      console.log("Review profile:", settings);
       console.log("Review ready. Allowed pages:", pages.join(", "));
       console.log(
         "Use the playwright-cli skill. Run each action from this checkout:",
@@ -350,16 +568,36 @@ async function interact({
       );
       console.log(
         "Commands:",
-        [...commands, "sign-in", "fixture", "done"].join(", "),
+        [...commands, "profile", "sign-in", "fixture", "auth-fill", "mail-open", "playback", "done"].join(", "),
       );
       console.log(
-        "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Closes all tabs. Release inputs and reset holds first. Use goto with the reported start path. On failure reset or reapply.",
+        "playback reject-autoplay before Start Scenario | playback fail-check before checking a new YouTube URL | playback delay-seek before a single timing step. Simulated YouTube only, next matching operation in this document, one at a time for 120 s. playback status | playback release settles a pending seek | playback reset cancels. Transport changes cancel pending seeks. Reload, fixture reset and teardown clear controls. playback saved reads the creator-preview YouTube draft timing from local storage on the server.",
       );
       console.log(
-        "requests starts/lists 256 local requests | hold start-scenario | click ref then requests for pending ID | release ID | fail ID | network-reset. One hold per context, 120 s from arming. Resolve before switching tabs. Reset, expiry and shutdown cancel. Stale IDs rejected.",
+        "storage hold | deny in New scenario simulates one delayed or denied browser save for this creator in this tab. Edit once. storage status | release | reset. A later edit supersedes a pending save. Reset, 120 s expiry, leaving, fixture changes and teardown cancel without writing.",
+        "leave dismiss | leave accept immediately reloads this saved Scenario or Playlist editor (8 s timeout). Handles only this reload's native leave prompt. Check prompt (absent, dismissed, accepted or failed) and navigation, then snapshot.",
+        "fixture list | fixture apply NAME | fixture reset NAME. Writes disposable Supabase data. Cancels holds and closes all tabs. Release inputs first. Use goto with the reported start path. On failure reset or reapply.",
+      );
+      console.log(
+        "auth-fill HANDLE [request|mismatch|reset|new] fills only. Submit explicitly. Hide passwords before screenshots. mail-open HANDLE opens current local mail. Add example for the prepared expired or consumed link, replay for the last opened link. Numbers identify distinct deliveries seen per handle.",
+      );
+      console.log(
+        "fixture sign-in HANDLE uses accounts from apply. For a separate device run tab-new --isolated-context=device2 first. Use tab-select to return. Reset or reapply expires that fixture's handles.",
+      );
+      console.log(
+        "lose-reply ID forwards a held Scenario or Playlist create/save once. Check requests for lost-reply (HTTP success withheld), server-rejected (response delivered) or forward-failed (no confirmed response). Check Studio before retry and reload after retry.",
+        "One-shot submission controls: hold start-playlist | hold " + writes.join(" | hold ") + ". Use hydrated forms. A failed hold aborts before dispatch. Check requests for server-rejected (including HTTP 200 form errors) or unconfirmed and inspect the page.",
+      );
+      console.log(
+        "requests starts/lists 256 local requests | hold start-scenario | hold scenario-row | hold playlist-row (with search query) | click ref then requests for pending ID | release ID | fail ID | network-reset. One hold per context, 120 s from arming. Resolve before switching tabs. Reset, expiry and shutdown cancel. Stale IDs rejected.",
+      );
+      console.log(
+        "hold library-initial | library-playlists-initial | creator-initial | creator-playlists-initial | preferences-initial, then goto the corresponding page. requests shows a pending ID only at the server read. hold <list>-refresh or <list>-continuation [filtered|unfiltered] for library-players, library-scenarios, library-playlists, creator-scenarios, creator-playlists. Same release, fail and reset commands and 120 s limit.",
       );
       console.log(
         "measure | observe-start with 1–6 refs (e2 e3:media or e3:media2). observe-summary | observe-stop. Up to 30 s, 3600 frames, 256 events. Check gaps and lost targets. focus | wait-for ref visible|hidden|stable [1–5000 ms].",
+        "observe-start preview e2 before opening a card. Compare appearance, settled and backdropFilter. Missing samples or unsupported filters are inconclusive. observe-stop before repeating. measure e3:date on a History entry or its Review/Resume link.",
+        "text-zoom reports rendered glyph width, effective percentage, viewport and scale. text-zoom 200 opens a separate Firefox session with native text scaling at this path, without query or account state. Persists across navigation. text-zoom 100 returns to original tabs. Fixture changes and teardown close both.",
       );
       console.log(
         "console-start | console-stop | trace-start | trace-stop. Metadata only, 30 s or 512 events. Raw traces risk authentication leaks. Stop on the same tab before closing.",
@@ -372,6 +610,7 @@ async function interact({
       );
     });
   } finally {
+    reads.close();
     try {
       if (holdMayBeActive) {
         const reset = networkProgram(
@@ -379,7 +618,7 @@ async function interact({
           env.SUPABASE_TEST_APP_URL,
         );
         const output = await docker(
-          ["exec", browser, "playwright-cli", "--raw", "run-code", reset],
+          ["exec", browser, "playwright-cli", ...session(), "--raw", "run-code", reset],
           { signal: undefined },
         );
         console.log("Network cleanup", JSON.parse(output).cancellation);

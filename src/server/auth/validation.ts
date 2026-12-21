@@ -1,13 +1,7 @@
 import "server-only";
-import {
-  NEW_PASSWORD_MIN_LENGTH,
-  PASSWORD_MAX_LENGTH,
-  NEW_PASSWORD_HINT,
-  type AuthFormState,
-} from "@/contracts/auth";
+import { NEW_PASSWORD_HINT, type AuthFormState } from "@/contracts/auth";
 
-// Supabase Auth's supported symbol set; whitespace alone is not a symbol.
-const PASSWORD_SYMBOLS = "!@#$%^&*()_+-=[]{};'\\:\"|<>?,./`~";
+import { isValidEmail, isValidPassword } from "@/lib/auth/credential-rules";
 
 export class AuthValidationError extends Error {
   constructor(
@@ -31,25 +25,12 @@ function record(value: unknown, allowed: string[]) {
   return value as Record<string, unknown>;
 }
 function email(value: unknown): string {
-  if (
-    typeof value !== "string" ||
-    value.length > 254 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
-  )
+  if (!isValidEmail(value))
     throw new AuthValidationError({ email: "Enter a valid email address." });
   return value.trim().toLowerCase();
 }
 function password(value: unknown, newPassword: boolean): string {
-  if (
-    typeof value !== "string" ||
-    value.length < (newPassword ? NEW_PASSWORD_MIN_LENGTH : 1) ||
-    value.length > PASSWORD_MAX_LENGTH ||
-    (newPassword &&
-      (!/[A-Z]/.test(value) ||
-        !/[a-z]/.test(value) ||
-        !/[0-9]/.test(value) ||
-        ![...value].some((character) => PASSWORD_SYMBOLS.includes(character))))
-  )
+  if (!isValidPassword(value, newPassword))
     throw new AuthValidationError({
       password: newPassword ? NEW_PASSWORD_HINT : "Enter your password.",
     });

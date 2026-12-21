@@ -209,7 +209,7 @@ export function ScrollHeader({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   return (
-    <header ref={ref} className="site-header">
+    <header ref={ref} className="site-header product">
       {children}
     </header>
   );

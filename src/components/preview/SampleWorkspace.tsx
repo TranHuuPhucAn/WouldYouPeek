@@ -9,6 +9,8 @@ import { SessionHistory } from "@/components/sessions/SessionHistory";
 import { ContinueSessionCard } from "@/components/sessions/ContinueSessionCard";
 import { ChallengePlayer } from "@/components/challenge/ChallengePlayer";
 import { ExploreLibrary } from "@/components/library/ExploreLibrary";
+import { PlayerCollection } from "@/components/library/PlayerCollection";
+import { PlayerUnavailable } from "@/components/library/PlayerNavigation";
 import { ScenarioLibrary } from "@/components/library/ScenarioLibrary";
 import { LibraryScenarioDetail } from "@/components/library/LibraryScenarioDetail";
 import { HomePageView } from "@/components/home/HomePageView";
@@ -126,32 +128,42 @@ function SampleContent({
         );
       break;
     case "scenario":
-      if (Object.hasOwn(state.publications, id))
-        return (
-          <LibraryScenarioDetail
-            scenario={libraryEntry(id, state.publications[id])}
-            viewer={viewer}
-          />
-        );
-      break;
+      return (
+        <LibraryScenarioDetail
+          scenario={
+            Object.hasOwn(state.publications, id)
+              ? libraryEntry(id, state.publications[id])
+              : null
+          }
+          saved={sampleScenarioHistory(state).scenarios.find(
+            (item) => item.scenarioId === id,
+          )}
+          viewer={viewer}
+        />
+      );
     default: {
-      const { entries, groups } = catalogue(state, query);
+      const { entries, groups } = catalogue(
+        state,
+        view === "player" ? "" : query,
+      );
       if (view === "library")
         return (
           <>
-            {active && (
-              <ContinueSessionCard variant="library" session={active} />
-            )}
+            {active && <ContinueSessionCard session={active} />}
             <ExploreLibrary
               key={query}
               query={query}
               initialPlayers={{
-                players: groups.map((group) => ({
-                  ...group,
-                  scenarios: entries.filter(
-                    (entry) => entry.player.id === group.player.id,
-                  ),
-                })),
+                players: groups
+                  .sort((a, b) =>
+                    a.player.displayName.localeCompare(b.player.displayName),
+                  )
+                  .map((group) => ({
+                    ...group,
+                    scenarios: entries.filter(
+                      (entry) => entry.player.id === group.player.id,
+                    ),
+                  })),
                 nextCursor: null,
               }}
             />
@@ -161,8 +173,13 @@ function SampleContent({
         const group = groups.find((g) => g.player.id === id);
         if (group)
           return (
-            <>
-              <h1>{group.player.displayName}</h1>
+            <PlayerCollection
+              player={group.player}
+              view="scenarios"
+              query={query}
+              counts={{ scenarioCount: group.scenarioCount, playlistCount: 0 }}
+              sample
+            >
               <ScenarioLibrary
                 playerId={id}
                 initial={{
@@ -170,9 +187,9 @@ function SampleContent({
                   nextCursor: null,
                 }}
               />
-            </>
+            </PlayerCollection>
           );
-        break;
+        return <PlayerUnavailable />;
       }
       const featured =
         entries.find((entry) => entry.id === PREFERRED_HOME_SCENARIO_ID) ??

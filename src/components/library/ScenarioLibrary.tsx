@@ -1,27 +1,20 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import type { Progress } from "@/contracts/progress";
 import Link from "next/link";
 import type { LibraryListResponse } from "@/contracts/library";
 import { listLibraryScenarios } from "@/lib/client/library-api";
-import { ScenarioCard } from "./ScenarioCard";
-export function ScenarioLibrary({
-  initial,
-  partialPreview = false,
-  exploreCard = false,
-  untouched,
-  playerId,
-}: {
-  initial: LibraryListResponse;
-  partialPreview?: boolean;
-  exploreCard?: boolean;
-  untouched?: boolean;
-  playerId?: string;
-}) {
+import styles from "./LibraryView.module.css";
+import { PortraitScenarioCard } from "./ScenarioCard";
+export function useScenarioPage(
+  initial: LibraryListResponse,
+  playerId?: string,
+  progress?: Progress,
+  query?: string,
+) {
   const [list, setList] = useState(initial),
     [pending, setPending] = useState(false),
     [error, setError] = useState(false);
-  const [needsFirstPage, setNeedsFirstPage] = useState(partialPreview);
-  const hasMore = needsFirstPage || !!list.nextCursor;
   const request = useRef<AbortController | null>(null),
     valid = useRef(true);
   useEffect(() => {
@@ -32,18 +25,22 @@ export function ScenarioLibrary({
     };
   }, []);
   async function loadMore() {
-    if (request.current || !hasMore || !valid.current) return;
+    if (request.current || !list.nextCursor || !valid.current) return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
     setError(false);
     try {
       const next = await listLibraryScenarios(
-        { cursor: list.nextCursor, playerId, untouched },
+        {
+          cursor: list.nextCursor,
+          playerId,
+          progress,
+          query,
+        },
         controller.signal,
       );
       if (!controller.signal.aborted && valid.current) {
-        setNeedsFirstPage(false);
         setList((previous) => ({
           scenarios: [
             ...new Map(
@@ -67,34 +64,59 @@ export function ScenarioLibrary({
       }
     }
   }
+  return { list, pending, error, loadMore };
+}
+
+export function ScenarioLibrary({
+  initial,
+  playerId,
+  progress,
+}: {
+  initial: LibraryListResponse;
+  playerId?: string;
+  progress?: Progress;
+}) {
+  const { list, pending, error, loadMore } = useScenarioPage(
+    initial,
+    playerId,
+    progress,
+  );
   return (
     <>
       {!list.scenarios.length && (
-        <section className="surface-card creator-empty">
-          <h2>No published scenarios for this player yet.</h2>
-          <p>Browse the other players while this collection grows.</p>
-          <Link href="/library" className="text-button">
-            Browse all players →
-          </Link>
+        <section className={styles.empty} role="status">
+          <h2>
+            {progress && progress !== "all"
+              ? "No matching scenarios."
+              : "No published scenarios for this player yet."}
+          </h2>
+          {!playerId && (
+            <>
+              <Link href="/library" className="text-button">
+                Browse all players →
+              </Link>
+            </>
+          )}
         </section>
       )}
-      <div className="library-grid">
+      <div className={styles.scenarioGrid}>
         {list.scenarios.map((item) => (
-          <ScenarioCard
-            key={item.id}
-            scenario={item}
-            sharedCard={exploreCard}
-          />
+          <PortraitScenarioCard key={item.id} scenario={item} />
         ))}
       </div>
+      <span role="status" className="sr-only">
+        {pending
+          ? "Loading scenarios…"
+          : `${list.scenarios.length} scenarios loaded`}
+      </span>
       {error && (
         <p role="alert" className="field-error">
           More scenarios couldn’t load. Try again.
         </p>
       )}
-      {hasMore && (
+      {list.nextCursor && (
         <button
-          className="button button-secondary"
+          className="secondary-action"
           onClick={() => void loadMore()}
           disabled={pending}
         >

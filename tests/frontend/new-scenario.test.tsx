@@ -1,4 +1,4 @@
-import { creatorSnapshot } from "./creator-fixtures";
+import { creatorSnapshot, creatorSummary } from "./creator-fixtures";
 import { invalidateAccountView } from "@/components/auth/AuthStateSync";
 import userEvent from "@testing-library/user-event";
 import type {
@@ -27,9 +27,49 @@ function startScenario(creatorId = "first") {
       initial={{ scenarios: [], nextCursor: null }}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: /New scenario/ }));
+  fireEvent.click(
+    screen.getByRole("button", { name: /New scenario|Continue editing/ }),
+  );
   return screen.getByLabelText("YouTube URL");
 }
+
+it("review can pause one browser save, deny another and reopen later edits", () => {
+  vi.stubEnv("NEXT_PUBLIC_REVIEW_CREATION", "1");
+  vi.useFakeTimers();
+  try {
+    const input = startScenario();
+    const command = (action: string) => {
+      act(() => {
+        window.reviewCreation?.(action);
+      });
+    };
+    const edit = (value: string) => fireEvent.change(input, { target: { value } });
+    command("hold");
+    edit("first edit");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByText("Saving…")).toBeVisible();
+    expect(localStorage.length).toBe(0);
+    command("release");
+    act(() => vi.advanceTimersByTime(500));
+    expect(screen.getByText("Saved in this browser")).toBeVisible();
+    for (const stop of ["reset", "expiry"]) {
+      command("hold");
+      edit(stop);
+      if (stop === "reset") command("reset");
+      else act(() => vi.advanceTimersByTime(120000));
+      expect(screen.getByText(/couldn’t save your latest/)).toBeVisible();
+      expect(localStorage.getItem(localStorage.key(0)!)).toContain("first edit");
+    }
+    command("deny");
+    edit("second edit");
+    expect(screen.getByText(/couldn’t save your latest/)).toBeVisible();
+    edit("third edit");
+    cleanup();
+    expect(startScenario()).toHaveValue("third edit");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 function useVideo() {
   fireEvent.click(screen.getByRole("button", { name: "Use this video" }));
@@ -118,8 +158,10 @@ it.each([
     expect(screen.getByRole("status")).toHaveTextContent(/Checking playback/);
     act(() => events.onStateChange({ target, data: 1 }));
     expect(screen.getByRole("status")).toHaveTextContent("Video ready");
-    fireEvent.click(screen.getByRole("button", { name: /Back to dashboard/ }));
-    expect(screen.getByText(/Your first scenario/)).toBeVisible();
+    fireEvent.click(
+      screen.getByRole("button", { name: /Back to Creator Studio/ }),
+    );
+    expect(screen.getByText(/No private drafts yet/)).toBeVisible();
     expect(fetch).not.toHaveBeenCalledWith(
       "/api/creator/scenarios",
       expect.objectContaining({ method: "POST" }),
@@ -532,6 +574,47 @@ it("identifies invalid proposals and changes only the confirmed outer boundary",
   expect(screen.getByText("Continuation · 0:12.125 – 0:20")).toBeVisible();
 });
 
+it("waits for the duration even on a stationary frame and rejects a mark beyond the recording", async () => {
+  vi.useFakeTimers();
+  const { target, change } = await startMarking();
+  let duration = 0;
+  target.getDuration = () => duration;
+  change(2, 12.123);
+  const mark = screen.getByRole("button", { name: "Set Setup start" });
+  expect(mark).toBeDisabled();
+  duration = 12;
+  act(() => vi.advanceTimersByTime(250));
+  expect(mark).toBeEnabled();
+  click("Set Setup start");
+  expect(screen.getByRole("alert")).toHaveTextContent(/within the recording/);
+  expect(screen.queryByText("Confirm mark")).toBeNull();
+});
+
+it("pauses autoplaying seeks and settles precise steps at both recording bounds", async () => {
+  const { target, change } = await startMarking();
+  const mark = screen.getByRole("button", { name: "Set Setup start" });
+  for (const [start, action, expected] of [
+    [10.125, "Forward 0.1s", 10.225],
+    [499.25, "Forward 1s", 500],
+    [500, "Back 0.1s", 499.9],
+    [0.025, "Back 1s", 0],
+  ] as const) {
+    change(2, start);
+    click(action);
+    expect(target.seekTo).toHaveBeenLastCalledWith(expected, true);
+    expect(
+      screen.getByText(/Waiting for the recording to pause/),
+    ).toBeVisible();
+    expect(mark).toBeDisabled();
+    vi.mocked(target.pauseVideo).mockClear();
+    change(1, expected);
+    expect(target.pauseVideo).toHaveBeenCalled();
+    expect(mark).toBeDisabled();
+    change(2, expected);
+    expect(mark).toBeEnabled();
+  }
+});
+
 it("keeps a stalled short seek blocked until the player acknowledges the pause", async () => {
   vi.useFakeTimers();
   const { recording, change } = await startMarking();
@@ -701,7 +784,7 @@ it("previews the recorded perspective without saving or changing the video title
   expect(screen.getByLabelText("Video title")).toHaveValue("Match replay");
 });
 
-it("refreshes each card field on blur and keeps the writing through source corrections", async () => {
+it("updates the portrait Library card while typing and keeps the writing through source corrections", async () => {
   await confirmClips();
   click(/Next.*Basic information/);
   const card = screen.getByRole("article");
@@ -713,9 +796,11 @@ it("refreshes each card field on blur and keeps the writing through source corre
   ]) {
     fill(label, value);
     const displayed =
-      value === "ai-assisted" ? "Creator-reviewed · AI-assisted" : value;
-    expect(card).not.toHaveTextContent(displayed);
-    fireEvent.blur(screen.getByLabelText(label));
+      value === "ai-assisted"
+        ? "Creator-reviewed · AI-assisted analysis"
+        : value;
+    if (label === "Scenario title")
+      expect(screen.getByText("11/120 characters")).toBeVisible();
     expect(card).toHaveTextContent(displayed);
   }
   click(/Back.*Mark and review/);
@@ -729,14 +814,12 @@ it("refreshes each card field on blur and keeps the writing through source corre
     "Rotate now?",
     "Timing",
     "You hear footsteps near A.",
-    "Creator-reviewed · AI-assisted",
+    "Creator-reviewed · AI-assisted analysis",
   ])
     expect(refreshed).toHaveTextContent(text);
   fill("Analysis authorship", "creator");
-  expect(refreshed).toHaveTextContent("AI-assisted");
-  fireEvent.blur(screen.getByLabelText("Analysis authorship"));
   expect(refreshed).not.toHaveTextContent("AI-assisted");
-  expect(refreshed).toHaveTextContent("Creator-reviewed");
+  expect(refreshed).toHaveTextContent("Creator-authored analysis");
 });
 
 it("tabs through Basic information and back to the marks without opening a Scenario", async () => {
@@ -767,6 +850,65 @@ async function openDecision({ timed = false } = {}) {
   await act(async () => click(/Next.*Setup and Decision Point/));
   return source;
 }
+
+it("switches phone previews without leaving the step or resetting the writing", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  await confirmClips();
+  click(/Next.*Basic information/);
+  const context = "The site looks clear. ".repeat(10);
+  fill("Player-visible context", context);
+  expect(screen.queryByRole("article")).toBeNull();
+  click("Preview");
+  expect(screen.getByRole("article")).toHaveTextContent(context.trim());
+  expect(screen.getByText(/three lines of context/)).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  click("Edit");
+  expect(screen.getByLabelText("Player-visible context")).toHaveValue(context);
+  click(/Next.*Setup and Decision Point/);
+  fill("Choice 2 label", "Hold position");
+  await act(async () => click("Preview"));
+  fireEvent.click(screen.getByRole("radio", { name: "Hold position" }));
+  click("Edit");
+  expect(screen.getByLabelText("Choice 2 label")).toHaveValue("Hold position");
+  click(/Next.*Continuation and Result/);
+  fill("Learning takeaway", "Wait for a flash");
+  await act(async () => click("Preview"));
+  expect(screen.getByLabelText("Sample Locked Choice")).toHaveDisplayValue(
+    "Hold position",
+  );
+  click("Continue");
+  expect(screen.getByText("Wait for a flash")).toBeVisible();
+  click("Edit");
+  expect(screen.getByLabelText("Learning takeaway")).toHaveValue(
+    "Wait for a flash",
+  );
+});
+
+it("follows the tried choice into Results and back without saving an answer", async () => {
+  await openDecision();
+  vi.mocked(fetch).mockClear();
+  fill("Choice 1 label", "Stay");
+  fill("Choice 2 label", "Move");
+  fireEvent.click(screen.getByRole("radio", { name: "Move" }));
+  await act(async () => click(/Next.*Continuation and Result/));
+  const sample = screen.getByLabelText("Sample Locked Choice");
+  expect(sample).toHaveDisplayValue("Move");
+  const results = screen.getByRole("region", { name: "Results" });
+  expect(within(results).getAllByRole("listitem")[1]).toHaveTextContent("You");
+  await userEvent.setup().selectOptions(sample, "Stay");
+  await act(async () => click(/Back.*Setup and Decision Point/));
+  click("Move choice 1 down");
+  expect(screen.getByRole("radio", { name: "Stay" })).toBeChecked();
+  await act(async () => click(/Next.*Continuation and Result/));
+  expect(screen.getByLabelText("Sample Locked Choice")).toHaveDisplayValue(
+    "Stay",
+  );
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 it("previews the two descriptions, context and facts with optional unknowns", async () => {
   await openDecision();
@@ -862,22 +1004,15 @@ it("restores the Decision Point muted and replays only Setup with the same local
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("keeps descriptions for the same recording and confirms clearing them for another video", async () => {
+async function revisitRecording() {
   const { players } = await openDecision();
   fill("Setup description", "First recording");
   fill("Decision Point description", "First pause");
-  const confirm = vi
-    .spyOn(window, "confirm")
-    .mockReturnValueOnce(false)
-    .mockReturnValueOnce(true);
-  function returnToSource() {
-    click(/Back.*Basic information/);
-    click(/Back.*Mark and review/);
-    click(/Back.*Source and round/);
-  }
-  async function replace(url: string) {
+  click(/^Source/);
+  return async function replace(url: string, marked = false) {
     fill("YouTube URL", url);
     await act(async () => useVideo());
+    if (marked) await act(async () => click("Replace recording"));
     const player = players.at(-1)!;
     let time = 1;
     Object.assign(player.target, {
@@ -894,19 +1029,45 @@ it("keeps descriptions for the same recording and confirms clearing them for ano
         player.events.onStateChange({ target: player.target, data: 2 }),
       );
     };
-  }
-  returnToSource();
-  await replace("https://www.youtube.com/watch?v=abcdefghijk");
-  expect(confirm).not.toHaveBeenCalled();
+  };
+}
+
+const originalRecording = "https://www.youtube.com/watch?v=abcdefghijk";
+it("keeps descriptions when checking the same recording again", async () => {
+  const replace = await revisitRecording();
+  await replace(originalRecording);
+  expect(screen.queryByRole("dialog")).toBeNull();
   click(/Next.*Basic information/);
   await act(async () => click(/Next.*Setup and Decision Point/));
   expect(screen.getByLabelText("Decision Point description")).toHaveValue(
     "First pause",
   );
-  returnToSource();
-  const seek = await replace("https://youtu.be/Z-y_9qK17Ws");
-  expect(screen.getByLabelText("YouTube URL")).toBeVisible();
-  click(/Next.*Mark and review/);
+});
+
+it("preserves the draft on cancellation and clears timing and descriptions on replacement", async () => {
+  const replace = await revisitRecording();
+  fill("Video title", "Original");
+  fill("Agent", "Sage");
+  const replacement = "https://youtu.be/Z-y_9qK17Ws";
+  fill("YouTube URL", replacement);
+  await act(async () => useVideo());
+  expect(screen.getByRole("dialog")).toHaveTextContent(/timing.*descriptions/i);
+  expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.getByLabelText("YouTube URL")).toHaveValue(
+    "https://youtu.be/abcdefghijk",
+  );
+  expect(screen.getByLabelText("Video title")).toHaveValue("Original");
+  click(/^Timing/);
+  expect(screen.getByText("Setup · 0:10.125 – 0:15")).toBeVisible();
+  await act(async () => click(/^Decision/));
+  expect(screen.getByLabelText("Decision Point description")).toHaveValue(
+    "First pause",
+  );
+  click(/^Source/);
+  const seek = await replace(replacement, true);
+  expect(screen.getByText("Setup start · Unset")).toBeVisible();
+  expect(screen.getByRole("button", { name: /^Details/ })).toBeDisabled();
   for (const [label, seconds] of [
     ["Setup start", 1],
     ["Decision Point", 6],
@@ -920,7 +1081,12 @@ it("keeps descriptions for the same recording and confirms clearing them for ano
   await act(async () => click(/Next.*Setup and Decision Point/));
   expect(screen.getByLabelText("Setup description")).toHaveValue("");
   expect(screen.getByLabelText("Decision Point description")).toHaveValue("");
-  confirm.mockRestore();
+  click(/^Details/);
+  expect(screen.getByLabelText("Player-visible context")).toHaveValue(
+    "Your team is rotating.",
+  );
+  click(/^Source/);
+  expect(screen.getByLabelText("Agent")).toHaveValue("Sage");
 });
 
 async function openResult(timed = false) {
@@ -1057,8 +1223,8 @@ it("replays the confirmed Continuation and keeps Results through skips and playe
 it("resumes an unsubmitted link only for its creator without adding a dashboard entry", () => {
   startScenario();
   fill("YouTube URL", "https://youtu.be/unfinished");
-  click(/Back to dashboard/);
-  expect(screen.getByText(/Your first scenario/)).toBeVisible();
+  click(/Back to Creator Studio/);
+  expect(screen.getByText(/No private drafts yet/)).toBeVisible();
   cleanup();
   expect(startScenario("second")).toHaveValue("");
   fill("YouTube URL", "another recording");
@@ -1105,9 +1271,28 @@ it("restores source corrections and Current Score across account changes despite
 });
 
 async function reopenScenario() {
-  click(/Back to dashboard/);
-  await act(async () => click(/New scenario/));
+  click(/Back to Creator Studio/);
+  await act(async () => click(/New scenario|Continue editing/));
 }
+
+it("rechecks a recovered source before revealing match fields or allowing step jumps", async () => {
+  const { players } = await confirmClips();
+  click(/Next.*Basic information/);
+  click(/Source.*completed/);
+  fill("Your team", "7");
+  fill("Opponents", "3");
+  await reopenScenario();
+  expect(screen.queryByLabelText("Agent")).toBeNull();
+  expect(screen.getByRole("button", { name: /^Timing/ })).toBeDisabled();
+  const { target, events } = players[1];
+  act(() => events.onError({ target, data: 100 }));
+  expect(screen.queryByLabelText("Agent")).toBeNull();
+  expect(screen.getByRole("button", { name: /^Details/ })).toBeDisabled();
+  await act(async () => click("Retry source player"));
+  await play(players[2]);
+  expect(screen.getByText("Round 11")).toBeVisible();
+  expect(screen.getByRole("button", { name: /^Timing/ })).toBeEnabled();
+});
 
 it("reopens Mark and review with confirmed clips instead of a pending replacement", async () => {
   const { change, players, target } = await confirmClips();
@@ -1226,7 +1411,16 @@ it("lets the creator discard conflicting local edits after a lost reply without 
   expect(screen.getByLabelText("Learning takeaway")).toHaveValue(
     "Changed after submission",
   );
-  await act(async () => click(/Discard local changes/));
+  expect(screen.getByRole("alert")).toHaveTextContent(/original draft/);
+  await act(async () => click(/Back to Creator Studio/));
+  click("Discard local work");
+  click("Cancel");
+  click("Discard local work");
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Discard local work",
+    }),
+  );
   click(/New scenario/);
   expect(screen.getByLabelText("YouTube URL")).toHaveValue("");
   expect(create).toHaveBeenCalledTimes(2);
@@ -1241,7 +1435,10 @@ it("creates a private draft with manual credit after a lost reply and clears onl
     "fetch",
     vi.fn(async (_url, init) => {
       if (init.method !== "POST")
-        return Response.json({ scenarios: [], nextCursor: null });
+        return Response.json({
+          scenarios: [creatorSummary(scenario)],
+          nextCursor: null,
+        });
       submissions.push(init);
       if (submissions.length === 1) throw new Error("Lost reply");
       scenario.draft.content = JSON.parse(init.body).content;
@@ -1254,6 +1451,12 @@ it("creates a private draft with manual credit after a lost reply and clears onl
   );
   click("Create scenario");
   expect(submissions).toHaveLength(0);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    /Result.*Learning takeaway/,
+  );
+  expect(screen.getByLabelText("Recorded outcome")).toHaveValue(
+    "The site fell",
+  );
   fill("Learning takeaway", "Check first");
   await act(async () => click("Create scenario"));
   expect(submissions).toHaveLength(1);
@@ -1282,8 +1485,104 @@ it("creates a private draft with manual credit after a lost reply and clears onl
       "href",
       `/creator/scenarios/${scenario.id}${suffix}`,
     );
-  await reopenScenario();
+  await act(async () => click(/Back to Studio/));
+  expect(screen.getAllByRole("link", { name: "Rotate" })).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Continue editing" })).toBeNull();
+  click(/New scenario/);
   expect(screen.getByLabelText("YouTube URL")).toHaveValue("");
   cleanup();
   expect(startScenario("second")).toHaveValue("other work");
+});
+
+it("can jump between visited steps only while the verified source and marks still apply", async () => {
+  await confirmClips();
+  click(/Next.*Basic information/);
+  fill("Scenario title", "Hold the angle");
+  const steps = within(
+    screen.getByRole("navigation", { name: "Scenario steps" }),
+  );
+  expect(steps.getByText("Step 3 of 5")).toBeVisible();
+  const step = (name: RegExp) => steps.getByRole("button", { name });
+  expect(step(/Details/)).toHaveAttribute("aria-current", "step");
+  expect(step(/Decision/)).toBeDisabled();
+  expect(step(/Result/)).toBeDisabled();
+  fireEvent.click(step(/Source.*completed/i));
+  fireEvent.click(step(/Details/));
+  expect(screen.getByLabelText("Scenario title")).toHaveValue("Hold the angle");
+  fireEvent.click(step(/Timing/));
+  click("Replace Decision Point");
+  expect(step(/Details/)).toBeDisabled();
+  click("Cancel");
+  fireEvent.click(step(/Source/));
+  fill("YouTube URL", "https://youtu.be/Z-y_9qK17Ws");
+  expect(step(/Timing/)).toBeDisabled();
+  expect(step(/Details/)).toBeDisabled();
+});
+
+it("announces browser saving and keeps failed saves editable", async () => {
+  const input = startScenario();
+  fill("YouTube URL", "first link");
+  expect(screen.getByText("Saving…")).toBeVisible();
+  expect(await screen.findByText("Saved in this browser")).toBeVisible();
+  const quota = vi
+    .spyOn(Storage.prototype, "setItem")
+    .mockImplementation(() => {
+      throw new Error("storage denied");
+    });
+  try {
+    fill("YouTube URL", "new link");
+    expect(screen.getByRole("alert")).toHaveTextContent(/couldn’t save/);
+    expect(input).toHaveValue("new link");
+    expect(screen.queryByText("Saved in this browser")).toBeNull();
+  } finally {
+    quota.mockRestore();
+  }
+  fill("YouTube URL", "fixed link");
+  expect(await screen.findByText("Saved in this browser")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("recovers the title and last step only for this creator until discard is confirmed", async () => {
+  await confirmClips();
+  click(/Next.*Basic information/);
+  fill("Scenario title", "Hold the angle");
+  await act(async () => click(/Next.*Setup/));
+  fill("Known facts", "No time left");
+  click(/Details.*completed/i);
+  const showStudio = (creatorId: string) => {
+    cleanup();
+    render(
+      <CreatorDashboard
+        initial={{ scenarios: [], nextCursor: null }}
+        creatorId={creatorId}
+      />,
+    );
+  };
+  showStudio("second");
+  expect(screen.queryByRole("button", { name: "Continue editing" })).toBeNull();
+  expect(screen.queryByText("Hold the angle")).toBeNull();
+  showStudio("first");
+  expect(screen.getByRole("heading", { name: "Hold the angle" })).toBeVisible();
+  expect(screen.getByText(/Step 3 of 5 · Details/)).toBeVisible();
+  expect(screen.queryByRole("table")).toBeNull();
+  click("Discard local work");
+  expect(screen.getByRole("dialog")).toHaveTextContent(/private draft/);
+  click("Cancel");
+  showStudio("first");
+  await act(async () => click("Continue editing"));
+  expect(screen.getByLabelText("Scenario title")).toHaveValue("Hold the angle");
+  await act(async () => click(/^Decision/));
+  expect(screen.getByLabelText("Known facts")).toHaveValue("No time left");
+  click(/Back to Creator Studio/);
+  click("Discard local work");
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Discard local work",
+    }),
+  );
+  showStudio("first");
+  expect(screen.queryByText("Hold the angle")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Continue editing" })).toBeNull();
+  click(/New scenario/);
+  expect(screen.getByLabelText("YouTube URL")).toHaveValue("");
 });

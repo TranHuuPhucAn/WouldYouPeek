@@ -1,3 +1,4 @@
+import { resend } from "../supabase-boundary";
 import {
   act,
   fireEvent,
@@ -8,6 +9,7 @@ import {
 import { beforeEach, expect, it, vi } from "vitest";
 import { AuthChallenge } from "@/components/auth/AuthChallenge";
 import { AuthForm } from "@/components/auth/AuthForm";
+import { ResendVerificationForm } from "@/components/auth/ResendVerificationForm";
 import { loadTurnstile, type TurnstileOptions } from "@/lib/auth/turnstile";
 
 vi.mock("@/lib/auth/turnstile", () => ({ loadTurnstile: vi.fn() }));
@@ -108,6 +110,41 @@ it("captures a solved token in the request, prevents duplicate submission, then 
   expect(screen.queryByText(/Try again in/)).not.toBeInTheDocument();
   act(() => options.callback("second-token"));
   expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+});
+
+it("waits to load the resend challenge until requested and keeps the address after throttling", async () => {
+  resend
+    .mockResolvedValueOnce({ error: { status: 429 } })
+    .mockResolvedValueOnce({ error: null });
+  render(
+    <ResendVerificationForm
+      challenge={{ kind: "turnstile", siteKey: "public-key" }}
+    />,
+  );
+  expect(loadTurnstile).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Resend verification email" }),
+  );
+  await waitFor(() => expect(provider.render).toHaveBeenCalledOnce());
+  fireEvent.change(screen.getByLabelText("Email"), {
+    target: { value: "learner@example.test" },
+  });
+  const submit = screen.getByRole("button", {
+    name: "Resend verification email",
+  });
+  expect(submit).toBeDisabled();
+  act(() => options.callback("fresh-token"));
+  fireEvent.click(submit);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Too many requests",
+  );
+  await waitFor(() => expect(provider.render).toHaveBeenCalledTimes(2));
+  act(() => options.callback("second-token"));
+  fireEvent.click(submit);
+  expect(
+    await screen.findByRole("button", { name: "Try again in 60s" }),
+  ).toBeDisabled();
+  expect(screen.getByLabelText("Email")).toHaveValue("learner@example.test");
 });
 
 it("keeps local forms independent of the external challenge service", () => {

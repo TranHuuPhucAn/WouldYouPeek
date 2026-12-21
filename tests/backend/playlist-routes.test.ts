@@ -1,18 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-const mocks = vi.hoisted(() => ({
-  getCreatorProfile: vi.fn(),
-  saveCreatorProfile: vi.fn(),
-  listPublishedPlaylists: vi.fn(),
-  createPlaylist: vi.fn(),
-  listOwnedPlaylists: vi.fn(),
-  savePlaylist: vi.fn(),
-  findOwnedPlaylist: vi.fn(),
-  recordPlaylistReview: vi.fn(),
-  getPlaylistReviewPreview: vi.fn(),
-}));
-vi.mock("@/server/account/creator-profile/service", () => mocks);
-vi.mock("@/server/creator-playlists/service", () => mocks);
-vi.mock("@/server/playlists/service", () => mocks);
+import { describe, it, expect, beforeEach } from "vitest";
+import { signInCreator, rpc } from "../supabase-boundary";
 import * as profile from "@/app/api/account/creator-profile/route";
 import * as library from "@/app/api/library/playlists/route";
 import * as owner from "@/app/api/creator/playlists/route";
@@ -28,13 +15,7 @@ function request(path: string, body: unknown, originHeader = origin) {
     body: JSON.stringify(body),
   });
 }
-beforeEach(() => {
-  vi.stubEnv("NEXT_PUBLIC_APP_URL", origin);
-  Object.values(mocks).forEach((m) =>
-    m.mockReset().mockResolvedValue({ ok: true }),
-  );
-});
-afterEach(() => vi.unstubAllEnvs());
+beforeEach(signInCreator);
 describe("playlist route boundaries", () => {
   it("rejects repeated or private query fields before service calls", async () => {
     for (const q of [
@@ -48,7 +29,7 @@ describe("playlist route boundaries", () => {
           .status,
       ).toBe(400);
     }
-    expect(mocks.listPublishedPlaylists).not.toHaveBeenCalled();
+    expect(rpc("list_library_playlists")).not.toHaveBeenCalled();
     expect(
       (
         await profile.GET(
@@ -58,23 +39,41 @@ describe("playlist route boundaries", () => {
     ).toBe(400);
   });
   it("forwards only supported listing parameters and disables shared caching", async () => {
+    const cursor = Buffer.from(
+      JSON.stringify({
+        v: 1,
+        kind: "library-playlists",
+        filter: { query: "tenz", playerId: playlistId },
+        at: "2026-12-01T00:00:00Z",
+        id: playlistId,
+      }),
+    ).toString("base64url");
+    const page = { playlists: [], nextCursor: null };
+    rpc("list_library_playlists").mockImplementation(
+      ({ p_query, p_player_id, p_cursor }) =>
+        p_query === "tenz" && p_player_id === playlistId && p_cursor === cursor
+          ? page
+          : { error: { message: "INVALID_REQUEST" } },
+    );
     const result = await library.GET(
       new Request(
-        `${origin}/api/library/playlists?query=TenZ&playerId=${playlistId}&cursor=abc`,
+        `${origin}/api/library/playlists?query=TenZ&playerId=${playlistId}&cursor=${cursor}`,
       ),
     );
     expect(result.status).toBe(200);
     expect(result.headers.get("cache-control")).toContain("no-store");
-    expect(mocks.listPublishedPlaylists).toHaveBeenCalledWith({
-      query: "TenZ",
-      playerId: playlistId,
-      cursor: "abc",
-      untouched: false,
-    });
-    await owner.GET(
-      new Request(`${origin}/api/creator/playlists?status=withdrawn`),
+    expect(await result.json()).toEqual(page);
+    rpc("list_creator_playlists").mockImplementation(({ p_query, p_status }) =>
+      p_query === "Team play" && p_status === "withdrawn"
+        ? page
+        : { error: { message: "INVALID_REQUEST" } },
     );
-    expect(mocks.listOwnedPlaylists).toHaveBeenCalledWith(null, "withdrawn");
+    const filtered = await owner.GET(
+      new Request(
+        `${origin}/api/creator/playlists?status=withdrawn&query=Team+play`,
+      ),
+    );
+    expect(await filtered.json()).toEqual(page);
   });
   it("requires same-origin JSON on all playlist/profile edits", async () => {
     for (const operation of [
@@ -102,10 +101,10 @@ describe("playlist route boundaries", () => {
         ),
     ])
       expect((await operation()).status).toBe(400);
-    expect(mocks.saveCreatorProfile).not.toHaveBeenCalled();
-    expect(mocks.createPlaylist).not.toHaveBeenCalled();
-    expect(mocks.savePlaylist).not.toHaveBeenCalled();
-    expect(mocks.recordPlaylistReview).not.toHaveBeenCalled();
+    expect(rpc("save_creator_profile")).not.toHaveBeenCalled();
+    expect(rpc("create_creator_playlist")).not.toHaveBeenCalled();
+    expect(rpc("save_creator_playlist")).not.toHaveBeenCalled();
+    expect(rpc("review_creator_playlist")).not.toHaveBeenCalled();
   });
   it("bounds profile and playlist request bodies", async () => {
     expect(
@@ -127,7 +126,7 @@ describe("playlist route boundaries", () => {
         )
       ).status,
     ).toBe(413);
-    expect(mocks.savePlaylist).not.toHaveBeenCalled();
-    expect(mocks.saveCreatorProfile).not.toHaveBeenCalled();
+    expect(rpc("save_creator_playlist")).not.toHaveBeenCalled();
+    expect(rpc("save_creator_profile")).not.toHaveBeenCalled();
   });
 });

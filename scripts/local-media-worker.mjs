@@ -13,9 +13,12 @@ import {
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  assertDisposableStatus,
+  assertPublicKey,
   cleanChildEnvironment,
   localUrl,
   readLocalProject,
+  testApiOrigin,
 } from "./local-target.mjs";
 
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -102,24 +105,6 @@ export function checkMediaPrerequisites({
     );
   }
   return { target, ffprobePath };
-}
-
-function assertPublicKey(key) {
-  if (typeof key !== "string" || !key)
-    throw new Error("Local public API key unavailable.");
-  if (key.startsWith("sb_publishable_")) return;
-  try {
-    if (
-      JSON.parse(Buffer.from(key.split(".")[1], "base64url").toString("utf8"))
-        .role === "anon"
-    )
-      return;
-  } catch {
-    /* Fail closed below. */
-  }
-  throw new Error(
-    "Media configuration requires the public API key, not an administrator key.",
-  );
 }
 
 function bindLocalValidatorProject(target, env, execute) {
@@ -222,6 +207,7 @@ export function prepareLocalValidator({
       "Local Supabase status is unavailable. Run npm run db:start first.",
     );
   }
+  if (target.disposable) assertDisposableStatus(target, status);
   const apiUrl = localUrl(status.API_URL, target.ports.api);
   const publishableKey = status.PUBLISHABLE_KEY || status.ANON_KEY;
   assertPublicKey(publishableKey);
@@ -298,6 +284,8 @@ export function readLocalValidatorConfig({ root = defaultRoot } = {}) {
   )
     throw new Error("Media credential project identity is invalid.");
   localUrl(config.apiUrl, target.ports.api);
+  if (target.disposable && config.apiUrl !== testApiOrigin(target.ports))
+    throw new Error("Media credential API does not match the disposable project.");
   assertPublicKey(config.publishableKey);
   try {
     const parts = config.validatorToken.split(".");

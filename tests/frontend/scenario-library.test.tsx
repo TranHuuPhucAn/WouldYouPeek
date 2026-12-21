@@ -57,7 +57,7 @@ describe("published library", () => {
     );
     await screen.findByRole("link", { name: "Second scenario" });
     expect(
-      screen.getByText("Creator-reviewed · AI-assisted"),
+      screen.getByText("Creator-reviewed · AI-assisted analysis"),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("link", { name: libraryEntry().title }),
@@ -170,7 +170,7 @@ it.each([null, { ...viewer, emailVerified: false }])(
   (account) => {
     render(<ScenarioStart scenarioId={creatorId} viewer={account} />);
     const link = screen.getByRole("link", {
-      name: "Start Scenario",
+      name: account ? "Verify email to start" : "Sign in to start",
     });
     const url = new URL(link.getAttribute("href")!, "http://localhost");
     expect(url.pathname).toBe(account ? "/check-email" : "/sign-in");
